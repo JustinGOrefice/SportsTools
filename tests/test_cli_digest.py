@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import httpx
 import pytest
 
 from sportstools import cli
@@ -16,7 +17,7 @@ from sportstools.projections.sources import BASELINE
 from sportstools.push import command, notify
 from sportstools.push.command import Leagues
 from sportstools.push.digest import NOTHING
-from sportstools.push.watch import WeekGames
+from sportstools.push.watch import WAITS, WeekGames, device_name, wait_tag
 from sportstools.push.webpush import PushKey
 from sportstools.store import FILE_NAME, Store
 from tests.fakes import (
@@ -177,6 +178,76 @@ def test_send_says_when_the_devices_cannot_be_read(
     assert code == 1
 
     assert capsys.readouterr().err.startswith("error: the store at ")
+
+
+def test_send_sends_nothing_to_a_device_whose_push_service_asked_to_wait(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store(settings).save_device(PHONE, FRIDAY)
+    store(settings).save_device(TABLET, FRIDAY + timedelta(minutes=1))
+    # The tablet's push service asked a watch to wait an hour, from 7:00 AM.
+    tablet = device_name(TABLET.endpoint)
+    store(settings).save_sent(wait_tag(tablet, FRIDAY + timedelta(hours=1)), FRIDAY)
+
+    code = run(sleeper, settings, "--send")
+
+    assert code == 0
+    assert capsys.readouterr().out.endswith(
+        f"{ATTRIBUTION}\n\nSent to 1 of 2 devices. Not sent to 1: its push service asked to wait, "
+        "and the wait ends at Fri Dec 18, 8:00 AM EST.\n"
+    )
+    assert [str(request.url) for request in push_service.requests] == [PHONE.endpoint]
+
+
+def test_a_wait_send_is_given_is_kept_so_the_watch_keeps_to_it(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store(settings).save_device(PHONE, FRIDAY)
+    # On Friday at 7:00 AM, the phone's push service asks to wait three days.
+    push_service.answers = {
+        PHONE.endpoint: [httpx.Response(429, headers={"Retry-After": "259200"})]
+    }
+
+    code = run(sleeper, settings, "--send")
+
+    assert code == 1
+    assert capsys.readouterr().out.endswith(
+        f"{ATTRIBUTION}\n\nNot sent: its push service answered HTTP 429, which is taking no more "
+        "notifications for now. Nothing more is sent to 1 device until Mon Dec 21, 7:00 AM EST, "
+        "as its push service asked.\n"
+    )
+    phone = device_name(PHONE.endpoint)
+    assert store(settings).sent_tags(WAITS) == [wait_tag(phone, FRIDAY + timedelta(days=3))]
+
+    # So the watch sends the phone nothing on Sunday, the digest included.
+    code = watch(sleeper, settings, monkeypatch)
+
+    assert code == 0
+    assert (
+        f"{HEADING}:\n{TITLE}\n{LINE}\n"
+        "Not sent to 1 device, since its push service asked to wait past the first kickoff.\n"
+    ) in capsys.readouterr().out
+    assert len(push_service.requests) == 1
+
+
+def test_send_s_help_says_a_device_that_waits_is_left_out(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        main(["digest", "--help"])
+
+    out = " ".join(capsys.readouterr().out.split())
+    assert (
+        "also send it now to each device with notifications turned on in the web app, but not "
+        "to one whose push service asked to wait"
+    ) in out
 
 
 def test_with_no_team_in_any_league_there_is_no_digest(

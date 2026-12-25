@@ -3,7 +3,8 @@
 - **Which picks there are.** Every team begins with one pick in each round of each rookie
   draft. Sleeper lists only those that changed hands, each with the team that has it now, so
   any other pick is still its first owner's. The drafts counted are the next `DRAFTS_AHEAD`,
-  and any later one that a traded pick is from.
+  and any later one that a traded pick listed here is from: one of a round the draft has, that
+  began with a team of the league and that a team of it has now.
 - **Which draft is next.** A league's draft for its own season, until it is held, and from
   then on the next season's. Sleeper goes on listing the traded picks of drafts already held,
   which are left out here. Once a season's first game has kicked off its draft is over,
@@ -14,17 +15,22 @@
 - **Where in a round.** A pick has its first owner's place in the round. It is known once the
   draft's order is set, and in a snake draft it turns round in the even rounds. The owner may
   also say which place they expect.
+- **Where it is likely to fall.** Until the order is set, the next draft's picks are taken to
+  go in the reverse of the regular season's standings, the worst record first, which Sleeper
+  does not document: each pick counts the places its first owner may finish in, with their
+  chances (`DraftStandings`). The picks of a later draft, or of the next where the standings
+  cannot be read, could fall anywhere in their round as far as the tool knows.
 - **What a pick is worth** is its later value from `rookies.py`, on the scale of a player's,
   from its number in the whole draft: `(round - 1) * teams + place`. With no place known it is
-  the plain average over the round, because each place is as likely as any other as far as the
-  tool knows. Where a weak team's pick is likely to fall is not looked at.
+  the average over the places it may have, each by its chance, and the plain average over the
+  round when every place is as likely as any other.
 
 An auction has no picks. The draft that begins a new dynasty league fills whole rosters, so
 its picks are not rookie picks, and they are not valued either.
 """
 
-from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.models import (
@@ -60,6 +66,9 @@ class RookiePick:
     place: int | None = None
     # Whether the owner said that place, in place of the draft's order.
     expected: bool = False
+    # The chance of each place in the round it may have, from the standings, while its place
+    # is not known. Empty when every place in the round is as likely as any other.
+    chances: tuple[tuple[int, float], ...] = ()
 
     @property
     def pick_id(self) -> str:
@@ -73,8 +82,9 @@ class RookiePick:
 
     @property
     def name(self) -> str:
-        """The pick as a trade can name it: "2027 1st", or "2027 1.03" once its place is
-        known, with the team it began with where another team has it."""
+        """The pick as a trade can name it among the picks of the team that has it: "2027 1st",
+        or "2027 1.03" once its place is known, with the team it began with where another team
+        has it."""
         return self.short if self.is_own else self.full_name
 
     @property
@@ -90,20 +100,42 @@ class RookiePick:
         return f"{self.season} {self._numbered()}"
 
     @property
+    def likely_place(self) -> int | None:
+        """The one place the standings leave it, while the draft's order is not set. None
+        when they leave more than one, or say nothing."""
+        if self.place is not None:
+            return None
+        places = [place for place, chance in self.chances if chance > 0]
+        return places[0] if len(places) == 1 else None
+
+    @property
     def described(self) -> str:
-        """The pick as the reports show it: its name, with any place the owner said."""
-        return f"{self.name} (as {self._numbered()})" if self.expected else self.name
+        """The pick as the reports show it: its name, with any place the owner said, or the
+        one the standings leave it."""
+        if self.expected:
+            return f"{self.name} (as {self._numbered()})"
+        if (likely := self.likely_place) is not None:
+            return f"{self.name} (likely {self._numbered(likely)})"
+        return self.name
 
-    def _numbered(self) -> str:
-        return f"{self.round}.{self.place:02}"
+    def _numbered(self, place: int | None = None) -> str:
+        return f"{self.round}.{place or self.place:02}"
 
-    def numbers(self, teams: int) -> range:
+    @property
+    def from_standings(self) -> bool:
+        """Whether where it may fall comes from the standings, not from the whole round."""
+        return self.place is None and bool(self.chances)
+
+    def numbers(self, teams: int) -> list[tuple[int, float]]:
         """The numbers it may have in the whole draft, from 1, with a pick a round for each of
-        `teams`: every place in its round until its own is known."""
-        first = (self.round - 1) * teams + 1
-        if self.place is None:
-            return range(first, first + teams)
-        return range(first + self.place - 1, first + self.place)
+        `teams`, and the chance of each: its own once its place is known, the places the
+        standings leave it, or else every place in its round alike."""
+        first = (self.round - 1) * teams
+        if self.place is not None:
+            return [(first + self.place, 1.0)]
+        if self.chances:
+            return [(first + place, chance) for place, chance in self.chances if chance > 0]
+        return [(first + place, 1 / teams) for place in range(1, teams + 1)]
 
 
 @dataclass(frozen=True)
@@ -111,7 +143,7 @@ class PickValue:
     """What a rookie pick is worth in a league, on the scale of a player's later value."""
 
     pick: RookiePick
-    # The average over the places it may have in its round.
+    # The average over the places it may have in its round, each by its chance.
     later: float
     # What it is worth at the last of those places and at the first: the same once its place
     # is known.
@@ -168,12 +200,15 @@ def value_picks(
     """
     if not picks:
         return ()
-    numbers = {number for pick in picks for number in pick.numbers(teams)}
+    numbers = {number for pick in picks for number, _ in pick.numbers(teams)}
     worths = pick_worths(sorted(numbers), replacements)
     found = []
     for pick in picks:
-        each = [worths[number].later for number in pick.numbers(teams)]
-        found.append(PickValue(pick, sum(each) / len(each), min(each), max(each)))
+        each = [(worths[number].later, chance) for number, chance in pick.numbers(teams)]
+        total = sum(chance for _, chance in each)
+        later = sum(worth * chance for worth, chance in each) / total
+        lowest, highest = min(worth for worth, _ in each), max(worth for worth, _ in each)
+        found.append(PickValue(pick, later, lowest, highest))
     return tuple(found)
 
 
@@ -221,6 +256,38 @@ def rookie_rounds(league: League, drafts: Iterable[Draft]) -> int | None:
         return stated
     latest = _latest_short(drafts)
     return latest.settings.rounds if latest is not None else None
+
+
+@dataclass(frozen=True)
+class DraftStandings:
+    """Where each team's picks in one rookie draft are likely to fall, from the standings of
+    the season before it.
+
+    The draft is taken to go in the reverse of the regular season's final standings: the
+    team that finishes last picks first, and in a snake draft last in the even rounds. Sleeper
+    does not document how a league sets its rookie draft's order, so this is what the tool
+    assumes, and the reports say so.
+    """
+
+    # The draft's season.
+    season: int
+    # Each team's chance of each place in the final standings, from 1 for the best, by its
+    # roster's number.
+    finishes: Mapping[int, Mapping[int, float]]
+    # Whether the draft is a snake one, which turns round in the even rounds.
+    snake: bool = False
+
+    def chances(self, roster: int, teams: int, number: int = 1) -> tuple[tuple[int, float], ...]:
+        """A team's chance of each place in round `number`. Empty for a team the standings do
+        not hold, or a place outside the round."""
+        found = self.finishes.get(roster, {})
+        turned = self.snake and number % 2 == 0
+        places = (
+            (finish if turned else teams + 1 - finish, chance)
+            for finish, chance in found.items()
+            if 1 <= finish <= teams
+        )
+        return tuple(sorted(places))
 
 
 @dataclass(frozen=True)
@@ -281,24 +348,36 @@ def _holders(traded: Iterable[TradedPick]) -> dict[tuple[int, int, int], int | N
     }
 
 
-def picks_to_come(
+def picks_to_come(  # noqa: PLR0913 - the drafts and what Sleeper and the standings say of them
     upcoming: NextDraft,
     rounds: int,
     names: Mapping[int, str],
     traded: Iterable[TradedPick],
     made: Collection[tuple[int, int]] = (),
+    *,
+    standings: DraftStandings | None = None,
 ) -> tuple[RookiePick, ...]:
     """Every pick of the rookie drafts to come, with who has it.
 
     `names` is each team's name by its roster's number, `traded` the league's picks that
     changed hands, and `made` the round and first owner of each pick the next draft has
-    already used.
+    already used. `standings` say where the next draft's picks are likely to fall while its
+    order is not set, when they are that draft's.
     """
     holders = _holders(traded)
     first, draft, columns = upcoming.season, upcoming.draft, _columns(upcoming.draft)
-    last = max([first + DRAFTS_AHEAD - 1, *(season for season, _, _ in holders)])
+    # A later draft is counted only for a traded pick of it that the loop below lists, and not
+    # every draft up to it.
+    later = {
+        season
+        for (season, number, roster), holder in holders.items()
+        if season >= first + DRAFTS_AHEAD
+        and 1 <= number <= rounds
+        and roster in names
+        and holder in names
+    }
     found = []
-    for season in range(first, last + 1):
+    for season in [*range(first, first + DRAFTS_AHEAD), *sorted(later)]:
         for number in range(1, rounds + 1):
             for roster, team in names.items():
                 holder = holders.get((season, number, roster), roster)
@@ -308,7 +387,11 @@ def picks_to_come(
                     continue
                 column = columns.get(roster) if season == first else None
                 place = _place(draft, column, number, len(names))
-                found.append(RookiePick(season, number, roster, team, holder, place))
+                chances: tuple[tuple[int, float], ...] = ()
+                if place is None and standings is not None and standings.season == season:
+                    chances = standings.chances(roster, len(names), number)
+                pick = RookiePick(season, number, roster, team, holder, place, chances=chances)
+                found.append(pick)
     return tuple(found)
 
 
@@ -342,12 +425,15 @@ def league_picks(
     names: Mapping[int, str],
     *,
     begun: bool,
+    standings: Callable[[int], DraftStandings | None] | None = None,
 ) -> LeaguePicks:
     """The rookie picks each team of a dynasty league has, read from Sleeper.
 
-    `names` is every team's name by its roster's number. An answer that cannot be read stops
-    the report, as it does for the rosters: a team's picks left out without a word would look
-    as if it had none.
+    `names` is every team's name by its roster's number. `standings` gives, for a draft's
+    season, where its picks are likely to fall, or None where it cannot tell: it is asked only
+    about the next draft, and only while that draft's order is not set. An answer that cannot
+    be read stops the report, as it does for the rosters: a team's picks left out without a
+    word would look as if it had none.
     """
     drafts = client.drafts(league.league_id)
     upcoming = next_draft(league, drafts, begun=begun)
@@ -360,7 +446,14 @@ def league_picks(
         upcoming = NextDraft(upcoming.season, client.draft(upcoming.draft.draft_id))
     made = _picks_made(client, upcoming.draft)
     traded = client.traded_picks(league.league_id)
-    picks = picks_to_come(upcoming, rounds, names, traded, made)
+    likely = None
+    if standings is not None and not _columns(upcoming.draft):
+        likely = standings(upcoming.season)
+    if likely is not None:
+        # A draft Sleeper does not list yet is taken to go as the league's latest rookie draft.
+        draft = upcoming.draft or _latest_short(drafts)
+        likely = replace(likely, snake=draft is not None and draft.type == SNAKE_DRAFT)
+    picks = picks_to_come(upcoming, rounds, names, traded, made, standings=likely)
     auctions = _auctions({pick.season for pick in picks}, upcoming, drafts)
     if auctions:
         missing.append(_auction(auctions))

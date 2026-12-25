@@ -13,7 +13,13 @@ from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, optimizer, same_game, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import AnyPromotion
-from sportstools.promos.optimizer import PARLAY_POOL, Recommendation, position, recommend
+from sportstools.promos.optimizer import (
+    PARLAY_POOL,
+    Recommendation,
+    loggable,
+    position,
+    recommend,
+)
 from tests.promos.builders import (
     KICKOFF,
     NOW,
@@ -1917,3 +1923,19 @@ def test_why_an_early_win_has_no_hedge_counts_only_the_sports_it_is_valued_in() 
     assert recommendation.no_hedge == (
         "No hedge: your Pennsylvania markets list has none of these markets at DraftKings."
     )
+
+
+@pytest.mark.parametrize(
+    ("decimal", "offered"),
+    [
+        # +100,000 and -100,000 themselves, which the bet log takes.
+        (1001.0, True),
+        (1.001, True),
+        # Past them, which it refuses as a typo, so the optimizer offers no such bet.
+        (1001.5, False),
+        (1.0009, False),
+        (1.91, True),
+    ],
+)
+def test_a_bet_is_offered_only_at_odds_the_bet_log_takes(decimal: float, offered: bool) -> None:
+    assert loggable(decimal) is offered

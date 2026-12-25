@@ -76,9 +76,11 @@ _SCHEMA = (
     # was sent a week's lineup alerts with no game is kept by a digest of its endpoint, never
     # the endpoint, which is a capability URL, and so is one owed a notification or a digest
     # its push service could not take, whose tag is taken out once it has it, and one whose
-    # push service asked to be left until a time, with the time, the latest alone. The
-    # alerts each lineup notification held are kept by its tag and each alert's, so one sent
-    # anew under that tag holds them too.
+    # push service asked to be sent nothing before a time, with the time, the latest alone:
+    # that tag names no week, so the wait holds into the next, and both watches keep to it,
+    # as `digest --send` and the web app's test do, which keep theirs there too.
+    # The alerts each lineup notification held are kept by its tag and each alert's, so one
+    # sent anew under that tag holds them too.
     """
     CREATE TABLE IF NOT EXISTS push_sent (
         tag TEXT PRIMARY KEY,
@@ -226,6 +228,19 @@ class Store:
                 (len(prefix), prefix),
             ).fetchall()
         return [str(row[0]) for row in rows]
+
+    def sent_times(self, prefix: str) -> dict[str, datetime]:
+        """When each notification kept as sent whose tag begins with `prefix` was sent, by
+        its tag: for a wait, when the push service asked for it."""
+        if not self.path.exists():
+            return {}
+        with self._open() as connection:
+            rows = connection.execute(
+                # A prefix, letter for letter, as in `sent_tags`.
+                "SELECT tag, sent FROM push_sent WHERE substr(tag, 1, ?) = ? ORDER BY tag",
+                (len(prefix), prefix),
+            ).fetchall()
+        return {str(tag): datetime.fromtimestamp(int(sent), UTC) for tag, sent in rows}
 
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:

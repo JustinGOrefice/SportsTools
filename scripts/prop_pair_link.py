@@ -31,7 +31,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import combinations
 
-from prop_link import MARKETS, MIN_OTHER_GAMES, Market, Row, _games, _line, latent
+from prop_link import MARKETS, MIN_OTHER_GAMES, Market, Row, _games, _line, latent, team_name
 
 from sportstools.promos.same_game import latent_joint
 
@@ -88,7 +88,12 @@ def _props(
             continue
         found.append(
             Prop(
-                season, str(row["game_id"]), str(row["team"]), player, number, values[index] > line
+                season,
+                str(row["game_id"]),
+                team_name(row["team"]),
+                player,
+                number,
+                values[index] > line,
             )
         )
     return found

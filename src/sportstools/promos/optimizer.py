@@ -21,6 +21,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import combinations, permutations, product
 
+from sportstools.bets.models import LONGEST_ODDS
 from sportstools.odds.consensus import (
     MAX_ESTIMATE_GAP,
     BookChance,
@@ -94,6 +95,18 @@ TOO_FAR = (
 
 # What a promotion is told when nothing fits its limits.
 NO_FIT = "No current market fits this promotion's limits."
+# The longest and the shortest price a recommended bet can have, as decimal odds. The bet log
+# refuses odds past -100,000 or +100,000 as a typo (`LONGEST_ODDS`), so a bet past them could
+# not be logged once it was placed. The owner chose on 2026-12-25 that the optimizer leaves
+# such bets out: a parlay is held to the longest as to a promotion's own `max_odds`, and a
+# leg or a hedge past either is not offered.
+LONGEST_PRICE = 1.0 + LONGEST_ODDS / 100.0
+SHORTEST_PRICE = 1.0 + 100.0 / LONGEST_ODDS
+# What a parlay promotion says when every parlay of the legs it asks for is past the longest.
+TOO_LONG_TO_LOG = (
+    "Every parlay of {legs} legs here pays more than +100,000, the longest odds the bet log "
+    "takes, so none is recommended."
+)
 # What it is told in place of that when same-game parlays to look up are all that fits.
 ONLY_SAME_GAME = "Only the same-game parlays below fit this promotion's limits."
 
@@ -642,11 +655,17 @@ def _legs(
                 if market.key in props:
                     key = replace(key, market=family(market.key))
                 chance = chances.get(key)
-                if chance is not None:
+                if chance is not None and loggable(outcome.price):
                     legs.append(
                         Leg(event, promotion.book, market.key, outcome, market.updated, chance)
                     )
     return sorted(legs, key=_order)
+
+
+def loggable(price: float) -> bool:
+    """Whether a bet at this price, as decimal odds, is one the bet log takes
+    (`LONGEST_PRICE`)."""
+    return SHORTEST_PRICE <= price <= LONGEST_PRICE
 
 
 def _order(leg: Leg) -> tuple[datetime, str, str, str, float]:
@@ -1004,7 +1023,7 @@ def _boosted_hedge(
         ):
             continue
         other = opposite(quote.market, quote.outcome)
-        if other is None:
+        if other is None or not loggable(other.price):
             continue
         hedge = played.hedge(other.price)
         both = (
@@ -1041,7 +1060,11 @@ def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = No
         ):
             continue
         for outcome in market.outcomes:
-            if _same_bet(outcome, wanted) and (found is None or outcome.price > found[1].price):
+            if (
+                _same_bet(outcome, wanted)
+                and loggable(outcome.price)
+                and (found is None or outcome.price > found[1].price)
+            ):
                 found = (market, outcome)
     if found is None:
         return None
@@ -1089,7 +1112,9 @@ def _parlay_recommendation(
     each was worth.
     """
     if isinstance(promotion, ParlayInsurance):
-        return Recommendation(promotion, _best_parlay(promotion, legs, promotion.legs))
+        return _or_too_long(
+            promotion, legs, promotion.legs, _best_parlay(promotion, legs, promotion.legs)
+        )
     # A parlay boost also lists same-game parlays to look up at the book, unless it is for
     # parlays across games alone.
     same_game = _same_game(promotion, legs, players)
@@ -1101,17 +1126,44 @@ def _parlay_recommendation(
         return Recommendation(promotion, remarks=(NO_SAME_GAME, *fewer))
     if not promotion.open_ended:
         ((count, _),) = promotion.schedule
-        return Recommendation(promotion, _best_parlay(promotion, legs, count), same_game=same_game)
+        found_one = _or_too_long(promotion, legs, count, _best_parlay(promotion, legs, count))
+        return replace(found_one, same_game=same_game)
     tried = [(count, _best_parlay(promotion, legs, count)) for count, _ in promotion.schedule]
     found = [option for _, option in tried if option is not None]
     if not found:
-        return Recommendation(promotion, same_game=same_game)
+        fewest = min(count for count, _ in promotion.schedule)
+        return replace(_or_too_long(promotion, legs, fewest, None), same_game=same_game)
     # The fewest legs win a tie: a shorter parlay is less to get right.
     best = max(found, key=lambda option: option.expected_value)
     by_legs = tuple(
         (count, None if option is None else option.expected_value) for count, option in tried
     )
     return Recommendation(promotion, best, by_legs=by_legs, same_game=same_game)
+
+
+def _or_too_long(
+    promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg], count: int, option: Option | None
+) -> Recommendation:
+    """The recommendation of `option`, the best parlay of `count` legs, or, when there is none
+    because even the shortest parlay of that many is past the longest odds the bet log takes
+    (`LONGEST_PRICE`), none with a remark that says so."""
+    if option is not None or not _too_long(promotion, legs, count):
+        return Recommendation(promotion, option)
+    return Recommendation(promotion, remarks=(TOO_LONG_TO_LOG.format(legs=count),))
+
+
+def _too_long(promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg], count: int) -> bool:
+    """Whether the shortest parlay of `count` legs, one from each game, at the promotion's
+    shortest leg or longer, pays more than the bet log takes."""
+    floor = promotion.min_leg_price
+    shortest: dict[str, float] = {}
+    for leg in legs:
+        if floor is None or leg.price >= floor:
+            game = leg.event.event_id
+            shortest[game] = min(leg.price, shortest.get(game, leg.price))
+    if len(shortest) < count:
+        return False
+    return math.prod(sorted(shortest.values())[:count]) > LONGEST_PRICE
 
 
 def _same_game(
@@ -1314,7 +1366,8 @@ def _candidate(promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg]) ->
 
 
 def _outside(promotion: ParlayBoost | ParlayInsurance, price: float) -> float:
-    low, high = promotion.min_price, promotion.max_price
+    low = promotion.min_price
+    high = LONGEST_PRICE if promotion.max_price is None else min(promotion.max_price, LONGEST_PRICE)
     if low is not None and price < low:
         return math.log(low / price)
     if high is not None and price > high:

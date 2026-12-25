@@ -56,7 +56,7 @@ def test_a_trade_shows_what_it_does_for_both_teams(
         "  You get Wire Wonder (WR, DET).",
         "  Worth making: it clearly adds points to your lineups.",
         "",
-        "  For you: +1.9 points, 67% to add points.",
+        "  For you: +2.2 points, 69% to add points.",
         (
             "    - Week 15: +3.8. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL), "
             "Flex Option (WR, GB) [Questionable]."
@@ -69,8 +69,8 @@ def test_a_trade_shows_what_it_does_for_both_teams(
         # Wire Wonder sits on the bench in week 16, where he fills in for a receiver who
         # misses.
         (
-            "    - Cover for injuries (+0.5): after the trade your lineups are expected to lose "
-            "0.5 points less over these weeks to starters who miss a game after this week, at "
+            "    - Cover for injuries (+0.8): after the trade your lineups are expected to lose "
+            "0.8 points less over these weeks to starters who miss a game after this week, at "
             "the chance that one does: 6% in week 16, rising to 9% by week 17. The figures "
             "count it."
         ),
@@ -118,12 +118,13 @@ def test_a_team_that_gets_more_players_than_it_can_hold_drops_one(
 
     assert code == 0
     out = capsys.readouterr().out
-    # Tad Ender has no slot of his own, and Last Man would start in week 16.
+    # Tad Ender has no slot of his own, and Last Man would start in week 16. Tad Ender
+    # costs a little only as the one who would fill in when two players miss.
     assert (
-        "    - Drop Tad Ender (TE, DET) to make room. Losing him costs your lineups nothing "
+        "    - Drop Tad Ender (TE, DET) to make room. Losing him costs your lineups 0.4 points "
         "over these weeks, which the figures count; nobody costs less."
     ) in out
-    assert "  For you: +18.2 points, >99% to add points." in out
+    assert "  For you: +18.1 points, >99% to add points." in out
     # The rival had open spots already, so the spot it frees counts no pickup.
     assert "    - The trade frees a roster spot. They have 5 open already" in out
 
@@ -172,7 +173,7 @@ def test_a_dynasty_trade_counts_the_next_seasons(
 
     assert code == 0
     out = capsys.readouterr().out
-    assert "  For you: +1.9 points, 67% to add points; +" in out
+    assert "  For you: +2.2 points, 69% to add points; +" in out
     assert "  Value above a replacement player                    Value    Later    Total" in out
     assert dynasty_note(2) in out
 

@@ -52,8 +52,9 @@ class Baseline:
     It is a `ProjectionSource`.
     """
 
-    # How much wider its spreads are than its typical past miss.
+    # How much wider its spreads are than its typical past miss, whatever a catch scores.
     spread_scale = BASELINE_SPREAD_SCALE
+    full_point_spread_scale = BASELINE_SPREAD_SCALE
 
     def __init__(self, dataset: Dataset, config: BaselineConfig | None = None) -> None:
         self.dataset = dataset

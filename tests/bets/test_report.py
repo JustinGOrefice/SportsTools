@@ -295,6 +295,28 @@ def test_a_boosted_bonus_bet_counts_its_boost_on_what_a_win_pays_without_the_sta
     assert "The boosts paid +50.0% more on average." in render_report([boosted, unread], NOW)
 
 
+def test_a_bet_at_odds_that_pay_next_to_nothing_is_listed_and_reported() -> None:
+    # A slip such as -1e18 for the odds, with a closing fair chance, in a log from before odds
+    # typed in were held to a limit, which the log still reads.
+    slip = {"odds": -1e18, **closed(closing_fair=0.5)}
+    bets = [
+        bet(**slip),
+        settled("won", id=2, bonus_bet=True, **slip),
+        # A bonus bet with no close still has its chance worked out from its own price.
+        settled("lost", id=3, bonus_bet=True, odds=-1e18),
+    ]
+    start = "Closing line: -6.5 at -110, seen 20 min before kickoff. Your price pays 47.6% less"
+
+    listed = render_list(bets, NOW)
+    report = render_report(bets, EVENING)
+
+    assert f"    {start}, an edge of -50.0% at the closing fair chance." in listed
+    assert (
+        f"    {start}. The bonus bet was worth 0% of face value at the closing fair chance."
+    ) in listed
+    assert "  Worth at the closing fair chance: 0% of face value (1 bet)." in report
+
+
 def test_the_list_shows_every_bet_newest_first() -> None:
     bets = [
         settled("won", **closed(odds=100)),

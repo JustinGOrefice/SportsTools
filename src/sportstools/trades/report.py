@@ -26,10 +26,12 @@ from sportstools.trades.analysis import (
 from sportstools.values.pick_report import TRADE_NOTES, range_lines
 from sportstools.values.picks import PickValue
 from sportstools.values.report import (
+    DRAFTED_NOTE,
     UNSIGNED_NOTE,
     estimates_note,
     named,
     seasons_label,
+    valued_name,
     why_unvalued,
 )
 from sportstools.values.worth import Ended
@@ -54,12 +56,13 @@ _LEFT_OUT = (
 _COVER = (
     "In each week after this one, a quarterback, running back, receiver or tight end in a "
     "team's lineup misses his game about 1 time in 18 a week ahead and about 1 in 4 three "
-    "months ahead, whatever the reason, as measured on past seasons. The bench fills in for "
+    "months ahead, and a kicker about 1 in 70 and 1 in 8, whatever the reason, as measured "
+    "on past seasons. The bench fills in for "
     "him, and a trade's points count what each team's lineups are then expected to lose, as "
     "`sportstools waivers` counts it. So sending away a team's only backup at a position "
-    "costs points, and a drop who would fill in costs his worth as cover. Two starters "
-    "missing the same week are counted one at a time, and kickers, defenses and defensive "
-    "players are not counted as cover."
+    "costs points, and a drop who would fill in costs his worth as cover. Two players "
+    "missing the same week are counted too. A defense always plays, and defensive players "
+    "are not counted as cover."
 )
 
 _HOW = (
@@ -374,9 +377,10 @@ def _freed_lines(side: Side, analysis: TradeAnalysis, *, yours: bool) -> list[st
 def _value_cells(label: str, player: Traded, analysis: TradeAnalysis) -> list[str]:
     value = player.value
     later = "-" if value is None or value.later is None else f"{value.later:+.1f}"
+    name = named(player.outlook) if value is None else valued_name(value)
     if analysis.ended is not None:
-        return [label, named(player.outlook), later]
-    cells = [label, named(player.outlook), "-" if value is None else f"{value.value:+.1f}"]
+        return [label, name, later]
+    cells = [label, name, "-" if value is None else f"{value.value:+.1f}"]
     if analysis.counts_later:
         cells += [later, "-" if value is None else f"{value.total:+.1f}"]
     return cells
@@ -460,11 +464,20 @@ def _names_unsigned(analysis: TradeAnalysis) -> bool:
     return any(outlook.unsigned for outlook in shown)
 
 
+def _names_drafted(analysis: TradeAnalysis) -> bool:
+    """Whether a player in the trade is a rookie who counts his pick."""
+    sides = (analysis.yours, analysis.theirs)
+    traded = [player for side in sides for player in (*side.gives, *side.gets)]
+    return any(player.value is not None and player.value.drafted for player in traded)
+
+
 def notes_for(report: TradeReport, places: Places) -> list[str]:
     """The notes, with how the league counts the seasons after this one, and the backtest
     named as `places` names it."""
     analysis = report.analysis
     extra = [UNSIGNED_NOTE] if _names_unsigned(analysis) else []
+    if _names_drafted(analysis):
+        extra.append(DRAFTED_NOTE)
     extra += TRADE_NOTES if analysis.yours.picks else ()
     if analysis.ended is not None:
         how = ended_note(analysis.ended, analysis.later_cap)

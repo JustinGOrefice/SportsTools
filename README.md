@@ -80,9 +80,18 @@ They look at week 1 of the next season once Sleeper's leagues have moved on to i
 schedule is out and you have a league in it. From when Sleeper's leagues have moved on until
 you have one in the new season, `leagues`, `lineup` and `review` say that you have none in it:
 `--season 2026` shows the last one. The commands tell this from the season type Sleeper gives,
-not from its week number, which counts the preseason's own weeks in August and could be any
+not from its week number, which may count the preseason's own weeks in August and could be any
 number after week 18. A dynasty league's `values` and `trade` go on in place of this answer,
-and count [the seasons to come](#between-seasons).
+and count [the seasons to come](#between-seasons). So does its `waivers`, which says when
+[moves open again](#waivers).
+
+Sleeper's documentation lists three season types, pre, regular and post. The commands read any
+other type through the schedule, so any other word Sleeper uses between seasons gets the same
+answer. They do take it that Sleeper says regular, with a week from 1 to 18, only from the
+regular season's week 1 until it leaves week 18, pre only while the next season, its own or its
+leagues', has its schedule out and has yet to begin, and post only while the season it gives is
+the one just played. The player-list watch takes the word between seasons to be "off". Neither
+that word nor how its week counts in the preseason is documented or has been seen yet.
 
 ## Sleeper
 
@@ -174,22 +183,24 @@ uv run sportstools start-sit --source baseline
 - **Blend.** The result is four parts model to one part baseline. Kickers, and the
   statistics the model leaves alone, such as fumbles, keep the baseline's figures.
 - **What it leaves out.** A questionable player's teammates get nothing from him. It does
-  not use player prop lines, which need a paid odds plan.
+  not use player prop lines. The free odds plan returns the current ones, one game at a
+  time, but checking them against past seasons needs past prop lines, which are on paid
+  plans only and start in May 2023.
 
 Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the 2020 to
 2026 seasons it missed by less than the baseline and its lineups scored more, which is why
 it is the default (ROADMAP.md, Phase 7). `sportstools backtest --compare` scores it beside
 the baseline on the same players and weeks: see [Backtest](#backtest). Each source's +/-
-figures are measured from its own past misses and widened by its own spread setting, 0.99
-for the model and 1.06 for the baseline, and the backtest says whether that setting still
-fits.
+figures are measured from its own past misses and widened by its own spread setting: 0.99
+for the model, or 1.03 for a player whose catch scores a full point in your league, and
+1.06 for the baseline. The backtest says whether a setting still fits.
 
 The statistics and schedules come from [nflverse](https://github.com/nflverse), which
 publishes them under [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/main/LICENSE.md),
 and are read with [nflreadpy](https://pypi.org/project/nflreadpy/). The table that links
 nflverse players to Sleeper's comes from
 [DynastyProcess](https://github.com/dynastyprocess/data). The usage model also reads
-nflverse's snap counts, which start in 2012, and nflverse's table of players to match
+nflverse's snap counts, which start in 2013, and nflverse's table of players to match
 them, and nflverse's injury reports, which start in 2009. A past week counts the players
 its report listed as out or doubtful before kickoff. The waiver targets read nflverse's
 weekly rosters for this season, to know which week each player on injured reserve went on
@@ -254,7 +265,9 @@ committed or posted anywhere.
   [backtest](#backtest) found no link between them. A call within 5 percentage points of
   50% is a coin flip, and the report says so. The +/-
   figures hold the usage model's spread setting, 0.99, which the [backtest](#backtest) of
-  the 2013 to 2026 seasons fitted best. The confidence figures are estimates. The backtest checks them against past
+  the 2013 to 2026 seasons fitted best on 2026-12-17, or 1.03 for a player whose catch
+  scores a full point in your league. The confidence figures are
+  estimates. The backtest checks them against past
   seasons on made-up leagues, counting only players who went on to play and using each
   game's betting line as it stood near kickoff. It does not check them on your own
   rosters, and it does not check the waiver percentages or bids at all.
@@ -277,10 +290,12 @@ committed or posted anywhere.
   player stays in the running, with a warning and the player to start if he sits, but his
   projection for the next game is cut by 11%: players listed questionable before kickoff
   scored that much below their projections when they played, in 2013-2019 and in
-  2020-2026 alike. About 1 in 3 of them sat. The sit chance is not taken off, because you
-  can still start someone else once he is ruled inactive; on the 2020 to 2026 seasons
-  the 11% cut gave better calls whether or not you check, and taking the sit chance off
-  as well only helped when nobody checks. The reasons say how much was cut.
+  2020-2026 alike, though that run may have left out the Rams' players to 2015, the
+  Chargers' to 2016 and the Raiders' to 2019 (ROADMAP.md, Phase 7). About 1 in 3 of them
+  sat. The sit chance is not taken off, because you can still start someone else once he
+  is ruled inactive; on the 2020 to 2026 seasons the 11% cut gave better calls whether or
+  not you check, and taking the sit chance off as well only helped when nobody checks. The
+  reasons say how much was cut.
 - A starter with no projection, such as a team defence, is left where you have him.
   Players on your reserve and taxi lists are not considered.
 - A team whose lineup decides nothing this week gets no calls, only the reason, in the
@@ -395,37 +410,46 @@ Sent to 1 device.
   all along.
 - A device that turns notifications on in the middle of a week, after its alerts with no
   game went out, gets those still found at the next check, or at the next try of a round
-  while a device is owed a notification, as below: one notification titled for the week,
-  held until the week's last kickoff, and sent to it alone. One fixed since is left out, the
-  devices that had them get nothing more, and an alert with no game found later goes to
-  every device, as above. The check's line shows that notification after the round's own, if
-  any, as "the alerts with no game found earlier this week, for 1 device not known to have
-  had them". A device counts as having had them once a check's notification of new alerts with
-  no game, or this one, went to it, whether its push service took it or not: one that could
-  not is sent it again, as below. So a device gets each of the week's alerts with no game
-  once, though one turned on since, at a check that finds a new one, gets two notifications
-  titled for the week: the new one, which goes to every device, and those found earlier.
-  Turning notifications off and on again gives a device a new address at its push service,
-  so it counts as a new device. A device turned on after the week's last check, such as
-  during Monday night's game, gets nothing more that week, since nothing more is checked:
-  the Alerts page has them, and from the next week it gets the alerts as every device does.
+  while a device is owed a notification, as below, but not at a try between rounds: one
+  notification titled for the week, held until the week's last kickoff, and sent to it
+  alone. One fixed since is left out, the devices that had them get nothing more, and an
+  alert with no game found later goes to every device, as above. The check's line shows that
+  notification after the round's own, if any, as "the alerts with no game found earlier this
+  week, for 1 device not known to have had them". A device counts as having had them once a
+  check's notification of new alerts with no game, or this one, went to it, whether its push
+  service took it or not: one that could not is sent it again, as below. So a device gets
+  each of the week's alerts with no game once, though one turned on since, at a check that
+  finds a new one, gets two notifications titled for the week: the new one, which goes to
+  every device, and those found earlier. Turning notifications off and on again gives a
+  device a new address at its push service, so it counts as a new device. A device turned on
+  after the week's last check and its tries, such as during Monday night's game, gets
+  nothing more that week: the Alerts page has them, and from the next week it gets the
+  alerts as every device does.
 - When a device's push service cannot take a notification, as when it answers with an error
-  or cannot be reached, the device is sent it again at the next try, 5 minutes later, to it
-  alone, or with the devices that missed the same, as the owner chose on 2026-12-22. The
-  copy has the same tag, and the same title but for the count when an alert was fixed since,
-  so on the phone it takes the place of the first if that came after all, and is held until
-  the same time. An alert fixed since is left out, and a notification whose alerts are all
-  fixed is not sent again. A notification of alerts with a game is tried until the round's
-  first kickoff, and one with no game, of use all week, at each try of the round and then at
-  each later check and its tries, until the week's last kickoff. The devices that had it get
-  nothing more, and a device that turned notifications off is not sent it again, nor
-  anything more at that try. Each try's line says what went to how many devices and why some
-  did not, then "Tried again for 1 device in 5 minutes.", "Tried again for 1 device at the
-  next check." or, with no try left, "Not sent to 1 device before this kickoff." or "Not
-  sent to 1 device, since no check is left this week." A copy's line begins "again, for 1
-  device whose push service could not take it:". While the devices cannot be read, the line
-  shows each copy as not sent, and while the lineups cannot be read, it says "What 1 device
-  is owed is tried again in 5 minutes." when the round itself is not tried again then.
+  or cannot be reached, the device is sent it again at the next try, 5 minutes later, or
+  sooner when a round's check or another device's wait comes first, to it alone, or with the
+  devices that missed the same, as the owner chose on 2026-12-22. The copy has the same tag,
+  and the same title but for the count when an alert was fixed since, so on the phone it
+  takes the place of the first if that came after all, and is held until the same time. An
+  alert fixed since is left out, and a notification whose alerts are all fixed is not sent
+  again. A notification of alerts with a game is tried until the round's first kickoff, and
+  one with no game, of use all week, the one for a device turned on since among them, every
+  5 minutes until the week's last kickoff, between rounds too. Such a try between rounds
+  reads the lineups from Sleeper and sends what devices are owed, but none of a round's own
+  notifications, which wait for its check, and not the alerts with no game to a device
+  turned on since that was never sent them; its line names the next kickoff, as "Checked at
+  Mon Dec 21, 9:00 AM EST, before the kickoff at Mon Dec 21, 8:15 PM EST:". A try after a
+  round's check and before its first kickoff is a try of that round, and its line names that
+  kickoff. The devices that had it get nothing more, and a device that turned notifications
+  off is not sent it again, nor anything more at that try. Each try's line says what went to
+  how many devices and why some did not, then "Tried again for 1 device in 5 minutes.", or,
+  when the next try comes sooner, as a round's check, "Tried again for 1 device at Sun Dec
+  20, 12:00 PM EST.", or, with no try left, "Not sent to 1 device before this kickoff.", or
+  "Not sent to 1 device before the week's last kickoff." when the line names an earlier
+  kickoff. A copy's line begins "again, for 1 device whose push service could not take it:".
+  While the devices cannot be read, the line shows each copy as not sent, and while the
+  lineups cannot be read, it says "What 1 device is owed is tried again in 5 minutes." when
+  the round itself is not tried again then.
 - What sending again cannot change is not sent again, as the owner chose on 2026-12-22. A
   push service that answers HTTP 400 (it could not read the request), 401 (it refused the
   request's signature, which this sender always makes), 403 (the key is not the one the
@@ -436,31 +460,69 @@ Sent to 1 device.
   counts as having had the week's alerts with no game, so it is not caught up, and a new
   notification still goes to it.
 - A push service that answers HTTP 429 takes no more for now, and one that answers 503 with
-  a `Retry-After` asks the same, as the owner chose on 2026-12-22: the device is owed it
-  still, but is sent no copy of what it is owed before the time its `Retry-After` asks for,
-  in seconds or as a date, at most a week, counted from its answer and rounded up to a try,
-  or before the next try when a 429 asks for none. A 503 with no `Retry-After` is a failure
-  like any other, tried again at the next try, and holds back none of the device's other
-  copies. When a push service asks for two waits, the latest holds, shorter or longer, as
-  the owner chose on 2026-12-22, and the store keeps that one alone, so a watch started
-  again keeps to it too; a 429 that asks for no time leaves a longer wait it asked for
-  before as it is. The line says "Tried again for 1 device at Sun Dec 20, 12:15 PM EST, as
-  its push service asked.", or, for an alert with no game held past the round, "Tried again
-  for 1 device at the first check from Thu Dec 17, 9:15 PM EST, as its push service
-  asked.", or, past what it is of use for, "Not sent to 1 device before this kickoff." or
-  "Not sent to 1 device, since its push service asked to wait past the week's last
-  kickoff." Each says what comes of it once every notification of the try has gone, so a
-  later wait at the same try is in it. A later try's line that sends it nothing says "What
-  1 device is owed is tried again at Sun Dec 20, 12:15 PM EST, as its push service asked."
-  The other devices' tries go on as before.
-- While a push service has asked the watch to wait, only the copies of what the device is
-  owed wait: a new notification still goes to it, as to every device, and so do the alerts
-  with no game found earlier this week, for a device turned on since, as the owner chose on
-  2026-12-22. So a 429 on Sunday at noon holds back no alert of the late games.
+  a `Retry-After` asks the same, as the owner chose on 2026-12-22. So does a 406 with a
+  `Retry-After`, as Claude chose: Microsoft's page on its push service's answers, written for Windows apps,
+  gives a 406 to a sender past its throttle limit, and says to send again after the
+  `Retry-After`. The device is owed it still, but is sent nothing, as below, before the time
+  its `Retry-After` asks for, in seconds or as a date, at most a year, counted from its
+  answer and rounded up to a try, or before the next try when a 429 asks for none. A 503 or
+  406 with no `Retry-After` is a failure like any other, tried again at the next try, and
+  holds back nothing else from the device. When a push service asks for two waits, which can
+  now happen only when two sends go to the device at about the same time, such as the lineup
+  alerts and the digest, the one kept last holds, shorter or longer, as the latest does by
+  the owner's choice of 2026-12-22, and the store keeps it alone, so both watches, and a
+  watch started again, keep to it; a 429 that asks for no time leaves a later wait kept as
+  it is, as the owner kept on 2026-12-23. Each watch reads the waits as it sends, so a
+  shorter one kept after its own is kept to from its next try: the lineup alerts try a
+  device that waits when the wait they knew ends, unless a round's check, or a copy to
+  another device, comes sooner, and the digest watch tries its copy no sooner than its own
+  push service asked. The line says "Tried again for 1 device at Sun Dec 20, 12:15 PM EST,
+  as its push service asked.", even for an alert with no game held past the round, which is
+  tried then, between rounds, or, past what it is of use for, "Not sent to 1 device, since
+  its push service asked to wait past this kickoff." or "Not sent to 1 device, since its
+  push service asked to wait past the week's last kickoff." Each says what comes of it once
+  every notification of the try has gone. A later try's line that sends it nothing says
+  "What 1 device is owed is tried again at Sun Dec 20, 12:15 PM EST, as its push service
+  asked." A round's check that comes first sends it nothing and does not put it off. The
+  other devices' tries go on as before.
+- While a push service has asked the watch to wait, the device is sent nothing before that
+  time, as the owner chose on 2026-12-23: no new round's notification, no alerts with no
+  game found earlier this week, and no copy. The weekly digest keeps to the same waits, as
+  below. RFC 8030, the web push standard, has a 429's `Retry-After` say how long the sender
+  "is requested to wait before it makes another request" to the device, and lets a push
+  service end subscriptions that get too many messages. Before, as the owner chose on
+  2026-12-22, only the copies of what the device was owed waited, and a new notification
+  still went to it. What it is held back from is owed to it, and goes once the wait ends,
+  if that is before the kickoff it is of use until: the round's first, the week's last for
+  alerts with no game, or the first for the digest. The line says "Held back from 1 device
+  until Sun Dec 20, 12:15 PM EST, as its push service asked.", or, when the wait ends past
+  that, "Not sent to 1 device, since its push service asked to wait past this kickoff." A
+  wait that ends by the next try, as one a 429 that asks for no time does, is not said to
+  be asked for, here or in the lines above: "Held back from 1 device until Sun Dec 20, 12:05
+  PM EST.", or "Not sent to 1 device before this kickoff." So a 429 on Sunday at noon that
+  asks to wait past the late kickoffs keeps their alerts from that device. The other devices
+  get them as before. The store keeps each device's latest wait for every week, not for the
+  week alone, so it holds into the next week, and after a restart of either watch.
+- `digest --send` and the web app's **Send a test** keep to the same waits, as the owner
+  chose on 2026-12-24. During a wait they send that device nothing, and say when the wait
+  ends: "Not sent: its push service asked to wait, and the wait ends at Sun Dec 20, 12:15 PM
+  EST." The other devices get it as before. A wait either is asked for, by a 429, or a 503
+  or 406 with a `Retry-After`, is kept where the watches keep theirs, so they keep to it
+  too: from the push service's answer, for as long as its `Retry-After` asks, or for 5
+  minutes, the time between a watch's tries, when a 429 asks for none, rounded up to the
+  minute. The line says "Nothing more is sent to 1 device until Sun Dec 20, 12:15 PM EST,
+  as its push service asked.", or, for a 429 with no time, "Nothing more is sent to 1
+  device until Sun Dec 20, 12:05 PM EST.", and nothing goes to the device before then, from
+  these or the watches: a wait that would end at 12:14:30 is kept to 12:15. A send held
+  back gives the time a wait ends rounded up to the minute, so a send at that time goes: a
+  wait a watch kept to 12:15:01 is given as 12:16. As with the watches, a wait kept takes
+  the place of the device's last, but for a 429 that asks for no time, which leaves a later
+  one as it is. Before, they sent at once and kept no wait they were asked for.
 - HTTP 404 and 410 mean the device turned notifications off. Any other answer, as a 5xx or a
-  406, and no answer, as when the push service cannot be reached or does not answer in time,
-  is tried again: what another 4xx means is each push service's own, and some pass, as
-  Microsoft's 406 for a sender it is holding back.
+  406 with no `Retry-After`, and no answer, as when the push service cannot be reached or
+  does not answer in time, is tried again: what another 4xx means is each push service's
+  own, and some pass, so one taken as final could lose an alert a later try would get
+  through.
 - The lineups are read from Sleeper again at each check. The injury statuses are as old as
   Sleeper's player list, which is fetched at most once a day. With `refresh --watch`
   running, as on the server, it is fetched at 11:40 AM each day, so the check before the
@@ -471,44 +533,46 @@ Sent to 1 device.
   tries again 5 minutes later, and every 5 minutes after until the round's kickoff, as the
   owner chose on 2026-12-22: any try that reads the lineups and the devices sends the
   round's alerts, as the first would have. Each such try's line says "Tried again in 5
-  minutes.", and the last before the kickoff's "Not tried again before this kickoff." What
-  a device is owed is tried at the same tries, or later if its push service asked. Of a
-  round's two notifications, the second waits for the next try when the first could not be
-  sent, or goes anyway if no try is left, and one that went is not sent again. Alerts with
-  no game that no try of the round could send are tried again before the next round, and
-  one found at a later check comes as a notification of its own, so it does not take the
-  place of one sent before. It takes no `--week` or `--season`, and it reads the week again
-  every 30 minutes, so it moves on to the next week by itself.
+  minutes.", and the last before the kickoff's "Not tried again before this kickoff." What a
+  device is owed is tried at the same tries, or later if its push service asked, and after
+  the kickoff, for alerts with no game, as above. Of a round's two notifications, the second
+  waits for the next try when the first could not be sent, or goes anyway if no try is left,
+  and one that went is not sent again. Alerts with no game that no try of the round could
+  send are tried again before the next round, and one found at a later check comes as a
+  notification of its own, so it does not take the place of one sent before. It takes no
+  `--week` or `--season`, and it reads the week again every 30 minutes, so it moves on to
+  the next week by itself.
 - Once the regular season is over it says so in one line, sends nothing and reads the week
   again every 30 minutes until there is a week 1 of the next season to watch.
 - The store keeps what reached a device or is owed to one: each alert, each round once its
   check sent something that did, and, for the week, each device that was sent its alerts
   with no game, each notification a device is owed until it has it, the alerts each
-  notification held, by its tag, and how long a device's push service last asked to be
-  left, by a digest of the device's address at its push service, never the address. So a
-  watch started again, as a deploy does, sends no device an alert with no game it was kept
-  as having had, and no round's notification twice, and sends a device what it is owed, to
-  it alone, at its next try or check, no sooner than its push service last asked, unless
-  what was sent could not be kept. A starter who is still flagged is sent again before his
-  own game all the same, as above. What reached no device and is owed to none is not kept,
-  as with the digest, so a round that sent nothing, or nothing that reached a device, is
-  checked again by a watch started before its kickoff, which sends only what no device has
-  got. An alert with no game that reached no device, as when none had notifications on, is
-  kept once a device turned on since gets it. A watch started between a round's tries
-  checks it at once. When what was sent cannot be kept, the line it prints says so, and it
-  is kept at the next check that can. The alerts each notification held, and then what a
-  device is owed, are kept before the round and the devices, so a store that fails between
-  them leaves the watch started again to send a notification twice, not to lose it or a
-  line of it. A round's notification sent anew under the same tag, as by a watch started
-  again after the store could not keep the round, holds every alert still found that the
-  first held, those kept as sent too, as the owner chose on 2026-12-22, so on a phone that
-  had the first it takes no line away. The notification for a device that has not had the
-  week's alerts with no game does the same. So one sent anew under a tag settles what a
+  notification held, by its tag, and, for every week, how long a device's push service last
+  asked to be sent nothing, by a digest of the device's address at its push service, never
+  the address. So a watch started again, as a deploy does, sends no device an alert with no
+  game it was kept as having had, and no round's notification twice, and sends a device what
+  it is owed, to it alone, at its next try or check, no sooner than its push service last
+  asked, unless what was sent could not be kept. A starter who is still flagged is sent
+  again before his own game all the same, as above. What reached no device and is owed to
+  none is not kept, as with the digest, so a round that sent nothing, or nothing that
+  reached a device, is checked again by a watch started before its kickoff, which sends only
+  what no device has got. An alert with no game that reached no device, as when none had
+  notifications on, is kept once a device turned on since gets it. A watch started between a
+  round's tries checks it at once, and one started while a device is owed something tries at
+  once, between rounds too. When what was sent cannot be kept, the line it prints says so,
+  and it is kept at the next check that can. The alerts each notification held, and then
+  what a device is owed, are kept before the round and the devices, so a store that fails
+  between them leaves the watch started again to send a notification twice, not to lose it
+  or a line of it. A round's notification sent anew under the same tag, as by a watch
+  started again after the store could not keep the round, holds every alert still found that
+  the first held, those kept as sent too, as the owner chose on 2026-12-22, so on a phone
+  that had the first it takes no line away. The notification for a device that has not had
+  the week's alerts with no game does the same. So one sent anew under a tag settles what a
   device was owed under it, and the device gets no older copy after it. While the store
-  cannot be read, a round due then is checked and printed but not sent, since what was
-  sent before cannot be known, and tried again 5 minutes later, as when the devices cannot
-  be read. While the devices cannot be read, the line says so, one turned on since waits
-  for the next check, and one owed a notification for the next try.
+  cannot be read, a round due then is checked and printed but not sent, since what was sent
+  before cannot be known, and tried again 5 minutes later, as when the devices cannot be
+  read. While the devices cannot be read, the line says so, one turned on since waits for
+  the next check, and one owed a notification for the next try.
 - Without a key for notifications it only prints what it would send, and leaves the store
   alone, so one that cannot be read holds nothing back.
 
@@ -522,10 +586,11 @@ To turn the notifications on:
    with each notification, so they can reach you about them, and Apple's may refuse
    notifications without one. Then start the service again.
 2. On each device, open the web app's Settings and press **Turn on notifications on this
-   device**, then allow them. **Send a test** sends one at once, and **Turn off** stops
-   them on that device. A device turned on in the middle of a week gets that week's alerts
-   with no game at the next check, as above. The device is kept in the SQLite file
-   described under [Backtest](#backtest), so the service needs its data directory.
+   device**, then allow them. **Send a test** sends one at once, unless the device's push
+   service asked to wait, as above, and **Turn off** stops them on that device. A device
+   turned on in the middle of a week gets that week's alerts with no game at the next check,
+   as above. The device is kept in the SQLite file described under [Backtest](#backtest), so
+   the service needs its data directory.
 
 An Android phone gets them in Chrome, as tried on 2026-12-21. An iPhone or iPad gets them
 only from the app added to the home screen, from iOS 16.4: install it as under
@@ -568,7 +633,8 @@ Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon
   fetch the list as they did before.
 - When Sleeper cannot give the list, it tries again 5 minutes later, three times, the last at
   11:55, before the alerts' check, and then every 30 minutes. While Sleeper says it is the
-  offseason, it fetches nothing, and asks again each day at 11:40.
+  offseason (taken to be the season type "off", which its documentation does not list), it
+  fetches nothing, and asks again each day at 11:40.
 - It keeps the list as Sleeper sent it, checked but not read into players, so it takes
   little memory.
 - Whether Sleeper's list shows the inactives by 11:40 has not been checked yet.
@@ -602,8 +668,11 @@ Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your li
   are out, it says before the leagues that the projections rest on last season's games.
 - It looks from the week it is now, as `playoffs` does, so it takes no `--week`. `--league`
   and `--source` work as on the other commands.
-- `--send` also sends it, once, to each device with notifications turned on. A tap opens
-  the Leagues page.
+- `--send` also sends it, once, to each device with notifications turned on, but not to one
+  whose push service asked to wait, by a time still to come: the line says when its wait
+  ends. A wait `--send` is asked for is kept for the watches, as
+  [Lineup alerts](#on-your-phone-before-each-round-of-kickoffs) says. A tap opens the
+  Leagues page.
 
 ### On your phone, before each week's first game
 
@@ -637,42 +706,60 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   season is over it says so in one line and waits for the next one, as that watch does.
 - The SQLite store in the data directory keeps which weeks' digests reached a device, and
   each device a week's digest is owed to, until it has it, so a watch started again, as a
-  deploy does, never sends one twice, and sends a device it owes the digest to it alone. A
-  digest sent with `digest --send` is not kept, so the watch still sends its own.
+  deploy does, never sends one twice, and sends a device it owes the digest to it alone. It
+  keeps the waits push services asked for too, the lineup alerts' and `--send`'s among them,
+  as below. A digest sent with `digest --send` is not kept, so the watch still sends its
+  own.
 - When Sleeper or nflverse or the devices cannot be read, it tries again 5 minutes later,
   and every 5 minutes after until the week's first kickoff: "Tried again in 5 minutes.",
   and on the last try "Not tried again this week." That is the time the digest is for, so
   it is tried until then, as a round of lineup alerts is until its kickoff, not three times
   over ten minutes, as before 2026-12-22.
-- Once it went to the devices, each is dealt with as the lineup alerts deal with one, as
-  the owner chose on 2026-12-22. A device whose push service could not take it is sent it
-  again, to it alone, or with the others owed it, at the next try and each after until it
-  has it or the first game kicks off: the same digest, built once, or anew by a watch
-  started again since. The devices that had it get nothing more. A device whose push
-  service refused it for good (HTTP 400, 401, 403 or 413) is not sent it again, and the
-  line says why once. One whose push service answered 429, or 503 with a `Retry-After`, is
-  sent it no sooner than asked, rounded up to a try, and not at all when that is not before
-  the first kickoff. A device that turned notifications off (HTTP 404 or 410) is taken out
-  of the store. The line says what went to how many devices and why some did not, then
-  "Tried again for 1 device in 5 minutes.", "Tried again for 1 device at Thu Dec 17, 5:30 PM
-  EST, as its push service asked.", "Not sent to 1 device before the first kickoff." or
-  "Not sent to 1 device, since its push service asked to wait past the first kickoff." A
-  copy's line begins "The week 15 digest at Thu Dec 17, 5:20 PM EST, before the first
-  kickoff at Thu Dec 17, 8:15 PM EST, again, for 1 device whose push service could not take
-  it:", and while a copy is all there is to send, the line before it says "Next copy of the
-  digest, for 1 device whose push service could not take it, at Thu Dec 17, 5:20 PM EST,
-  before the week's first kickoff at Thu Dec 17, 8:15 PM EST." A device turned on after the
-  digest went to the devices gets nothing that week.
+- Once it went to the devices, each is dealt with as the lineup alerts deal with one, as the
+  owner chose on 2026-12-22. A device whose push service could not take it is sent it again,
+  to it alone, or with the others owed it, at the next try and each after until it has it or
+  the first game kicks off: the same digest, built once, or anew by a watch started again
+  since. The devices that had it get nothing more. A device whose push service refused it
+  for good (HTTP 400, 401, 403 or 413) is not sent it again, and the line says why once. One
+  whose push service answered 429, or 503 or 406 with a `Retry-After`, is sent it no sooner
+  than asked, rounded up to a try, and not at all when that is not before the first kickoff.
+  A device that turned notifications off (HTTP 404 or 410) is taken out of the store. The
+  line says what went to how many devices and why some did not, then "Tried again for 1
+  device in 5 minutes.", "Tried again for 1 device at Thu Dec 17, 5:30 PM EST, as its push
+  service asked.", "Not sent to 1 device before the first kickoff." or "Not sent to 1
+  device, since its push service asked to wait past the first kickoff." A copy's line begins
+  "The week 15 digest at Thu Dec 17, 5:20 PM EST, before the first kickoff at Thu Dec 17,
+  8:15 PM EST, again, for 1 device whose push service could not take it:", and while a copy
+  is all there is to send, the line before it says "Next copy of the digest, for 1 device
+  whose push service could not take it, at Thu Dec 17, 5:20 PM EST, before the week's first
+  kickoff at Thu Dec 17, 8:15 PM EST." A device turned on after the digest went to the
+  devices gets nothing that week.
+- A device whose push service asked either watch, `digest --send` or a test to wait, by a
+  time still to come, is not sent the digest, nor a copy, before then, since the owner chose
+  on 2026-12-23 that it be sent nothing until then. So a 429 the lineup alerts got holds
+  back the digest too, and one the digest got holds back the lineup alerts. The digest is
+  owed to it and sent once the wait ends, if that is before the first kickoff: "Held back
+  from 1 device until Thu Dec 17, 5:40 PM EST, as its push service asked." Otherwise it is
+  not: "Not sent to 1 device, since its push service asked to wait past the first kickoff."
+  A wait that ends by the next try, as one a 429 that asks for no time does, is not said to
+  be asked for: "Held back from 1 device until Thu Dec 17, 5:20 PM EST.", or "Not sent to 1
+  device before the first kickoff." When a copy is all there is and every device it is owed
+  to is held back, the line says "again, for 1 device whose push service could not take it:
+  nothing is sent now." then when it is held back until. A copy to a device whose push
+  service asked the digest to wait is tried no sooner than that, though a shorter wait the
+  lineup alerts got was kept after it.
 - A digest that reached no device and is owed to none, as one every push service refused,
   is not kept, so a watch started again before the first kickoff sends it again. One that a
-  device's push service asked to wait past the first kickoff is kept all the same, so a
-  watch started again sends that device no copy sooner. A watch started after a week's
-  first kickoff leaves that week's digest out.
+  device's push service asked to wait past the first kickoff is kept all the same, as one
+  that reached no device, so a watch started again sends that device no copy sooner, and
+  the line says "Nothing more is sent for week 15.", not that it was sent. A watch started
+  after a week's first kickoff leaves that week's digest out.
 - When the store cannot keep what was sent, the line says so: "It cannot be kept as sent
   (...), so the watch started again may send it again.", or, once the digest is kept and
-  what a device is owed is not, "What the devices are owed cannot be kept (...), so the
-  watch started again may send a device the digest again, or sooner than its push service
-  asked."
+  what a device is owed is not, or when what cannot be kept is that it reached no device
+  while a push service asked to wait past the first kickoff, "What the devices are owed
+  cannot be kept (...), so the watch started again may send a device the digest again, or
+  sooner than its push service asked."
 - A phone that is off when it is sent gets it when it is back on, until the week's last
   kickoff. It goes at normal urgency, as the lineup alerts do, so a phone saving its battery
   may show it a little later.
@@ -791,8 +878,12 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
 
   The projected scores are the best lineups', so a deep bench raises them. The report then
   lists every player on each team who can score in place of the starters. A best-ball
-  league's chance is for this week alone, also in a playoff round over two weeks, and its
-  game against the median is left out.
+  league's chance is for this week alone, also in a playoff round over two weeks. In the
+  regular season of a best-ball league that also plays the median, the report gives the
+  chance to finish in the top half of the week's scores from the same runs: every other
+  team's players are drawn the same way, from a seed of their own, each team scores its
+  best lineup of the draws, and a tie at the line between the halves shares the places
+  left above it. Drawing every team's best lineup takes a few seconds in a league of 12.
 - A team with nobody to start is skipped, as `start-sit` counts
   players, since one on the reserve or taxi list cannot score this week. So is a team
   whose lineup decides nothing this week, in the same words as `start-sit`: Sleeper lists
@@ -1009,8 +1100,8 @@ Leagues left out
 
 ## Waivers
 
-`sportstools waivers` ranks the free agents worth picking up in each league, each with the
-player to drop for him where the roster is full, as moves you can make together. With
+`sportstools waivers` ranks up to five free agents worth picking up in each league, each with
+the player to drop for him where the roster is full, as moves you can make together. With
 made-up players:
 
 ```
@@ -1049,8 +1140,13 @@ Synthetic League (2026), week 15: Synthetic Squad
   are on your bench, their drops are gone and their open roster spots are used, and it
   says so: "Counted with move 1 made first." So no two moves drop the same player or fill
   the same open spot, a player picked up above is never the drop, and a move that no
-  longer clearly adds points once those are made is left out. The moves are chosen one at
-  a time, so the list is not always the best set of moves taken together.
+  longer clearly adds points once those are made is left out. The first two are checked as
+  a pair: each of the two moves that add most to your roster as it is is counted with
+  the best move after it, and when another pair adds clearly more than the best move and
+  the best after it, more by a margin outside the same coin-flip range, that pair comes
+  first, and its first move says so: "Listed first with move 2: together they add 5.8
+  points more than adding Spare and the best move after it." The moves after the second
+  are still chosen one at a time, so a set of three or more is not always the best.
 - **No move this week** is a normal result. A target is listed only when the move adds
   points and the probability that it does is more than 5 percentage points from 50%, or,
   in a dynasty league, when it is a stash.
@@ -1061,16 +1157,19 @@ Synthetic League (2026), week 15: Synthetic Squad
   help pages say it settles the claimed players from the highest bid down, and that a
   claim is invalid when you do not have enough budget for it. So a move lower in the
   list that bids more than one above it is settled first. In the league's last week
-  of playoffs a bid can be all of it, in a dynasty league too, because Sleeper resets the
-  budget each season and what is left after that week is worth nothing. A bid over half
-  says why. A bid is never more than a dollar over the most any other team with players
-  and a manager has left, teams out of the playoffs included, since they can still claim,
-  and then it says so: "No other team with players and a manager has more than $5 left."
-  A team Sleeper shows without players, as it does one knocked out of a league that drops
-  a team each week, is not counted, and neither is a team nobody manages, with no owner
-  and no co-owner, since it cannot bid. Each team's budget left is the league's budget
-  less what Sleeper says the team has used. The bid knows nothing about the seasons after
-  this one.
+  of playoffs a bid can be all of it, in a dynasty league too, because the budget is taken
+  to start again each season, so what is left after that week is worth nothing. Sleeper's
+  help pages say that it neither resets a budget nor rolls it over between seasons on its
+  own, and that the commissioner resets it. The owner said on 2026-12-21 that their dynasty
+  league's budget resets each season. That any other league's does is taken as given, and
+  has not been checked. A bid over half says why. A bid is never more than a dollar over
+  the most any other team with players and a manager has left, teams out of the playoffs
+  included, since they can still claim, and then it says so: "No other team with players
+  and a manager has more than $5 left." A team Sleeper shows without players, as it does
+  one knocked out of a league that drops a team each week, is not counted, and neither is
+  a team nobody manages, with no owner and no co-owner, since it cannot bid. Each team's
+  budget left is the league's budget less what Sleeper says the team has used. The bid
+  knows nothing about the seasons after this one.
 - **This season's claims in the league.** `waivers` reads the league's transactions from
   week 1 to this week, as [`review waivers`](#waiver-moves) does, and each bid's line says
   how it compares with the claims that went through and that another team also bid on: "Of
@@ -1106,14 +1205,55 @@ Synthetic League (2026), week 15: Synthetic Squad
   is back. A player with no later value (no birth date or age from Sleeper, or a position
   the age curves do not cover) counts as 0 after this season, and the reason says so. With `--seasons N` the note says how many seasons are
   counted. The HTML page and the web app show the same verdict as the terminal.
-- **Once a league's season is over**, after the last week of its playoffs, the report says so
-  and suggests no pickup for the weeks left. In a dynasty league it then lists stashes, which
-  count only the seasons to come: the free agent worth most after this season
-  goes with the player on your roster worth least then, and open roster spots are filled
-  first. Each move has to add at least 17 points, and a player with no later value is never
-  the drop. No bid is suggested, because a bid goes by the points a move adds this season. In
-  most leagues this is week 18. After it, every weekly command says that the regular season
-  is over. Where a league's settings don't say when its playoffs end, week 18 still counts.
+- **Once a league's championship is over**, after the last week of its playoffs or once
+  Sleeper lists the league as complete, the report says so and suggests no move, in a dynasty
+  league too. Sleeper's help page "Waivers for the offseason" says that a move made after the
+  championship and before the league is moved on to the next season does not carry over to
+  it, so the report says that moves open again in the next season's league. The owner chose
+  on 2026-12-24 to follow Sleeper's rules here. In most leagues this is week 18. Sleeper's
+  help page "Can I set a lineup after our championship has ended?" says that a league can be
+  renewed for the next season as soon as its championship is over, so once a dynasty
+  league's championship is over and it has been renewed, `waivers` and the Waivers tab show
+  the renewed league in its place, in the NFL's last weeks too. Between seasons `waivers`
+  says the same of each league of the season just played that it shows. Until the next
+  season has a week 1, when you have a dynasty league it shows every league
+  of that season, but a dynasty league renewed for the next one, which it shows as the
+  renewed league; with no dynasty league it says that the regular season is over, as the
+  other weekly commands do. Once the next season has a week 1, it shows that season's leagues
+  from week 1, and of the season just played only each dynasty league not renewed yet. Where
+  a league's settings don't say when its playoffs end and Sleeper does not list it as
+  complete, week 18 still counts.
+- **In a dynasty league renewed for the next season**, from its renewal on, `waivers` and the
+  web app's Waivers tab list up to five stashes in the renewed league until that season has a
+  week 1, then its pickups as usual. A league renewed before the NFL's regular season is over
+  is headed with its name and no week, as between seasons, and its Waivers tab answers at the
+  address of either league. The stashes count only the seasons to come, as
+  [`values`](#between-seasons) does then: the free agent worth most then goes with the player
+  on your roster worth least, and open roster spots are filled first. Each move has to add at
+  least 17 points with the moves above it made, as a stash does during the season, and a
+  player with no later value is never the drop. Pairing the free agents with your players and
+  open spots another way can list more moves of 17 points or more each, up to five, but they
+  add less than 17 points over the moves listed for each move more. A sixth move is left off
+  even when it would add 17 points or more. No bid is suggested, because a bid goes by the
+  points a move adds in a season's weeks. With `--seasons N` the line above the stashes says
+  which seasons count. Between seasons `--html` needs a week, so it gets the answer
+  `start-sit --html` gets. Before then its page shows the renewed league's moves under the
+  lineup of the league it was renewed from, after a line that names the renewed league.
+- **Before the renewed league's draft** no move is suggested in a league whose adds are taken
+  to be closed, and the report says that adds open after the draft. Sleeper's help page says that
+  once a league's rookie or supplemental draft is scheduled, moves before it need the league's
+  "Allow Moves Pre-Draft" setting on, but its API does not say which setting that is. So the
+  rule rests on one league's history and a setting Sleeper does not document: the owner's
+  dynasty league, whose `offseason_adds` is 0 in each season from 2021 to 2026, took no
+  free-agent add or waiver claim from its renewal to the last pick of its rookie draft in
+  2024, 2025 and 2026, though drops and trades went through, and its first add came within two
+  minutes of that pick. Where a renewed dynasty league's draft of the new season is not over
+  and its `offseason_adds` is 0, the report suggests no move until it is, as long as the new
+  season has not begun. With any other value the tool cannot tell, so it lists the moves
+  and says that they may have to wait for the draft. Nothing shows either whether a league
+  with no draft of the new season listed takes adds: the help page says that between seasons
+  "only Custom Daily Waivers apply", and Sleeper's API does not document those settings. So
+  its moves are listed too, with a line that they may not be open yet.
 - **A free agent on injured reserve** is counted from the first week he may play. Since
   2022 a player on injured reserve has to miss four of his team's games, and nflverse's
   weekly rosters say which week he went on it. No documented source says when he will
@@ -1141,11 +1281,17 @@ Synthetic League (2026), week 15: Synthetic Squad
   its injury report says who is ruled out. The chances were measured with
   `scripts/cover_chance.py` on nflverse's weekly statistics, snap counts and injury
   reports: starters who played in a week and were not listed out or doubtful before it,
-  and whether they had an offensive snap in each later game. Fitted on 2012 to 2020, they
-  expected 5,186 of the later games in 2021 to 2025 to be missed, and 5,001 were; the
-  chances kept are those of 2012 to 2025 together. Two starters missing the same week are
-  counted one at a time, and kickers, defenses and defensive players are not counted as
-  cover.
+  and whether they had an offensive snap in each later game. Fitted on 2013 to 2020, they
+  expected 5,173 of the later games in 2021 to 2025 to be missed, and 5,001 were; the
+  chances kept are those of 2013 to 2025 together. Two players missing the same week are
+  counted as well, at the chance squared, so a bench player who would fill in for two
+  starters is worth a little more and one who would miss the game too a little less;
+  three or more are not. Kickers count too, at their own chances, measured the same way
+  from 2013 to 2025 with a special-teams snap standing for a game played: about 1.4% a
+  week ahead, rising to 12%, so a backup kicker is worth a little as cover. That share
+  moves a lot from season to season (0.3% of later games in 2014, 14% in 2024), and recent
+  seasons ran above it, so it likely counts them a little low. A defense always plays, so
+  a second defense is worth nothing as cover, and defensive players are not counted.
 - A dropped player's worth next season in a keeper league is not counted, so look at the
   drop before you make it.
 - A team with no players gets no targets. In a league that drops a team each week, Sleeper
@@ -1294,13 +1440,15 @@ a player's games so far with last season's rate. `usage` is what `sportstools va
 from: the usage model's projections for the weeks left, seeing only what was known at the
 time. `both` prints the same tables for each, then the pairs of players the two put in
 opposite orders and how often the season-long rate was right. The usage model reads snap
-counts, so with it the first season is 2013, and the seasons after 2019, which it was not
-fitted on, are the ones held out.
+counts in the season valued and the one before it, and nflverse has them from 2013, so with it
+the first season is 2014. The seasons after 2019, which it was not fitted on, are the ones held
+out.
 
 ### Between seasons
 
 A dynasty league's values, and its [trades](#trade-analyzer), go on once its season is over.
-They then count only the seasons after the one just played. With made-up players:
+They then count only the seasons after the one just played, and so do the stashes that
+[`waivers`](#waivers) lists once the league is renewed. With made-up players:
 
 ```
 Everlasting League (2027): Synthetic Squad
@@ -1331,15 +1479,16 @@ Everlasting League (2027): Synthetic Squad
   week 1.
 - **Any other league** says that its season is over, from the week after its playoffs, because
   its rosters do not all carry over.
-- A team's [rookie picks](#rookie-picks-in-a-dynasty-league) go on counting. A player who has yet
-  to play in the NFL has no value here, so once a rookie draft is over a rookie has none until he
-  plays.
+- A team's [rookie picks](#rookie-picks-in-a-dynasty-league) go on counting. Once a rookie draft
+  is over, a rookie taken in it counts what his pick is worth until he plays. A player who has
+  yet to play in the NFL and was taken with no rookie pick has no value here.
 
 This season's value goes as the league's last week ends. The later values can move then too: that
 week's games are counted, and its opponent, betting line and injured teammates are no longer in a
-player's points a game. They move again at the next season's week 1: week 18's games count again
-from then on, and everyone is a year older. Naming a week or a season with `--week` or `--season`
-gets the answer the other commands give.
+player's points a game. In a league whose playoffs end before week 17, they move again as each
+week after that ends, up to week 17, since its games are counted too. They move again at the
+next season's week 1: week 18's games count again from then on, and everyone is a year older.
+Naming a week or a season with `--week` or `--season` gets the answer the other commands give.
 
 ### Rookie picks in a dynasty league
 
@@ -1348,26 +1497,36 @@ included, each with its later value on the same scale as a player's `Later`:
 
 ```
       Your rookie picks                           Later   Lowest  Highest
-      2027 1st                                    +29.6    +15.9    +43.3
-      2027 1st from Rival Manager                 +29.6    +15.9    +43.3
-      2027 2nd                                     +7.1     +6.1     +8.1
-      2028 1st                                    +29.6    +15.9    +43.3
+      2027 1st                                    +30.6    +16.6    +44.6
+      2027 1st from Rival Manager                 +30.6    +16.6    +44.6
+      2027 2nd                                     +7.1     +6.1     +8.2
+      2028 1st                                    +30.6    +16.6    +44.6
       ...
-      Your 7 picks are worth +139.6 in all.
+      Your 7 picks are worth +143.7 in all.
 ```
 
-- **Which picks.** Those of the next three rookie drafts, and of a later one if a pick of it
-  has been traded. The league's draft for its own season counts until it is held, or until
-  that season's first game kicks off, and while it is under way the picks already made are
-  left out.
+- **Which picks.** Those of the next three rookie drafts, and of a later one if a team has a
+  pick of it that was traded. The league's draft for its own season counts until it is held,
+  or until that season's first game kicks off, and while it is under way the picks already
+  made are left out.
 - **What each is worth** comes from what past rookies went on to do, as
   [What a rookie pick is worth](#what-a-rookie-pick-is-worth) says, for the pick's number in
   the draft and the league's own teams and starting slots.
-- **Where in the round.** Until the draft's order is set a pick could fall anywhere in its
-  round, so it counts the plain average over the round. `Lowest` is the round's last pick and
-  `Highest` its first. Once the order of a linear or snake draft is set, a pick is shown by its
-  place, as `2027 1.03`, and counts that place alone. Whether a weak team's pick is likely to
-  fall early is not looked at.
+- **Where in the round.** Once the order of a linear or snake draft is set, a pick is shown by
+  its place, as `2027 1.03`, and counts that place alone. Until then the next draft's picks
+  count where they are likely to fall, taking the draft to go in the reverse of the regular
+  season's standings: the worst record picks first, and teams level on record are split by
+  points scored. A snake draft turns round in the even rounds, so the worst record picks last
+  there. A draft Sleeper doesn't list yet is taken to be linear or snake as the league's latest
+  rookie draft was. Sleeper doesn't document how a league sets its draft order, so that is an
+  assumption. While regular-season weeks are left, the places come from playing out the rest
+  of the season, as `playoffs` does. Once the regular season is over they come from its final
+  standings, and a pick the standings leave one place is shown as `2027 1st (likely 1.02)`.
+  Between seasons, a renewed league's draft takes the previous season's final standings, when
+  its teams are the same ones. A pick of a later draft, or of the next where the standings
+  can't be read, could fall anywhere in its round, so it counts the plain average over the
+  round. `Lowest` is what a pick is worth at the latest place it may fall and `Highest` at the
+  earliest.
 - **A later draft's pick** counts like one in the next: later drafts are not discounted, as
   later seasons are not.
 - **How far to trust it.** It is an average over very different careers: about half of the
@@ -1381,6 +1540,15 @@ included, each with its later value on the same scale as a player's `Later`:
   fills whole rosters and not with rookies alone.
 - The players' values, their order and the list of the league's most valuable stay as they
   were: picks are listed on their own. Waiver targets do not count them.
+- **Once the draft is over**, a rookie taken in it who has yet to play an NFL game counts, after
+  this season, what his pick was worth, and nothing this season. A rookie is a player Sleeper
+  lists in his first NFL season. `values` marks him with the
+  pick, as `New Rookie (WR, KC) [pick 2027 1.01]`, with `-` under `Seasons`, and `trade`, the
+  waiver wire's drops and the reviews count the same figure. Once he plays a game he is valued
+  from his points a game, as any other player is. The drafts counted are the league's completed
+  rookie drafts: a renewed dynasty league's drafts of ten rounds or fewer, as the
+  [draft review](#the-draft) tells them. A keeper's pick, an auction and a rookie picked up
+  as a free agent count nothing until he plays, and so does every rookie with `--seasons N`.
 
 [`trade`](#trade-analyzer) takes picks beside players, and the web app's Values and Trade tabs
 show them too. A keeper or single-season league has none.
@@ -1463,8 +1631,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   worth as cover counted too. The line `Cover for injuries` says what the trade changes in
   what each team's lineups are expected to lose this way, when that rounds to a tenth of a
   point or more. Trading away a starter can lower it too, since a weaker starter costs less
-  to lose. Two starters missing the same week are counted one at a time, and kickers and
-  defenses are not counted as cover.
+  to lose. Two players missing the same week are counted too, as `waivers` counts them,
+  and kickers count at their own chances. A defense always plays, and defensive players
+  are not counted as cover.
 - **The verdict** calls the trade worth making when it adds points and the probability
   that it does is more than 5 percentage points from 50%, not worth making when it costs
   points as clearly, and too close to call otherwise. The other team gets its own verdict,
@@ -1491,8 +1660,8 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **Between seasons** a dynasty league's trade counts only
   [the seasons to come](#between-seasons), and is worth making when it adds at least 17 points
   over them. No lineup is looked at. A team over its roster limit drops the player worth least,
-  never one with no value here, such as a rookie, and a spot the trade frees counts for
-  nothing. Without `--league` it looks for a league with something to count.
+  never one with no value here, such as a rookie picked up as a free agent, and a spot the trade
+  frees counts for nothing. Without `--league` it looks for a league with something to count.
 - **Left out.** Rookie picks count only in a dynasty league, and waiver budget that changes
   hands is not counted. Sleeper's documented API lists no proposed trades, so the trade is the
   one you name. Team defences and individual defenders have no projections, so they count in no
@@ -1505,14 +1674,14 @@ beside players or on their own:
 
 ```bash
 uv run sportstools trade --give "Rush Carrier" --give "2027 1st from Rival" --get "Wire Wonder"
-uv run sportstools trade --give "2028 2nd" --get "2027 1st"
+uv run sportstools trade --give "2028 2nd" --get "2027 1st from Team 3"
 uv run sportstools trade --give "2027 1.03" --get "Wire Wonder"
 ```
 
 | Typed | The pick |
 |-------|----------|
-| `2027 1st`, `2027 1st round` or `2027 round 1` | The team's pick in round 1 of the 2027 draft |
-| `2027 1st from Rival Manager` | The one that began with that team, by its name or a part of it, where the team holds more than one of the round |
+| `2027 1st`, `2027 1st round` or `2027 round 1` | The team's pick in round 1 of the 2027 draft: its own, where it still has it |
+| `2027 1st from Rival Manager` | The one that began with that team, by its name or a part of it: needed for one from another team where the team holds more than one of the round |
 | `2027 1.03` | The 3rd pick of round 1 |
 
 - **Whatever begins with a year and a space is read as a pick**, or refused as one. No player's
@@ -1520,6 +1689,8 @@ uv run sportstools trade --give "2027 1.03" --get "Wire Wonder"
 - **A pick has to be held** by the team that gives it. One that is not, or a name that fits two
   picks, is refused with the picks there are. The picks you get say which team the trade is
   with, as players do, and all of what you get must be on one team.
+- **A pick to get with no player beside it** is looked for on every other team, where
+  `2027 1st` fits each 2027 first they have, so give its team too: `2027 1st from Team 3`.
 - **`2027 1.03`** also says where you expect a pick to fall. Until the draft's order is set it
   names the team's pick in round 1, counted as the 3rd pick of the round and not as the round's
   average, and is shown as `2027 1st (as 1.03)`. Once the order is set it names the pick with
@@ -1537,10 +1708,10 @@ to be:
 ```
   Value above a replacement player                    Value    Later    Total
     Give   Rush Carrier (RB, DAL)                     +14.9   +181.0   +195.9
-    Give   2027 1st from Rival Manager                    -    +29.6    +29.6
+    Give   2027 1st from Rival Manager                    -    +30.6    +30.6
     Get    Wire Wonder (WR, DET)                      +26.7   +978.3  +1005.0
-    In all you give +225.5 and get +1005.0, a difference of +779.5.
-    A round 1 pick counts the average over its round, from +15.9 to +43.3 by where it falls.
+    In all you give +226.5 and get +1005.0, a difference of +778.5.
+    A round 1 pick counts the average over its round, from +16.6 to +44.6 by where it falls.
 ```
 
 The [web app](#web-app)'s league page has a Trade tab that looks at a trade the same way,
@@ -2036,8 +2207,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   happened in 190 of 1,235 games, where the legs' chances gave 227.9. So there it is counted
   at 83% of its chance, and listed only where that still makes it the best parlay of its
   game. The report says so beside it. Past 14 points it happened as often as the chances
-  said, so it is counted whole, as in college basketball and the NFL. Bowl games and
-  the basketball tournaments count like any other game. The report and the price check say
+  said, so it is counted whole, as in college basketball and the NFL, but there it goes
+  with no total, since the bands lean. Bowl games and the basketball tournaments count
+  like any other game. The report and the price check say
   where each sport was measured and credit that site, as their terms suggest. Data
   provided by CollegeFootballData.com and CollegeBasketballData.com. `ROADMAP.md` has the
   figures. To measure them again, set your own free key as `CFBD_API_KEY` in `.env`, which
@@ -2059,20 +2231,24 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   cache, for nothing, so a season not yet over is refused. Nothing fetched is ever
   committed, as the sites' terms require: only the figures fitted on it.
 - **The NBA.** Its same-game parlays are a game's moneyline, spread and total too, two or
-  three legs, with no player props. They were measured in a weaker way than the others',
-  which the owner accepted on 2026-12-23: no source the tool may use has the NBA's past
-  spreads and totals, so `scripts/nba_same_game.py` puts two figures in their place. A
+  three legs, with no player props. They were measured in a weaker way than the others':
+  asked on 2026-12-23, and told that it is weaker than closing lines, the owner said yes to
+  measuring them with the free data already approved. No source the tool may use has the
+  NBA's past spreads and totals, so `scripts/nba_same_game.py` puts two figures in their
+  place, which were Claude's choice. A
   game's spread is worked out from its closing win chance, and its total from the two
   teams' other games that season, never from the game's own score. On 5,896 regular-season
   games from 2021-22 to mid-March 2026, no link between a game's side and its total held
   up, fitted on earlier seasons and checked on later ones, so they are counted as
   unlinked. Still, over the five seasons together the favourite won with the over a little
-  more often than that. Covering a spread went the same way, by too little to tell from
-  unlinked. So, as the owner chose on 2026-12-23, a side goes with the total only as the
-  favourite's with the over or the underdog's with the under, whether by a moneyline, a
-  spread or both. That lists fewer parlays, each likelier to be counted a little low than
-  high. The favourite's moneyline with the underdog's spread is not listed, since it
-  cannot be checked without past spreads.
+  more often than that. So a moneyline goes with the total only as the favourite's with the
+  over or the underdog's with the under. That follows the rule the owner chose on 2026-12-22
+  for the college bands that lean, to list only the pairs the lean favours, and using it for
+  the NBA was Claude's choice in building it. Covering a spread went the same way, by too
+  little to tell from unlinked, and on 2026-12-23 the owner chose the same rule for a
+  spread, alone or beside its moneyline. That lists fewer parlays, each likelier to be
+  counted a little low than high. The favourite's moneyline with the underdog's spread is
+  not listed, since it cannot be checked without past spreads.
   The same method was tried on the NFL and both college sports, whose lines are known: in
   every band of more than 1,000 games its link came within 0.04 of the one the lines give,
   and past 21 points in college football, where the link is strongest, the two matched. A
@@ -2120,7 +2296,11 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   One team's moneyline and spread count as the less likely of the two, which wins only
   when the other does. The favourite's moneyline with the underdog's spread, a win by less
   than the points, is counted as unlinked from the props: `scripts/narrow_win_prop.py`
-  found its links with them no better than none.
+  found its links with them no better than none. `scripts/prop_link.py`,
+  `scripts/prop_parlay_check.py` and `scripts/narrow_win_prop.py` ran while nflverse's
+  schedules named the Rams, Chargers and Raiders by their old names, which put some of
+  those teams' players on the wrong side of their games; `ROADMAP.md`, Phase 7, says what
+  that moves.
   The tool grows them from the best parlays of a leg fewer, so a longer one is the best it
   found, not every one there is. Five legs take longer to work out, so they are ranked on
   a rougher chance first and the best three of each game are worked out in full. Six legs
@@ -2331,13 +2511,17 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   Your own money on open bets counts toward the maximum stake on their game, so the list
   never takes a game past it. A bet logged with `--game` is matched to its game. One logged
   in your own words with `--event` names no game, so the list names it and says it is not
-  counted. A parlay's stake counts whole on each game its legs are matched to, once a game
-  however many legs are on it, since losing any one leg loses it all. A parlay with a leg
-  not matched yet counts on the games it is matched to, and the list names it and says so:
-  `bets leg` matches a leg. A bonus bet counts toward no game, because none of your money is
-  on it. When the budget is spent or the loss limit is reached, the prices are still listed,
-  with no stake and the reason. `--bankroll` and `--max-stake` can lower a figure for one run
-  and never raise it. A rules file or a bet log that cannot be read stops the command.
+  counted: `bets link` matches it to its game, unless it is a parlay. A parlay's stake
+  counts whole on each game its legs are matched to, once a game however many legs are on
+  it, since losing any one leg loses it all. A parlay with a leg not matched yet counts on
+  the games it is matched to, and the list names it and says so, whatever kickoff it was
+  logged with, since a leg can be on a later game: `bets leg` matches a leg. A parlay logged
+  in your own words with no leg matched names no game, so it is named with the other bets
+  logged that way, and the list says that `bets leg` matches its legs. A bonus bet counts
+  toward no game, because none of your money is on it. When the budget is spent or the loss
+  limit is reached, the prices are still listed, with no stake and the reason. `--bankroll`
+  and `--max-stake` can lower a figure for one run and never raise it. A rules file or a bet
+  log that cannot be read stops the command.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
   the line, and the stake comes back. The books' prices leave that out, so for an NFL
   spread or total on a whole number the list says so and works the chance of a push into
@@ -2466,13 +2650,33 @@ repository.
   in the log, such as one logged before that column or without `--player`, as the line
   `bets add` prints for it says. The bet's row without its player goes to the log's history
   (below), as `named`. Naming another player in place of one corrects the bet, as `bets
-  edit` does (below), with no reason asked.
+  edit` does (below), so on a settled bet it needs `--reason`. Naming the player of a prop
+  logged without one needs no reason, and a reason given is kept with the earlier row.
 - **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
   in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
   winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside
   the odds, in the `boost` and `boost_cap` columns, which a file to import can carry too;
   a log from before them reads as it did. While the bet is open, `bets list` shows what it
   would win with the boost.
+- **Odds that must be typos.** Odds past -100,000 or +100,000 are refused wherever a bet is
+  entered: `bets add`, `bets edit`, `bets import`, and on the web app the Add a bet and
+  Correct bet forms and the Promotions page's forms that log a bet. The refusal says so:
+  "Odds of -1,100,000 are past the limit of -100,000 or +100,000, so they are taken to be a
+  typo." A file to import is held to the limit in its closing odds too, its legs' included,
+  and a row past it stops the import at its line, as any row the checks refuse does, even a
+  bet the log has already. A bet logged past the limit before it was set still loads and
+  shows, and keeps its odds when anything else about it is corrected. The Promotions page's
+  **Log this bet** holds the price the page gave to the limit as well, and the page
+  recommends no bet past it: a parlay is held to +100,000 as to a promotion's own
+  `max_odds`, no leg or hedge past either limit is offered, and a parlay promotion whose
+  every parlay of the legs it asks for pays more, as eleven legs at -110 each do, says so,
+  as the owner chose on 2026-12-25. The owner chose a limit on 2026-12-24
+  ("A"), told that a bet at such odds now shows like any other, where one at -1e18 had
+  stopped `bets list`, that a long parlay can pay more than +100,000, so a limit can refuse
+  a real bet, and that a limit misses the likelier typo of a wrong digit, such as -1100 for
+  -110. Claude had recommended no limit. Claude's choices, not the owner's, are the limit at
+  exactly -100,000 and +100,000, from the option's "such as -100,000 or +100,000", and how
+  it applies to an import and to the bets in the log already.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
   cash-out needs.
@@ -2495,12 +2699,20 @@ repository.
   was goes to the log's history (below), with when it was corrected and the reason, if
   `--reason` gives one, which a settled bet needs. What a settled bet won or lost is worked
   out again, but a payout that was given, such as a cash-out's, stays, which the answer
-  says: settle the bet again to change it. A closing price is read for one side, so
-  changing the book, the pick, the line or the player clears it, and it can be read again
-  until the game kicks off; a parlay's is made of its legs', so only its book does. A bet
-  matched to its game was placed before kickoff, so a time after it is refused: remove a
-  bet placed in play and add it again with `--event`. So is a time still to come. To
-  correct the game, the sport, the market or a parlay's legs, remove the bet and add it
+  says: settle the bet again to change it. A closing price is read for one side at one
+  book, so changing the book, the pick or the player clears it, and so does changing the
+  line of an alternate line, whose price is read at your number, or of a prop, read at
+  the line nearest yours. It can be read again until the game kicks off. A main spread's
+  or total's stays when its line is corrected, which the answer says: the book lists one
+  closing line for each side, read whatever your line, and your line as corrected is
+  compared with it, as after a fresh read. A price imported without its closing line has
+  none to compare yours with, so only the prices are compared, which the answer says too.
+  It stays too when the line is taken out of a bet not matched to its game, which can do
+  without it, but the bet then has no closing-line value until it has its line again,
+  which the answer says. A parlay's is made of its legs', so only its book clears theirs.
+  A bet matched to its game was placed before kickoff, so a time after it is refused:
+  remove a bet placed in play and add it again with `--event`. So is a time still to come.
+  To correct the game, the sport, the market or a parlay's legs, remove the bet and add it
   again too. The web app's Bets page corrects a bet as well.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
   mistake out of the log, open or settled. It first shows the bet and asks
@@ -2778,18 +2990,42 @@ Projections against results, for players projected for 5 points or more
   1.07 and 1.08, with 1.02 to 1.12 fitting about as well. Both settings were checked
   again on 2026-12-17 with no points and a full point for each reception, over the 2013
   to 2026 seasons: the model fitted best at 0.98 and 1.02 and the baseline at 1.09 and
-  1.08, and each range held the setting in use, so one value serves every scoring. The
+  1.08, and each range held the setting in use then. The
   backtest grades the spreads with the setting in them, so a range that holds 1.00 means
   the setting still fits. The same line gives the setting that would fit best and the
   range around it. Change a setting only when it falls outside that range on a run over
-  many seasons.
+  many seasons. Those runs left out the Rams' players to 2015, the Chargers' to 2016 and
+  the Raiders' to 2019 (see **Which seasons** below). With today's code, replayed without
+  those players and then with them, the model's best setting under half-point scoring went
+  from 1.00 to 1.01 over the 2013 to 2026 seasons and from 1.02 to 1.04 over 2013 to 2019,
+  where with a full point for each reception it went from 1.03 to 1.04. The other fits run
+  again over several seasons moved by 0.01 or less. Every range held its setting either
+  way, apart from the model's with a full point: over 2013 to 2026 that range starts just
+  above 0.99 with those players or without them, and over 2013 to 2019 it does once they
+  are counted (ROADMAP.md, Phase 7). So the model has a second setting,
+  `MODEL_FULL_POINT_SPREAD_SCALE`, 1.03: its best fit with a full point for each reception
+  over 2013 to 2026 with those players counted, with 0.995 to 1.064 fitting about as well.
+  The owner chose on 2026-12-24 to add it. Claude had recommended keeping one setting,
+  since none of the owner's leagues scores a full point a catch; one gives tight ends half
+  a point more, which brings theirs to a full point, so there the setting changes only those
+  tight ends' spreads. A player whose catch scores
+  half a point or less in your league, counting any bonus for his position's catches, gets
+  0.99, and one whose catch scores a full point or more gets 1.03, so a tight end whose
+  premium brings his catch to a full point gets 1.03 in a half-point league. Applying it
+  by player that way, to every position, and giving a catch between half a point and a
+  full one a setting in proportion between the two, which was not measured, were Claude's
+  choices. The baseline keeps 1.06 for every scoring: its range with a full point, 1.05 to
+  1.12, holds it. The backtest's `Spreads:` line names the setting it replayed with, and
+  with `--league` adds any position whose catches score another. The best-fitting spread
+  gives that position's setting times the one multiple fitted on every call, since the
+  calls are not fitted by position.
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads
   nflverse's statistics, no league of yours, and prints only totals:
 
   ```bash
-  uv run python scripts/week_one_spread.py                       # both sources, 2013 to the last season
+  uv run python scripts/week_one_spread.py                       # both sources, 2014 to the last season
   uv run python scripts/week_one_spread.py --first 2020 --sources model --ppr 0.5
   ```
 
@@ -2797,15 +3033,19 @@ Projections against results, for players projected for 5 points or more
   made-up leagues stated, how often they were right and the multiple of the spreads shown
   that fits them, and for players projected for `--min-points` or more their typical miss
   over the spread shown, with that figure over the later weeks' and a 95% range from
-  drawing the seasons again. On 2026-12-24, over 2013 to 2026, week 1's spreads were as
-  honest as the later weeks', and no week has a setting of its own.
+  drawing the seasons again. It starts in 2014, the first season whose week 1 has last
+  season's snap counts behind it for the usage model. On 2026-12-24, over 2014 to 2026,
+  week 1's spreads were about as honest as the later weeks', and no week has a setting of
+  its own. That run left out the Rams' players to 2015, the Chargers' to 2016 and the
+  Raiders' to 2019; counted, the players' figures moved by 0.01 or less (ROADMAP.md,
+  Phase 7).
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
   the starters fall short of their projections by more than the margin, the calls are
   too confident because the gaps were projected too wide, and no spread setting cures
   that: it is a matter for the projections. Over the 2016 to 2026 seasons the calls
-  stated above 90% were right about 88% of the time, and this was the cause: the starter
+  stated above 90% were right about 87% of the time, and this was the cause: the starter
   was projected 16 points ahead and finished 14 ahead.
 - **Same game.** Two players in one game might score well or badly together, which
   would make a call between them surer or less sure than their +/- figures say. The
@@ -2871,7 +3111,10 @@ Result: the model did not beat the baseline. Its projections were further off by
   Otherwise the line says that it did not, or that these weeks do not show it either way.
 - **Which seasons.** The model's settings were fitted on the 2013 to 2019 seasons, so
   those seasons flatter it and the report says so. Replay 2020 or later to grade it
-  fairly. Snap counts start in 2012, so earlier seasons run the model without them.
+  fairly. Snap counts start in 2013, so earlier seasons run the model without them.
+  nflverse's schedules call the Rams STL to 2015, the Chargers SD to 2016 and the Raiders
+  OAK to 2019, and the backtest counts each under today's name, so their players are graded
+  in those seasons too.
 
 Without `--compare` the report grades the usage model alone, and `--source baseline` grades
 the baseline alone: its calibration bands, the spread that fits its calls best and the
@@ -3026,8 +3269,9 @@ code the command line runs, so the two cannot disagree:
   line, each after its title. Trade and Values count every
   season a dynasty league's players are projected to play: the pages have no `--seasons`.
   Between seasons both go on for a dynasty league, without a week to pick, and say which
-  seasons they count. The Leagues page links to them under its line that the season is over,
-  and an address from before the league was renewed shows the renewed one.
+  seasons they count, and so does its Waivers tab, as [`waivers`](#waivers) does then. The
+  Leagues page links to the Values tabs under its line that the season is over, and an address
+  from before the league was renewed shows the renewed one.
   Where the command line's notes name
   `sportstools backtest`, `start-sit` or `waivers`, the notes on these tabs, the alerts and
   the review name the Backtest page and the league's Lineup and Waivers tabs.
@@ -3090,8 +3334,8 @@ code the command line runs, so the two cannot disagree:
   lost before and now. Under every bet, open or settled, **Correct bet** corrects its
   details, as `bets edit` does: the form starts from the bet as the log has it, and only
   the boxes you change are sent. One you empty is taken out, if the bet can do without
-  it, a boost with its cap. A settled bet needs a reason, and the form says first when
-  changing the book, the pick, the line or the player clears a closing price. **Remove
+  it, a boost with its cap. A settled bet needs a reason, and the form says first what
+  clears a closing price, which a main spread's or total's line does not. **Remove
   bet** takes a bet logged by mistake out of the log, as `bets remove` does, after asking
   why: the service keeps its whole row and the reason in the log's history and says what
   it removed. A bet that changed after the page showed it, such as by settling elsewhere
@@ -3148,7 +3392,7 @@ grades the lineup you set then, as `sportstools review --week 8` does for week 8
 season that is over links to the review of the whole season. After week 18 that is what each
 of these pages shows, a league's Playoffs tab included, until there is a week 1 of the next
 season to look at and you have a league in it. Only a dynasty league's Trade and Values tabs
-[go on](#between-seasons).
+[go on](#between-seasons), and its Waivers tab, which says [when moves open](#waivers).
 
 "Refresh from Sleeper" on a page asks Sleeper again instead of using the cached answers.
 The first page after the service starts takes longer, because it loads past results and
@@ -3646,11 +3890,15 @@ The Leagues page, the alerts, the exposure and a league's lineup, matchup, waive
 and values take `?week=15` for a later week, and answer 404 for a week that is over, with
 a `review` link to that week's review; the playoffs always look ahead from the week it is
 now. Once the regular season is over, all of them answer 404 with a link to the season's
-review, but for a dynasty league's trade and values, which count the seasons to come, with no
-`week` and no `weeks` to pick. The Leagues page's answer lists those leagues under `kept`,
-until each has a week 1 of the next season. The reviews take `?season=2025` for another
-season, and the lineups' `?week=8` for one finished week alone. Each of them takes
-`?refresh=true` to skip the cache.
+review, but for a dynasty league's trade, values and waivers, with no `week` and no `weeks`
+to pick. Its trade and values count the seasons to come. Until the league is renewed, its
+waivers say only that moves open again in the next season's league, and then they give what
+[`waivers`](#waivers) gives in the renewed league. A dynasty league renewed before the
+regular season is over gets those of the renewed league from then on, with no `week` and no
+`weeks`, at the address of either league. The Leagues page's answer lists those
+leagues under `kept`, until each has a week 1 of the next season. The reviews take
+`?season=2025` for another season, and the lineups' `?week=8` for one finished week alone.
+Each of them takes `?refresh=true` to skip the cache.
 
 Eighteen more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`

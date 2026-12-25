@@ -558,6 +558,42 @@ export const noMovePage: WaiversPage = {
   },
 };
 
+/** The Waivers tab between seasons, in a dynasty league renewed for the next one. */
+export const stashesPage: WaiversPage = {
+  ...waiversPage,
+  season: 2027,
+  week: null,
+  weeks: [],
+  current_week: null,
+  waivers: {
+    heading: "Stashes for later seasons",
+    intro:
+      "The 2026 season is over, so a move counts only the seasons from 2027 on. What each move " +
+      "adds in those seasons, with the moves above it made.",
+    targets: [
+      {
+        player: player("Sore Catcher", { team: "BUF", points: null, spread: null, game: "", kickoff: null }),
+        drop: player("Last Man", { team: "DAL", points: null, spread: null, game: "", kickoff: null }),
+        gain: 0,
+        chance: 0,
+        chance_text: "0%",
+        later: 911.8,
+        stash: true,
+        verdict: "stash for later seasons, +911.8",
+        trending: false,
+        reasons: [
+          "Over the seasons from 2027 on: Sore Catcher is worth 911.8 points over a replacement " +
+            "player, and Last Man 0.0 (+911.8).",
+        ],
+      },
+    ],
+    no_move: null,
+    keeper_note: "This is a dynasty league between seasons.",
+    watched: [],
+  },
+  notes: ["These figures are estimates from the projections."],
+};
+
 export const matchupPage: MatchupPage = {
   league,
   season: 2026,
@@ -1042,8 +1078,9 @@ export const betsPage: BetsPage = {
         note: "Made up",
         takes_line: true,
         closing:
-          "Changing the book, the pick or the line clears the closing price read for this bet, " +
-          "since it was read for the bet as it is.",
+          "Changing the book or pick clears its closing price, which cannot be read again: the " +
+          "bet has settled. Correcting the line keeps it, since the book lists one closing line " +
+          "for each side of a main spread or total.",
       }),
       match: null,
       name_player: false,

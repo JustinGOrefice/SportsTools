@@ -196,9 +196,12 @@ def test_weeks_add_up_with_byes() -> None:
     # A week ahead each starter misses his game 5.5% of the time. Before the trade Spare Wide
     # fills in for Star Wide (losing 3) and nobody for Weak Back (5). After it nobody fills
     # in for either, since Good Back is on a bye: 15 and 5.
-    assert off.cover == pytest.approx(-0.055 * ((15 + 5) - (3 + 5)))
-    assert analysis.yours.cover == pytest.approx(-0.66)
-    assert analysis.yours.gain == pytest.approx(9.0 - 0.66)
+    # Star Wide and Spare Wide missing together cost 12 more than each alone before it, and
+    # Spare Wide is gone after it.
+    cover = -0.055 * ((15 + 5) - (3 + 5)) + 0.055**2 * 12
+    assert off.cover == pytest.approx(cover)
+    assert analysis.yours.cover == pytest.approx(cover)
+    assert analysis.yours.gain == pytest.approx(9.0 + cover)
     assert analysis.this_week == WEEK
     assert analysis.weeks == (WEEK, WEEK + 1)
 
@@ -225,13 +228,17 @@ def test_giving_away_the_only_backup_costs_his_worth_as_cover() -> None:
         (0.0, (), ()),
     ]
     # This week's injury report says who is out, so cover counts from next week. Then Scrub
-    # Wide fills in for Star Wide with 2 points where Spare Wide had 12.
+    # Wide fills in for Star Wide with 2 points where Spare Wide had 12. When both miss, the
+    # one who fills in is lost too: 12 before the trade, 2 after it.
+    cover = -0.055 * 10.0 + 0.055**2 * (12.0 - 2.0)
     assert this.cover == 0.0
-    assert ahead.cover == pytest.approx(-0.055 * 10.0)
-    assert yours.gain == pytest.approx(-0.55)
+    assert ahead.cover == pytest.approx(cover)
+    assert yours.gain == pytest.approx(cover)
     # Whether Star Wide misses is a coin weighted by the chance, and the two who would fill in
-    # are as uncertain as their projections.
-    assert ahead.variance == pytest.approx(0.055 * 0.945 * 100.0 + 0.055 * 50.0)
+    # are as uncertain as their projections. Whether he misses with Spare Wide before the
+    # trade, or with Scrub Wide after it, is a coin weighted by the chance squared.
+    both = 0.055**2 * (1 - 0.055**2) * (12.0**2 + 2.0**2)
+    assert ahead.variance == pytest.approx(0.055 * 0.945 * 100.0 + 0.055 * 50.0 + both)
     assert yours.chance < 0.5
 
 
@@ -428,8 +435,11 @@ def test_the_trade_counts_from_next_week_once_a_player_in_it_has_played() -> Non
     # Next week is a week ahead of this week's injury report, so its starters may miss it.
     # Before, Spare Wide fills in for Star Wide (losing 3) and nobody for Weak Back (5). After
     # it, Weak Back fills in for Good Back (losing 9) and nobody for Star Wide (15).
-    assert week.cover == pytest.approx(-0.055 * ((9 + 15) - (3 + 5)))
-    assert analysis.yours.gain == pytest.approx(9.0 - 0.88)
+    # Missing with the one who fills in for him costs Star Wide 12 more before it, and Good
+    # Back 5 more after it.
+    cover = -0.055 * ((9 + 15) - (3 + 5)) + 0.055**2 * (12 - 5)
+    assert week.cover == pytest.approx(cover)
+    assert analysis.yours.gain == pytest.approx(9.0 + cover)
 
 
 def test_with_no_week_left_to_count_the_trade_adds_nothing_this_season() -> None:

@@ -63,10 +63,11 @@ that a league is over once its playoffs are, with only stashes for later seasons
 league ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)); the
 review of the waiver moves shows what each claim in the league went for
 ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)); the promotions list
-same-game parlays of NBA games
+same-game parlays of NBA games, with a spread only beside the total it leans to, and two
+kinds of college parlay they left out before
 ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)); and a bet the promotions
 recommend can be logged from their page
-([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). "Open issues on 2026-12-23"
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). "Open issues on 2026-12-25"
 has what is left on each open issue.
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
@@ -161,12 +162,14 @@ Every start/sit call carries a percentage, so it needs a definition that can be 
 - In version 1 the spread comes from how wrong past projections have been, by position and
   projection size, times a setting that the Phase 7 backtest fits for each projection
   source. The setting is 0.99 for the usage model, the default, and 1.06 for the baseline.
+  The usage model has a second setting, 1.03, for a player whose catch scores a full point.
 - Two players in the same game are linked by a second setting, the correlation between
   their scores. The Phase 7 backtest measures it, and it is 0: their scores are
   independent.
 - Both settings were checked under no points, half a point and a full point for each
-  reception, and one value of each fits all three, so they do not depend on a league's
-  scoring.
+  reception. One value of the link fits all three, as does the baseline's spread setting.
+  The usage model's spread setting fits no points and half a point, but a full point fitted
+  a little wider, so it has a setting of its own (Phase 7).
 - Phase 7 measures calibration against past seasons: of all the calls labelled 70%, about 70%
   should have been right. The backtest now does this on made-up leagues, for players who went
   on to play. The percentages are still estimates: the owner's own rosters, injuries and late
@@ -301,40 +304,57 @@ What the baseline leaves out:
   - What a player scored in week 1 comes from Sleeper, as in any week, and a week's own
     statistics never count in its projections. So on made-up data week 1's start/sit calls,
     matchups and exposure were the same before the statistics came out and after, with both
-    sources. Without them a finished week 1 would grade every player as absent, so the
-    reviews and the backtest wait for them.
+    sources. Without them, in a finished week 1 the reviews would count every player with
+    earlier statistics as absent, and the backtest would grade the week with no players, so
+    both wait until the season has any statistics.
+    Once it has, a finished week 1 is graded even if they cover only some of its games, as in
+    any later week: the backtest leaves out a player whose game is not in them yet, and the
+    reviews count him as absent if he has earlier statistics. One with none at all, such as a
+    rookie, is not counted as absent. The owner chose on 2026-12-24 to change this: a finished
+    week is to be graded only once every final game has statistics, and a player Sleeper gave
+    points is never said not to have played. That is left ("Decisions").
   - A built dataset is kept for six hours. One whose schedule shows a game played and that has
     no statistics of the season is not kept, so each command builds it again and asks for
     them. Building one took about a second on the owner's computer with the downloads kept.
     The web app holds it in memory for five minutes, so that pages opened together do not
     each build it. While the copy of the schedule is from before the game, a dataset is kept
-    for its six hours as before.
+    for its six hours as before. The web app used to count those hours from when it read
+    the dataset, and one read from the cache could already be six hours old, so a page could
+    show one from before the game for about twelve. It now counts them from when the dataset
+    was built, and holds any for five minutes at least.
   - Tests run each weekly command and the web app's pages on made-up data with the
     statistics missing, before the first game and the morning after it, and the alert and
     digest watches before it. nflverse answered 404 for 2027's file on 2026-12-23. The
-    betting lines the owner chose for week 1 are still to come
-    ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
+    betting lines the owner chose for week 1 are shelved
+    ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)): on 2026-12-24 the owner
+    chose no paid plan of The Odds API, and the free plan cannot give the data they need to
+    work, as "Decisions" records.
   - How far week 1's projections miss was measured on 2026-12-24
     ([#247](https://github.com/JustinGOrefice/SportsTools/issues/247)), and its confidence
     figures need no change. Each spread is the typical miss of weeks 4 and later, which week
-    1 borrows. `scripts/week_one_spread.py` replays nflverse's 2013 to 2026 seasons with the
-    backtest's code, 14 of each week before week 4 and 199 later weeks, for both sources
+    1 borrows. `scripts/week_one_spread.py` replays nflverse's 2014 to 2026 seasons with the
+    backtest's code, 13 of each week before week 4 and 185 later weeks, for both sources
     under no points, half a point and a full point for each reception, with nflverse's own
-    ids standing in for DynastyProcess's table:
+    ids standing in for DynastyProcess's table. It starts in 2014 so that every week 1 has
+    last season's snap counts behind it, which the usage model reads: nflverse has them from
+    2013.
 
     | Week | Start/sit calls: best-fitting multiple of the spreads shown | Players: miss over spread, against weeks 4 and later |
     |------|------|------|
-    | 1 | 0.89 to 0.99, every range reaching 1.00; right 0.2 to 1.2 percentage points more often than stated | 0.99 to 1.03, every range holding 1 |
-    | 2 | 1.01 to 1.06, every range holding 1 | 0.98 to 1.00, every range holding 1 |
-    | 3 | 1.05 to 1.13, every range holding 1 | 1.02 to 1.06; with a full point for each reception 1.05, ranges 1.01 to 1.09 |
+    | 1 | 0.88 to 0.97, every range reaching 1.00 but the baseline's with a full point for each reception, 0.79 to 0.99; right 0.3 to 1.3 percentage points more often than stated | 0.98 to 1.03, every range holding 1 |
+    | 2 | 1.00 to 1.07, every range holding 1 | 0.98 to 1.00, every range holding 1 |
+    | 3 | 1.08 to 1.15, every range holding 1 | 1.02 to 1.06; with a full point for each reception 1.05 with the model and 1.06 with the baseline, ranges 1.01 to 1.09 and 1.02 to 1.09 |
 
-    With the usage model and half a point for each reception, week 1's 23,520 calls stated
-    61.0% and were right 62.1% of the time (± 1.3), and its 2,943 players projected for 5
-    points or more missed, for their spread, 1.024 times as far as the later weeks' (0.98 to
-    1.07). Week 3 leans the other way under a full point for each reception, but its calls
-    still fit the spreads shown, so no week has a setting of its own. A rookie has no
+    With the usage model and half a point for each reception, week 1's 21,840 calls stated
+    60.8% and were right 61.9% of the time (± 1.4), and its 2,751 players projected for 5
+    points or more missed, for their spread, 1.018 times as far as the later weeks' (0.97 to
+    1.06). Under a full point for each reception, week 1's calls with the baseline would fit
+    spreads a little narrower and week 3's players lean the other way, but in each the other
+    measure still fits the spreads shown, so no week has a setting of its own. A rookie has no
     projection in week 1, so none is counted. The script is to be run again once 2027's
     regular season is played: a season counts in a week's ratio only with its later weeks.
+    That run left out the Rams' players to 2015, the Chargers' to 2016 and the Raiders' to
+    2019 ("Teams that have moved", in Phase 7).
 
 Built on 2026-12-10, in `src/sportstools/lineup/`:
 
@@ -474,15 +494,14 @@ Built on 2026-12-10, in `src/sportstools/waivers/`:
 
 What the waiver engine leaves out:
 
-- Two starters missing the same week. A player's worth as cover (below) counts one
-  absence at a time, so a bench player who would fill in for two at once is worth a little
-  more than it shows. Kickers, defenses and defensive players are not counted as cover,
-  since their chance of missing a game was not measured.
+- Three or more players missing the same week. A player's worth as cover (below) counts
+  each absence and each pair of them, so three that meet are left out. Defensive players
+  are not counted as cover, since their chance of missing a game was not measured, and a
+  team's defense always plays.
 - The day a player on injured reserve will be back. No documented source gives it, so
   only the first week he may play and the chance that he does are counted.
-- The best set of moves taken together. The moves are chosen one at a time, each the
-  best with the ones above it made (below), so two moves that are not the best alone can
-  sometimes add more together than the list's first two.
+- The best set of three or more moves taken together. The first two are checked as a
+  pair (below), and each move after them is the best with the ones above it made.
 - Whether a free agent is on waivers or free to add at once. Sleeper's API does not say.
 - What a bid needs to win, beyond the most each other team with players and a manager has
   left. Each bid is compared with this season's contested claims in the league (below),
@@ -495,7 +514,9 @@ What the waiver engine leaves out:
 - Next season in a keeper league, which gets a warning that a drop can cost more than it
   shows. A dynasty league's moves count the next seasons from the player values of
   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) (2026-12-17).
-[#82](https://github.com/JustinGOrefice/SportsTools/issues/82) tracks the rest.
+[#82](https://github.com/JustinGOrefice/SportsTools/issues/82) tracked the rest until it
+closed on 2026-12-24, and [#270](https://github.com/JustinGOrefice/SportsTools/issues/270)
+tracks what it left.
 
 The owner ran it against their leagues on 2026-12-11. The sums held: a target's points are
 the sum of its weeks, and a week in which the starter it replaces was already locked did
@@ -518,9 +539,15 @@ On 2026-12-21 the bid began to count the other teams' budgets and the end of the
   `waiver_budget_used`, from the rosters call the waiver targets already made, so no new
   call is made.
 - In the league's last week of playoffs, or week 17 where the settings do not say, the cap
-  of half the budget left is lifted, because Sleeper resets the budget each season and
-  what is left after that week is worth nothing. The owner confirmed on 2026-12-21 that
-  it resets in their dynasty league too, so the rule holds in every league. A bid over half
+  of half the budget left is lifted, because the budget is taken to start again each season,
+  so what is left after that week is worth nothing. Sleeper does not do that on its own: its
+  fantasy football help page
+  ([How does FAAB bidding work?](https://support.sleeper.com/en/articles/1876040-how-does-faab-bidding-work)),
+  read on 2026-12-24, says that budgets do not reset or roll over between seasons on their
+  own, and that the commissioner resets them. The owner said on 2026-12-21 that their dynasty
+  league's budget resets each season. The owner was asked about that league alone. Lifting
+  the cap in redraft and keeper leagues was in the plan the owner said yes to that day, but
+  whether their budgets start again was not asked and has not been checked. A bid over half
   of the budget left says why.
 - Both are said in the bid's own sentence, so the web app shows them with nothing new.
 
@@ -578,8 +605,12 @@ allow bidding more than the budget because not all bids will hit."
   ([How do FAAB and waivers work?](https://support.sleeper.com/en/articles/4678615-how-do-faab-and-waivers-work)),
   and list "You did not have enough FAAB" among the reasons a claim is invalid
   ([Why was my waiver claim invalid?](https://support.sleeper.com/en/articles/3978623-why-was-my-waiver-claim-invalid)).
-  The notes and the README say so. The pages do not say whether Sleeper takes claims
-  whose bids come to more than the budget, so nothing is said about that.
+  The first page is in Sleeper's fantasy basketball help, the second in its football help.
+  The football help's own page
+  ([How does FAAB bidding work?](https://support.sleeper.com/en/articles/1876040-how-does-faab-bidding-work)),
+  read on 2026-12-24, says the same of the order: "Waiver claim priority is determined first
+  by bid amount." The notes and the README say so. The pages do not say whether Sleeper
+  takes claims whose bids come to more than the budget, so nothing is said about that.
 - On 2026-12-22 the owner asked the notes to say what that order means for the list: a
   move lower in it that bids more than one above it is settled first.
 
@@ -621,17 +652,21 @@ nothing and dropping one cost nothing, even when he was the only cover at his po
   game and he then outscores whoever fills in now, each absence taken alone, and the
   reasons say so. Such a move is listed when it adds points, though that chance is low.
 - The chances were measured with `scripts/cover_chance.py` on nflverse's weekly
-  statistics, snap counts and injury reports for 2012 to 2025. A starter at a week is a
+  statistics, snap counts and injury reports for 2013 to 2025. A starter at a week is a
   quarterback, running back, receiver or tight end ranked among the starters of a league
   of 12 teams by half-PPR points a game, with three games at least, who played in that
   week and was not listed out or doubtful before it. He missed a later game when he had no
-  offensive snap in it, whatever the reason. Fitted on 2012 to 2020, the chances expected
-  5,186 of the 39,311 later games in 2021 to 2025 to be missed, and 5,001 were. By
+  offensive snap in it, whatever the reason. Fitted on 2013 to 2020, the chances expected
+  5,173 of the 39,311 later games in 2021 to 2025 to be missed, and 5,001 were. By
   position they were within about 11%: quarterbacks and receivers missed fewer than
   expected, running backs and tight ends a few more. A factor for each position, fitted
   on the first seasons, did no better on the later ones, so one chance serves every
-  position. The chances kept are those of 2012 to 2025 together. The seasons from 2023 on
-  missed about 15% fewer games than the chances expect.
+  position. The chances kept are those of 2013 to 2025 together. The seasons from 2023 on
+  missed about 15% fewer games than the chances expect. This said 2012 at first, but
+  nflverse's file of snap counts for 2012 has no rows, so the script skipped that season
+  and the figures are those of 2013 on: run from 2013, it prints the same ones. The Rams,
+  Chargers and Raiders count under today's names in the seasons before they moved ("Teams
+  that have moved", in Phase 7).
 - The trade analyzer's own moves did not count cover at first, but the waiver move it
   takes for a roster spot a trade frees did. They count it since
   [#262](https://github.com/JustinGOrefice/SportsTools/issues/262), below.
@@ -664,6 +699,91 @@ backup at a position looked better than it was:
 - This week counts no cover, since its injury report says who is ruled out. When a player in
   the trade has played this week and the trade counts from next week, next week counts as a
   week ahead.
+- It was tested with made-up teams only. No result is recorded here.
+
+On 2026-12-24 the cover counted two players missing the same week too
+([#259](https://github.com/JustinGOrefice/SportsTools/issues/259), split from
+[#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). Before, each absence was
+counted alone, so a bench player who would fill in for two starters at once was worth a
+little more than shown:
+
+- Each player misses on his own at the chance above, so two miss the same week at the
+  chance squared. What a roster is expected to lose in a week is now the chance times what
+  each starter costs alone, plus the chance squared times what each pair costs together
+  beyond that, in `waivers/targets.py`. A pair can be two starters or a starter and the
+  bench player who would fill in for him, so a pickup who would fill in but misses the
+  game too is worth a little less. `best_starters_absent` in `lineup/advice.py` works out
+  the lineup without a pair only when their absences meet: the lineups without each share
+  a slot whose starter changes or a player who comes in, or one comes in for the other.
+  Two that do not meet cost together what they cost apart. Three or more that meet are
+  left out.
+- The search for each move stays exact. A free agent's bound adds, for each pair, the
+  chance squared times the lesser of what the pair costs together and his points over his
+  gain, and the lineups without pairs are worked out only for a free agent whose move
+  could still beat the best found with each absence alone counted. On a made-up team of
+  15 with 300 free agents and 16 weeks counted, a run takes about 5.5 seconds, beside 4.7
+  before; 50 made-up searches with the bound and without it found the same moves.
+- `scripts/cover_chance.py` checks that two absences are unrelated. Of the pairs of
+  starters looked at in the same later week from 2021 to 2025, the chances fitted on 2013
+  to 2020, squared, expected 30,499 to have both missed it, and 27,873 did: 9% fewer, a
+  little more than the 6% fewer that the 3% fewer single absences give squared.
+- For a pickup who would only sit, the percentage still takes each absence alone.
+- The trade analyzer (#262) counts the pairs too, through `lineups_without`, `week_cover`
+  and `expected_loss` in `waivers/targets.py`.
+- It was tested with made-up teams only. No result is recorded here.
+
+On 2026-12-24 the first two moves began to be checked as a pair
+([#261](https://github.com/JustinGOrefice/SportsTools/issues/261), split from
+[#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). Before, each move was the
+best with the ones above it made, so two moves that are not the best alone could add more
+together than the list's first two:
+
+- Each of the two moves that add most to the roster as it is, each picking up someone
+  else (`LEADING_FIRSTS` and `_Roster.leading` in `waivers/targets.py`), is counted with
+  the best move after it. When another pair adds more than the best move and the best
+  after it, by a margin outside the coin-flip range given the spread of all four moves
+  counted as if apart, the pair that adds most is listed first, and its first move's
+  reasons start "Listed first with move 2: together they add ... points more than adding
+  ... and the best move after it." The moves after the second are chosen one at a time,
+  as before. Each bid still comes from the whole budget.
+- A pair wins, for example, when the best move alone takes the slot a later pickup
+  would fill better, so the second-best move and that pickup add more together.
+- On a made-up team of 15 with 300 free agents and 16 weeks counted, a run takes about
+  17% longer in processor time: one more roster with a move made, and one more search.
+  Looking at three leading moves took 34% longer. On 120 made-up searches with 2 to 8
+  weeks counted, no pair beat the moves found one at a time, with two leading moves or
+  three, so the check rarely changes a list; it is there for the roster it does. The
+  owner chose on 2026-12-24 to look at two.
+- It was tested with made-up teams only. No result is recorded here.
+
+On 2026-12-24 the cover began to count kickers
+([#260](https://github.com/JustinGOrefice/SportsTools/issues/260), split from
+[#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). Before, no chance was
+counted for a kicker, so a backup kicker was worth nothing as cover:
+
+- `scripts/cover_chance.py` measures kickers as it does the other positions: the 12
+  kickers ranked first by Sleeper's default kicking points a game, with three games at
+  least, who played in a week and were not listed out or doubtful before it. A kicker
+  missed a later game when he had no special-teams snap in it, whatever the reason,
+  including being released. nflverse has no snap counts for 2012, so the measure runs
+  from 2013 to 2025, as for the other positions.
+- Over those seasons kickers missed 673 of 13,740 later games, about 38% as often as the
+  other positions would have: 1.4% a week ahead, rising to 12.3% fourteen weeks ahead
+  (`KICKER_MISS_CHANCES` in `waivers/cover.py`). The Rams', Chargers' and Raiders' kickers
+  count under today's names in the seasons before they moved ("Teams that have moved", in
+  Phase 7).
+- The sample does not settle one chance. The share moves a great deal by season, from
+  0.3% of the later games in 2014 to 14% in 2024, far more than chance alone would give
+  over about 1,000 games a season. Fitted on 2013 to 2020, it expected 159 of the later
+  games in 2021 to 2025 to be missed, and 408 were; fitted on the odd seasons, it
+  expected 334 in the even ones, and 278 were. The owner chose on 2026-12-24 to count
+  kickers at the chance over every season together, which likely counts recent seasons a
+  little low.
+- A team's defense always plays, so it has no chance of missing a game, and a second
+  defense is worth nothing as cover. Defensive players were not measured.
+- Kickers count in the trade analyzer too, through the same code, and the waiver and
+  trade notes give their chance beside the other positions'. A kicker pickup's cover line
+  gives the kickers' chances.
 - It was tested with made-up teams only. No result is recorded here.
 
 On 2026-12-24 the moves began to say how each bid compares with the league's claims this
@@ -1245,8 +1365,8 @@ week only during the regular season:
 - After week 18 each command and page says that the regular season is over and points to the
   season's review by its number, also once Sleeper's leagues are 2027's and the owner has none
   yet. An explicit week or season that is over gets the same answer.
-- In the preseason, whose own weeks Sleeper counts, and once the next season's schedule is
-  out, they look at its week 1. Until the owner has a league in it, the last season is named.
+- In the preseason, whatever week Sleeper gives, and once the next season's schedule is out,
+  they look at its week 1. Until the owner has a league in it, the last season is named.
 - It is read before the leagues and the statistics, so the answer never waits for statistics
   that a new season does not have. During the regular season nothing more is read than before,
   and week 18 behaves as it did. The season is then the NFL's own, so week 18 still shows
@@ -1254,8 +1374,16 @@ week only during the regular season:
 - The server's alert and digest watches say it in one line, send nothing, and read the week
   again every 30 minutes, as they did in a week without games.
 
-It was tried on made-up data for each week Sleeper might send. What it does send is to be
-looked at about 2027-01-12, and again when its season type turns to the offseason.
+It was tried on made-up data for each week Sleeper might send. Sleeper's documentation lists
+three season types, pre, regular and post. Between seasons the made-up data tried "off" and
+other words: `week_now` reads any other type through the schedule, so such a word does not
+matter to it. It does take it that Sleeper says regular, with a week from 1 to 18, only from
+the regular season's week 1 until it leaves week 18, pre only while the next season, its own or
+its leagues', has its schedule out and has yet to begin, and post only while the season it
+gives is the one just played. Its week may count the preseason's own weeks, so in the preseason
+it is not read. None of this is documented, and no answer of Sleeper's from outside the regular
+season has been seen yet. What it does send is to be looked at about 2027-01-12, and again in
+the offseason.
 
 A dynasty league's values and trades followed the same day, on the command line and on the
 league page's Values and Trade tabs: they go on between seasons, and count only the seasons to
@@ -1271,15 +1399,85 @@ values go by:
   count, in the words its Values tab uses, with no target and no bid.
 - A dynasty league lists stashes (`waivers/stashes.py`): the free agent worth most after this
   season for the player worth least then, once the open roster spots are used, down to the 17
-  points a stash needs during the season. They are the later values that `values` shows. A
-  free agent with no NFL team is not suggested, as during the season, because Sleeper does not
-  say who has retired. A player with no later value is not dropped, as in a trade between
-  seasons.
+  points a stash needs during the season. They are the later values that `values` shows. Each
+  move is counted with the moves above it made, as during the season. Pairing the free agents
+  with the players on the roster and the open spots another way can list more moves of 17
+  points or more each, but they add less than 17 points over the moves listed for each move
+  more. A free agent with no NFL team is not suggested, as during the season, because Sleeper
+  does not say who has retired. A player with no later value is not dropped, as in a trade
+  between seasons.
 - No bid is suggested, since a bid goes by the points a move adds this season. The note says
-  that Sleeper resets the budget each season, so what is left of it is worth nothing after.
+  that a bid goes by the points a move adds in a season's weeks, and that none is counted
+  between seasons. It first said that Sleeper resets the budget each season, which Sleeper's
+  help page says it does not do on its own.
 - The notes on what a pickup adds this season are left out once no league shown is still
   played.
 - After week 18 the command and the tab say that the regular season is over, as before.
+
+That stash list was then withdrawn, because it suggested moves that Sleeper does not keep
+([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). Sleeper's help page "Waivers
+for the offseason" says that a league's offseason starts once its championship ends, that a
+move made after the championship and before the league is moved on to the next season does not
+carry over, and that once the next season's rookie or supplemental draft is scheduled, moves
+before it need "Allow Moves Pre-Draft" turned on.
+
+On 2026-12-24 the owner was first asked whether the week-18 list should show a longer set of
+stash moves when it adds more in all, even where each extra move adds less than 17 points. The
+owner answered "waivers close before the season ends, this question needs to be reevaluated".
+The question was asked again with that help page, and with the note that #241 lists up to five
+stashes after a dynasty league's last playoff week, so it suggests moves that can't be made or
+won't last:
+
+- **A. Follow Sleeper's rules.** Once the championship is over, waivers say moves are closed
+  until the next season's league opens them. Once the renewed league allows moves (before the
+  draft if it allows that, otherwise after it), waivers list stashes there, counting only later
+  seasons until week 1.
+- **B. Keep the list as now,** as a plan for when moves open again.
+
+The owner answered A. The first question was not answered, and the question asked again took
+its place. The stashes keep the rule they had, that each move has to add at least 17 points
+with the moves above it made; the owner was not asked about that again. What was built:
+
+- Once a league's championship is over, `waivers` and the Waivers tab suggest no move in it,
+  whatever kind of league it is. They say that Sleeper does not carry a move made before the
+  league is renewed into the next season, and that moves open again in the next season's
+  league. Between seasons the command says so of each league of the season just played that
+  it shows: with a dynasty league, every one but a renewed dynasty league until the next
+  season has a week 1, and from then on only each dynasty league not renewed yet. The tab of
+  a dynasty league not renewed yet says so too.
+- A dynasty league renewed for the next season lists up to five stashes, counting the seasons
+  from the next one on, as its values do then, until that season has a week 1. The Waivers tab
+  then has no week to pick. No bid is suggested, because a bid goes by the points a move adds in
+  a season's weeks.
+- Sleeper's help page "Can I set a lineup after our championship has ended?" says that a
+  league can be renewed as soon as its championship is over. So once a dynasty league's
+  championship is over, `waivers` and the Waivers tab look for the league it was renewed as in
+  the NFL's last weeks too, and show that league in its place, with no week. The tab answers at
+  the address of either league, and the HTML page shows the renewed league's moves under the
+  lineup of the league it was renewed from, after a line that names it. `values` and `trade`
+  still read the league of the season being played until its regular season is over.
+- Sleeper's API does not say which setting is "Allow Moves Pre-Draft". Neither of the settings
+  `offseason_adds` and `disable_adds` is documented, and in the 14 leagues of the owner's kept
+  in the local cache, from 2021 to 2026, both are 0. In the owner's dynasty league no free-agent
+  add or waiver claim went through from its renewal to the last pick of its rookie draft in
+  2024, 2025 and 2026, while drops and trades did, and the first add came within two minutes of
+  that pick. So a renewed dynasty league whose draft of the new season is not over, and whose
+  `offseason_adds` is 0, gets no move and the line that adds open after the draft, as long as
+  the new season has not begun. With any other value the moves are listed, with a line that
+  they may have to wait for the draft. A league with no draft of the new season listed is not
+  held back either, and its moves get a line that they may not be open yet: the help page
+  says that between seasons "only Custom Daily Waivers apply", and the API does not document
+  those settings.
+
+Claude chose these details: keeping the stashes' rule of 17 points a move, which the first
+question asked about; reading Sleeper's league status "complete" as a championship that
+is over, which values and trades do not do; saying it of every kind of league; looking for a
+renewed league in the NFL's last weeks for waivers only, once a championship is counted as
+over; taking `offseason_adds` 0 as closed and any other value as unknown, on one league's
+history; listing the moves of a renewed league with no draft of the new season listed, with
+the line that they may not be open yet, where nothing shows whether it takes adds; and giving
+`waivers --html` between seasons the answer `start-sit --html` gets, since that page has the
+start/sit calls.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
@@ -1484,18 +1682,18 @@ each try, 5 minutes apart, the watch reads the lineups again and sends it to tha
 alone, or with the devices owed the same, built from those of its alerts still found by the
 rules it was first built by, with the same tag and held until the same time, the TTL counted
 from the try. A notification of alerts with a game is tried until its round's first kickoff,
-and one with no game, and the catch-up, at the round's tries and then at each later check
-and its tries, until the week's last kickoff. One whose alerts are all fixed, or whose
-device turned notifications off, is owed no more, and the devices that had it get nothing
-more. The devices are read once a try, so each of its notifications
-goes to the same ones, but none to a device that an earlier one of the try found to have
-turned notifications off. Each try's line says what went to how many devices and why some
-did not, then that they are tried again in 5 minutes or at the next check, or "Not sent to 1
-device before this kickoff.", or that no check is left that week. While the devices cannot
-be read, it shows each notification a device is owed as not sent, and while the lineups
-cannot be read, it says "What 1 device is owed is tried again in 5 minutes." when the round
-itself is not tried again then. The store's `push_sent` table keeps what a device is owed
-until it has it, by a tag such as
+and one with no game, and the catch-up, every 5 minutes until the week's last kickoff,
+between rounds too, as corrected on 2026-12-23 below. One whose alerts are all fixed, or
+whose device turned notifications off, is owed no more, and the devices that had it get
+nothing more. The devices are read once a try, so each of its notifications goes to the same
+ones, but none to a device that an earlier one of the try found to have turned notifications
+off. Each try's line says what went to how many devices and why some did not, then that they
+are tried again in 5 minutes, or "Not sent to 1 device before this kickoff.", or, when the
+line names a kickoff before the week's last, "Not sent to 1 device before the week's last
+kickoff." While the devices cannot be read, it shows each notification a device is owed as
+not sent, and while the lineups cannot be read, it says "What 1 device is owed is tried
+again in 5 minutes." when the round itself is not tried again then. The store's `push_sent`
+table keeps what a device is owed until it has it, by a tag such as
 `lineup-2026-15-owed-3f2a9c41d07e5b68-["lineup-2026-15-1797789600",1797789600,1797789600,[["<league>","QB","<player>","out"]]]`:
 the device's digest, the notification's tag, its round's first kickoff, when it is of no
 more use, and its alerts. So a watch started again sends it to that device alone, at its
@@ -1560,17 +1758,18 @@ The owner decided three more cases on 2026-12-22, and they were built the same d
   device owed it, and no copy of anything it is owed goes to it, at that try or later,
   before the time the `Retry-After` asks, in seconds or as an HTTP date, counted from the
   answer, rounded up to a try and at most a week, or before the next try when it asks for
-  none; the other devices' tries, and every new notification, go on as before. The line says
-  when, as "Tried again for 1 device at Sun Dec 20, 12:15 PM EST, as its push service
-  asked.", or that it is not sent, before the kickoff or past the week's last. Each wait is
-  kept in `push_sent`, as `lineup-2026-15-wait-3f2a9c41d07e5b68-1797790500`, so a watch
-  started again keeps to it. HTTP 404 and 410 stay a device that turned notifications off,
-  and a 5xx, no answer and a timeout are tried again, as before. So is any other answer, a
-  405, 406 or 408 among them: RFC 8030 gives them no meaning, so each push service uses them
-  its own way, and some pass, as Microsoft's 406 while it holds a sender back; one taken as
-  final could lose an alert a later try would get through. A 401 was among them, and a 503's
-  `Retry-After` was not read, until the decisions below. A digest that every push service
-  refused was not tried again either.
+  none; the other devices' tries, and every new notification, go on as before, until the
+  owner's choice of 2026-12-23 below. The line says when, as "Tried again for 1 device at
+  Sun Dec 20, 12:15 PM EST, as its push service asked.", or that it is not sent, before the
+  kickoff or past the week's last. Each wait is kept in `push_sent`, as
+  `lineup-2026-15-wait-3f2a9c41d07e5b68-1797790500`, so a watch started again keeps to it,
+  and since 2026-12-23 for every week, as below. HTTP 404 and 410 stay a device that turned
+  notifications off, and a 5xx, no answer and a timeout are tried again, as before. So is
+  any other answer, a 405, 406 or 408 among them: RFC 8030 gives them no meaning, so each
+  push service uses them its own way, and some pass; one taken as final could lose an alert
+  a later try would get through. A 401 was among them, and a 503's `Retry-After` was not
+  read, until the decisions below, nor a 406's until the corrections of 2026-12-23 below. A
+  digest that every push service refused was not tried again either.
 - **A round sent anew holds its first copy's alerts.** For each notification that reached a
   device or is owed to one, `push_sent` keeps the alerts it held, by its tag, as
   `lineup-2026-15-in-["lineup-2026-15-1797789600",["<league>","QB","<player>","out"]]`, in
@@ -1605,14 +1804,16 @@ The owner decided five more on 2026-12-22, and they were built the same day
   new round's notification still goes to it, as to every device, and so does the catch-up,
   so a 429 at noon on Sunday holds back no alert of the late games. Holding back every copy
   the device is owed at a try, as the change before this one did, holds back no new
-  notification: the sends of new notifications read no wait, and a test now says so.
+  notification: the sends of new notifications read no wait, and a test now says so. The
+  owner chose on 2026-12-23 to send such a device nothing instead, as below.
 - **A 503's `Retry-After` is a wait, as a 429's is.** A 503 with a `Retry-After` the
   sender can read, in seconds or as an HTTP date, asks the watch to wait, as a 429 does:
   no copy goes to the device before then, the wait is kept, and the lines are the 429's,
   "Tried again for 1 device at Sun Dec 20, 12:15 PM EST, as its push service asked." A 503
   with none, or with one that cannot be read, stays a failure that may pass: it is tried
   again at the next try and holds back none of the device's other copies. A `Retry-After`
-  is read only with a 429 or a 503, as RFC 6585 and RFC 9110 give it to them.
+  was read only with a 429 or a 503, as RFC 6585 and RFC 9110 give it to them, until a
+  406's was too, as corrected on 2026-12-23 below.
 - **The latest wait holds.** When a push service asks for two waits, the one it asked last
   holds, shorter or longer, in memory and after a restart: its row in `push_sent` is kept in
   place of the one before, in one transaction, so the store holds one a device, and a watch
@@ -1626,27 +1827,28 @@ The owner decided five more on 2026-12-22, and they were built the same day
   again, to it alone, or with the others owed it, every 5 minutes: the notification it was
   first sent, held until the week's last kickoff, or, after a restart, the digest built
   anew. One whose push service asked to wait (429, or 503 with a `Retry-After`) is sent it
-  no sooner, rounded up to a try, and when that is not before the first kickoff, not at
-  all, and the line says so: "Not sent to 1 device, since its push service asked to wait
-  past the first kickoff." The devices that had it get nothing more, and one that turned
-  notifications off is taken out of the store, as before. It is tried until the week's
-  first kickoff, as a round of alerts is until its own, not three times: the digest goes
-  once a week, to be read before the first game, and three tries over ten minutes lost it
-  to a push service, or Sleeper, down for a quarter of an hour. At the default lead that is
-  36 tries at most, each a request to each device owed it, or, while it cannot be built, a
-  read of the leagues. `push_sent` keeps each device the week's digest is owed to, with
-  when it may be sent it next, as `digest-2026-15-owed-3f2a9c41d07e5b68-1797546000`, one
-  row a device, in place of the one before, and taken out once it has it or is of no more
-  use. These rows are kept before the digest's own, so a store that fails between them
-  sends a device the digest twice rather than lose it. So a watch started again sends a
-  device owed it the digest alone, no sooner than its push service asked, and none that had
-  it. A digest that reached no device and is owed to none, as one every push service
-  refused, is still not kept, so a watch started again before the first kickoff sends it
-  again; one that a device's push service asked to wait past the first kickoff is kept, so
-  a watch started again sends that device no copy sooner. A watch with no key leaves the
-  store alone, as the alerts watch does, so what a device is owed waits for a watch with
-  the key. A device turned on after the digest went to the devices gets nothing that week,
-  where the tries of the whole digest would have sent it one. The schema is unchanged.
+  no sooner, rounded up to a try, and when that is not before the first kickoff, not at all,
+  and the line says so: "Not sent to 1 device, since its push service asked to wait past the
+  first kickoff." The devices that had it get nothing more, and one that turned
+  notifications off is taken out of the store, as before. It is tried until the week's first
+  kickoff, as a round of alerts is until its own, not three times: the digest goes once a
+  week, to be read before the first game, and three tries over ten minutes lost it to a push
+  service, or Sleeper, down for a quarter of an hour. At the default lead that is 36 tries
+  at most, each a request to each device owed it, or, while it cannot be built, a read of
+  the leagues. `push_sent` keeps each device the week's digest is owed to, with when it may
+  be sent it next, as `digest-2026-15-owed-3f2a9c41d07e5b68-1797546000`, one row a device,
+  in place of the one before, and taken out once it has it or is of no more use. These rows
+  are kept before the digest's own, so a store that fails between them sends a device the
+  digest twice rather than lose it. So a watch started again sends a device owed it the
+  digest alone, no sooner than its push service asked, and none that had it. A digest that
+  reached no device and is owed to none, as one every push service refused, is still not
+  kept, so a watch started again before the first kickoff sends it again; one that a
+  device's push service asked to wait past the first kickoff is kept, so a watch started
+  again sends that device no copy sooner, under a tag of its own since the corrections of
+  2026-12-23 below. A watch with no key leaves the store alone, as the alerts watch does, so
+  what a device is owed waits for a watch with the key. A device turned on after the digest
+  went to the devices gets nothing that week, where the tries of the whole digest would have
+  sent it one. The schema is unchanged.
 
 They were tested with made-up leagues and devices, a store in a test folder, and the real
 notifier and web push against stand-in push services answering HTTP 401, 429 and 503 with
@@ -1667,6 +1869,157 @@ on a starter whose game has kicked off by that check is never sent: only the Ale
 it. The advice for a 401 or a 403 is said once for each device refused. A round sent again
 after a store failure can show twice on a phone, since its notification of alerts with no
 game takes a tag of its own.
+
+A review of the change found three more, corrected on 2026-12-23
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)):
+- **What a device is owed with no game is tried every 5 minutes, between rounds too.** The
+  question the owner said yes to on 2026-12-22 put the retry as one at the next 5-minute
+  try, until the week's last kickoff for alerts with no game, but one with no game, and the
+  catch-up, were tried only at a round's tries and then at the next round's check, so a
+  device whose push service failed through a round's last try waited for that check, days
+  later after Thursday night's game. Now, while a device is owed one, there is a try every 5
+  minutes until the week's last kickoff, between rounds and after a round's first kickoff
+  too. Such a try reads the lineups from Sleeper, as a round's tries do and at the same
+  rate, and sends what devices are owed, but none of a round's own notifications, which wait
+  for its check, so an alert first found then still waits for the next round's check. Nor
+  does it send the week's alerts with no game to a device turned on since that was never
+  sent them: that device gets them at the next check, or at the next try of a round while a
+  device is owed something, as before. Its line names the next kickoff, as "Checked at Mon
+  Dec 21, 9:00 AM EST, before the kickoff at Mon Dec 21, 8:15 PM EST:". A try after a
+  round's check and before its first kickoff is a try of that round, as before, and its line
+  names that kickoff, even when a kickoff of the round before is still to come. A watch
+  started again while a device is owed something tries at once, and a wait a push service
+  asked for holds as before: the copy goes at that time even when a round's check comes
+  first and sends it none. So a try's line says "Tried again for 1 device in 5 minutes."
+  where it said "Tried again for 1 device at the next check.", or the time of the next try
+  when that comes sooner, as a round's check, the time a push service asked for, where it
+  said "at the first check from" it, and, with no try left before the week's last kickoff
+  while the line names an earlier one, "Not sent to 1 device before the week's last
+  kickoff." where it said "Not sent to 1 device, since no check is left this week."
+- **A 406's `Retry-After` is a wait.** The text above cited Microsoft's 406 as a failure
+  that may pass, tried again 5 minutes later, but Microsoft's page on its push service's
+  request and response headers, written for Windows apps, gives a 406 to a sender past its
+  throttle limit and says to send again after the answer's `Retry-After`. A 406 with a
+  `Retry-After` the sender can read now asks the watch to wait, as a 429 or a 503 with one
+  does, for the alerts and the digest alike. One with none, or with one that cannot be read,
+  stays a failure that may pass. Reading a 406 this way is Claude's choice: none of the
+  owner's answers names a 406. Since the owner's choice of 2026-12-23 below, a wait holds
+  back everything to the device, so a 406 with a `Retry-After` now holds back what on main
+  was tried again 5 minutes later.
+- **A digest that reached no device is not said to be sent.** One that a device's push
+  service asked to wait past the first kickoff, while no other device's took it, was kept
+  under the digest's own tag, so the line after it, and a watch started again, said "The
+  week 15 digest was sent at ...". It is now kept under a tag of its own,
+  `digest-2026-15-waited`, which keeps a watch started again from sending that device a copy
+  sooner, as before, and the line says "Nothing more is sent for week 15." Once a copy
+  reaches a device, the digest's own tag is kept as well, and the line says when it was
+  sent.
+
+They were tested with made-up leagues and devices, a store in a test folder, and the real
+notifier and web push against stand-in push services answering HTTP 406 with and without a
+`Retry-After`. The schema is unchanged.
+
+On 2026-12-23 the owner chose to send a device nothing while its push service has asked the
+watch to wait, until the wait ends, in place of their choice of 2026-12-22 that such a
+device still gets new notifications
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). They chose it after being
+told that RFC 8030, the web push standard, has a 429's `Retry-After` say how long the
+sender "is requested to wait before it makes another request" to the device, and that a
+push service may cancel subscriptions that get too many messages. It was built on
+2026-12-24:
+- **Nothing goes to a device while it waits.** While a push service has asked to wait, by a
+  429, or a 503 or 406 with a `Retry-After`, the device is sent nothing before that time: no
+  new round's notification, no catch-up, no copy, and no weekly digest. What it would have
+  been sent is owed to it, as a copy is, and goes once the wait ends, if that is before the
+  kickoff it is of use until: the round's first, the week's last for alerts with no game,
+  and the week's first for the digest. Otherwise it does not get it. The line says "Held
+  back from 1 device until Sun Dec 20, 12:15 PM EST, as its push service asked.", or "Not
+  sent to 1 device, since its push service asked to wait past this kickoff.", where a copy
+  of what it was owed said "Not sent to 1 device before this kickoff." A wait that ends by
+  the next try, as one a 429 that asks for no time does, is not said to be asked for, in
+  these lines or a copy's: "Held back from 1 device until Sun Dec 20, 12:05 PM EST." The
+  other devices are not affected. So a 429 on Sunday at noon that asks to wait past the
+  late kickoffs keeps their alerts from that device. Only the two watches kept to a wait
+  then: `digest --send` and the web app's **Send a test** sent at once, and kept no wait
+  they were asked for, until the owner's choice of 2026-12-24, below.
+- **One wait for both watches.** The alerts watch and the digest watch send with the same
+  key, so to a push service they are one sender. Each device's wait is now kept in
+  `push_sent` as `push-wait-3f2a9c41d07e5b68-1797790500`, by the device alone and for every
+  week, one row a device, in place of the one before, and both watches keep to it and write
+  it: the alerts watch reads the waits at each try that reads the devices, and the digest
+  watch before each send. So a 429 the lineup alerts got holds back the digest, and one the
+  digest got holds back the lineup alerts. A wait now holds into the next week, where the
+  alerts watch forgot its waits at a new week. Each watch also reads, once a run, the waits
+  the alerts watch kept by week before, of any week, so either deployed during one keeps to
+  it. While the waits cannot be read, nothing is sent, as while the devices cannot be read.
+  A round held back from every device is kept as done with and owed to them, so a watch
+  started again sends it when the wait ends, not anew. The schema is unchanged.
+- **A wait as long as asked, up to a year.** A `Retry-After` was read as a week at most,
+  since no notification was of use for longer. With nothing sent to a device while it waits,
+  in any week, a wait cut to a week would end before its push service asked: one of two
+  weeks, asked on Sunday at noon, would have let the next Sunday's alerts go. A wait of up to
+  a year is now read as asked, and a longer one, as a date thousands of years on, as a year,
+  so the watches can count to the time it ends and keep it. A year is Claude's choice.
+- **Choices made in building it, not the owner's.** Holding back the digest too, as Claude
+  said in answer to the choice, reading "nothing" to take it in, since it goes to the same
+  devices with the same key; the shared row and its tag; reading the rows kept by week;
+  holding a wait into the next week; the lines' wording; and, for the digest, "again, for 1
+  device whose push service could not take it: nothing is sent now." when every device a
+  copy is owed to is held back. With nothing sent to a device while it waits, a second wait
+  could then come only when both watches sent to it at about the same time, each before it
+  knew of the other's; since the owner's choice of 2026-12-24, below, `digest --send` or a
+  test sent at about the same time as a watch can bring one too. The owner's choices that
+  the latest wait holds (2026-12-22) and that a 429 that asks for no time leaves a longer
+  wait as it is (kept on 2026-12-23) are kept then this way: the wait kept last holds,
+  shorter or longer, and each watch reads the waits at each send and takes the store's in
+  place of its own, so both, and a watch started again, keep to the same one; and a 429 that
+  asks for no time is not kept when the store keeps a later wait for the device, which the
+  watch reads as it keeps it. A shorter wait kept after a watch's own is kept to from that
+  watch's next try: the alerts watch tries a device that waits when the wait it knew ends,
+  unless a round's check or another device's try comes sooner, and the digest watch still
+  sends a copy no sooner than its own push service asked, though a shorter wait the alerts
+  watch kept later holds for the rest. The test of a second wait within one watch, which can
+  no longer happen, was taken out, and tests of both watches asked at once added.
+
+It was tested with made-up leagues and devices, a store in a test folder, waits kept by each
+watch and read by the other, and the real notifier and web push against stand-in push
+services answering HTTP 429 with and without a `Retry-After`, 503 and 500.
+
+On 2026-12-24 the owner chose that `digest --send` and the web app's **Send a test** keep to
+a push service's wait as well
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). They chose it after being
+told that the two send at once, and that a wait either is given is not passed on to the
+watches. Claude recommended it, as it matches the owner's choice of 2026-12-23 and the web
+push standard, and a push service may cancel the notifications of a phone that gets too
+many. It was built this way:
+- **Nothing goes to a device while it waits.** Both read the waits the watches keep, each
+  device's latest and those the alerts watch kept by week before, and send nothing to a
+  device whose wait is still to come. The line says when it ends: "Not sent: its push
+  service asked to wait, and the wait ends at Sun Dec 20, 12:15 PM EST." The other devices
+  get it as before, and the line counts the device with them: "Sent to 1 of 2 devices. Not
+  sent to 1: its push service asked to wait, ...".
+- **A wait they are given is kept for the watches.** A 429, or a 503 or 406 with a
+  `Retry-After`, is kept in `push_sent` as the watches keep theirs, as
+  `push-wait-3f2a9c41d07e5b68-1797790500`, in place of the device's last, but for a 429 that
+  asks for no time, which leaves a later one as it is, as with the watches. So the watches,
+  and the next `--send` or test, keep to it. The line says "Nothing more is sent to 1 device
+  until Sun Dec 20, 12:15 PM EST, as its push service asked.", and, when the wait cannot be
+  kept, that the watches may send to the device before then.
+- **Choices made in building it, not the owner's.** Counting the wait from the push
+  service's answer, for as long as its `Retry-After` asks, not rounded up to a watch's try
+  but up to the minute, so nothing goes to the device before the time the line gives, from
+  these or the watches, where a wait kept to 12:14:30 would be given as 12:15 and a send at
+  12:14:45 still go; 5 minutes, the time between a watch's tries, for a 429 that asks for no
+  time; the lines' wording; giving their times in Eastern time, as the watches' lines do,
+  the test's answer included; and, when a send is held back, giving the time a wait ends
+  rounded up to the minute, so a send at that time goes, where a wait a watch kept to
+  12:15:01 would read as 12:15 and a send at 12:15:00 be held back with the time it gave.
+
+It was tested with made-up leagues and devices, a store in a test folder, waits kept by a
+watch, by week before and by these sends, and the real notifier and web push against
+stand-in push services answering HTTP 429 with and without a `Retry-After`, and 503 and 406
+with one, a store that cannot keep a wait, and a digest watch that keeps to a wait
+`digest --send` was given.
 
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check
@@ -1693,8 +2046,8 @@ before the 1 PM games reads injury statuses minutes old:
   falls on a Wednesday, as in 2024, a move back that day leaves that game's check with a
   list over a day old, which its report says.
 - A failed fetch is tried again 5 minutes later, three times, the last at 11:55, before the
-  noon check, then every 30 minutes. While Sleeper says it is the offseason, nothing is
-  fetched.
+  noon check, then every 30 minutes. While Sleeper says it is the offseason (taken to be the
+  season type "off", which its documentation does not list), nothing is fetched.
 - The list is kept in the cache as Sleeper sent it, checked as JSON but not read into
   players. The cache gained a write for such text, and a read of when an entry was stored
   from the start of its file alone. On a made-up list of 13.5 MB, over twice Sleeper's, the
@@ -1801,7 +2154,9 @@ to reach a phone wait for that week.
 
 Correcting a bet's details followed on 2026-12-23
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), with the defaults the owner
-approved first:
+approved first. Claude added four points in building it: `--clear`, the closing-price watch
+knowing a bet by its side, refusing a time still to come, and the form sending only the
+boxes that changed. As built:
 
 - `sportstools bets edit 2 --stake 25` corrects any of a bet's book, odds, stake, boost,
   boost cap, bonus bet, time placed, pick, line, player and note, and `--clear` takes out
@@ -1815,12 +2170,24 @@ approved first:
 - The bet's row as it was goes to the log's history first, as `corrected`, with when and
   why. A version of the tool from before this cannot read such a row, as one from before
   `resettled` cannot read that.
-- A closing price is read for one side at one book, so changing the book, the pick, the
-  line or the player clears it, and the form says so first. It can be read again until the
-  game kicks off. The closing-price watch, which knew a bet by its number and when it was
-  placed, knows it by its side too, so it reads that price again if it looks at the log,
-  every five minutes, before kickoff. A parlay's price is made of its legs', so only its
-  book clears theirs.
+- A closing price is read for one side at one book, so changing the book, the pick or the
+  player clears it, and the form says so first. Changing the line cleared it too, until
+  the owner chose on 2026-12-23 that a main spread or total keeps its price when only its
+  line is corrected: the book lists one closing line for each side, read whatever the
+  bet's line, and the line as corrected is compared with it, as after a fresh read. An
+  alternate line's price is read at the bet's own number, and a player prop's at the
+  nearest of the lines a book lists him on, so a line corrected still clears theirs. A
+  price cleared can be read again until the game kicks off. The closing-price watch,
+  which knew a bet by its number and when it was placed, knows it by its side too, so it
+  reads that price again if it looks at the log, every five minutes, before kickoff. A
+  parlay's price is made of its legs', so only its book clears theirs. Three things were
+  Claude's choices while building: the answer says the price was kept, and for a price
+  imported without its closing line, that only the prices are compared, since there is no
+  closing line to compare the bet's with; a line taken out of a bet not matched to its
+  game, which can do without it, keeps the price too, and the answer says the bet has no
+  closing-line value until it has its line again; and the watch leaves a main spread's or
+  total's line out of a bet's side, so a line corrected does not make it a new bet to the
+  watch.
 - A bet matched to its game was placed before kickoff, so a time after it is refused, as is
   a time still to come. A bet in the owner's own words can have been placed in play.
 - The form sends the version of the bet the page showed, as settling and removing do, and
@@ -1830,11 +2197,20 @@ Three faults went with it. Importing a file again added a bet a second time once
 the log was corrected, by hand until then: the history's earlier rows are matched too, each
 bet still standing for one row, with the rows shared out so that none is left over when two
 bets have come to read alike. `bets player`, naming another player in place of one, kept the
-closing price read for the first and no record of the change: it now does as `bets edit`
-does. And a stake under half a cent was taken but written as 0.00, which then stopped the
-log from being read: amounts are now kept to the cent from the start, so it is refused.
+closing price read for the first and no record of the change: it now clears that price and
+keeps the earlier row, as `bets edit` does. And a stake under half a cent was taken but
+written as 0.00, which then stopped the log from being read: amounts are now kept to the
+cent from the start, so it is refused.
 Where the answers sent the owner to the log's columns, as for a time placed wrong, they now
 name `bets edit` or Correct bet.
+
+As the owner chose on 2026-12-23, `bets player` asks for `--reason` when it replaces the
+player on a settled bet, as `bets edit` does, and keeps the reason with the earlier row.
+Naming the player of a prop logged without one replaces nothing, so it needs none. A reason
+given where none is needed is kept too, as `bets edit` keeps one for an open bet, which was
+Claude's choice while building. No form on the Bets page replaces a settled bet's player
+without a reason: **Name its player** is offered only for an open prop without one, and
+Correct bet needs the reason on a settled bet, as `bets edit` does.
 
 Left out: matching a bet to its game, and naming a prop's player for the first time, also
 change what an import knows a bet by, and kept no earlier row, which followed (see below).
@@ -1863,8 +2239,10 @@ bet there is corrected, matched or named, the server can't go back to a version 
 them.
 
 Logging a bet the promotions recommend, from the Promotions page, followed on 2026-12-23
-([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), as the owner chose, with the
-odds and the stake theirs to change:
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). The owner said yes that day
+to a **Log this bet** button under each recommended promotion. The buttons for the hedge and
+the first bet, and the odds and the stake left for the owner to change, were Claude's choice
+in building it:
 
 - Under each best play is **Log this bet**, and under its hedge **Log the hedge**. When the
   hedge is for a bet other than the best play, that bet has **Log the first bet**. The form
@@ -2563,7 +2941,12 @@ Player props were added to the two-leg list the same day too
   season median carries noise a book's line would not, which tends to make a link look
   smaller than it is. So the figures are more likely too small than too large, which for
   the positive links means the fair chance is, if anything, cautious. They are for the
-  regulars a book posts lines for, and other sports were not measured.
+  regulars a book posts lines for, and other sports were not measured. They also ran while
+  nflverse's schedules named the Rams STL to 2015, the Chargers SD to 2016 and the Raiders
+  OAK to 2019, so those teams' players counted as the visitors in their own home games, as
+  they did in `scripts/prop_parlay_check.py`'s checks below; `scripts/narrow_win_prop.py`'s
+  check below counted them as the underdog's whenever their team was favoured. "Teams that
+  have moved", in Phase 7, says what that moves.
 - **What is listed.** A parlay boost on two legs whose `markets` name player props pairs
   each measured prop with its game's total and with each side (moneyline or spread),
   beside the pairs above, and lists the best pair from each game. A prop needs its
@@ -2944,7 +3327,8 @@ chose for them under "Phase 0 findings":
   teamrankings, which has all three markets for 2013 to 2023, the most seasons of any; the
   consensus has them only for 2018 to 2023. In college football it is Bovada, with spreads
   and totals for 2019 to 2025 and moneylines from 2021; the consensus there has no
-  moneylines, and DraftKings' and ESPN Bet's start in 2023. The lines carry no price for
+  moneylines, DraftKings' lines start in 2023 with moneylines, and ESPN Bet's start in 2023
+  too but have moneylines only from 2024. The lines carry no price for
   either side of a spread or a total, so each side counts as an even chance; the
   moneylines' margin is removed by the power method, as the tool does. Bowl games and the
   basketball tournaments count like any other game, and on their own they show no link
@@ -3098,17 +3482,23 @@ chose for them under "Phase 0 findings":
     | Bovada, 2023 to 2025 | 0.800 ± 0.073 (763) | 1.032 ± 0.069 (301) |
     | Bovada, both | 0.834 ± 0.058 (1,235) | 1.002 ± 0.055 (468) |
     | DraftKings, 2023 to 2025 | 0.846 ± 0.070 (901) | 1.044 ± 0.066 (320) |
-    | ESPN Bet, 2023 to 2025 | 0.868 ± 0.065 (1,070) | 1.013 ± 0.062 (363) |
+    | ESPN Bet, 2024 and 2025 | 0.868 ± 0.065 (1,070) | 1.013 ± 0.062 (363) |
 
-    So up to 14 points it is counted at 0.83, the lowest of the three providers', and past
-    them whole (`NARROW_WINS`). It is ranked with the game's other parlays at that chance
-    and is listed only where it is the best of them. The price to expect of it does not
-    count the share, since a book need not have seen it, so the share lowers what it is
-    worth and lengthens no price. With the over it came in 101 times and with the under 82,
-    where 93.6 of each are expected at that share. Past 14 points the bands lean, so it
-    goes with no total there, as the owner chose on 2026-12-22. Two cautions: the cut at 14
-    points was chosen after the figures were seen, and 2021 and 2022 alone are not two
-    errors from 1, so this rests on the later seasons and on the three providers agreeing.
+    So up to 14 points it is counted at 0.83, the lowest of the three providers' own figures,
+    and past them whole (`NARROW_WINS`). Those are on different seasons, from where each
+    one's moneylines start: Bovada's on 2021 to 2025, DraftKings' on 2023 to 2025 and ESPN
+    Bet's on 2024 and 2025. On 2024 and 2025 alone, Bovada's is 0.735 ± 0.089 (515 games)
+    and DraftKings' 0.778 ± 0.081 (679), so 0.83 is above both there, by 1.1 and 0.6 of
+    their errors. It is ranked with the game's other parlays at that chance and is listed
+    only where it is the best of them. The price to expect of it does not count the share,
+    since a book need not have seen it, so the share lowers what it is worth and lengthens
+    no price. With the over it came in 101 times and with the under 82, where 93.6 of each
+    are expected at that share. Past 14 points the bands lean, so it goes with no
+    total there. The owner chose that on 2026-12-22 for college basketball's bands that
+    lean, when football's was not listed, and using it for football was Claude's choice in
+    building it. Two cautions: the cut at 14 points was chosen after the figures were seen,
+    and 2021 and 2022 alone are not two errors from 1, so this rests on the later seasons
+    and on the three providers agreeing.
   - *A college basketball moneyline with the total where the favourite gives 10 to 15
     points.* The link of -0.070 for winning is counted for legs won where a team wins:
     either moneyline with the total, and the underdog's beside its own points
@@ -3198,22 +3588,26 @@ chose for them under "Phase 0 findings":
   the NFL, or the NBA for an Early Win, so a boost for college games alone says which; and
   a promotion whose same-game parlays could pair a college moneyline with the total reads
   the spreads for a credit more, as above. None of these stays open.
-- **Decided by the owner, later that day.** In the leaning bands the favourite winning by
-  less than the points is not listed with the total ("What is used"). That was chosen in
-  review, as a reading of the owner's rule that such a parlay is never counted likelier:
-  winning and covering, measured apart, put the pair one link would list a little less
-  likely than unlinked, though the gap is within the errors. On 2026-12-22 the owner chose
-  to keep it out, as built, rather than list it again. The same day the owner said yes to
-  measuring the college links again on closing lines, should a documented source of them
-  be allowed. That waits: the one found, The Odds API's historical odds, is paid, and paid
-  data is parked ("Paid data: parked").
+- **Decided by the owner, later that day.** In college basketball's leaning bands the
+  favourite winning by less than the points is not listed with the total ("What is used").
+  That was chosen in review, as a reading of the owner's rule that such a parlay is never
+  counted likelier: winning and covering, measured apart, put the pair one link would list
+  a little less likely than unlinked, though the gap is within the errors. On 2026-12-22
+  the owner chose to keep it out, as built, rather than list it again. College football's
+  narrow win, first listed on 2026-12-23, goes with no total past 14 points either: that
+  was Claude's choice in building it ("Fixed for the best parlay"). On 2026-12-22 the owner
+  also said yes to measuring the college links again on closing lines, should a documented
+  source of them be allowed. That waits: the one found, The Odds API's historical odds, is
+  paid, and paid data is parked ("Paid data: parked").
 
 NBA same-game parlays were added on 2026-12-23
 ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)): a game's moneyline,
 spread and total, two or three legs, measured without past spreads and totals. No source
-allowed so far has those for the NBA, and paid data is parked. The owner said yes that day
-to measuring it on the closing win chances already kept, with a typical total from each
-team's other games, knowing that it is a weaker method:
+allowed so far has those for the NBA, and paid data is parked. Asked that day whether they
+could be measured with the free data already approved, and told that it is a weaker method
+than closing lines, the owner said yes. Measuring them on Bet Better's closing win chances,
+with a spread worked out from the win chance and a typical total from each team's other
+games, was Claude's choice in building it:
 
 - **How it was measured.** `scripts/nba_same_game.py` reads Bet Better's NBA set ("Bet
   Better" under "Phase 0 findings"), the one Early Win was fitted on: the home team's
@@ -3300,17 +3694,20 @@ team's other games, knowing that it is a weaker method:
 - **A spread with the total, decided by the owner.** By the owner's rule for the college
   sports, where a link leans, a parlay may be counted less likely than it is but never
   likelier. Covering does not lean by that rule, so a spread was first listed with either
-  total, as in the NFL. Three of the nine kinds of parlay listed could then be counted a
+  total, as in the NFL. Three of the nine kinds of a side with the total then listed, of
+  eleven kinds in all with each team's moneyline beside its own spread, could be counted a
   little too likely: the favourite's spread with the under, the same beside its moneyline,
   and the underdog's spread with the over. At the +0.022 measured, one counted at 25.0%
   lands 24.7% of the time. Two standard errors further it lands 24.0%, or 23.6% if seasons
   really differ as much as these five did, which makes the error ± 0.033. A 25% boost makes
   about 8% of the stake on two legs at -110 and about 5% on three legs. At 24.7% those are
   about 6% and 3.5%, at 24.0% about 3% and 1%, and at 23.6% two legs make 1.6% and three
-  lose 1%. The owner first said yes to either total without being told this. Shown what was
-  measured and the worst of it later on 2026-12-23, the owner chose to list a spread only as
+  lose 1%. The question the owner first said yes to, at 5:14 PM Eastern on 2026-12-23, gave
+  none of these figures. But the owner had been told at 1 PM Eastern that day that a parlay
+  shown at 25% could be about 24%, and #236's description gave the figures. Shown what was
+  measured and the worst of it later that evening, the owner chose to list a spread only as
   the favourite's with the over or the underdog's with the under. That leaves six kinds of
-  parlay, and none of those three.
+  a side with the total, and none of those three, or eight kinds in all.
 - **What stays uncertain.** Favourites giving more than 15 points were 150 games, which say
   little alone. Playoff games were not measured and are counted the same, as Early Win's are.
 - **What the report says.** Beside every NBA parlay, and on the price check, it says that
@@ -3399,9 +3796,9 @@ which a bet logged with `--game` keeps. A bonus bet puts none of the owner's mon
 game, so it counts toward none, as it counts toward neither the bankroll nor the loss
 limit. A bet logged in the owner's words with `--event` has no id and could be on any game:
 the list names each such bet whose game is still to come in its sport, says that no game's
-maximum stake counts it, and says that `--game` matches a bet to its game. Matching the
-words to a game was the other choice, and it would guess. Without a rules file the bet log
-is not read, so the open bets count only under the rules.
+maximum stake counts it, and says that `--game` or `bets link` matches a bet to its game.
+Matching the words to a game was the other choice, and it would guess. Without a rules file
+the bet log is not read, so the open bets count only under the rules.
 
 A parlay has no id of its own unless it was logged with `--game`, so until 2026-12-23 one
 whose legs were all matched, as the Promotions page logs a same-game parlay, counted on no
@@ -3411,7 +3808,17 @@ the cautious choice and the exposure view's: losing any one leg loses the whole 
 split between the games would let a later stake go higher. The budget and the loss limit
 still count the stake once. A parlay with a leg not matched counts on the games it is matched
 to, and the list names it apart from the bets that name no game and says what it counts
-toward, whatever kickoff it was logged with, since a leg can be on a later game.
+toward, whatever kickoff it was logged with, since a leg can be on a later game. A parlay
+logged in the owner's words with no leg matched names no game, so it is named with the other
+bets logged that way, and the list says that `bets leg` matches a parlay's leg. It too is
+named whatever kickoff it was logged with: at first it was dropped once that kickoff passed,
+as a bet on one game is.
+
+The Smart bets page shows the list's notes as `smart-bets` prints them, so it names `--game`,
+`bets link` and `bets leg` where the Bets page has Match to its game and Match leg. Naming
+the forms there is left out: Match to its game is offered only to a bet that matching gives
+a closing price, while `bets link` matches a bet that is not a parlay whatever its market,
+such as one logged under a first-half total, and the list then counts it on its game.
 
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,
@@ -3484,6 +3891,50 @@ bet's own checks refuse one, as they refuse a player on a moneyline, a spread or
 each leg names its player as it is matched. The owner chose to refuse it everywhere, so a
 log that already holds such a row stops loading at that line until its `player` cell is
 cleared, as with any other row the checks refuse.
+
+Odds as short as -1e18, which the log took, give a price that a float rounds to 1, which the
+edge and a bonus bet's worth refuse. A bet at them with a closing fair chance stopped `bets
+list`, `bets report` and the Bets page, and a settled bonus bet at them stopped `bets report`
+even without one. Such odds now get the smallest price above 1 that a float holds
+(`odds/maths.py`), so every one of those reads them.
+
+The log still took any odds of +100 or more, or -100 or less, however extreme. On
+2026-12-24 the owner was asked whether it should refuse odds that must be typos. They were
+told that a bet at such odds now shows like any other, that a long parlay can really pay more
+than +100,000, so a limit could refuse a real bet, and that a limit would not catch the
+likelier typo of a wrong digit, such as -1100 for -110. Claude recommended leaving it as it
+was. The owner answered "A": refuse odds past a limit, such as -100,000 or +100,000,
+everywhere a bet is entered. So odds past -100,000 or +100,000 (`LONGEST_ODDS` in
+`bets/models.py`) are refused by `bets add`, `bets edit` and `bets import`, and on the web app
+by Add a bet, Correct bet and the Promotions page's forms that log a bet. Those forms go
+through `add_bet` or `correct_bet`, as `bets add` and `bets edit` do, and `bets import` holds
+each row to the limit as the file is read (`read_import` in `bets/log.py`). The refusal gives
+the limit and says that such odds are taken to be a typo. `bets leg` and Match leg take no
+odds. The rest is Claude's choice, not the owner's:
+
+- The limit is the -100,000 and +100,000 the option gave as an example. Odds of exactly
+  either are taken.
+- A bet already in the log past the limit still loads and shows: the log's own rows, and the
+  rows of its history, are not held to it. A correction of anything else keeps its odds, and
+  so does one that gives them again as they are, so only odds typed in or changed are
+  refused.
+- A file to import is held to the limit in its closing odds as well, the bet's and its legs',
+  since they are typed as its odds are. A row past it is refused at its line, with the whole
+  file, as any row the checks refuse is, even when the log holds that bet already.
+- A closing price read from The Odds API is not held to it, since it is not typed. Nor is a
+  same-game parlay's price checked with `promos --same-game` or on the Promotions page, until
+  it is logged.
+- A bet the Promotions page recommends is held to it when it is logged, at the price the
+  page gave as well as at one typed in, since Log this bet is one of the web forms. The page
+  could recommend a bet past the limit, which neither Log this bet nor `bets add` would then
+  take: a parlay of eleven legs at -110 each is about +123,000, and a parlay boost or parlay
+  insurance can ask for any number of legs, with no longest odds unless the promotion gives
+  `max_odds`. Told so on 2026-12-25, with the choices of an override for a real bet, taking
+  the page's own price, or leaving such bets out, the owner chose to leave them out. So the
+  optimizer holds a parlay to +100,000 as to a promotion's own `max_odds`, and finds the best
+  parlay inside it; it offers no leg and no hedge past either limit; and a parlay promotion
+  whose every parlay of the legs it asks for pays more says so in place of "No current market
+  fits". A real bet past the limit that the owner places on their own still cannot be logged.
 
 Closing prices are read near each kickoff without the owner since 2026-12-18
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),
@@ -3569,8 +4020,11 @@ The section changes nothing yet: the promotions keep the 70%, as the owner chose
 the closing-line value's average edge at the closing fair chance. It was built that way on
 2026-12-21, and the owner chose on 2026-12-23 to keep it. That edge is the expected profit
 on a stake of the owner's own money, and a bonus bet's win pays without its stake, so it
-misstates one.
-Its price is still compared with the close like any other bet's, and the closing-line value
+misstates one: it understates it. The owner was first asked on the opposite premise, that
+counting a bonus bet like a cash bet would make the edge look better. Asked again the same
+evening, told that it would make it look worse (+400 at a 19% fair chance reads -5% though
+it is worth 76% of its face value), they chose again to leave bonus bets out. A bonus bet's
+price is still compared with the close like any other bet's, and the closing-line value
 says how many bonus bets the edge leaves out, or that there is no edge to give when only
 bonus bets have a closing fair chance.
 
@@ -3733,7 +4187,7 @@ a second source behind the interface the baseline uses:
   than 20%. The result is blended four parts to one with the baseline, which also
   supplies kickers and the statistics the model leaves alone.
 - The data is nflverse's: the player statistics and schedules the baseline already reads,
-  and its snap counts, which start in 2012 and are matched through nflverse's own table
+  and its snap counts, which start in 2013 and are matched through nflverse's own table
   of players. Both are in the table of sources under "Phase 0 findings". No dependency
   was added.
 - The baseline stayed the default at first. `SPORTSTOOLS_PROJECTIONS=model`, or
@@ -3865,6 +4319,187 @@ league's own scoring, so only the spread settings and `SAME_GAME_LINK` needed th
 - The owner can run `sportstools backtest --league` on their own leagues, for each one's
   scoring and lineup shape. Its output names the league, so it stays out of the
   repository.
+
+#### Teams that have moved, in replays of 2019 and earlier
+
+nflverse's statistics name the Rams, Chargers and Raiders LA, LAC and LV in every season, but
+its schedules and injury reports name them as they were then: STL to 2015, SD to 2016 and OAK
+to 2019. Only LA used to be mapped to Sleeper's name, so in a replay of those seasons their
+players found no game, had no projection and were left out of the grading.
+`scripts/backtest_stash.py` mapped them itself. Now `TEAM_NAMES` in
+`src/sportstools/projections/nflverse.py` maps each old name to today's, and the script relies
+on it. The change was measured on nflverse's public results for 2012 to 2026, from files
+already downloaded, with stand-in ids and none of the owner's leagues, replaying each season
+with today's code with the old names and the new:
+
+- From 2020 on the schedules use today's names, so the weekly commands and the web app, which
+  read this season and the last, are unchanged: the datasets for each two seasons from
+  2020-2021 to 2025-2026 came out the same. A replay of 2020 reads 2019's games too: 137 of
+  its 5,999 graded projections from the usage model moved, 125 of them Raiders', by 0.16
+  points each on average, or 0.004 over all 5,999. Through the spread model almost every
+  spread moved too, by 0.02 points on average.
+- The replays of 2013 to 2019 now grade all 32 teams, where they graded 29 in 2013-2015, 30 in
+  2016 and 31 in 2017-2019: 41,433 player-weeks against 38,752, 7% more. Under half-point
+  scoring, for the players projected for 5 points or more, the usage model's typical miss went
+  from 6.521 to 6.502, because the players added missed by less (6.21), and the misses stayed
+  the size of their spreads. With today's code the model was 0.109 ± 0.022 points closer than
+  the baseline on those seasons with the old names and 0.111 ± 0.021 with the new.
+- No script that fits `ModelConfig` is kept, so its fit cannot be run again as it was. As a
+  guide, eight of its settings were each moved a step either way on the corrected 2013-2019
+  replays, and a curve through the three typical misses gave the best value of each. Grading
+  those replays with the added players or without them moved that value by under a sixth of
+  a step, apart from `score_prior`, which changed the typical miss by less than 0.001 points
+  across its steps. That compares two gradings of the corrected replays, not a fit on the old
+  data against one on the new. For `snap_weight` and `yards_prior` the best value lay beyond
+  the steps tried (about 0.85 against 0.4 to 0.6, and 1.4 against 2 to 4), where the curve
+  only guesses it, so a fit would need wider steps. So the corrected data alone looks
+  unlikely to move the settings much. The same check found that on these seasons some
+  settings score a little better away from their values, with or without the added players,
+  by up to 0.005 points of typical miss (`snap_weight` at 0.6 in place of 0.5). The model has
+  changed since the fit, with the injury handoff added on 2026-12-17. Asked on 2026-12-24
+  whether to fit it again, the owner answered A: fit it again after
+  [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) with a script kept in the
+  repository, fitting on 2013 to 2019 and testing on 2020 to 2026, and change a setting only
+  if it does better on the seasons it was not fitted on. Later that day the owner chose no
+  paid plan for #75, so its betting lines are shelved, and Claude took the refit as no longer
+  waiting for #75. The refit is left: no script for it is in the repository yet, and #75
+  tracks it.
+- The figures above from replays of 2013 to 2019, and of 2020 with 2019's games as history,
+  were run without those players. The backtest's own figures behind the two spread settings
+  were run again under both names, each source with its own setting in place, the default
+  lineup, 12 teams, 20 made-up leagues a week and seed 1, under half-point scoring and also
+  with no points and a full point for each reception. With the old names today's code gives
+  many of the figures above to the digits shown, but not all, since the code has changed and
+  2026 has a week or two more. So the change between the two names is the measure. As the
+  setting that fits best, with the range that fits about as well:
+  - The usage model over 2013 to 2026 went from 1.00 (0.97 to 1.03) to 1.01 (0.98 to 1.04)
+    under half-point scoring, and stayed 0.98 (0.95 to 1.02) with no points. On 2013 to 2019
+    alone it went from 1.02 (0.97 to 1.07) to 1.04 (0.99 to 1.10) under half-point scoring,
+    and stayed 1.01 (0.96 to 1.07) with no points. The 2016 to 2026 and 2020 to 2026 fits
+    moved by less than 0.01. Each of these ranges still holds 0.99.
+  - With a full point for each reception the model over 2013 to 2026 went from 1.02 to 1.03,
+    with 0.99 to 1.06 about as good both ways. But that range starts just above 0.99, at
+    0.991 with the old names and 0.995 with the new, so with either the backtest says these
+    calls would have fitted better with wider spreads. The 2026-12-17 run above found a range
+    that held 0.99, so over these seasons what moved it out is what has changed since in the
+    code or the data, not these teams, which take it a little further. On 2013 to 2019 alone
+    the model went from 1.03 (0.99 to 1.08) to 1.04 (0.99 to 1.10), and there it is these
+    teams that move the range off 0.99: it starts at 0.986 with the old names and 0.992 with
+    the new. The check above said a run over more seasons that puts one scoring outside the
+    range would justify a separate setting; this run has the same seasons. The owner chose
+    on 2026-12-24 to add one ("A spread setting for a full point a catch", below).
+  - The baseline over 2013 to 2026 went from 1.07 (1.04 to 1.11) to 1.08 (1.04 to 1.12) under
+    half-point scoring, stayed 1.09 (1.05 to 1.13) with no points, and went from 1.08 (1.04
+    to 1.11) to 1.08 (1.05 to 1.12) with a full point. Over 2016 to 2026 it went from 1.06
+    (1.02 to 1.11) to 1.07 (1.03 to 1.11). Every range still holds 1.06.
+  - The model's calls over 2013 to 2026 stayed in line: stated 62.3% and right 62.5% with the
+    old names, 62.1% and 62.1% with the new, under half-point scoring, 61.9% and 62.2%, then
+    61.7% and 61.9%, with no points, and 62.7% and 62.6%, then 62.4% and 62.2%, with a full
+    point. The link between two players in one game stayed 0.00 for both sources under every
+    scoring, with teammates at -0.03 to -0.02 and opponents at +0.02.
+  - The baseline's calls stated above 90% over 2016 to 2026, at 92.4%, were right 88.0% of the
+    time with the old names and 87.3% with the new: too confident by 5 points with a margin of
+    4, where it was 4 with a margin of 4. In those calls the starter was projected 16.2 points
+    ahead and finished 13.6 ahead with the new names, against 13.8 with the old: he scored 2.2
+    points below his projection and the other player 0.4 above his. The model's calls stated
+    at 80% or more on 2020 to 2026 held their gaps either way, projected 10.0 points ahead and
+    finished 9.7 ahead.
+  - On 2020 to 2026 the model was 0.093 ± 0.020 points closer than the baseline either way.
+
+  The runs with 60 leagues a week were not repeated. The paragraphs above that give these
+  figures are left as they were run.
+- Left as they were run, because the code behind them is not kept: the injury reports' counts
+  over 2016 to 2026 (611 of 612 and the rest), the injury handoff's share and its check on
+  2020 to 2026, and the questionable players' figures. Those that read 2013 to 2019, or 2020
+  with 2019 as history, may have left these teams' players out. In the check of the model's
+  settings above, the handoff's best share came out at about 0.44 with the added players and
+  without them, where 0.4 is in use.
+- `scripts/prop_link.py`, `scripts/prop_parlay_check.py` and `scripts/narrow_win_prop.py`
+  read nflverse's player stats and schedules themselves. They compared a player's team in the
+  one with the game's home team, or its favourite, in the other, so in these teams' home
+  games, and in `narrow_win_prop.py` whenever one of them was favoured, their players were
+  counted as the other team's. The three now put both in today's names through `TEAM_NAMES`.
+  `scripts/prop_pair_link.py` compares players' teams in the statistics alone, so it was not
+  affected. Running the three again over 2006 to 2025 needs nflverse's statistics before
+  2012, which are not among the files kept, so `PROP_LINKS` in
+  `src/sportstools/promos/same_game.py` and the figures from these scripts in Phase 5 are left
+  as they were run. On the kept 2012 to 2025 files, the corrected names moved the links with
+  covering and winning by 0.021 at most (pass attempts with covering, from -0.314 to -0.335),
+  none of them crossed two standard errors from zero either way, and the links with the over
+  did not move.
+- `scripts/cover_chance.py` compared a starter's team in nflverse's statistics with the
+  teams in its schedules, so in the seasons before each moved these teams' starters had no
+  later games, and none of theirs was counted. It now puts both in today's names through
+  `TEAM_NAMES`. Run again on the kept files for 2012 to 2025, the later games in the fit on
+  2013 to 2020 (2012's snap counts have no rows) went from 60,394 to 63,973. The 2021 to 2025 seasons it checks the fit on use
+  today's names, so their counts are the same, but the chances fitted on the seasons before
+  now expect 5,173 of their later games to be missed, where they expected 5,186, and 5,001
+  were; and 30,499 pairs of starters to both miss the same week, where they expected 30,652,
+  and 27,873 did. No chance kept moved by more than 0.0005, but three of them, to three
+  places, moved by 0.001: five weeks ahead from 0.129 to 0.128, six from 0.140 to 0.141 and
+  nine from 0.169 to 0.168. `MISS_CHANCES` in `src/sportstools/waivers/cover.py` and the
+  other positions' figures in Phase 3 are the new ones. The kickers' measure (#260) was run
+  first without the mapping. Run again with it on the kept files, its later games from 2013
+  to 2025 went from 13,419 to 13,740 and those missed from 658 to 673. Fitted on 2013 to
+  2020, it expects 159 of the later games in 2021 to 2025 to be missed, where it expected
+  156, and 408 were, as before. Fitted on the odd seasons, it expects 334 in the even ones,
+  and 278 were, where it was 330 and 265. No kicker's chance moved by more than 0.001, but
+  six of them, to three places, moved by 0.001: four weeks ahead from 0.046 to 0.045, seven
+  from 0.055 to 0.054, ten from 0.067 to 0.068, eleven from 0.092 to 0.091, twelve from
+  0.104 to 0.103 and fourteen from 0.122 to 0.123. `KICKER_MISS_CHANCES` and the kickers'
+  figures in Phase 3 are the new ones.
+- `scripts/week_one_spread.py` reads nflverse through `load_dataset`, so it now counts these
+  teams' players, but its run on 2026-12-24 did not. Its measure of the players, taken again
+  from the replays above, of 2013 to 2026, gives that run's figures with the old names. Phase
+  2 now gives the run from 2014 (week 1 is measured from the first season whose season before
+  has snap counts), which was not taken again with the new names. With the new, over 2013 to
+  2026, each week's figure against the later weeks' moved by 0.01 or less for both sources
+  under each scoring, and every range that held 1 still does: week 1 is 0.99 to 1.04 and
+  week 2 0.99 to 1.00, where they were 0.99 to 1.03 and 0.98 to 1.00, and week 3 is as it
+  was. With the usage model under half-point scoring, week 1 has 3,043 players in place of
+  2,943, at 1.026 (0.982 to 1.075) in place of 1.024 (0.981 to 1.073). Its start/sit calls
+  were not graded again, so Phase 2's table is left as it was run from 2014.
+
+#### A spread setting for a full point a catch
+
+The replays above put the usage model's range with a full point for each reception just past
+its setting, 0.99. Asked on 2026-12-24 whether full-point scoring should have a setting of its
+own, the owner answered A, to add one. Claude had recommended B, keeping one setting and
+looking again if a league of the owner's moved to a full point, since none of the owner's
+leagues scores a full point a catch. One of them gives tight ends half a point more, which
+brings theirs to a full point, so in the owner's leagues the setting changes only those tight
+ends' spreads. Later that day, answering another question, the owner said that a feature is
+not dropped because none of the owner's current leagues uses it.
+
+- `MODEL_FULL_POINT_SPREAD_SCALE` in `src/sportstools/projections/spread.py` is 1.03: the
+  setting that fitted best in the replays above with the new names and a full point for each
+  reception, 1.029, with 0.995 to 1.064 fitting about as well, over the 2013 to 2026 seasons,
+  241 weeks, with the default lineup, 12 teams, 20 made-up leagues a week and seed 1. The
+  same replays fitted best at 1.01 (0.98 to 1.04) with half a point and 0.98 (0.95 to 1.02)
+  with none, both holding 0.99, so `MODEL_SPREAD_SCALE` stays 0.99.
+- The baseline keeps one setting for every scoring: with a full point its calls fitted best
+  at 1.08, with 1.05 to 1.12 fitting about as well, which holds its 1.06.
+- Each player has the setting for what a catch scores him in the league: the points for each
+  reception and the league's bonus for each reception by his position (`catch_points` in
+  `src/sportstools/sleeper/models.py`, `spread_settings` in `spread.py`). Half a point or less
+  gives 0.99, and a full point or more 1.03. The rest are Claude's choices: applying it by
+  player, so a tight end whose premium brings his catch to a full point gets 1.03 in a
+  half-point league; applying it to every position, quarterbacks and kickers too, since the
+  fit took every call of a full-point league together; giving a catch between half a point
+  and a full one a setting in proportion between the two; and keeping 1.03 for a catch worth
+  more than a full point. No scoring between half a point and a full one, or above a full
+  point, was measured.
+- The backtest's `Spreads:` line and its best-fitting spread name the setting the replay used:
+  with `--ppr 1` and the usage model, 1.03 (`MODEL_FULL_POINT_SPREAD_SCALE`). With
+  `--league`, the players whose catches score another setting through a bonus for their
+  position are named beside it, with their setting times the multiple fitted on every call.
+  Their calls are not fitted apart, so that figure takes the same multiple for them as for
+  the rest.
+- The replays of 2013 to 2026 with the new names and a full point for each reception were
+  graded again with every spread at 1.03 in place of 0.99, which is all the setting changes
+  under that scoring. The calls fitted best at 1.00 times the spreads used (0.97 to 1.03), so
+  the range holds the setting in use, and they stated 62.0% and were right 62.2% of the time
+  (± 0.4), where at 0.99 they stated 62.4% and were right 62.2%.
 
 #### Injuries in the usage model
 
@@ -4236,8 +4871,8 @@ runs is recorded here.
 
 With this, each of the four kinds in
 [#33](https://github.com/JustinGOrefice/SportsTools/issues/33) is built, and the last
-item there, draft day against today, waits on a value for each pick on draft day and on
-the review using #1's player values.
+item there, draft day against today, was built on 2026-12-24 with #1's player values and
+rookie picks, as below.
 
 The web app gained a Review page on 2026-12-12, with Lineups, Draft, Trades and Waivers
 tabs, and `sportstools review --html FILE` writes the same as one page; Phase 4 records
@@ -4246,22 +4881,26 @@ both ([#74](https://github.com/JustinGOrefice/SportsTools/issues/74)).
 On 2026-12-23 `review waivers` and the Waivers tab began to show what every waiver claim in a
 league with a waiver budget went for, so the owner can learn how the league bids
 ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). It is in `review/claims.py`,
-worded by `review/claim_report.py`, and makes no new call:
+worded by `review/claim_report.py`, and reads no new transactions:
 
 - The transactions the review already reads hold every team's claims. Sleeper's documentation
   does not say whose failed claims it lists, and on the owner's leagues it lists the other
   teams' too, with their bids. A player with no other bid is said to have none that Sleeper
-  lists.
+  lists. A league where the owner made no move but other teams' claims went through, which
+  the review skipped before, is now shown too, and its users are read to name the teams.
 - A league gets the number of claims that went through, the median winning bid, the middle
   half's range, the highest and how many went for $0, how many had another team bidding for
   the same player with the median gap to that bid, the median for each position with at least
   5 claims, and a table of the 15 dearest. The owner's own claims that went through each say
   the next bid and what would have been enough, as hindsight.
 - The next bid is the highest from another team that was no higher than the winning one. A
-  higher bid can fail, when the team had no room for the player or not enough budget, so it is
-  named apart with Sleeper's note and nothing is read out of the note. The winner's own other
-  claims for the player do not count. On equal bids Sleeper's own order decides, which the
-  transactions do not give, so nothing is said about what would have won him.
+  higher bid can fail, when the team had no room for the player or not enough budget, both
+  among the reasons Sleeper's help page
+  ([Why was my waiver claim invalid?](https://support.sleeper.com/en/articles/3978623-why-was-my-waiver-claim-invalid))
+  gives for an invalid claim, so it is named apart with Sleeper's note and nothing is read
+  out of the note. The winner's own other claims for the player do not count. On equal bids
+  Sleeper's own order decides, which the transactions do not give, so nothing is said about
+  what would have won him.
 - A failed claim is set against the claim that took the player in the same run of claims, and
   the heading of a claim of the owner's that failed goes by that too. Sleeper gives the claims
   of a run the same time, so times within 5 minutes are taken as one run. The week is no
@@ -4397,15 +5036,17 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
 - That check valued each player from a season-long rate, his games so far blended with last
   season's. The tool starts from the usage model's projections instead, which lean on his last
   few games. Since 2026-12-23 the script's `--rate` checks with that rate too, on seasons from
-  2013, because the model reads snap counts. The model was fitted on 2013-2019, so only the
-  seasons after those grade it fairly. Neither rate made clearly better calls. Valued at week 8
-  with 12 teams, moves of at least 17 points paid off this often, with the 90% range from
-  drawing whole seasons again and the free agents behind the pairs:
+  2014, because the model reads snap counts in the season valued and the one before it, and
+  nflverse has them from 2013. At first it began at 2013, but nflverse's file of snap counts for
+  2012 has no rows. The model was fitted on 2013-2019, so only the seasons after those grade it
+  fairly. Neither rate made clearly better calls. Valued at week 8 with 12 teams, moves of at
+  least 17 points paid off this often, with the 90% range from drawing whole seasons again and
+  the free agents behind the pairs:
 
   | Seasons, and seasons after counted | Season-long rate | Usage model's rate |
   | --- | --- | --- |
-  | 2013-2019, five | 61% (52% to 73%) of 1,784 pairs, 36 free agents | 70% (54% to 84%) of 1,514, 30 |
-  | 2013-2019, three | 58% (49% to 70%) of 1,784, 36 | 66% (45% to 84%) of 1,513, 30 |
+  | 2014-2019, five | 60% (50% to 74%) of 1,550 pairs, 32 free agents | 77% (64% to 88%) of 1,222, 25 |
+  | 2014-2019, three | 61% (49% to 75%) of 1,550, 32 | 77% (64% to 88%) of 1,221, 25 |
   | 2020-2022 held out, three | 64% (44% to 82%) of 1,065, 23 | 57% (51% to 61%) of 603, 13 |
   | 2020 held out, five | 89% of 490, 10 | 49% of 120, 3 |
 
@@ -4414,10 +5055,10 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
   drawing the free agents again in place of the seasons gives 35% to 78%. Valued at weeks 4 and
   13, 60% of 905 pairs and 79% of 881 paid off three seasons on, from 19 and 17 free agents.
 
-  Where the two put a pair of players in opposite orders, the season-long rate was right 54%
-  of the time on 2013-2019 (48% to 59%, 1,164 pairs) and 56% on 2020-2022 (46% to 65%, 647),
+  Where the two put a pair of players in opposite orders, the season-long rate was right 52%
+  of the time on 2014-2019 (46% to 58%, 1,002 pairs) and 56% on 2020-2022 (46% to 65%, 647),
   three seasons on: a lead too small to tell from chance. It was right 50% and 51% of the time
-  at week 4, and 56% and 52% at week 13. What does differ is the size: the usage model's rate
+  at week 4, and 53% and 52% at week 13. What does differ is the size: the usage model's rate
   projects less for the best players, so the values shown lean lower than the season-long check
   says. The top half of the starters on 2020-2022 were projected 56.8 points over three seasons
   against 87.6 scored, where the season-long rate projected 78.2 against 86.3. Which rate the
@@ -4443,11 +5084,12 @@ had none after week 18:
   league, where its trades are made from then on. That takes it that Sleeper carries the rosters
   over as a league is renewed, which could not be checked before one is: with empty rosters
   every player would show as a free agent. Any other league says that its season is over.
-- Each player starts from the rate the owner decided that day to keep, the usage model's, from
-  his games before week 18, against an average opponent, with no betting line and nobody
-  absent. Leaving week 18 out was measured on nflverse's seasons, on players near the starters
-  of a 12-team league, by how far the rate was from the points a game each scored the next
-  season (the root of the mean square, in half-PPR points):
+- Each player starts from the usage model's rate, which the owner decided that day later values
+  keep. Taking it between seasons from his games before week 18, against an average opponent,
+  with no betting line and nobody absent, was Claude's choice while building. Leaving week 18
+  out was measured on nflverse's seasons, on players near the starters of a 12-team league,
+  by how far the rate was from the points a game each scored the next season (the root of
+  the mean square, in half-PPR points):
 
   | Seasons | Player-seasons | After every game | Before week 18 (17 until 2020) | Before it, with its opponent and line |
   | --- | --- | --- | --- | --- |
@@ -4458,7 +5100,10 @@ had none after week 18:
   The last week's games made the squared miss worse by 0.24 in all (90% range 0.07 to 0.44),
   though on 2013-2019 alone the range takes in zero. Most of that is the starters rested in it:
   with that week counted they were put 1.6 points a game too low. That was scratch code that is
-  not kept.
+  not kept. It ran while the library mapped only the Rams' LA (see "Teams that have moved" in
+  Phase 7), so unless it mapped the old names itself, the rows that take in 2013-2019, and the
+  2020-2024 row, whose 2020 rates read 2019's games as history, may have left out some of the
+  Rams', Chargers' and Raiders' players or games. That was not checked.
 - A player with no NFL team keeps his rate, marked as unsigned, as the owner decided, until the
   next season begins. Sleeper's list does not tell a player who has retired from one who is
   unsigned, so one who played no game in the last season either is given no value. The league's
@@ -4487,16 +5132,17 @@ since the same day, as the next part records.
   player in every season to 2025. At each position that falls away with the NFL pick he was
   taken with. The league's Nth pick is the Nth best prospect of an average class by position
   and NFL pick, so how many players the league starts at each position decides both who
-  goes first and what he adds.
+  goes first and what he adds. Supplemental draft picks are left out, and nflverse's player
+  table lacks some players drafted before 2008, as "What it cannot say" below records.
 - Fitted on the seasons to 2013 and checked on the drafts of 2014 to 2021, five seasons each:
-  with 8 teams and two QB slots the first two picks were said to add 140 points and added 170
-  (90% range 115 to 223), the 3rd and 4th 82 and 51, the 5th to 8th 56 and 55, the 9th to 16th
+  with 8 teams and two QB slots the first two picks were said to add 143 points and added 170
+  (90% range 115 to 223), the 3rd and 4th 83 and 51, the 5th to 8th 56 and 55, the 9th to 16th
   32 and 53, and the 17th to 32nd 14 and 14. The top of the draft moves most with the classes
   it is fitted on. With the first draft held out moved from 2007 to 2018, what the first two
-  picks were said to add came out from 29% too low to 56% too high with 8 teams, and from 28%
-  too low to 43% too high with 12.
+  picks were said to add came out from 27% too low to 67% too high with 8 teams, and from 29%
+  too low to 50% too high with 12.
 - Later values lean low, so a pick at the points it adds would look too dear beside a player:
-  level with one on the held-out drafts, it went on to add 52 to 64 points less. So a pick gets
+  level with one on the held-out drafts, it went on to add 49 to 64 points less. So a pick gets
   the later value of the players who added as much as its rookies do. Players valued as a
   season ended went on to add this much in their careers:
 
@@ -4507,13 +5153,18 @@ since the same day, as the next part records.
   | 12 teams, SUPER_FLEX | 0: 29, 11: 102, 47: 189, 105: 286, 225: 386 |
 
 - Each league has a scale of its own. One scale for the three together put the first pick with
-  8 teams at 119, where that league's own players say 217. Tried on the drafts held out from
-  each year from 2010 to 2017, the league's own scale was off by about 7% less with 8 teams, by
-  the square of the miss, and by about as much as the shared one with 12. A group needs 40
-  player-seasons, as an age does in the age curves, so the last one is everyone given more than
-  150 points: 65 player-seasons with 8 teams, and 143 and 178 with 12. This was chosen on the
-  same held-out drafts, with scratch code that is not kept, so the checks of the scale flatter
-  it a little.
+  8 teams at 125, where that league's own players say 217. Tried on the drafts held out from
+  each year from 2010 to 2017, the league's own scale was off by about 4% less with 8 teams, by
+  the square of the miss, and by about as much as the shared one with 12. For each of those
+  years both scales were fitted on the players valued before its draft, as the check fits them,
+  and set against what the players valued as each season from the one before it to 2020 ended
+  went on to add in the next five. Summed over the eight years, the own scale's squared miss was
+  0.961 of the shared one's with 8 teams, and 0.999 and 1.006 with 12. That was measured with
+  the script's own functions, in scratch code. This said 7% at first, from scratch code that is
+  not kept, and none of the readings tried since gives that. A group needs 40 player-seasons, as an
+  age does in the age curves, so the last one is everyone given more than 150 points: 65
+  player-seasons with 8 teams, and 143 and 178 with 12. This was chosen on the same held-out
+  drafts, with scratch code that is not kept, so the checks of the scale flatter it a little.
 - The scale held least well for the best players. On the drafts of 2014 to 2021 those given 150
   to 300 points added 56 to 75 less than it says, so the first picks may be worth more than
   shown. Quarterbacks given more than 10 points added 21 to 58 more than it says, and running
@@ -4521,43 +5172,49 @@ since the same day, as the next part records.
   and too cheap beside the others, most of all with SUPER_FLEX.
 - A pick and a player within 17 points of each other on the scale came out about level on
   average: the pick added 6 less with 8 teams (-26 to 18), and 16 more (-7 to 41) and 22 more
-  (-11 to 57) with 12. That average hides two leans. Picks from the 13th on added 33 to 56 less
+  (-11 to 57) with 12. That average hides two leans. Picks from the 13th on added 32 to 56 less
   than the player in every league, clear of none. In part that is because they were 12 to 13
   points behind him in later value, which is a lot of points added at the bottom of the scale.
-  Picks 5 to 12 added 39 more (3 to 81) and 60 more (4 to 120) with 12 teams. Set against
+  Picks 5 to 12 added 37 more (1 to 81) and 59 more (3 to 120) with 12 teams. Set against
   players said to add as much as they do, picks 5 to 12 are no longer clear of none, and picks
-  from the 13th on are with SUPER_FLEX only (21 less, -40 to -2).
-- Giving a player for a pick put 17 to 50 points above him paid off 63% to 68% of the time, and
+  from the 13th on are with SUPER_FLEX only (20 less, -40 to -1).
+- Giving a player for a pick put 17 to 50 points above him paid off 60% to 68% of the time, and
   giving a pick for a player put 17 to 50 above it 62% to 71%.
 - Each pick's worth as a later value, with its 90% range from drawing the classes and seasons
   1,000 times:
 
   | Pick | 8 teams, two QB slots | 12 teams, one QB slot | 12 teams, SUPER_FLEX |
   | --- | --- | --- | --- |
-  | 1 | 217 or more (from 86) | 224 or more (from 160) | 225 or more (from 150) |
-  | 2 | 64 (37 to 135) | 108 (84 to 192) | 138 (90 to 224) |
-  | 3 | 37 (24 to 65) | 77 (60 to 98) | 94 (66 to 147) |
-  | 4 | 27 (16 to 41) | 60 (45 to 76) | 73 (49 to 101) |
-  | 6 | 13 (9 to 22) | 39 (28 to 53) | 43 (32 to 58) |
+  | 1 | 217 or more (from 91) | 224 or more (from 164) | 225 or more (from 154) |
+  | 2 | 66 (38 to 137) | 112 (85 to 198) | 141 (91 to 225) |
+  | 3 | 37 (25 to 65) | 78 (61 to 99) | 94 (67 to 149) |
+  | 4 | 27 (16 to 41) | 60 (45 to 76) | 73 (50 to 101) |
+  | 6 | 13 (9 to 22) | 40 (28 to 53) | 43 (32 to 58) |
   | 8 | 8 (6 to 11) | 26 (16 to 38) | 29 (20 to 37) |
-  | 12 | 4 (3 to 6) | 10 (8 to 16) | 11 (9 to 16) |
+  | 12 | 4 (3 to 6) | 10 (8 to 16) | 11 (9 to 17) |
   | 16 | 2 (1 to 3) | 7 (5 to 8) | 7 (6 to 9) |
   | 24 | 0 (0 to 0) | 2 (1 to 3) | 3 (2 to 4) |
 
   In an 8-team league the picks after the second round are worth next to nothing. The ranges
-  are for the average and not for one rookie: 54% of those taken around the 8th pick there
-  added nothing in their first five seasons, and 20% of those around the first. The first pick
+  are for the average and not for one rookie: 55% of those taken around the 8th pick there
+  added nothing in their first five seasons, and 17% of those around the first. The first pick
   is the least sure. Its rookies add as much as the best players do or more, and the scale
   can't say how much more they are worth: with the players over 300 points kept apart it came
-  out at 236 with 8 teams, and anywhere from about 84 to 427, on 7 player-seasons.
+  out at 250 with 8 teams, on 7 player-seasons, with a 90% range of about 92 to 456 from
+  drawing the classes and seasons again 1,000 times. That was scratch code that is not kept.
 - What it cannot say. nflverse's player table lacks about one drafted player in nine from
   1999 to 2007, at every position: none of the first 32 picks, 4% of the 33rd to 128th and more
   after that. They most likely never played, so late picks may be worth a little less. A
-  manager who knows more than position and NFL pick may do better, which would take a source
-  of rookie rankings to measure, and none is approved. Quarterbacks rest on a few long
-  careers: over a quarter of what they added came after their tenth season, which matters
-  most in a league that starts two. Scoring is half a point a catch, and the worth is for a
-  whole career, so it does not go with `--seasons N`.
+  supplemental draft pick has no number through the draft. The table gives the six of 2002 to
+  2007 pick 1 of the round they were taken in: each matches a supplemental pick on its year,
+  team, round and position, and none is in nflverse's list of draft picks. It gives those of
+  1999 and 2009 to 2019 no draft year, as if not drafted. The six are left out too, as the
+  players not drafted are: the first fit took one of them, a running back, as the first pick of
+  his draft. A manager who knows more than position and NFL pick may do better, which would
+  take a source of rookie rankings to measure, and none is approved.
+  Quarterbacks rest on a few long careers: over a quarter of what they added came after their
+  tenth season, which matters most in a league that starts two. Scoring is half a point a
+  catch, and the worth is for a whole career, so it does not go with `--seasons N`.
 - The scales were fitted on players valued from a season-long rate as the season ended. Valued
   at week 8 from the usage model's rate instead, on 2013-2024, players of the three leagues
   together given about the same later value, up to 300 points, went on to add within about 15%
@@ -4571,21 +5228,34 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
 - **Which picks a team holds.** Sleeper's documented `traded_picks` call lists only the picks
   that changed hands, each with the roster it began with and the one that has it now, so every
   other pick is its first owner's. It goes on listing those of drafts already held, which are
-  left out. The next three drafts are counted, and any later one a traded pick is of. The next
-  draft is the league's own season's until that is complete, or until the season's first game
-  has kicked off whatever Sleeper lists. Picks already made in a draft under way are left out,
-  which takes a call for that draft's picks.
+  left out. The next three drafts are counted, and any later one a team has a traded pick of.
+  The next draft is the league's own season's until that is complete, or until the season's
+  first game has kicked off whatever Sleeper lists. Picks already made in a draft under way are
+  left out, which takes a call for that draft's picks.
 - **How many rounds.** Sleeper sends the number in a league's settings and does not document it,
   so it is read as something that may be missing. The owner chose on 2026-12-23 to keep using
   it, since the call it comes from is documented. Without it the league's latest draft of ten
   rounds or fewer gives it, and with neither no pick is valued and the values say why. Ten is a
   judgement: a league's first draft fills whole rosters, and a rookie draft has a few rounds.
 - **A pick's number** in the draft is known once the draft's order is set, in a linear draft or
-  a snake one, which turns round in the even rounds. Until then it counts the plain average over
-  its round, shown with the least and the most it could be: in an 8-team league with two QB
-  slots a first is worth 49 on average and from 8 to 217 by its place. A weak team's pick is
-  likely to fall early, and nothing here says so. In a trade the owner can say where they
-  expect one to fall instead, as `2027 1.03`.
+  a snake one, which turns round in the even rounds. Until then a pick of a later draft counts
+  the plain average over its round, shown with the least and the most it could be: in an
+  8-team league with two QB slots a first is worth 50 on average and from 8 to 217 by its
+  place. In a trade the owner can say where they expect one to fall instead, as `2027 1.03`.
+- **Where the next draft's picks are likely to fall** was added on 2026-12-25
+  ([#271](https://github.com/JustinGOrefice/SportsTools/issues/271)). Until its order is set,
+  the next draft is taken to go in the reverse of the regular season's standings, ranked as
+  `playoffs` ranks them: by record, then points scored. A snake draft turns round in the even
+  rounds, and one Sleeper does not list yet goes as the league's latest rookie draft went. Sleeper doesn't document how a league
+  sets its rookie draft's order, so this is an assumption, and a league that orders its draft
+  another way (by its playoffs, by points or by a lottery) is not followed. Each pick counts
+  every place its first team may finish in, by its chance. Once the regular season is over the
+  places come from its final standings, where only teams level on both record and points share
+  places. Until then they come from playing out the weeks left, as the race to the playoffs
+  does (`lineup/race.py`, `finish_chances`). Before a season begins, a renewed league's draft
+  takes the previous season's final standings when its rosters are the same ones. Where the
+  standings can't be read, because the results don't add up to the weeks played, a week's
+  games aren't all paired, or the teams changed, the pick counts its round's plain average.
 - **Later drafts are not discounted**, because later seasons are not. A pick three drafts away
   counts like one in the next, and the notes say so.
 - **A pick's worth uses the league's own replacement players** by points a game, the ones its
@@ -4595,9 +5265,12 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
   spot, joins no lineup and is never the drop, and the verdict's rules are the ones there were.
   A trade can be of picks alone. A pick named must be held by the side that gives it.
 - **How a pick is typed.** `2027 1st`, `2027 round 1` or `2027 1.03`, with `from` and a team's
-  name where the team holds more than one of the round. Whatever begins with four digits and a
-  space is read as a pick, which no player's name or Sleeper id does. The web app sends an id,
-  such as `pick-2027-1-4`.
+  name for one from another team where the team holds more than one of the round. Without a
+  team it is the team's own pick where it still has it, as the values list that pick. A pick to
+  get with no player beside it is looked for on every other team, where `2027 1st` fits each
+  2027 first they have, so it needs its team where there is more than one. Whatever begins with
+  four digits and a space is read as a pick, which no player's name or Sleeper id does. The web
+  app sends an id, such as `pick-2027-1-4`.
 - **Where there is none.** With `--seasons N` no pick has a value, because what is measured is a
   whole career. An auction has no picks. The draft that begins a new league is not a rookie
   draft. Each says so in words. When Sleeper's picks cannot be read the report stops, as it does
@@ -4608,8 +5281,21 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
   its draft order, and the snake drafts that turn round a second time in the third round, whose
   places from that round on would come out reversed.
 
-Left for later: where in a round a weak team's pick is likely to fall, a drafted rookie who has not played yet, who has no value until he does,
-and picks in the waiver targets.
+A drafted rookie who has yet to play was given his pick's worth on 2026-12-25
+([#274](https://github.com/JustinGOrefice/SportsTools/issues/274)). A player has no points a
+game until he plays, so the day after a rookie draft its first pick's player counted nothing.
+Now, in a dynasty league, a player in his first NFL season by Sleeper's list who has no NFL
+game yet, and was taken in one of the league's completed rookie drafts, counts, after this
+season, what `rookies.py` gives that pick by its number in the draft, and nothing this season
+(`worth.with_drafted`). The drafts are those the
+draft review calls rookie drafts: a renewed dynasty league's, of ten rounds or fewer. A keeper's
+pick and an auction are left out, and so is every rookie when only some later seasons count.
+Once he plays a game, he is valued from his points a game, however few games that rests on.
+The values, the trade analyzer, the waiver wire's drops and the reviews all take the figure.
+Only the league's own drafts are read, so a rookie taken before the league was last renewed
+who has still not played counts nothing.
+
+Left for later: picks in the waiver targets.
 
 Still to do:
 
@@ -4663,12 +5349,14 @@ is built:
   Promotions page, merged on 2026-12-23, puts a recommended one on its game. Before the 70% is
   replaced, the owner is to settle what counts as enough: how narrow a margin, at one
   standard error or about two, and whether an open bonus bet with a closing price counts.
-  What was merged on 2026-12-23 for the end of the season
-  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) is to be on the server
-  before about 2027-01-12, when Sleeper should leave week 18. Sleeper's public state is to be
-  looked at then, and again when its season type turns to the offseason, to record what week
-  it gives, when its leagues move on to 2027 and whether a renewed dynasty league has its
-  rosters at once, which its values and trades take as given. From February the rookie picks'
+  Deploying what was merged on 2026-12-23 for the end of the season
+  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) is the owner's call. Week 18
+  is the weekend of 2027-01-09 and 2027-01-10: nflverse's schedule, as fetched on 2026-12-21,
+  gives all 16 of its games the same time, 1 PM on the 10th, so their days and times are not
+  known yet. Sleeper should leave week 18 about 2027-01-12. Its public state is to be looked at
+  then, and again in the offseason, to record what week it gives, when its leagues move on to
+  2027 and whether a renewed dynasty league has its rosters at once, which its values and trades
+  take as given. From February the rookie picks'
   figures, like the age curves, can be fitted again with the 2026 season
   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)).
 - **March to July 2027.** The offseason work. Of the scheduled jobs and notifications that
@@ -4677,37 +5365,38 @@ is built:
   the projections is left: the closing-price watch went to the server on 2026-12-21, and
   the lineup alerts, the weekly digest and the player list's daily fetch were built for it
   the same day. What is left of the player values of
-  [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) includes picks in
-  the reviews, "draft day against today", and values for team defences and individual
-  defenders, which need projections first. Week 1 of 2027
+  [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) includes values for team
+  defences and individual defenders, which need projections first, and picks in the waiver
+  targets. Week 1 of 2027
   ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) has been tried only on a
-  made-up schedule, so it is to be tried again once the NFL's is out. The owner chose betting
-  lines for it on 2026-12-21, and which lines and the weekly odds credit budget wait for the
-  owner. The other open items in the table below fit here too.
+  made-up schedule, so it is to be tried again once the NFL's is out. Its betting lines, which
+  the owner chose on 2026-12-21, are shelved: on 2026-12-24 the owner chose no paid plan of
+  The Odds API, and the free plan cannot give the data they need to work ("Decisions"). The
+  other open items in the table below fit here too.
 - **August 2027.** Draft tools from the extras list.
 - **September 2027.** The first full season on the complete tool.
 
-### Open issues on 2026-12-23
+### Open issues on 2026-12-25
 
 Each open issue, with what has merged, what is left and what is parked or waits for the
 owner. Merged is not deployed: Phase 4 records what went to the server.
 
 | Issue | Merged | Left | Parked, or waiting for the owner |
 |-------|--------|------|-----------------------------------|
-| [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238); a dynasty league's rookie picks in its values and in the trade analyzer (#243) | Where in a round a weak team's pick is likely to fall; a drafted rookie who has not played yet; team defences and individual defenders, which need projections first; a spread for later values that keeps the stash and drop calls as good as now | Nothing. Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
-| [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181), with the tests on Windows a required check (#225); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); removing a bet logged by mistake, which the command line asks about first, removing it only on `y` or `yes` then Enter, or with `--yes`, changing a settled bet's result, correcting a bet's details, matching it to its game and naming its player, each keeping the earlier row in the log's history (#213, #217, #218, #221, #228, #229); logging a bet the promotions recommend, or its hedge, from the Promotions page (#239); the pre-kickoff alert (#196, #208), whose alerts with no game last until the week's last kickoff, are kept as sent across restarts and reach a device turned on mid-week, and which sends a notification again to any device whose push service could not take it (#214, #215, #224); the weekly digest (#201), which follows the same rules for each device (#224); and the player list's daily fetch (#209) | A job that refreshes the projections; a league's own page on a phone, and an iPhone | Whether the projections job is needed, since they are rebuilt when a command needs them. The owner settled the other two on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
-| [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204); Early Win on NBA moneylines (#216); same-game parlays of college games (#219) and of NBA games (#236); a recommended bet logged from the page (#239) | The real API's error format, seen only when a real error comes; the promotion kinds of #190 and #223 | As for #188, #190 and #223 |
-| [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177) | The draft assistant, for August 2027; the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input wait for an odds credit budget or a paid plan; whether the weekly digest (#201) makes the written brief not needed |
+| [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238); a dynasty league's rookie picks in its values and in the trade analyzer (#243); worth today, and draft day against today, in the draft and trade reviews, with players already rostered left out of a carried-over draft's places (#253, #257); the next rookie draft's picks counted where the standings say they are likely to fall, until its order is set (#273); a rookie taken in a rookie draft who has yet to play counting his pick's worth (#275); snap counts taken from 2013 and the 2002-2007 supplemental picks left out of the rookie fit (#279); a pick found in a trade by the name it is listed under (#284) | Team defences and individual defenders, which need projections first; a spread for later values that keeps the stash and drop calls as good as now; picks in the waiver targets | Nothing. Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
+| [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181), with the tests on Windows a required check (#225); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); removing a bet logged by mistake, which the command line asks about first, removing it only on `y` or `yes` then Enter, or with `--yes`, changing a settled bet's result, correcting a bet's details, matching it to its game and naming its player, each keeping the earlier row in the log's history (#213, #217, #218, #221, #228, #229); logging a bet the promotions recommend, or its hedge, from the Promotions page (#239); the pre-kickoff alert (#196, #208), whose alerts with no game last until the week's last kickoff, are kept as sent across restarts and reach a device turned on mid-week, and which sends a notification again to any device whose push service could not take it (#214, #215, #224); the weekly digest (#201), which follows the same rules for each device (#224); and the player list's daily fetch (#209); a device sent nothing while its push service asks it to wait, by the watches, `digest --send` and Send a test alike (#281); a main spread's or total's line corrected keeping its closing price, and `bets player` asking the reason on a settled bet (#283) | A job that refreshes the projections; a league's own page on a phone, and an iPhone | Whether the projections job is needed, since they are rebuilt when a command needs them. The owner settled the other two on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
+| [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204); Early Win on NBA moneylines (#216); same-game parlays of college games (#219, #246) and of NBA games (#236, #245); a recommended bet logged from the page (#239) | The real API's error format, seen only when a real error comes; the promotion kinds of #190 and #223 | As for #188, #190 and #223 |
+| [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177), which counts injury cover since #263 | The draft assistant, for August 2027; the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input need a paid plan of The Odds API, since checking them needs past props, which only paid plans have ("Decisions", 2026-12-24); whether the weekly digest (#201) makes the written brief not needed |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer; the yearly re-read before each season, which now takes in CollegeBasketballData's, CollegeFootballData's, Bet Better's and SportsDataverse's terms and the two sections of the Pennsylvania Code, and each August the Gaming Control Board's records on college player props (#188) | Where to track the yearly re-read, since a yearly box cannot stay ticked |
-| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241) | A try on the 2027 schedule and lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
-| [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), start/sit's words for a team without a playoff game (#211), and the game against the median and best-ball leagues (#251) | A best-ball league's game against the median; a check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
+| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241), which once a dynasty league's championship is over follow Sleeper's rules for the offseason instead, with stashes listed in the renewed league once it allows moves (#285); the moved teams' old names mapped, and a spread setting for a full point a catch (#280) | A try on the 2027 schedule and its game lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change; a week-1 adjustment for players on a new team, tight ends and running backs, which the owner chose on 2026-12-23 to measure after #75's lines and which no longer waits for them; and fitting the usage model's settings again with a script kept in the repository, which the owner chose on 2026-12-24 and which no longer waits for the lines either ("Decisions") | Box 2, what week 1 rests on: the owner chose betting lines on 2026-12-21 and said yes to a plan for them on 2026-12-23, then chose no paid plan of The Odds API on 2026-12-24. The free plan cannot give the data they need to work, so they are shelved and none of them is merged. Week 1 rests on last season's games, with a note ("Decisions") |
+| [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), start/sit's words for a team without a playoff game (#211), the game against the median and best-ball leagues (#251), and a best-ball league's game against the median (#269) | A check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
-| [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212); what every waiver claim in a league went for, with the next bid, in the review of the waiver moves (#242); a player's worth as injury cover (#248); each bid set against this season's contested claims, and the waiver order and contested claims in a league without a budget (#249) | Two starters missing the same week, and cover at kicker and defense; which kind of waiver order a league without a budget uses, which Sleeper's API does not say. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
-| [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. What counts as enough is not settled |
-| [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219); same-game parlays of NBA games, measured on Bet Better's win chances and a typical total for want of past lines, a weaker method the owner agreed to, and what a boost on 3 legs of one game is worth (#236) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22 | NBA player props need past lines, or a measurement of their own, and paid data is parked by the owner. Measuring the NBA's links, and the college links as the owner said yes to on 2026-12-22, again on closing lines waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
+| [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233); odds past -100,000 or +100,000 refused as a typo where a bet is entered, a bet at absurd odds read in every view, and no bet past those odds recommended (#282) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. What counts as enough is not settled |
+| [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219); same-game parlays of NBA games, measured for want of past lines with the free data already approved, a weaker method the owner said yes to, on Bet Better's win chances with a spread worked out from them and a typical total, which were Claude's choices in building it, and what a boost on 3 legs of one game is worth (#236); an NBA spread listed only with the total it leans to (#245); college football's favourite winning by less than the points, counted at 0.83 of its chance up to 14 points and whole past them, and college basketball's moneyline with the total where the favourite gives 10 to 15 points, at the link of -0.070 for winning (#246) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22 | NBA player props need past lines, or a measurement of their own, and paid data is parked by the owner. Measuring the NBA's links, and the college links as the owner said yes to on 2026-12-22, again on closing lines waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
 | [#189](https://github.com/JustinGOrefice/SportsTools/issues/189) | The data sources recorded: SportsDataverse's play-by-play and Bet Better's pre-game win chance, NBA 2021-22 to mid-March 2026 (#207); Early Win on NBA moneylines, `kind = "early_win"` with a lead of 5 to 20 points, valued from the measured chance of leading by it and still losing, with its hedge, its report lines and the Promotions form (#216) | Nothing to build now. Other sports were not measured, so none is valued, and a lead under 5 or over 20 points is refused | Paid play-by-play, parked by the owner. Should Early Win be measured again once SportsDataverse's rollback copy of the NBA play-by-play is gone, what replaces it is the owner's to pick |
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
 | [#223](https://github.com/JustinGOrefice/SportsTools/issues/223) | Nothing yet. The owner split SGP+ and SGPx from #188 on 2026-12-22 | First, each book's rules for SGP+ and SGPx, how many games and legs one holds, how a promotion's leg count reads them and how a void or pushed leg settles, and whether each promotion that names them counts one as a parlay. Then a way for a promotion to take them, beside `parlay_type`'s `any`, `same_game` and `across_games`; each game's same-game parlay priced as now, from its sport's links, multiplied across games, which are unlinked; a rule for which to list, with a cap on the games; the report, the price check, and a logged bet that keeps its legs by game | Nothing waits on a decision of the owner's: NBA games have their links since #236, for the moneyline, the spread and the total. But the books' Pennsylvania terms and house rules refused an automated reader on 2026-12-10, when the owner read them in a browser ("Sportsbook terms"), so reading their SGP+ and SGPx rules may need the owner too |
+| [#270](https://github.com/JustinGOrefice/SportsTools/issues/270) | Nothing yet. Filed on 2026-12-24 for what #82 left when it closed. Its pull request, #277, is open as a draft | Three or more players missing the same week; the moves after the first two checked as a set; defensive players, which the projections do not rate, to be recorded as left until they are | Nothing |
 
 ## Other features worth building
 
@@ -4777,8 +5466,8 @@ rough order of value for the effort:
      game against the median and best-ball leagues followed on 2026-12-24, below.
 
    Left out so far: any check of the figure against past seasons, because the backtest
-   replays made-up leagues without opponents, and a best-ball league's game against the
-   median ([#76](https://github.com/JustinGOrefice/SportsTools/issues/76)).
+   replays made-up leagues without opponents
+   ([#76](https://github.com/JustinGOrefice/SportsTools/issues/76)).
 
    The game against the median and best-ball leagues followed on 2026-12-24
    ([#251](https://github.com/JustinGOrefice/SportsTools/issues/251), under #76). None of
@@ -4803,9 +5492,20 @@ rough order of value for the effort:
      every player who can score in place of the starters, and says there is nothing to
      choose. The chance is for this week alone, also in a playoff round over two weeks,
      which the report says, and a week whose every game has kicked off is left to
-     Sleeper. A best-ball league's game against the median would need every team's best
-     lineup drawn, which is slow, so it is still said to be left out. `exposure` still
-     leaves best-ball leagues out, since nobody sets their starters.
+     Sleeper. A best-ball league's game against the median was left out at first, since
+     it needs every team's best lineup drawn; it followed on 2026-12-25, below. `exposure`
+     still leaves best-ball leagues out, since nobody sets their starters.
+
+   A best-ball league's game against the median followed on 2026-12-25
+   ([#269](https://github.com/JustinGOrefice/SportsTools/issues/269), under #76), tested
+   with made-up leagues only. In the regular season of a best-ball league that also plays
+   the median, `matchups` gives the chance to finish in the top half of the week's scores
+   from the same 5,000 runs as the week's game. Every other team's players are counted and
+   drawn as above, from a seed of their own so that the week's game keeps its draws, and
+   each team scores its best lineup of the draws. A tie at the line between the halves
+   shares the places left above it among the teams level there. Each run then finds a best
+   lineup for every team, which takes a few seconds in a league of 12. In the playoffs the
+   game is still said to be left out.
 
    The Matchup tab shows both with no change of its own, since it shows the command's
    lines. Neither has been run against a real league.
@@ -5709,18 +6409,35 @@ Settled by the owner on 2026-12-23:
 | The first score is in and the new season has no statistics ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Last season's games stand in, with a note, rather than an error |
 | Where a dynasty player's later seasons start from ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)) | The usage model's rate, as before |
 | A dynasty player with no NFL team between seasons ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Keeps his rate, with a note that he is unsigned |
-| NBA same-game parlays without past lines ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Measured on the win chances already kept and a typical total, and said to be weaker |
+| NBA same-game parlays without past lines ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Measured with the free data already approved, as the owner said yes to, told that it is weaker than closing lines. Using Bet Better's win chances, the spread worked out from them and the typical total were Claude's choices in building it |
 | An NBA spread with the total ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Only the favourite's with the over or the underdog's with the under, as in the college bands that lean |
 | Two kinds of college parlay that were left out ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Fixed to focus on the best parlay: football's favourite winning by less than the points, and basketball's moneyline with the total from 10 to 15 points |
-| Logging a recommended bet ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A button under each play and its hedge, with the odds and the stake the owner's to change |
+| Logging a recommended bet ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A Log this bet button under each recommended promotion. The hedge's button and the odds and stake left to change were Claude's choice in building it |
 | What a bonus bet counts at ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)) | 70% of its face value, until the owner says that enough bonus bets are logged |
 | Bonus bets in the average edge against the closing line ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)) | Left out, and the report says how many |
 | Bringing the player list's daily fetch back to 11:40 AM ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | One wait longer than 24 hours, on a Tuesday or a Wednesday |
 | Two fields that Sleeper's documentation does not show, `co_owners` and `draft_rounds` | Both kept: they come from endpoints it documents |
+| Week-1 biases of players who have a projection ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | A week-1 adjustment for players on a new team, tight ends and running backs, measured after #75's lines, fitted on some seasons and tested on the others, and used only if it does better on the seasons it was not fitted on; otherwise what is found is reported and nothing changes. The lines are now shelved, so it no longer waits for them |
 
 Phase 2 has the first, "Player values" the next two, Phase 5 the same-game parlays', Phase 4
-the button and the player list's fetch, Phase 6 the bonus bets', and Phase 3 and "Player
-values" the two Sleeper fields.
+the button and the player list's fetch, Phase 6 the bonus bets', Phase 3 and "Player values"
+the two Sleeper fields, and "Open issues on 2026-12-25" the week-1 adjustment.
+
+Settled by the owner on 2026-12-24:
+
+| Decision | Choice |
+|----------|--------|
+| A paid plan of The Odds API for week 1's betting lines ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | None, so the lines are shelved and none of them is merged. The owner was told that a working version needs a check on past player props, which only paid plans have, from May 2023, at about 60,000 credits for every week of 2023 to 2025 on the 100K plan, $59 for one month, and reads in week 1 again after the injury news, on the 20K plan at $30 a month, and that the free plan's 500 credits a month cannot give either. The plan the owner said yes to on 2026-12-23, player props in week 1 only for players with no projection, read once and each labelled as from betting lines and not checked on past seasons, is shelved with them. Week 1's projections rest on last season's games, with a note |
+| Waivers once a dynasty league's championship is over ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Sleeper's rules for the offseason: once the championship is over, moves are closed until the renewed league opens them, and once it allows moves, before its draft if it allows that and otherwise after it, stashes are listed there, counting only later seasons until week 1. This replaced the stashes for later seasons that #241 listed once a dynasty league's playoffs were over (#285) |
+| Fitting the usage model's settings again | With a script kept in the repository, fitted on 2013 to 2019 and tested on 2020 to 2026, changing a setting only if it does better on the seasons it was not fitted on. It was to follow #75's lines, and no longer waits for them |
+| A spread setting of its own for a full point a catch | A separate setting for full-point scoring. Claude had recommended keeping one setting for every scoring |
+| A dynasty league's values after its last week ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)) | Kept as they are: a league whose last week is 16 or earlier goes on moving later-season values as the NFL's weeks to 17 count, then holds from week 18, and one that ends in week 17 already holds. Claude had recommended keeping them, against holding them from the week after the league's last |
+| Grading a finished week | Wait for every final game's statistics: look again every 5 minutes once nflreadpy's copy of a day is past, grade anyway after 3 days naming the game left out, and never say a player did not play when Sleeper gave him points. Claude recommended it; the 3 days are Claude's. Left: none of it is built |
+
+Phase 2 has what week 1's projections rest on, Phase 4 the waivers in week 18 that the second
+replaces, Phase 7 the usage model's settings and its spreads, and "Player values" the dynasty
+values. "Open issues on 2026-12-25" lists the refit as left, under #75, and the grading of a
+finished week is left too.
 
 Still open:
 
@@ -5728,7 +6445,6 @@ Still open:
 |----------|----------------|
 | Web app or native apps | PWA first; wrap it for the stores later if needed |
 | FiveThirtyEight's and Neil Paine's NBA Elo | Recorded as available, not decided ("FiveThirtyEight and Neil Paine: not decided") |
-| What week 1's projections rest on ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Betting lines, as the owner chose on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner. Until they are added, last season's games, with a note |
 
 When to move a service off its free tier:
 
@@ -5801,10 +6517,12 @@ When to move a service off its free tier:
 - [SportsGameOdds pricing](https://sportsgameodds.com/pricing),
   [TheRundown pricing](https://therundown.io/pricing) and [OddsPapi](https://oddspapi.io/)
 - Sleeper's help pages
-  [How do FAAB and waivers work?](https://support.sleeper.com/en/articles/4678615-how-do-faab-and-waivers-work)
-  and
+  [How do FAAB and waivers work?](https://support.sleeper.com/en/articles/4678615-how-do-faab-and-waivers-work),
+  from its fantasy basketball help, and
   [Why was my waiver claim invalid?](https://support.sleeper.com/en/articles/3978623-why-was-my-waiver-claim-invalid),
-  read on 2026-12-21
+  read on 2026-12-21, and
+  [How does FAAB bidding work?](https://support.sleeper.com/en/articles/1876040-how-does-faab-bidding-work),
+  from its fantasy football help, read on 2026-12-24
 - The Odds API's [outrights release notes](https://the-odds-api.com/releases/outrights.html)
 
 Data for other sports and Early Win, read on 2026-12-21:

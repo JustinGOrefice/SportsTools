@@ -33,6 +33,21 @@ function log(closing: Closing | null): BetsPage {
   return { ...betsPage, closing };
 }
 
+// What the Correct bet form says of bet #3, an open main spread, once a price is read for it.
+const AT_STAKE =
+  "Changing the book or pick clears its closing price, which can be read again until the game " +
+  "kicks off. Correcting the line keeps it, since the book lists one closing line for each side " +
+  "of a main spread or total.";
+
+/** The log with a closing price read for bet #3, which correcting it could clear. */
+function priced(closing: Closing | null): BetsPage {
+  const page = log(closing);
+  const bets = page.bets.map((bet) =>
+    bet.id === 3 ? { ...bet, details: { ...bet.details, closing: AT_STAKE } } : bet,
+  );
+  return { ...page, bets };
+}
+
 function prices() {
   return within(screen.getByRole("region", { name: "Closing prices" }));
 }
@@ -78,23 +93,30 @@ describe("the closing prices on the Bets page", () => {
   it("take away what an open bet was told of how to get one, once they are read, and no more", async () => {
     const told: BetChanged = {
       lines: [
-        item("Corrected bet #3: Dallas Cowboys +3 -105 at DraftKings, $10.00"),
-        item("Its closing price was cleared, since it was read for the bet as it was."),
+        item("Corrected bet #3: Kansas City Chiefs -3.5 -105 at DraftKings, $10.00"),
+        item(
+          "Its closing price was cleared, since it was read for the bet as it was. Press Read " +
+            "closing prices within an hour of kickoff to read its closing price.",
+        ),
       ],
     };
     const settled: BetChanged = { lines: [item("Corrected bet #2: Over 44.5 -110 at FanDuel, $11.00")] };
+    // Only a bet the page shows with a closing price can have one cleared.
     const { table } = await openLog(DUE, {
+      "/api/bets": priced(DUE),
       "POST /api/bets/3/edit": told,
       "POST /api/bets/2/edit": settled,
       "POST /api/bets/close": read,
     });
-    for (const id of [3, 2]) {
-      fireEvent.click(screen.getByRole("button", { name: `Correct bet ${String(id)}` }));
-      fireEvent.click(screen.getByRole("button", { name: "Correct it" }));
-      await screen.findByText(new RegExp(`^Corrected bet #${String(id)}`));
-    }
+    fireEvent.click(screen.getByRole("button", { name: "Correct bet 3" }));
+    expect(screen.getByText(AT_STAKE)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Correct it" }));
+    await screen.findByText(/^Corrected bet #3/);
+    fireEvent.click(screen.getByRole("button", { name: "Correct bet 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Correct it" }));
+    await screen.findByText(/^Corrected bet #2/);
 
-    table["/api/bets"] = log({ ...DUE, credits: 0 });
+    table["/api/bets"] = priced({ ...DUE, credits: 0 });
     fireEvent.click(prices().getByRole("button", { name: "Read closing prices (2 credits)" }));
 
     await prices().findByRole("status");

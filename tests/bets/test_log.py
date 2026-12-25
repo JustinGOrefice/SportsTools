@@ -173,6 +173,36 @@ def test_every_problem_in_a_file_is_reported_with_its_line() -> None:
     ]
 
 
+def test_an_import_refuses_odds_past_the_limit_that_the_log_reads() -> None:
+    leg = (
+        '"[{""event"": ""A game"", ""event_id"": ""e1"", ""kickoff"": ""2026-12-13"", '
+        '""market"": ""h2h"", ""selection"": ""Home Team"", ""closing_odds"": -250000, '
+        '""closing_seen"": ""2026-12-13""}]"'
+    )
+    text = (
+        "id,placed,book,event,market,selection,odds,stake,closing_odds,closing_seen,"
+        "leg_count,legs\n"
+        "1,2026-12-10,fanduel,A game,h2h,Home Team,-1000000,20,,,,\n"
+        "2,2026-12-10,fanduel,A game,h2h,Home Team,-110,20,+100001,2026-12-13,,\n"
+        f"3,2026-12-10,fanduel,Two games,parlay,Both teams,+100000,5,,,2,{leg}\n"
+        "4,2026-12-10,fanduel,A game,h2h,Home Team,-100000,20,,,,\n"
+    )
+    typo = "are past the limit of -100,000 or +100,000, so they are taken to be a typo"
+
+    with pytest.raises(BetLogError) as caught:
+        parse_bets(text, what="bets.csv", number=True)
+    # A log that has them, from before they were refused, still reads.
+    logged = parse_bets(text)
+
+    assert str(caught.value).splitlines() == [
+        "bets.csv has problems:",
+        f"  line 2: odds: odds of -1,000,000 {typo}",
+        f"  line 3: closing_odds: odds of +100,001 {typo}",
+        f"  line 4: legs.0.closing_odds: odds of -250,000 {typo}",
+    ]
+    assert [bet.odds for bet in logged] == [-1_000_000, -110, 100_000, -100_000]
+
+
 def test_the_same_id_twice_is_a_problem() -> None:
     row = "1,2026-12-10,fanduel,A game,h2h,Home Team,-110,20\n"
 

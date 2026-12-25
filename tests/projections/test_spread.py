@@ -9,11 +9,14 @@ from sportstools.projections.spread import (
     BASELINE_SPREAD_SCALE,
     DEFAULT_SPREAD,
     MIN_SAMPLES,
+    MODEL_FULL_POINT_SPREAD_SCALE,
     MODEL_SPREAD_SCALE,
     Sample,
     SpreadModel,
     backtest,
     backtest_weeks,
+    catch_scale,
+    spread_settings,
 )
 from sportstools.sleeper.models import ScoringSettings
 from tests.fakes import game, log
@@ -89,6 +92,70 @@ def test_each_source_has_its_own_spread_setting() -> None:
     assert MODEL_SPREAD_SCALE == 0.99
     assert Baseline.spread_scale == BASELINE_SPREAD_SCALE
     assert UsageModel.spread_scale == MODEL_SPREAD_SCALE
+
+
+def test_the_usage_model_has_a_setting_of_its_own_for_a_full_point_a_catch() -> None:
+    # With a full point for each reception the model's calls fitted best at 1.03, with a
+    # range that leaves out 0.99. The baseline's range held its 1.06.
+    assert MODEL_FULL_POINT_SPREAD_SCALE == 1.03
+    assert UsageModel.full_point_spread_scale == MODEL_FULL_POINT_SPREAD_SCALE
+    assert Baseline.full_point_spread_scale == BASELINE_SPREAD_SCALE
+
+
+@pytest.mark.parametrize(
+    ("catch", "scale"),
+    [(0.0, 0.99), (0.25, 0.99), (0.5, 0.99), (0.75, 1.01), (0.9, 1.022), (1.0, 1.03), (1.5, 1.03)],
+)
+def test_the_setting_moves_in_proportion_between_half_a_point_a_catch_and_a_full_one(
+    catch: float, scale: float
+) -> None:
+    assert catch_scale(0.99, 1.03, catch) == pytest.approx(scale)
+
+
+def empty_dataset() -> Dataset:
+    return Dataset({}, {}, Schedule([]))
+
+
+@pytest.mark.parametrize(
+    ("weights", "scales"),
+    [
+        # Half a point a catch, and no points.
+        ({"rec": 0.5}, {"QB": 0.99, "RB": 0.99, "WR": 0.99, "TE": 0.99, "K": 0.99}),
+        ({}, {"QB": 0.99, "RB": 0.99, "WR": 0.99, "TE": 0.99, "K": 0.99}),
+        # A full point a catch for everyone.
+        ({"rec": 1.0}, {"QB": 1.03, "RB": 1.03, "WR": 1.03, "TE": 1.03, "K": 1.03}),
+        # Half a point, and half a point more for a tight end's catches.
+        (
+            {"rec": 0.5, "bonus_rec_te": 0.5},
+            {"QB": 0.99, "RB": 0.99, "WR": 0.99, "TE": 1.03, "K": 0.99},
+        ),
+        # A quarter of a point more for a running back's.
+        (
+            {"rec": 0.5, "bonus_rec_rb": 0.25},
+            {"QB": 0.99, "RB": 1.01, "WR": 0.99, "TE": 0.99, "K": 0.99},
+        ),
+    ],
+)
+def test_the_usage_model_s_setting_follows_what_a_catch_scores_at_each_position(
+    weights: dict[str, float], scales: dict[str, float]
+) -> None:
+    found = spread_settings(UsageModel(empty_dataset()), ScoringSettings(weights))
+
+    assert found == pytest.approx(scales)
+
+
+def test_the_baseline_has_one_setting_whatever_a_catch_scores() -> None:
+    baseline = Baseline(empty_dataset())
+
+    for weights in ({"rec": 0.5}, {"rec": 1.0}, {"rec": 0.5, "bonus_rec_te": 0.5}):
+        assert set(spread_settings(baseline, ScoringSettings(weights)).values()) == {1.06}
+
+
+def test_a_position_s_own_setting_takes_the_place_of_the_source_s() -> None:
+    model = SpreadModel([*samples("WR", 3.0, 2.0), *samples("TE", 3.0, 2.0)], 0.99, {"TE": 1.03})
+
+    assert model.spread("WR", 3.0) == pytest.approx(2.0 * 0.99)
+    assert model.spread("TE", 3.0) == pytest.approx(2.0 * 1.03)
 
 
 def test_every_spread_is_the_typical_miss_widened_by_the_setting() -> None:

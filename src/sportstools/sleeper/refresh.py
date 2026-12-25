@@ -54,7 +54,8 @@ RECHECK = timedelta(minutes=30)
 # a short outage that day's fetch, and so the next day's, is still before the alerts' check.
 RETRY = timedelta(minutes=5)
 TRIES = 4
-# Sleeper's season type between seasons, when there are no NFL games.
+# Sleeper's season type between seasons, when there are no NFL games, as it is assumed to be:
+# its documentation lists only "pre", "regular" and "post".
 OFFSEASON = "off"
 
 NOON = 12

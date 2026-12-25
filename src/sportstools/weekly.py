@@ -56,6 +56,7 @@ from sportstools.lineup.race import (
     RaceWeek,
     Record,
     Score,
+    finish_chances,
     median_chance,
     race_odds,
     seeded_in_order,
@@ -67,20 +68,24 @@ from sportstools.places import Places
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.outlook import PlayerOutlook, Projector
+from sportstools.review.draft_review import is_rookie_draft
 from sportstools.review.today import Today, league_today
 from sportstools.review.transactions import league_transactions
-from sportstools.sleeper import SleeperClient
+from sportstools.sleeper import SleeperClient, SleeperNotFoundError
 from sportstools.sleeper.lineup import (
     UNKNOWN_SLOT,
     LeagueLineup,
     TeamLineup,
     build_lineup,
+    fetch_lineups,
     find_opponent,
     find_roster,
 )
 from sportstools.sleeper.models import (
     DYNASTY_LEAGUE_TYPE,
     EMPTY_SLOT,
+    LEAGUE_COMPLETE,
+    NO_OFFSEASON_ADDS,
     POSTSEASON,
     PRESEASON,
     REGULAR_SEASON,
@@ -88,6 +93,8 @@ from sportstools.sleeper.models import (
     TWO_WEEK_FINAL,
     TWO_WEEK_ROUNDS,
     BracketMatch,
+    Draft,
+    DraftPick,
     League,
     Matchup,
     NflState,
@@ -108,6 +115,7 @@ from sportstools.trades.report import TradeReport
 from sportstools.values.ages import age_on
 from sportstools.values.curves import fitted_curves
 from sportstools.values.picks import (
+    DraftStandings,
     LeaguePicks,
     RookiePick,
     TeamPicks,
@@ -115,8 +123,17 @@ from sportstools.values.picks import (
     league_picks,
     value_picks,
 )
-from sportstools.values.report import TeamValues, ValuesReport, estimates_note
-from sportstools.values.worth import Ended, Later, LeagueValues, later_values, league_values
+from sportstools.values.report import TeamValues, ValuesReport, estimates_note, seasons_label
+from sportstools.values.rookies import pick_worths
+from sportstools.values.worth import (
+    DraftedRookie,
+    Ended,
+    Later,
+    LeagueValues,
+    later_values,
+    league_values,
+    with_drafted,
+)
 from sportstools.waivers.history import past_claims, priority
 from sportstools.waivers.pool import (
     budget_left,
@@ -125,7 +142,15 @@ from sportstools.waivers.pool import (
     rival_budget,
     rostered,
 )
-from sportstools.waivers.report import TeamWaivers, WaiverReport, footnotes_for
+from sportstools.waivers.report import (
+    TeamWaivers,
+    WaiverReport,
+    after_draft,
+    closed,
+    footnotes_for,
+    may_wait,
+    no_draft,
+)
 from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return
 from sportstools.waivers.stashes import find_stashes
 from sportstools.waivers.targets import (
@@ -243,6 +268,13 @@ def week_now(  # noqa: PLR0911 - one return for each place in the NFL's year
     it the week could be any number, week 1 again among them, which would put today's
     lineups in games that are over. In the offseason Sleeper's leagues, and in time its own
     season, move on to the next one, whose week 1 is looked at once its schedule is out.
+
+    Sleeper documents three season types. Any other is read through the schedule, whatever
+    word Sleeper uses between seasons. Regular with a week from 1 to 18, pre, and post until
+    Sleeper's leagues move on, are taken at their word without it: Sleeper is taken to say
+    regular with such a week only from the regular season's week 1 until it leaves week 18,
+    pre only while the next season, its own or its leagues', has its schedule out and has
+    yet to begin, and post only while the season it gives is the one just played.
 
     `schedule` is read only when what Sleeper says does not settle it, so no week of the
     regular season waits for it. Raises NflverseError when it is needed and cannot be read.
@@ -397,17 +429,26 @@ def team_waivers(
 ) -> WaiverAdvice | None:
     """The waiver targets for a team. None when the user has no team in the league.
 
-    Once the league's season is over no pickup adds points in it, so a dynasty league's targets
-    are stashes for the seasons after it, and any other league has none, with the reason.
+    Sleeper does not carry a move made between a league's championship and its renewal into
+    the next season, so a league whose championship is over has none, with the reason. A
+    dynasty league renewed for the next season lists stashes for the seasons to come until that
+    season has a week 1, once it takes adds: where its settings are those of the leagues seen
+    to take no add before their draft, not until its draft is over. Where nothing shows whether
+    it takes adds yet, its moves say so.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return None
-    if (over := _nothing_left(context, league)) is not None:
-        return season_ended(over)
+    renewed = _renewed(context, league)
+    if not renewed and (over := _championship_over(context, league)) is not None:
+        return season_ended(closed(over, int(league.season) + 1))
+    wait = _draft_wait(context, league)
+    if wait is not None and wait.closed:
+        return season_ended(wait.line)
+    caution = wait.line if wait is not None else None
     beyond = later_seasons(context, league)
-    if beyond is not None and _ended(context, league) is not None:
-        return _stashes(context, league, lineup, beyond)
+    if renewed and beyond is not None:
+        return _stashes(context, league, lineup, beyond, caution)
     ahead = _ahead(context, league)
     if not has_players(lineup):
         # Nothing is projected for a team that can claim nobody.
@@ -433,7 +474,7 @@ def team_waivers(
     if beyond is not None:
         values = team_values(context, entry).values
         later = values.later() if values is not None else None
-    return find_targets(
+    advice = find_targets(
         lineup,
         pool,
         weeks,
@@ -442,7 +483,7 @@ def team_waivers(
         trending=trending,
         budget_left=budget_left(league, mine),
         rival_budget=rival_budget(league, rosters, mine),
-        # A budget left after the league's last week is worth nothing.
+        # A budget left after the league's last week is taken as worth nothing.
         last_run=context.week >= _last_week(league),
         later=later,
         later_cap=context.later_cap,
@@ -452,19 +493,112 @@ def team_waivers(
         ),
         priority=priority(rosters, mine),
     )
+    return replace(advice, caution=caution)
 
 
-def _stashes(context: Week, league: League, lineup: TeamLineup, later: Later) -> WaiverAdvice:
-    """A dynasty team's targets once its league's season is over."""
+def _renewed(context: Week, league: League) -> bool:
+    """Whether a league is the next season's, while the season before it is the one counted:
+    a dynasty league renewed once its championship was over, before the next season has a
+    week 1."""
+    return int(league.season) > context.season
+
+
+def renewals(context: Week, lineups: Sequence[LeagueLineup]) -> list[LeagueLineup]:
+    """The lineups, with each dynasty league whose championship is over read as the league it
+    was renewed as for the next season, where Sleeper keeps the moves made from then on.
+
+    Sleeper lets a league be renewed as soon as its championship is over, which can be before
+    the NFL's regular season is, so the next season's leagues are read then. Once the regular
+    season is over the leagues come from `offseason`, which has read each one as the renewed
+    league already.
+    """
+    if context.over:
+        return list(lineups)
+    done = {
+        entry.league.league_id
+        for entry in lineups
+        if is_dynasty(entry.league)
+        and not _renewed(context, entry.league)
+        and _championship_over(context, entry.league) is not None
+    }
+    if not done:
+        return list(lineups)
+    following = context.client.leagues(context.user.user_id, str(context.season + 1))
+    renewed = {
+        league.previous_league_id: league
+        for league in following
+        if is_dynasty(league) and league.previous_league_id in done
+    }
+    return [
+        fetch_lineups(context.client, context.user, [renewed[entry.league.league_id]])[0]
+        if entry.league.league_id in renewed
+        else entry
+        for entry in lineups
+    ]
+
+
+def _championship_over(context: Week, league: League) -> str | None:
+    """That a league's championship is over, once its playoffs are or Sleeper lists its season
+    as complete. None while it is not."""
+    if _ended(context, league) is not None:
+        return _over(context, league)
+    if league.status == LEAGUE_COMPLETE:
+        return "This league's season is over: Sleeper lists it as complete."
+    return None
+
+
+@dataclass(frozen=True)
+class DraftWait:
+    """Why a dynasty league renewed for a season yet to begin may not take its moves yet."""
+
+    # Said above the moves, or in place of them.
+    line: str
+    # Whether no move is suggested until the league's draft is over.
+    closed: bool = False
+
+
+def _draft_wait(context: Week, league: League) -> DraftWait | None:
+    """Why a dynasty league renewed for a season yet to begin may not take its moves yet, from
+    that season's draft. None once the draft is over, and in any other league.
+
+    Sleeper's help pages say that moves before a scheduled draft need a setting of the league's
+    turned on, and that between seasons only its daily waiver settings apply. Its API documents
+    neither. No move is suggested before the draft where the settings are those of the leagues
+    seen to take no add before it. With other settings, or no draft of that season listed,
+    nothing shows whether the league takes adds, and the moves say so.
+    """
+    if not is_dynasty(league) or league.previous_league_id is None:
+        return None
+    if not (_renewed(context, league) or context.ahead):
+        return None
+    drafts = [
+        draft for draft in context.client.drafts(league.league_id) if draft.season == league.season
+    ]
+    if not drafts:
+        return DraftWait(no_draft(league.season))
+    if all(draft.is_complete for draft in drafts):
+        return None
+    if league.settings.offseason_adds == NO_OFFSEASON_ADDS:
+        return DraftWait(after_draft(league.season), closed=True)
+    return DraftWait(may_wait(league.season))
+
+
+def _stashes(
+    context: Week, league: League, lineup: TeamLineup, later: Later, caution: str | None
+) -> WaiverAdvice:
+    """A renewed dynasty team's targets between seasons, which count the seasons to come."""
     rosters = context.client.rosters(league.league_id)
-    return find_stashes(
+    counted = seasons_label(context.season, context.later_cap)
+    advice = find_stashes(
         lineup,
         free_agents(league, rosters, context.players),
         _later_values(context, league, rosters, later),
-        f"{_over(context, league)} A move now counts only the seasons after it.",
+        f"The {context.season} season is over, so a move counts only {counted}.",
+        counted=counted,
         open_spots=open_spots(league, lineup),
         budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
     )
+    return replace(advice, caution=caution)
 
 
 def returning(context: Week, pool: Iterable[str]) -> dict[str, Return]:
@@ -490,17 +624,32 @@ def returning(context: Week, pool: Iterable[str]) -> dict[str, Return]:
 
 
 def waiver_targets(context: Week, lineups: Sequence[LeagueLineup], places: Places) -> WaiverReport:
-    """The waiver targets of each team, with notes that name the backtest as `places` does."""
+    """The waiver targets of each team, with notes that name the backtest as `places` does. A
+    dynasty league whose championship is over is shown as the league it was renewed as, where
+    it has been."""
     adds = context.client.trending("add", lookback_hours=TRENDING_HOURS, limit=TRENDING_LIMIT)
     trending = {player.player_id: player.count for player in adds}
-    teams = [TeamWaivers(entry, team_waivers(context, entry, trending)) for entry in lineups]
-    notes = footnotes_for(context.projector.source, places)
+    teams = [
+        TeamWaivers(
+            entry,
+            team_waivers(context, entry, trending),
+            # A renewed league has no week of the season counted to look at.
+            dated=not (context.over or _renewed(context, entry.league)),
+        )
+        for entry in renewals(context, lineups)
+    ]
+    notes = waiver_notes(context, teams, places)
+    return WaiverReport(context.season, context.shown, teams, notes, context.season_notes)
+
+
+def waiver_notes(context: Week, teams: Sequence[TeamWaivers], places: Places) -> tuple[str, ...]:
+    """The notes under the waiver targets of these teams, which name the backtest as `places`
+    does. Those on what a pickup adds are left out where no league shown is still played."""
     found = [team.advice for team in teams if team.advice is not None]
     playing = any(advice.weeks and advice.note is None for advice in found)
     if not playing and any(not advice.weeks for advice in found):
-        # No league shown is still played, and the notes are on what a pickup adds in one.
-        notes = (estimates_note(places),) if any(advice.targets for advice in found) else ()
-    return WaiverReport(context.season, context.week, teams, notes, context.season_notes)
+        return (estimates_note(places),) if any(advice.targets for advice in found) else ()
+    return footnotes_for(context.projector.source, places)
 
 
 def _last_week(league: League) -> int:
@@ -545,7 +694,9 @@ def _league_outlooks(
 def _counts_unsigned(context: Week, league: League) -> bool:
     """Whether a player with no NFL team counts at his rate: in a dynasty league between
     seasons, because he may be signed again."""
-    return is_dynasty(league) and (context.ahead or _ended(context, league) is not None)
+    return is_dynasty(league) and (
+        context.ahead or _renewed(context, league) or _ended(context, league) is not None
+    )
 
 
 def _teamless(player: Player | None) -> bool:
@@ -572,7 +723,56 @@ def _league_values(
 ) -> LeagueValues:
     teams = league.total_rosters or len(rosters)
     later = later_seasons(context, league)
-    return league_values(league.roster_slots.starting, teams, ahead, outlooks, later)
+    values = league_values(league.roster_slots.starting, teams, ahead, outlooks, later)
+    return _with_drafted(context, league, values, outlooks[0] if outlooks else {})
+
+
+def _rookie(player: Player | None) -> bool:
+    """Whether a player is in his first NFL season, as Sleeper's player list counts them."""
+    return player is not None and player.years_exp == 0
+
+
+def _with_drafted(
+    context: Week,
+    league: League,
+    values: LeagueValues,
+    outlooks: Mapping[str, PlayerOutlook],
+) -> LeagueValues:
+    """A dynasty league's values with each rookie who has yet to play counting his pick.
+    `outlooks` holds every player valued, those with no projection included. A rookie is a
+    player in his first NFL season, so the drafts are read only when one has yet to play.
+
+    The picks are those of the league's completed rookie drafts, as the draft review tells
+    them, the latest first: a keeper's pick is not a rookie's, and an auction has no numbers.
+    """
+    if not is_dynasty(league) or not values.counts_later or values.later_cap is not None:
+        return values
+    unplayed = {
+        player_id
+        for player_id, outlook in outlooks.items()
+        if outlook.games == 0 and _rookie(context.players.get(player_id))
+    }
+    if not unplayed:
+        return values
+    taken: dict[str, tuple[Draft, DraftPick, int]] = {}
+    for draft in context.client.drafts(league.league_id):
+        if not draft.is_complete or draft.is_auction or not is_rookie_draft(draft, league):
+            continue
+        teams = draft.settings.teams or league.total_rosters or 1
+        for pick in context.client.draft_picks(draft.draft_id):
+            if pick.player_id in unplayed and not pick.is_keeper:
+                taken.setdefault(pick.player_id, (draft, pick, teams))
+    if not taken:
+        return values
+    worths = pick_worths(sorted({pick.pick_no for _, pick, _ in taken.values()}), values.rates)
+    drafted = {
+        player_id: DraftedRookie(
+            f"{draft.season} {pick.round}.{pick.pick_no - (pick.round - 1) * teams:02}",
+            worths[pick.pick_no].later,
+        )
+        for player_id, (draft, pick, teams) in taken.items()
+    }
+    return with_drafted(values, drafted, outlooks)
 
 
 def _ended(context: Week, league: League) -> Ended | None:
@@ -609,7 +809,8 @@ def _later_values(
         league, wanted, context.players, context.season, context.week
     )
     teams = league.total_rosters or len(rosters)
-    return later_values(league.roster_slots.starting, teams, context.week, averages, later)
+    values = later_values(league.roster_slots.starting, teams, context.week, averages, later)
+    return _with_drafted(context, league, values, averages)
 
 
 def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
@@ -655,7 +856,97 @@ def _rookie_picks(context: Week, league: League, rosters: Sequence[Roster]) -> L
     if context.later_cap is not None:
         return LeaguePicks({}, missing=(capped(context.later_cap),))
     names = team_names(context.client, league, rosters)
-    return league_picks(context.client, league, names, begun=_begun(context, league))
+    begun = _begun(context, league)
+
+    def standings(season: int) -> DraftStandings | None:
+        return _draft_standings(context, league, rosters, names, season, begun=begun)
+
+    return league_picks(context.client, league, names, begun=begun, standings=standings)
+
+
+def _regular_games(league: League) -> int | None:
+    """How many results each team has once a league's regular season is over, its games
+    against the median included. None when its settings do not say."""
+    settings = league.settings
+    if not settings.playoff_week_start:
+        return None
+    weeks = settings.playoff_week_start - (settings.start_week or 1)
+    return weeks * (2 if settings.league_average_match else 1)
+
+
+def _final(league: League, rosters: Sequence[Roster]) -> dict[int, dict[int, float]] | None:
+    """Each team's place in a regular season's standings that are final, or None when its
+    teams' results do not add up to the whole regular season."""
+    records = {roster.roster_id: _record(roster) for roster in rosters}
+    games = {record.wins + record.losses + record.ties for record in records.values()}
+    regular = _regular_games(league)
+    if not records or regular is None or games != {regular}:
+        return None
+    return finish_chances(records, [])
+
+
+def _draft_standings(  # noqa: PLR0913 - what `_rookie_picks` has read, passed on whole
+    context: Week,
+    league: League,
+    rosters: Sequence[Roster],
+    names: Mapping[int, str],
+    season: int,
+    *,
+    begun: bool,
+) -> DraftStandings | None:
+    """Where each team's picks in the rookie draft of `season` are likely to fall, from the
+    standings of the season before it. None when they cannot be read.
+
+    Once the league's season has begun, the next draft is the following season's, so the
+    places come from this season's standings. Before it begins, a renewed league's next
+    draft is its own season's, and the places come from the previous season's.
+    """
+    if begun and season == int(league.season) + 1:
+        finishes = _season_finishes(context, league, rosters, names)
+    elif not begun and season == int(league.season):
+        finishes = _previous_finishes(context, league, rosters)
+    else:
+        finishes = None
+    return DraftStandings(season, finishes) if finishes is not None else None
+
+
+def _season_finishes(
+    context: Week, league: League, rosters: Sequence[Roster], names: Mapping[int, str]
+) -> dict[int, dict[int, float]] | None:
+    """Each team's chance of each place in this season's final standings: as they are once
+    the regular season is over, and played out over the weeks still to come until then."""
+    final = _final(league, rosters)
+    if final is not None:
+        return final
+    records = {roster.roster_id: _record(roster) for roster in rosters}
+    left = _weeks_left(context, league, records)
+    if isinstance(left, str) or not left:
+        return None
+    weeks = _LeagueWeeks(context, league, rosters, names)
+    played = []
+    for week in left:
+        pairs = weeks.pairs(week)
+        if pairs is None:
+            return None
+        played.append(weeks.race_week(week, pairs))
+    return finish_chances(records, played)
+
+
+def _previous_finishes(
+    context: Week, league: League, rosters: Sequence[Roster]
+) -> dict[int, dict[int, float]] | None:
+    """Each team's place in the previous season's final standings, when the league was renewed
+    with the same teams."""
+    if not league.previous_league_id:
+        return None
+    try:
+        previous = context.client.league(league.previous_league_id)
+    except SleeperNotFoundError:
+        return None
+    before = context.client.rosters(previous.league_id)
+    if {roster.roster_id for roster in before} != {roster.roster_id for roster in rosters}:
+        return None
+    return _final(previous, before)
 
 
 def with_picks(context: Week, team: TeamValues) -> TeamValues:
@@ -1240,7 +1531,8 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     if mine is None or theirs is None:
         return TeamMatchup(entry, skipped=matchup_report.NO_OPPONENT)
     if league.settings.best_ball:
-        return _best_ball_team(context, entry, rosters, (mine, theirs), weeks, locked=to_skip)
+        pair = (mine, theirs)
+        return _best_ball_team(context, entry, rosters, (pair, sides), weeks, locked=to_skip)
     starters = _opponent_starters(league, theirs)
     their_ids = [player_id for _, player_id in starters if player_id is not None]
     if not their_ids:
@@ -1323,15 +1615,16 @@ def _best_ball_team(  # noqa: PLR0913 - what `team_matchup` has read, passed on 
     context: Week,
     entry: LeagueLineup,
     rosters: Sequence[Roster],
-    sides: tuple[Matchup, Matchup],
+    sides: tuple[tuple[Matchup, Matchup], Sequence[Matchup]],
     weeks: tuple[tuple[int, ...], int] | None,
     *,
     locked: bool,
 ) -> TeamMatchup:
     """A team's matchup in a best-ball league, or why there is none.
 
-    The chance is for this week alone, so once every game of the week has kicked off
-    (`locked`) the week is left to Sleeper, as a round of one week is.
+    `sides` is your side of the week and your opponent's, then every team's side. The chance
+    is for this week alone, so once every game of the week has kicked off (`locked`) the
+    week is left to Sleeper, as a round of one week is.
     """
     if locked:
         return TeamMatchup(entry, skipped=matchup_report.LOCKED)
@@ -1348,34 +1641,59 @@ def _best_ball_matchup(
     context: Week,
     entry: LeagueLineup,
     rosters: Sequence[Roster],
-    sides: tuple[Matchup, Matchup],
+    sides: tuple[tuple[Matchup, Matchup], Sequence[Matchup]],
     weeks: tuple[tuple[int, ...], int] | None,
 ) -> MatchupOutlook | None:
     """The chance to win a best-ball game, with each team scoring its best lineup of the week.
 
-    `sides` is your side of the week and your opponent's, and `weeks` the playoff round's
-    weeks when it lasts two. None when your opponent has no players who can score.
+    `sides` is your side of the week and your opponent's, then every team's side, and `weeks`
+    the playoff round's weeks when it lasts two. None when your opponent has no players who
+    can score. In the regular season of a league that also plays each team against its
+    median score, the chance to win that game comes with it, every other team scoring its
+    best lineup of the week too.
     """
     league, lineup = entry.league, entry.lineup
-    mine, theirs = sides
+    (mine, theirs), everyone = sides
     roster = next((found for found in rosters if found.roster_id == theirs.roster_id), None)
     if lineup is None or roster is None:
         return None
+    plays = league.settings.league_average_match and not in_playoffs(league, context.week)
+    others = [
+        found for found in rosters if found.roster_id not in (mine.roster_id, theirs.roster_id)
+    ]
     their_name = team_name(context.client, league, rosters, theirs.roster_id)
     their_lineup = build_lineup(league, roster, context.players, their_name)
     ids = [*places(entry), *roster.players]
+    if plays:
+        ids += [player_id for found in others for player_id in found.players]
     outlooks = {
         outlook.player_id: outlook
         for outlook in context.projector.outlooks(
             league, ids, context.players, context.season, context.week
         )
     }
-    scored = {**theirs.players_points, **mine.players_points}
+    scored = {
+        player_id: points
+        for side_of in (*everyone, theirs, mine)
+        for player_id, points in side_of.players_points.items()
+    }
     ours = pool(lineup, outlooks, context.now, scored)
     rival = pool(their_lineup, outlooks, context.now, scored)
     if not rival.entries:
         return None
-    found = best_ball(league.roster_slots.starting, ours, rival)
+    rest = None
+    if plays:
+        # The other teams are not shown, so they go by their rosters' numbers.
+        rest = [
+            pool(
+                build_lineup(league, found, context.players, f"Team {found.roster_id}"),
+                outlooks,
+                context.now,
+                scored,
+            )
+            for found in others
+        ]
+    found = best_ball(league.roster_slots.starting, ours, rival, others=rest)
     if weeks is not None:
         found = replace(found, round_weeks=weeks[0])
     return MatchupOutlook(ours, rival, found.chance, best_ball=found)

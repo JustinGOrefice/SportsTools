@@ -1,6 +1,7 @@
 """Same-game parlays of an NBA game's sides and total, measured without past spreads and
 totals. Every game and price here is made up."""
 
+import math
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -21,7 +22,13 @@ from sportstools.promos.report import (
     money,
     render_text,
 )
-from sportstools.promos.same_game import at_likely_price, chance, check, side_total_band
+from sportstools.promos.same_game import (
+    Band,
+    at_likely_price,
+    chance,
+    check,
+    side_total_band,
+)
 from tests.promos.builders import (
     KICKOFF,
     NOW,
@@ -168,16 +175,53 @@ def one(entry: ParlayBoost, *games: Event) -> Recommendation:
     return found
 
 
-def test_an_nba_parlay_says_how_it_was_measured_and_credits_the_data() -> None:
-    lines = report_lines(or_more(2, boost=50, max_stake=25), {NBA: [hoops(1, NBA)]})
+def better_for_the_underdog() -> Event:
+    """`hoops` as an NBA game, but with FanDuel's spread at -115 for the favourite and -105
+    for the underdog."""
+    return event(
+        book("fanduel", moneyline(-280, 230), spread(-115, -105, -6.5), total(100, -120, 145.5)),
+        book(
+            "draftkings", moneyline(-290, 235), spread(-110, -110, -6.5), total(-110, -110, 145.5)
+        ),
+        sport=NBA,
+        event_id=f"{NBA}-1",
+        kickoff=KICKOFF + timedelta(hours=1),
+    )
 
-    # The underdog's points with the over would be worth more, and are not listed.
-    assert "    1. Home Team -6.5 + Over 145.5" in lines
+
+def test_an_nba_parlay_says_how_it_was_measured_and_credits_the_data() -> None:
+    lines = report_lines(or_more(2, boost=50, max_stake=25), {NBA: [better_for_the_underdog()]})
+
+    # The underdog's points with the over would be worth more (see the next test), and are
+    # not listed.
+    assert "    1. Home Team moneyline + Over 145.5" in lines
     assert "    2. Home Team moneyline + Home Team -6.5 + Over 145.5" in lines
+    assert not any("Away Team +6.5 + Over" in line for line in lines)
     said = notes(lines)
     assert said[:4] == [LINKED, FOUND, NO_NARROW_WIN, MEASURED]
     # A boost on two legs has others to try when the app refuses three.
     assert said[-1] == TRY_THE_NEXT
+
+
+def test_the_lean_leaves_out_a_spread_with_the_over_that_would_be_worth_more(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    entry = or_more(2, boost=50, max_stake=25)
+    best, *_ = one(entry, better_for_the_underdog()).same_game
+    # With either total, as in the NFL, the underdog's points with the over would be the
+    # best two legs of the game.
+    monkeypatch.setitem(same_game.SIDE_TOTAL_LINKS, NBA, (Band(math.inf, 0.0),))
+    either, *_ = one(entry, better_for_the_underdog()).same_game
+
+    assert [(leg.outcome.name, leg.outcome.point) for leg in best.legs] == [
+        ("Home Team", None),
+        ("Over", 145.5),
+    ]
+    assert [(leg.outcome.name, leg.outcome.point) for leg in either.legs] == [
+        ("Away Team", 6.5),
+        ("Over", 145.5),
+    ]
+    assert either.expected_value > best.expected_value
 
 
 def test_the_price_check_and_the_log_carry_the_nba() -> None:

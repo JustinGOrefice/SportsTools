@@ -1,12 +1,15 @@
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 
+from sportstools import weekly
 from sportstools.projections.models import Placement, Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.outlook import Projector
-from sportstools.sleeper.lineup import fetch_leagues
+from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import League, NflState, Player, User
 from sportstools.weekly import (
     LAST_WEEK,
@@ -21,6 +24,7 @@ from sportstools.weekly import (
     no_leagues_yet,
     not_under_way,
     offseason,
+    renewals,
     returning,
     review_week,
     season_ages,
@@ -36,7 +40,15 @@ from tests.fakes import (
     league_json,
     standard_dataset,
 )
-from tests.offseason import LEAGUES_2026, LEAGUES_2027, RENEWED_ID, dynasty_sleeper, renew
+from tests.offseason import (
+    LEAGUES_2026,
+    LEAGUES_2027,
+    RENEWED_ID,
+    WEEK_17,
+    WEEK_18,
+    dynasty_sleeper,
+    renew,
+)
 
 THIS_WEEK = WeekNow(2026, 15)
 NO_WEEK_LEFT = "the 2026 regular season is over, so there is no week left to look at."
@@ -72,7 +84,9 @@ def unread(season: int) -> Schedule:
 def test_a_week_of_the_regular_season_is_sleeper_s_and_reads_no_schedule(
     week: int, leagues: str
 ) -> None:
-    """Week 18 too, and also when Sleeper's leagues have moved on to 2027 by then."""
+    """Week 18 too, and also when Sleeper's leagues have moved on to 2027 by then. Sleeper is
+    taken to say regular with such a week only from the season's week 1 until it leaves week
+    18, so the schedule is not read to check it."""
     assert week_now(state("regular", week, leagues=leagues), unread) == WeekNow(2026, week)
 
 
@@ -94,7 +108,23 @@ def test_after_week_18_the_season_is_over_whatever_week_sleeper_gives(
 
 
 def test_in_the_postseason_the_schedule_is_not_read() -> None:
+    """Sleeper is taken to say post only while the season it gives is the one just played."""
     assert week_now(state("post", 1), unread) == PastWeek(2026, None, NO_WEEK_LEFT)
+
+
+@pytest.mark.parametrize("season_type", ["off", "offseason", "OFF", ""])
+def test_a_season_type_sleeper_does_not_document_is_read_through_the_schedule(
+    season_type: str,
+) -> None:
+    """Its documentation lists only pre, regular and post, so whatever word it uses between
+    seasons gets the same answers."""
+    over = week_now(state(season_type, 0), schedules(2026, played=18))
+    ahead = week_now(state(season_type, 0, leagues="2027"), schedules(2026, 2027))
+
+    assert over == PastWeek(2026, None, NO_WEEK_LEFT)
+    assert ahead == WeekNow(2027, 1, ahead=True)
+    with pytest.raises(NflverseError):
+        week_now(state(season_type, 0), unread)
 
 
 @pytest.mark.parametrize("season_type", ["post", "off"])
@@ -131,7 +161,10 @@ def test_once_the_next_schedule_is_out_its_week_1_is_looked_at(week: int) -> Non
 
 @pytest.mark.parametrize("week", [0, 1, 2, 4])
 def test_the_preseason_s_week_is_not_one_of_the_season(week: int) -> None:
-    """Sleeper counts the preseason's own weeks, so its week 2 is not the season's."""
+    """Sleeper's week may count the preseason's own weeks, which it does not document, so
+    its week 2 in the preseason is not taken as the season's. Nor is the schedule read:
+    Sleeper is taken to say pre only while the season has its schedule out and has yet to
+    begin."""
     assert week_now(state("pre", week), unread) == WeekNow(2026, 1, ahead=True)
 
 
@@ -370,6 +403,61 @@ def test_once_the_next_season_has_a_week_1_only_a_league_not_renewed_is_without_
     # Nothing is left to say of the league of one season by then.
     assert before == (2026, [], [LEAGUE_ID], [])
     assert after == (2026, [RENEWED_ID], [], [])
+
+
+def renewed_ids(calendar: Mapping[str, Any], *, over: bool = False) -> tuple[list[str], bool]:
+    """The ids of the leagues `renewals` gives in 2026 at a point of the calendar, the dynasty
+    league renewed for 2027, and whether the 2027 leagues were read."""
+    fake = dynasty_sleeper(calendar)
+    renew(fake)
+    with fake.client() as client:
+        user, _, leagues = fetch_leagues(client, "test_manager", "2026")
+        context = Week(
+            client,
+            user,
+            Projector(standard_dataset()),
+            client.players(),
+            2026,
+            calendar["week"],
+            datetime(2026, 12, 30, tzinfo=UTC),
+            over=over,
+        )
+        found = renewals(context, fetch_lineups(client, user, leagues))
+    return [entry.league.league_id for entry in found], LEAGUES_2027 in fake.requests
+
+
+def test_once_its_championship_is_over_a_renewed_league_is_read_in_place_of_its_last() -> None:
+    """In week 18, after the dynasty league's last playoff week. The other league is not a
+    dynasty league, so it is not looked for."""
+    assert renewed_ids(WEEK_18) == ([RENEWED_ID, OTHER_LEAGUE_ID], True)
+
+
+def test_while_a_championship_is_on_the_next_season_s_leagues_are_not_read() -> None:
+    assert renewed_ids(WEEK_17) == ([LEAGUE_ID, OTHER_LEAGUE_ID], False)
+
+
+def test_once_the_regular_season_is_over_the_leagues_are_left_as_they_are() -> None:
+    """`offseason` has read each as the renewed league already."""
+    assert renewed_ids(WEEK_18, over=True) == ([LEAGUE_ID, OTHER_LEAGUE_ID], False)
+
+
+def test_a_player_with_no_nfl_team_counts_in_a_renewed_league_in_its_last_week() -> None:
+    """Week 17 is the renewed league's last playoff week, as it was the league's before."""
+    fake = dynasty_sleeper(WEEK_17)
+    renew(fake)
+    with fake.client() as client:
+        user, _, (renewed,) = fetch_leagues(client, "test_manager", "2027")
+        context = Week(
+            client,
+            user,
+            Projector(standard_dataset()),
+            client.players(),
+            2026,
+            17,
+            datetime(2026, 12, 30, tzinfo=UTC),
+        )
+
+        assert weekly._counts_unsigned(context, renewed)
 
 
 def test_a_review_of_the_season_under_way_reads_the_worth_today_from_this_week() -> None:

@@ -12,6 +12,7 @@ from sportstools.lineup.alerts import NO_GAME
 from sportstools.lineup.matchup_report import (
     BEST_ALREADY,
     BEST_BALL_HOW,
+    BEST_BALL_MEDIAN_HOW,
     BEST_BALL_SET,
     LOCKED,
     MEDIAN,
@@ -489,13 +490,49 @@ def test_matchups_give_a_best_ball_league_the_chance_for_each_team_s_best_lineup
     assert "The start/sit changes" not in out
 
 
-def test_a_best_ball_league_that_also_plays_the_median_says_that_game_is_left_out(
-    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
-) -> None:
+def best_ball_median_league(sleeper: FakeSleeper, *, playoffs: bool = False) -> None:
+    """Make the synthetic league best ball with a median game, and a third team in it.
+
+    The third team holds your players, so its best lineup is worth what yours is. It plays
+    nobody this week, which the game against the median does not need.
+    """
     best_ball_league(sleeper)
     leagues = sleeper.routes["/user/900000000000000001/leagues/nfl/2026"]
     leagues[0]["settings"]["league_average_match"] = 1
-    leagues[0]["settings"]["playoff_week_start"] = 16
+    if not playoffs:
+        leagues[0]["settings"]["playoff_week_start"] = 16
+    rosters = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"]
+    rosters.append(rosters[0] | {"roster_id": 3, "owner_id": None})
+
+
+def test_a_best_ball_league_that_also_plays_the_median_gives_the_chance_to_win_that_game(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    best_ball_median_league(sleeper)
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    head = "Synthetic League (2026), week 15: Synthetic Squad against Rival Manager\n"
+    lines = out[out.index(head) :].splitlines()
+    # You are sure to beat the rival, so the top half of three is yours when you outscore
+    # the third team, which holds the same players: about half the time, 51% in these runs.
+    # The week's game is worked out from the same draws as without the median game.
+    assert lines[1] == (
+        "  Chance to win: >99%, with each team scoring its best lineup of the week."
+    )
+    assert lines[3] == (
+        "  Chance to finish in the top half of the week's scores, for the game against the "
+        "median: 51%, with each team scoring its best lineup."
+    )
+    assert f"  - {BEST_BALL_MEDIAN_HOW}\n" in out
+    assert MEDIAN not in out
+
+
+def test_a_best_ball_league_s_median_game_is_left_out_in_the_playoffs(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    best_ball_median_league(sleeper, playoffs=True)
 
     assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
 

@@ -29,9 +29,10 @@ season is his points a team game over that replacement rate, for every game, or 
   position that the two rates put in opposite orders, with how often the season-long rate
   was right.
 
-The usage model reads snap counts, which nflverse has from 2012, and was fitted on 2013 to
-2019, so with it the first season valued is 2013 and the seasons after 2019 are the ones that
-grade it fairly.
+The usage model reads snap counts in the season valued and the one before it, and nflverse
+has them from 2013: its file for 2012 has no rows. The model was fitted on 2013 to 2019. So
+with it the first season valued is 2014, and the seasons after 2019 are the ones that grade it
+fairly.
 
 A stash is a pair of players ranked between half and all of the starters (the free agent)
 and between half and twice the starters (the drop), where the free agent's projected later
@@ -103,10 +104,6 @@ RATE_NAMES = {
 DEFAULT_SEASONS = {SEASON: (2005, 2020, 2016)}
 USAGE_FIRST_SEASON = SNAP_FIRST_SEASON + 1
 USAGE_SEASONS = (USAGE_FIRST_SEASON, 2020, FITTED_SEASONS[1] + 1)
-
-# nflverse's schedules name a team that has since moved as it was then, and its statistics by
-# the name it has now.
-MOVED_TEAMS = {"STL": "LA", "SD": "LAC", "OAK": "LV"}
 
 Weekly = Mapping[tuple[str, int], Mapping[int, float]]
 # Each player's points a game, by nflverse id.
@@ -202,13 +199,10 @@ def _when(row: Row) -> tuple[int, int]:
 
 
 def _then_known(row: Row, next_week: tuple[int, int]) -> Row:
-    """A game with its teams under the names the statistics use, and without its betting
-    lines when it is after `next_week`, because those were not out yet."""
-    named = {
-        side: MOVED_TEAMS.get(str(row[side]), row[side]) for side in ("home_team", "away_team")
-    }
+    """A game without its betting lines when it is after `next_week`, because those were
+    not out yet."""
     lines = {} if _when(row) <= next_week else {"spread_line": None, "total_line": None}
-    return {**row, **named, **lines}
+    return {**row, **lines}
 
 
 def usage_rates(season: int, week: int, rows: GameRows) -> dict[str, float]:
@@ -424,7 +418,8 @@ def _seasons(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple
     if args.rate != SEASON and first < USAGE_FIRST_SEASON:
         parser.error(
             f"--first must be {USAGE_FIRST_SEASON} or later with the usage model's rate, which "
-            f"reads snap counts: nflverse has them from {SNAP_FIRST_SEASON}"
+            f"reads snap counts in the season before too: nflverse has them from "
+            f"{SNAP_FIRST_SEASON}"
         )
     if args.rate != SEASON and held_out != USAGE_SEASONS[2]:
         parser.error(
@@ -486,7 +481,9 @@ def main() -> None:
         "--rate", choices=(SEASON, USAGE, BOTH), default=SEASON, help="the rate valued from"
     )
     parser.add_argument(
-        "--first", type=int, help="the first season valued: 2005, or 2013 with the usage model"
+        "--first",
+        type=int,
+        help=f"the first season valued: 2005, or {USAGE_FIRST_SEASON} with the usage model",
     )
     parser.add_argument("--last", type=int, help="the last season valued (default 2020)")
     parser.add_argument(
