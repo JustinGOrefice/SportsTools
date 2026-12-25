@@ -865,7 +865,8 @@ FOUND = {
         "than unlinked on every season too, and the later seasons agreed, but the earlier fit "
         "was within two errors of unlinked, so it is not counted. So there only its side with "
         "the over, or the underdog's with the under, is listed, at the unlinked chance, which "
-        "may be a little low but not high."
+        "may be a little low but not high. Past 14 points the favourite winning by less than "
+        "the points does not go with the total."
     ),
     NBA: (
         "Over all five seasons together, though, the favourite won with the over a little "

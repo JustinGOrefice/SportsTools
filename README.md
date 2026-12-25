@@ -2207,8 +2207,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   happened in 190 of 1,235 games, where the legs' chances gave 227.9. So there it is counted
   at 83% of its chance, and listed only where that still makes it the best parlay of its
   game. The report says so beside it. Past 14 points it happened as often as the chances
-  said, so it is counted whole, as in college basketball and the NFL. Bowl games and
-  the basketball tournaments count like any other game. The report and the price check say
+  said, so it is counted whole, as in college basketball and the NFL, but there it goes
+  with no total, since the bands lean. Bowl games and the basketball tournaments count
+  like any other game. The report and the price check say
   where each sport was measured and credit that site, as their terms suggest. Data
   provided by CollegeFootballData.com and CollegeBasketballData.com. `ROADMAP.md` has the
   figures. To measure them again, set your own free key as `CFBD_API_KEY` in `.env`, which
@@ -2230,20 +2231,24 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   cache, for nothing, so a season not yet over is refused. Nothing fetched is ever
   committed, as the sites' terms require: only the figures fitted on it.
 - **The NBA.** Its same-game parlays are a game's moneyline, spread and total too, two or
-  three legs, with no player props. They were measured in a weaker way than the others',
-  which the owner accepted on 2026-12-23: no source the tool may use has the NBA's past
-  spreads and totals, so `scripts/nba_same_game.py` puts two figures in their place. A
+  three legs, with no player props. They were measured in a weaker way than the others':
+  asked on 2026-12-23, and told that it is weaker than closing lines, the owner said yes to
+  measuring them with the free data already approved. No source the tool may use has the
+  NBA's past spreads and totals, so `scripts/nba_same_game.py` puts two figures in their
+  place, which were Claude's choice. A
   game's spread is worked out from its closing win chance, and its total from the two
   teams' other games that season, never from the game's own score. On 5,896 regular-season
   games from 2021-22 to mid-March 2026, no link between a game's side and its total held
   up, fitted on earlier seasons and checked on later ones, so they are counted as
   unlinked. Still, over the five seasons together the favourite won with the over a little
-  more often than that. Covering a spread went the same way, by too little to tell from
-  unlinked. So, as the owner chose on 2026-12-23, a side goes with the total only as the
-  favourite's with the over or the underdog's with the under, whether by a moneyline, a
-  spread or both. That lists fewer parlays, each likelier to be counted a little low than
-  high. The favourite's moneyline with the underdog's spread is not listed, since it
-  cannot be checked without past spreads.
+  more often than that. So a moneyline goes with the total only as the favourite's with the
+  over or the underdog's with the under. That follows the rule the owner chose on 2026-12-22
+  for the college bands that lean, to list only the pairs the lean favours, and using it for
+  the NBA was Claude's choice in building it. Covering a spread went the same way, by too
+  little to tell from unlinked, and on 2026-12-23 the owner chose the same rule for a
+  spread, alone or beside its moneyline. That lists fewer parlays, each likelier to be
+  counted a little low than high. The favourite's moneyline with the underdog's spread is
+  not listed, since it cannot be checked without past spreads.
   The same method was tried on the NFL and both college sports, whose lines are known: in
   every band of more than 1,000 games its link came within 0.04 of the one the lines give,
   and past 21 points in college football, where the link is strongest, the two matched. A

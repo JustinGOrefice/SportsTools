@@ -5,8 +5,9 @@
 own chances and the link between the margin and the points, `SIDE_TOTAL_LINKS` in
 `src/sportstools/promos/same_game.py`. For the NFL and the college sports that link was
 measured on past spreads and totals. No source allowed so far has them for the NBA, so this
-puts two figures in their place, as the owner agreed to on 2026-12-23. It is a weaker
-method, and the report says so beside every NBA parlay.
+puts two figures in their place. On 2026-12-23 the owner said yes to measuring it on the free
+data already allowed, a weaker method than closing lines; the two figures were Claude's choice
+in building it. The report says beside every NBA parlay that the method is weaker.
 
 - The spread is worked out from the game's closing win chance: the expected margin is the
   point of the normal curve that gives that chance, times a number of points.
