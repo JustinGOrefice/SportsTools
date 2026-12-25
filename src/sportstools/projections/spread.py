@@ -95,7 +95,7 @@ MODEL_SPREAD_SCALE = 0.99
 # the same kind fitted best at 1.039 (0.988 to 1.093), and on 2020 to 2026, which that fit
 # did not see, neither 1.04 nor 1.03 had a log loss lower than 0.99's by more than its margin:
 # `scripts/full_point_spread.py`, run on 2026-12-25 with the same lineup, teams, leagues and
-# seed. What this value should be waits for the owner's decision (ROADMAP.md, Phase 7).
+# seed. The owner chose on 2026-12-25 to keep 1.03 (ROADMAP.md, Phase 7).
 MODEL_FULL_POINT_SPREAD_SCALE = 1.03
 
 # What a catch scores at each end: a player whose catch scores half a point or less has

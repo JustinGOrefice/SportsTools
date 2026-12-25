@@ -3075,7 +3075,7 @@ Projections against results, for players projected for 5 points or more
   0.988 to 1.093 fitting about as well. On 2020 to 2026 the log loss at 1.04, that fit
   kept to two places, less the log loss at 0.99 was -0.000001 ± 0.000203, and at 1.03 it
   was -0.000018 ± 0.000164. So neither did better than 0.99 by more than the margin. The
-  setting is 1.03 until the owner decides what it should be (ROADMAP.md, Phase 7).
+  owner chose on 2026-12-25 to keep 1.03 (ROADMAP.md, Phase 7).
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads
