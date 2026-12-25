@@ -68,7 +68,13 @@ from sportstools.lineup.race import (
     seeds,
 )
 from sportstools.lineup.report import Report, TeamAdvice, notes_for, source_note
-from sportstools.lineup.survival import Survival, assess_survival, survival_chance, survival_odds
+from sportstools.lineup.survival import (
+    Survival,
+    assess_survival,
+    survival_chance,
+    survival_odds,
+    week_weights,
+)
 from sportstools.places import Places
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import NflverseError
@@ -468,6 +474,10 @@ def team_waivers(
     mine = find_roster(rosters, context.user.user_id)
     pool = free_agents(league, rosters, context.players)
     wanted = [*places(entry), *pool]
+    if cutting is not None:
+        # Every team's players too, for the chance that your team is still in each later week,
+        # from the same runs of the projections.
+        wanted = list(dict.fromkeys([*wanted, *sorted(rostered(rosters))]))
     weeks = [
         WeekOutlooks(
             week,
@@ -480,6 +490,8 @@ def team_waivers(
         )
         for week in ahead
     ]
+    found = {week.week: week.outlooks for week in weeks}
+    weights = _weights(_still_in(context, league, rosters, found), mine)
     # A dynasty league's moves also count what the players are worth after this season.
     later = None
     if beyond is not None:
@@ -503,6 +515,7 @@ def team_waivers(
             league_transactions(context.client, league, [context.week]), context.players
         ),
         priority=priority(rosters, mine),
+        weights=weights,
     )
     return replace(advice, caution=caution, last_two=_last_two(context, league, rosters))
 
@@ -773,21 +786,25 @@ def _valued_players(context: Week, league: League, rosters: Sequence[Roster]) ->
     ]
 
 
-def _league_values(
+def _league_values(  # noqa: PLR0913 - the weights are named
     context: Week,
     league: League,
     rosters: Sequence[Roster],
     ahead: Sequence[int],
     outlooks: Sequence[Mapping[str, PlayerOutlook]],
+    *,
+    weights: Mapping[int, float] | None = None,
 ) -> LeagueValues:
-    """Each player's value over the weeks `ahead`. The replacement level is set for a lineup
-    for each of the league's teams, or in a league in play that cuts a team each week, each of
-    the teams left."""
+    """Each player's value over the weeks `ahead`, each week at its weight in `weights`, by
+    week, where it is given. The replacement level is set for a lineup for each of the
+    league's teams, or in a league in play that cuts a team each week, each of the teams
+    left."""
     found = guillotine.cuts(league, rosters)
     left = found.left if found is not None and found.members is not None else None
     teams = left or league.total_rosters or len(rosters)
     later = later_seasons(context, league)
-    values = league_values(league.roster_slots.starting, teams, ahead, outlooks, later)
+    slots = league.roster_slots.starting
+    values = league_values(slots, teams, ahead, outlooks, later, weights=weights)
     values = replace(values, teams_left=left is not None)
     return _with_drafted(context, league, values, outlooks[0] if outlooks else {})
 
@@ -911,7 +928,9 @@ def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
     ahead = _ahead(context, league, rosters)
     wanted = _valued_players(context, league, rosters)
     outlooks = _league_outlooks(context, league, wanted, ahead)
-    values = _league_values(context, league, rosters, ahead, outlooks)
+    survival = _still_in(context, league, rosters, dict(zip(ahead, outlooks, strict=True)))
+    weights = _weights(survival, find_roster(rosters, context.user.user_id))
+    values = _league_values(context, league, rosters, ahead, outlooks, weights=weights)
     return TeamValues(entry, values, mine, taken, outlooks=outlooks[0])
 
 
@@ -1331,7 +1350,12 @@ def team_trade(
     # The free agents a spot the trade frees can go to, whom the values count among others.
     pool = free_agents(league, rosters, context.players)
     outlooks = _league_outlooks(context, league, _valued_players(context, league, rosters), ahead)
-    values = _league_values(context, league, rosters, ahead, outlooks)
+    # In a league that cuts a team each week, each team's weeks count at its own chance to
+    # still be in then, and the values at yours, as `values` gives them.
+    survival = _still_in(context, league, rosters, dict(zip(ahead, outlooks, strict=True)))
+    yours = _weights(survival, find_roster(rosters, context.user.user_id))
+    theirs = _weights(survival, named.theirs)
+    values = _league_values(context, league, rosters, ahead, outlooks, weights=yours)
     analysis = analyze_trade(
         lineup,
         their_lineup,
@@ -1342,6 +1366,7 @@ def team_trade(
         limits=Limits.of(league),
         free_agents=pool,
         returns=returning(context, pool),
+        weights=(yours or {}, theirs or {}) if survival is not None else None,
     )
     return TradeReport(entry, context.week, analysis, context.season_notes)
 
@@ -1964,7 +1989,7 @@ class _LeagueWeeks:
     it yet.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the players and outlooks to add are named
         self,
         context: Week,
         league: League,
@@ -1972,14 +1997,18 @@ class _LeagueWeeks:
         names: Mapping[int, str],
         *,
         also: Iterable[str] = (),
+        prefilled: Mapping[int, Mapping[str, PlayerOutlook]] | None = None,
     ) -> None:
         """The teams in `names`, by roster id, from `rosters`. `also` lists more players to
-        project in each week's run, such as everyone on your lineup."""
+        project in each week's run, such as everyone on your lineup. `prefilled` holds
+        outlooks a command has worked out already, by week, which are used in place of a run:
+        a player a week's outlooks leave out is projected on his own."""
         self.context = context
         self.league = league
         self.names = names
         self.rosters = {roster.roster_id: roster for roster in rosters if roster.roster_id in names}
         self.also = frozenset(also)
+        self.prefilled = prefilled or {}
         self._sides: dict[tuple[int, int], Side] = {}
         self._chances: dict[tuple[tuple[int, ...], int, int], float] = {}
         self._matchups: dict[int, dict[int, Matchup]] = {}
@@ -2076,7 +2105,8 @@ class _LeagueWeeks:
         return self._outlooks_in(week)
 
     def _outlooks_in(self, week: int) -> dict[str, PlayerOutlook]:
-        """Every bracket team's players in a week, in one run of the projections."""
+        """Every bracket team's players in a week, in one run of the projections, or from the
+        outlooks given for the week, with a run only for those they leave out."""
         if week not in self._outlooks:
             ids = {player_id for roster in self.rosters.values() for player_id in roster.players}
             ids |= self.also
@@ -2087,10 +2117,14 @@ class _LeagueWeeks:
                     for player_id in item.starters
                     if player_id != EMPTY_SLOT
                 }
-            found = self.context.projector.outlooks(
-                self.league, sorted(ids), self.context.players, self.context.season, week
-            )
-            self._outlooks[week] = {outlook.player_id: outlook for outlook in found}
+            given = self.prefilled.get(week, {})
+            outlooks = {player_id: given[player_id] for player_id in ids if player_id in given}
+            if missing := sorted(ids - outlooks.keys()):
+                found = self.context.projector.outlooks(
+                    self.league, missing, self.context.players, self.context.season, week
+                )
+                outlooks |= {outlook.player_id: outlook for outlook in found}
+            self._outlooks[week] = outlooks
         return self._outlooks[week]
 
 
@@ -2303,12 +2337,14 @@ def _cut_weeks(context: Week, league: League, found: guillotine.Cuts) -> tuple[i
     return first, first + found.left - 2
 
 
-def _guillotine(
+def _guillotine(  # noqa: PLR0913 - the outlooks a command has worked out are named
     context: Week,
     league: League,
     rosters: Sequence[Roster],
     names: Mapping[int, str],
     weeks: Iterable[int],
+    *,
+    prefilled: Mapping[int, Mapping[str, PlayerOutlook]] | None = None,
 ) -> Survival:
     """Each team left's chance to play in each of `weeks` and to be the last team left, in a
     league that cuts the lowest score each week, from the week of the next cut, the first of
@@ -2318,12 +2354,55 @@ def _guillotine(
     count it (`_LeagueWeeks`): Sleeper's week as each lineup is set, with the points so far,
     and a later week with the lineup the start/sit engine would set, from the roster as it is
     now. The first week's chance to survive is the exact one (`survival_chance`), which the
-    later chances rest on (`survival_odds`).
+    later chances rest on (`survival_odds`). `prefilled` holds the outlooks a command has
+    worked out already, by week, which are used in place of running the projections again.
     """
-    found = _LeagueWeeks(context, league, rosters, names)
+    found = _LeagueWeeks(context, league, rosters, names, prefilled=prefilled)
     played = [found.race_week(week, []) for week in weeks]
     first = {team: survival_chance(played[0].scores, team) for team in names}
     return survival_odds(played, first)
+
+
+def _still_in(
+    context: Week,
+    league: League,
+    rosters: Sequence[Roster],
+    prefilled: Mapping[int, Mapping[str, PlayerOutlook]],
+) -> Survival | None:
+    """Each team left's chance to still be in each week from the next cut's, in a league in
+    play that cuts the lowest score each week, as `playoffs` plays the weeks out
+    (`_guillotine`), for the waiver targets, the values and a trade to weight their weeks by.
+    `prefilled` holds the command's own outlooks by week, every team's players among them, so
+    the projections are not run again.
+
+    None in any other league, before its draft or once Sleeper lists it as complete, in a
+    best-ball league, whose lineups Sleeper sets, and where no week after the next cut's is
+    left to count, since every team left plays that one.
+    """
+    if not league.is_guillotine or league.settings.best_ball:
+        return None
+    found = guillotine.cuts(league, rosters)
+    if found is None or not found.members or found.left < 2:  # noqa: PLR2004 - a cut needs two
+        return None
+    first, end = _cut_weeks(context, league, found)
+    weeks = range(first, min(end, FINAL_WEEK) + 1)
+    if len(weeks) < 2:  # noqa: PLR2004 - a week after the next cut's
+        return None
+    names = {
+        team: name
+        for team, name in team_names(context.client, league, rosters).items()
+        if team in found.members
+    }
+    return _guillotine(context, league, rosters, names, weeks, prefilled=prefilled)
+
+
+def _weights(survival: Survival | None, roster: Roster | None) -> dict[int, float] | None:
+    """What each week counts for, by week, for a team in a league that cuts a team each week:
+    its chance to still be in then, from `survival`. None in any other league, and for a team
+    that is not among the teams left."""
+    if survival is None or roster is None or roster.roster_id not in survival.alive:
+        return None
+    return week_weights(survival, roster.roster_id)
 
 
 def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on whole

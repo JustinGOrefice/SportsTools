@@ -110,6 +110,25 @@ def test_season_points_count_the_weeks_a_player_can_play() -> None:
     assert (totals["3"].points, totals["3"].weeks) == (18, 2)
 
 
+def test_season_points_count_each_week_at_its_weight() -> None:
+    """As in a league that cuts a team each week, where a week counts at the chance the team
+    is still in then. How many weeks he plays, and his rate, are his own."""
+    weeks = [
+        week(outlook("1", "WR", 10), outlook("2", "WR", 8, injury="Out")),
+        week(outlook("1", "WR", None, bye=True), outlook("2", "WR", 8)),
+        week(outlook("1", "WR", 11), outlook("2", "WR", 8)),
+    ]
+
+    totals = season_points(weeks, [1.0, 0.5, 0.25])
+
+    assert totals["1"].points == pytest.approx(10 + 0.25 * 11)
+    assert (totals["1"].weeks, totals["1"].rate) == (2, 10.5)
+    assert totals["2"].points == pytest.approx(0.5 * 8 + 0.25 * 8)
+    assert (totals["2"].weeks, totals["2"].rate) == (2, 8)
+    with pytest.raises(ValueError, match="zip"):
+        season_points(weeks, [1.0, 0.5])
+
+
 def test_a_questionable_player_counts_his_cut_this_week_and_not_in_his_rate() -> None:
     hurt = replace(outlook("1", "WR", 8.9, injury="Questionable"), questionable_cut=1.1)
     weeks = [week(hurt), week(outlook("1", "WR", 10))]
@@ -166,6 +185,27 @@ def test_league_values_set_each_player_against_his_position() -> None:
     # A team defence is not valued.
     assert values.get("7") is None
     assert values.get("4") is not None
+
+
+def test_league_values_set_the_replacement_level_from_the_weighted_points() -> None:
+    """Player 1 scores 10 in week 15 and is on a bye in week 16, and player 2 scores 6 in
+    each. With every week in full player 2 is the one quarterback a team of one starts, but
+    with week 16 at half, player 1 is, and player 2 is the replacement."""
+    weeks = [
+        week(outlook("1", "QB", 10), outlook("2", "QB", 6)),
+        week(outlook("1", "QB", None, bye=True), outlook("2", "QB", 6)),
+    ]
+
+    full = league_values(["QB"], 1, (15, 16), weeks)
+    weighted = league_values(["QB"], 1, (15, 16), weeks, weights={16: 0.5})
+
+    assert full.replacements["QB"] == Replacement("QB", starters=1, points=10)
+    assert weighted.replacements["QB"] == Replacement("QB", starters=1, points=9)
+    assert [(value.player_id, value.value) for value in weighted.values] == [
+        ("1", pytest.approx(1)),
+        ("2", 0),
+    ]
+    assert (weighted.weights, full.weights) == ({16: 0.5}, None)
 
 
 @pytest.mark.parametrize("teams", [1, 12])

@@ -26,7 +26,7 @@ from sportstools.values.pick_report import (
 )
 from sportstools.values.picks import TeamPicks, ordinal
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue
-from sportstools.waivers.report import weeks_label
+from sportstools.waivers.report import still_in_line, weeks_label
 
 # How many of the league's most valuable players are listed, unless asked for another number.
 DEFAULT_TOP = 20
@@ -285,6 +285,24 @@ def replacement_line(values: LeagueValues) -> str:
     return f"Replacement level{unit}: {'; '.join(levels)}."
 
 
+def weights_line(values: LeagueValues) -> str | None:
+    """How the weeks after the next cut's count, in a league that cuts a team each week, and
+    that every player counts so. None in any other league."""
+    line = still_in_line(values.weights, values.weeks)
+    if line is None:
+        return None
+    return (
+        f"{line} Every player counts at your team's chance, so a value is what he is worth to you."
+    )
+
+
+def lead_lines(values: LeagueValues) -> list[str]:
+    """What the values cover, the replacement player at each position, and in a league that
+    cuts a team each week how its later weeks count."""
+    weighted = weights_line(values)
+    return [covers_line(values), replacement_line(values), *([weighted] if weighted else [])]
+
+
 def yours(team: TeamValues, values: LeagueValues) -> list[PlayerValue]:
     """The owner's players that have a value, the most valuable first."""
     valued = {value.player_id: value for value in values.values}
@@ -368,8 +386,7 @@ def _text_team(team: TeamValues, report: ValuesReport) -> str:
         return f"{title}\n  {team.over or 'You have no team in this league.'}"
     lines = [
         title,
-        f"  {covers_line(values)}",
-        f"  {replacement_line(values)}",
+        *(f"  {line}" for line in lead_lines(values)),
         "",
         f"{'':6}{_line(header(YOURS_TITLE, values), values)}",
     ]

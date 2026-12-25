@@ -2,6 +2,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  cuttingTrade,
+  cuttingWaiversPage,
   lineupPage,
   matchupPage,
   noMovePage,
@@ -698,6 +700,33 @@ describe("a league's playoffs", () => {
     expect(screen.getByRole("link", { name: "Matchup" }).getAttribute("href")).toBe(
       links.matchup(LEAGUE, 14),
     );
+  });
+});
+
+describe("a league that cuts the lowest score each week", () => {
+  it("says the waiver targets' later weeks count at the chance your team is still in", async () => {
+    serve({ [`/api/leagues/${LEAGUE}/waivers`]: cuttingWaiversPage });
+
+    open(links.waivers(LEAGUE));
+
+    expect(await screen.findByText(/^This league cuts the lowest score each week/)).toBeTruthy();
+    const first = screen.getByText("Add 1").closest("li");
+    expect(first?.textContent).toContain(
+      "(+1.5). At the 64% chance your team is still in then, it counts +1.0.",
+    );
+    expect(first?.textContent).toContain("+3.1 points, 82% to add points");
+  });
+
+  it("says each team's later weeks in a trade count at its own chance", async () => {
+    serve({ [`/api/leagues/${LEAGUE}/trade?give=102&get=201`]: cuttingTrade });
+
+    open(links.trade(LEAGUE, undefined, { give: ["102"], get: ["201"] }));
+
+    expect(await screen.findByText(/^Each week after week 15 counts at each team's/)).toBeTruthy();
+    const yours = screen.getByRole("heading", { name: "For you: +5.1 points, 80% to add points." });
+    const card = yours.closest("section") as HTMLElement;
+    expect(within(card).getByText(/it counts \+1\.0\.$/).textContent).toMatch(/^Week 17: \+2\.5\./);
+    expect(screen.getByText(/At the 68% chance their team is still in then/)).toBeTruthy();
   });
 });
 
