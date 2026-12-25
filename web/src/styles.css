@@ -559,8 +559,9 @@ th {
   font-weight: 600;
 }
 
-/* Each team's chances in its playoffs: a name that wraps, narrow gaps so that every column
-   fits on a phone, and the last chance lined up right like the others. */
+/* Each team's chances in its playoffs, or of the week's lowest score: a name that wraps,
+   narrow gaps so that every column fits on a phone, and the last chance lined up right like
+   the others. */
 .chances {
   font-size: 0.95rem;
 }

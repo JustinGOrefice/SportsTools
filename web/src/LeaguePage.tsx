@@ -33,6 +33,7 @@ import type {
   Race,
   Side,
   Starter,
+  Survival,
   Trade,
   TradePage,
   TradePick,
@@ -267,6 +268,45 @@ function MatchupSection({ matchup }: { matchup: Matchup }) {
   );
 }
 
+/** The chance to survive the week's cut, in place of the chance to win a matchup. */
+function SurvivalSection({ survival }: { survival: Survival }) {
+  const [lead = "", ...rest] = survival.headline;
+  return (
+    <>
+      <p>
+        <strong>
+          <Prose text={lead} />
+        </strong>
+      </p>
+      <Lines lines={rest} />
+      <ul className="soft">
+        {survival.cautions.map((caution) => (
+          <li key={caution}>
+            <Prose text={caution} />
+          </li>
+        ))}
+      </ul>
+      {survival.changes.length > 0 && (
+        <section>
+          <h2>The start/sit changes</h2>
+          <ChangeList changes={survival.changes} />
+        </section>
+      )}
+      <section>
+        <h2>A riskier or steadier choice</h2>
+        <Lines lines={survival.risk} />
+      </section>
+      <section>
+        <p>
+          <Prose text={survival.table_lead} />
+        </p>
+        <DataTable table={survival.table} label={survival.table_lead} className="chances" />
+      </section>
+      <SideSection side={survival.mine} />
+    </>
+  );
+}
+
 function PlayoffsSection({ playoffs }: { playoffs: Playoffs }) {
   const [lead = "", ...rest] = playoffs.headline;
   return (
@@ -429,6 +469,7 @@ function MatchupTab({ leagueId, week }: TabProps) {
             to={(chosen) => links.matchup(leagueId, chosen)}
           />
           {page.matchup !== null && <MatchupSection matchup={page.matchup} />}
+          {page.survival !== null && <SurvivalSection survival={page.survival} />}
           {/* Without a team, the line under the heading has said so already. */}
           {page.matchup === null && page.league.team_name !== null && page.skipped !== null && (
             <p>

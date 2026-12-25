@@ -19,6 +19,7 @@ import {
   endedValues,
   kept,
   stashesPage,
+  survivalPage,
   valuesPage,
   waiversPage,
 } from "./fixtures";
@@ -469,6 +470,29 @@ describe("a league's matchup", () => {
 
     expect(await screen.findByText(skipped)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Your starters as set" })).toBeNull();
+  });
+
+  it("gives the chance to survive the cut in a league that cuts a team each week", async () => {
+    serve({ [MATCHUP]: survivalPage });
+
+    open(links.matchup(LEAGUE));
+
+    const headline = await screen.findByText(/^Chance to survive this week's cut: 7%/);
+    expect(headline.tagName).toBe("STRONG");
+    expect(screen.getByText("4 teams are left, and the lowest score this week is cut.")).toBeTruthy();
+    expect(screen.getByText(/^Sleeper lists Rival Squad as your opponent/)).toBeTruthy();
+    expect(screen.getByText(/^Start Tad Ender \(TE, DET\) at FLEX/)).toBeTruthy();
+    expect(screen.getByText(/^No bench player raises the chance to survive the cut/)).toBeTruthy();
+    const table = screen.getByRole("table", { name: /^Each team left/ });
+    const [header, mine, ...rest] = within(table).getAllByRole("row");
+    expect(header?.textContent).toBe("TeamPoints+/-Lowest");
+    expect(mine?.textContent).toBe("Synthetic Squad (you)55.60.893%");
+    expect(rest).toHaveLength(3);
+    const [quarterback, flex] = cardsUnder("Your starters as set");
+    expect(quarterback?.textContent).toContain("18.2 ± 0.3");
+    expect(flex?.textContent).toContain("FLEXNobody0.0");
+    expect(screen.queryByText(/^Starters for/)).toBeNull();
+    expect(screen.queryByText(/^Chance to win/)).toBeNull();
   });
 
   it("says once that the user has no team", async () => {

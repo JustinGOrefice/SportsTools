@@ -43,7 +43,7 @@ from tests.fakes import (
     standard_sleeper,
 )
 from tests.test_cli_alerts_watch import PHONE, PushService
-from tests.test_cli_matchups import FRIDAY, RIVAL_STARTERS, rival_dataset, with_rival
+from tests.test_cli_matchups import FRIDAY
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
 LEAGUES = f"/user/{USER_ID}/leagues/nfl/{SEASON}"
@@ -153,7 +153,9 @@ def test_start_sit_and_its_page_tell_a_cut_team_so(
 LATE_CUT_WEEK_16 = {
     "start-sit": "Recommended lineup",
     "alerts": "Lineup alerts for week 16 of 2026",
-    "matchups": matchup_report.GUILLOTINE_MATCHUP,
+    # The one cut, in week 4, leaves the next for week 5, and week 15 is still to play, so
+    # the teams left in week 16 are not known.
+    "matchups": matchup_report.later_cut(16, 5),
     "waivers": "Waiver targets for weeks 16 to 17",
     "values": "Values for weeks 16 to 17, with the 15 teams left.",
     "playoffs": "At one cut a week its last two teams would play after week 17",
@@ -255,34 +257,6 @@ def test_after_its_last_week_the_league_s_season_is_over(
     for command in ("alerts", "start-sit", "matchups", "waivers"):
         assert run(fake, settings, command, dataset=with_week_18()) == 0
         assert expected in capsys.readouterr().out, command
-
-
-def test_matchups_leave_out_a_game_against_one_team(
-    settings: Settings, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Sleeper pairs the rival with your team, with a lineup set, and the chance to win that
-    game is left out all the same."""
-    fake = standard_sleeper()
-    with_rival(fake)
-    fake.routes[ROSTERS][1] |= {"starters": RIVAL_STARTERS, "players": RIVAL_STARTERS}
-    cutting(fake, 3, last_chopped_leg=13)
-    assert {side["matchup_id"] for side in fake.routes[f"/league/{LEAGUE_ID}/matchups/15"]} == {1}
-
-    code = main(
-        ["matchups", "--league", LEAGUE_ID],
-        settings=settings,
-        client=fake.client(),
-        dataset=rival_dataset(),
-    )
-
-    assert code == 0
-    out = capsys.readouterr().out
-    assert f"{HEADING}\n  {matchup_report.GUILLOTINE_MATCHUP}\n" in out
-    assert matchup_report.GUILLOTINE_MATCHUP == (
-        "This league cuts the lowest score each week, so a chance to win a game against one "
-        "team is left out."
-    )
-    assert "Chance to win:" not in out
 
 
 def test_matchups_tell_a_cut_team_so(

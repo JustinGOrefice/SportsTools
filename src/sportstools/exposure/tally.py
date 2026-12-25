@@ -31,17 +31,20 @@ starter of the week has his name.
 
 Each starter is weighed by how far the chance to win his matchup moves with his score: the
 chance when he scores one spread below the points he counts for, and when he scores one
-above, as `matchups` works the chance out.
+above, as `matchups` works the chance out. In a league that cuts the lowest score each week,
+no one team is your opponent, so only your own starters are counted, each weighed by how far
+the chance to survive the week's cut moves with his score.
 """
 
 import re
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
 from sportstools.bets.models import Bet
 from sportstools.lineup.matchup import GAME_LENGTH, Basis, MatchupOutlook, Side, Swing, swing
 from sportstools.lineup.matchup_report import MatchupReport
+from sportstools.lineup.survival import SurvivalOutlook, survival_swing
 from sportstools.odds.teams import NFL_TEAMS, named_in
 from sportstools.odds.the_odds_api import NFL
 from sportstools.projections.models import Game, Schedule
@@ -74,6 +77,9 @@ class Stake:
     # How far the chance to win this matchup moves with his score. None when it does not,
     # as for a starter without a projection.
     swing: Swing | None = None
+    # Whether `swing` is in the chance to survive the week's cut, in a league that cuts the
+    # lowest score each week, in place of the chance to win.
+    survival: bool = False
 
     @property
     def weight(self) -> float:
@@ -350,23 +356,46 @@ def _in_no_lineup(bet: Bet, started: Collection[str]) -> bool:
     return bet.player is not None and bet.sport == NFL and name_key(bet.player) not in started
 
 
+def _riding(
+    league: str,
+    side: Side,
+    moved: Callable[[str], Swing | None] | None,
+    *,
+    survival: bool = False,
+) -> Iterator[Stake]:
+    """The starters on one side who may still score, each weighed by how far `moved` says a
+    chance moves with his score, by player id: the chance to survive the week's cut where
+    `survival` says so, and otherwise the chance to win."""
+    for entry in side.entries:
+        if entry.player is not None and entry.basis in RIDING:
+            to_come = entry.points - entry.so_far
+            swung = None if moved is None else moved(entry.player.player_id)
+            yield Stake(league, entry.player, entry.basis, to_come, entry.so_far, swung, survival)
+
+
 def stakes(league: str, side: Side, outlook: MatchupOutlook | None = None) -> Iterator[Stake]:
     """The starters on one side of a matchup who may still score.
 
     With `outlook`, the matchup the side is in, each is weighed by how far the chance to win
     it moves with his score.
     """
-    for entry in side.entries:
-        if entry.player is not None and entry.basis in RIDING:
-            to_come = entry.points - entry.so_far
-            moved = (
-                None
-                if outlook is None
-                else swing(
-                    outlook.mine, outlook.opponent, entry.player.player_id, other=outlook.other
-                )
-            )
-            yield Stake(league, entry.player, entry.basis, to_come, entry.so_far, moved)
+    if outlook is None:
+        return _riding(league, side, None)
+
+    def moved(player_id: str) -> Swing | None:
+        return swing(outlook.mine, outlook.opponent, player_id, other=outlook.other)
+
+    return _riding(league, side, moved)
+
+
+def survival_stakes(league: str, outlook: SurvivalOutlook) -> Iterator[Stake]:
+    """Your starters who may still score, in a league that cuts the lowest score each week,
+    each weighed by how far the chance to survive the week's cut moves with his score."""
+
+    def moved(player_id: str) -> Swing | None:
+        return survival_swing(outlook, player_id)
+
+    return _riding(league, outlook.mine, moved, survival=True)
 
 
 def _by_weight(held: Sequence[Stake]) -> tuple[Stake, ...]:
@@ -478,6 +507,15 @@ def tally(report: MatchupReport, schedule: Schedule, bets: Sequence[Bet] | None)
     started: set[str] = set()
     for team in report.teams:
         league = team.entry.league.name
+        if team.survival is not None:
+            # No one team is your opponent there, so no starter of theirs is against you.
+            mine_side = team.survival.mine
+            started |= {name_key(entry.player.name) for entry in mine_side.entries if entry.player}
+            for stake in survival_stakes(league, team.survival):
+                game = schedule.game_for(report.season, report.week, stake.player.team)
+                if game in mine:
+                    mine[game].append(stake)
+            continue
         if team.outlook is None:
             left_out.append(LeftOut(league, team.skipped or ""))
             continue

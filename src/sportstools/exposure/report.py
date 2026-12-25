@@ -133,7 +133,8 @@ def _points(stake: Stake) -> str:
 
 
 def _chances(stake: Stake) -> str:
-    """The chance to win the matchup as a starter scores low and high.
+    """The chance to win the matchup as a starter scores low and high, or in a league that cuts
+    the lowest score each week, the chance to survive the week's cut.
 
     Empty without a swing, or when the two chances read the same, as in a matchup all but
     decided.
@@ -141,7 +142,8 @@ def _chances(stake: Stake) -> str:
     if stake.swing is None:
         return ""
     low, high = percent(stake.swing.low), percent(stake.swing.high)
-    return "" if low == high else f"chance to win {low} to {high}"
+    what = "chance to survive the cut" if stake.survival else "chance to win"
+    return "" if low == high else f"{what} {low} to {high}"
 
 
 def _in_league(stake: Stake) -> str:
@@ -279,10 +281,22 @@ def remarks(exposure: Exposure) -> list[str]:
     return lines
 
 
+def survival_note(pointers: Pointers) -> str:
+    """What the two chances are in a league that cuts the lowest score each week."""
+    return (
+        "In a league that cuts the lowest score each week, the two chances are your chance to "
+        f"survive the week's cut, as {pointers.matchup} counts it, and only your own starters "
+        "are listed, since no one team is your opponent there."
+    )
+
+
 def notes(exposure: Exposure, pointers: Pointers) -> list[str]:
     """The notes under the report, sending the owner where `pointers` says: a command, or a
-    tab or a form of the web app."""
+    tab or a form of the web app. A league that cuts the lowest score each week, with a
+    starter listed, adds what the chances are there."""
     lines = list(_notes(pointers))
+    if any(stake.survival for game in exposure.games for stake in game.mine):
+        lines.append(survival_note(pointers))
     if exposure.source_note:
         lines.append(exposure.source_note)
     lines += [*exposure.season_notes, ATTRIBUTION]

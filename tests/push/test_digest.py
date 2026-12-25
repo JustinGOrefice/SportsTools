@@ -20,6 +20,7 @@ from sportstools.lineup.matchup import MatchupOutlook, Side
 from sportstools.lineup.matchup_report import NO_OPPONENT, MatchupReport, TeamMatchup
 from sportstools.lineup.playoffs_report import NOT_IN, OUT, PlayoffsReport, TeamPlayoffs
 from sportstools.lineup.report import Report, TeamAdvice
+from sportstools.lineup.survival import SurvivalOutlook
 from sportstools.projections.models import Game, Schedule
 from sportstools.push.digest import (
     LEAGUES_PAGE,
@@ -262,6 +263,20 @@ def test_a_league_line_leaves_out_the_parts_with_nothing_to_say() -> None:
 
     assert alone == "Main League: No changes to make."
     assert without == "Main League: No changes to make."
+
+
+def test_a_league_that_cuts_a_team_each_week_gives_the_chance_to_survive() -> None:
+    main = league("Main League")
+    survival = SurvivalOutlook(MINE, 1, {2: RIVAL}, 0.6382)
+
+    line = league_line(
+        changes_line(SET), "Main League", TeamMatchup(main, survival=survival), None, 0
+    )
+
+    assert line == (
+        "Main League: No changes to make. Chance to survive this week's cut: 64% with your lineup "
+        "as set."
+    )
 
 
 def test_a_week_s_tag_and_its_kickoffs_in_order() -> None:

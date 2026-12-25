@@ -25,8 +25,10 @@ from sportstools.lineup.matchup import (
     Side,
     Swap,
 )
+from sportstools.lineup.playoffs_report import chance_text
 from sportstools.lineup.race import RUNS as RACE_RUNS
 from sportstools.lineup.report import describe, describe_change, opponent, percent
+from sportstools.lineup.survival import SurvivalOutlook
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
@@ -46,12 +48,39 @@ LOCKED = "Every game this week has kicked off, so nothing is left to choose. Sle
 # Sleeper has not paired yet.
 NO_OPPONENT = "Sleeper lists no opponent for this team this week."
 NO_STARTERS = "Sleeper lists no starters for your opponent this week."
-# Why a league that cuts a team each week has no chance to win a matchup: what counts there is
-# not having the week's lowest score, whoever Sleeper lists as an opponent.
-GUILLOTINE_MATCHUP = (
-    "This league cuts the lowest score each week, so a chance to win a game against one team "
-    "is left out."
+# In a best-ball league that cuts the lowest score each week, in place of the chance to
+# survive the week's cut, which is worked out from the lineups set.
+BEST_BALL_SURVIVAL = (
+    "Sleeper sets the lineup itself in a best-ball league, so the chance to survive the cut is "
+    "left out."
 )
+
+
+def not_started(first: int) -> str:
+    """Why a league that cuts the lowest score each week has no cut to survive in a week
+    before its first, week `first`."""
+    return f"This league's first week is week {first}, and no team is cut before it."
+
+
+def later_cut(week: int, next_week: int) -> str:
+    """Why a league that cuts the lowest score each week has no chance to survive to give for
+    `week`, a week after the next cut's, `next_week`: which teams are left then turns on the
+    cuts before it."""
+    return (
+        f"This league cuts a team each week, so the teams left in week {week} are not known "
+        f"yet. The chance to survive is given for week {next_week}."
+    )
+
+
+def cut_done(week: int, next_week: int) -> str:
+    """Why a league that cuts the lowest score each week has no chance to survive to give for
+    `week`, whose cut Sleeper has made, with your team still in: the next is `next_week`'s."""
+    return (
+        f"Sleeper has made week {week}'s cut, and your team is still in. Week {next_week}'s cut "
+        "is next."
+    )
+
+
 NO_RIVAL_PLAYERS = "Your opponent has no players who can score this week."
 MEDIAN = (
     "This league also plays each team against the league's median score each week. That "
@@ -95,6 +124,30 @@ MINE_TITLE = "Your starters as set"
 UNDERDOG = "You are expected to lose, so a score that can swing high helps."
 FAVOURITE = "You are expected to win, so a steadier score helps."
 
+# The words for a league that cuts the lowest score each week, where the chance to survive the
+# week's cut takes the place of the chance to win.
+SURVIVE_BEST_ALREADY = (
+    f"No bench player raises the chance to survive the cut by {MIN_GAIN * 100:g} percentage "
+    "points or more, so the lineup with the most expected points also gives the best chance."
+)
+# Which helps, as the first swap listed says: it starts a player whose score can swing more
+# than the starter's, or less.
+SWING_HIGH = "A score that can swing high helps here."
+STEADIER = "A steadier score helps here."
+SURVIVAL_LEAD = (
+    "Each team left, with its projected score as set and its chance to have the lowest score "
+    "this week:"
+)
+SURVIVAL_HEADER = ("Team", "Points", "+/-", "Lowest")
+SURVIVAL_HOW = (
+    "In a league that cuts the lowest score each week, the chance to survive is the chance "
+    "that your score is not the lowest of the teams left. Each team's score is treated as in "
+    "the chance to win, and as independent of every other team's, so the chance is worked out "
+    "exactly, without a simulation. Every other team counts as its lineup is set now, with the "
+    "points so far. A tie for the lowest score is split evenly, since Sleeper does not document "
+    "how it breaks one."
+)
+
 
 _HOW = (
     "The chance to win treats each starter's score as the start/sit calls do: spread "
@@ -134,6 +187,9 @@ class TeamMatchup:
     # The other week of a playoff round over two weeks, when Sleeper does not pair the same
     # two teams in it, so the chance is for this week alone. None otherwise.
     unpaired: int | None = None
+    # In a league that cuts the lowest score each week, the chance to survive the week's cut,
+    # in place of `outlook`. None otherwise, and when `skipped` says why there is none.
+    survival: SurvivalOutlook | None = None
 
 
 @dataclass(frozen=True)
@@ -339,8 +395,9 @@ def headline(outlook: MatchupOutlook) -> list[str]:
     return [*lines, _other_score(other), *round_total(outlook)]
 
 
-def describe_swap(swap: Swap, chance: float) -> str:
-    """A swap that raises the chance to win, and what it costs."""
+def describe_swap(swap: Swap, chance: float, goal: str = "win") -> str:
+    """A swap that raises the chance to `goal`, such as "win" or "survive the cut", and what
+    it costs."""
     cost = (
         f"gives up {swap.cost:.1f} expected points"
         if swap.cost >= 0.05  # noqa: PLR2004 - what rounds to 0.1 points or more
@@ -348,8 +405,8 @@ def describe_swap(swap: Swap, chance: float) -> str:
     )
     return (
         f"Starting {describe(swap.start)} in place of {swap.sit.name} at {swap.slot} {cost} "
-        f"and raises the chance to win from {percent(chance)} to {percent(swap.chance)}: his "
-        f"projection typically misses by {swap.start.spread or 0.0:.1f} points, against "
+        f"and raises the chance to {goal} from {percent(chance)} to {percent(swap.chance)}: "
+        f"his projection typically misses by {swap.start.spread or 0.0:.1f} points, against "
         f"{swap.sit.spread or 0.0:.1f}."
     )
 
@@ -478,11 +535,134 @@ def cautions(outlook: MatchupOutlook, *, median: bool, unpaired: int | None = No
     return lines
 
 
+GOAL = "survive the cut"
+
+
+def survival_headline(outlook: SurvivalOutlook) -> list[str]:
+    """The chance to survive the week's cut and the projected score, as set and with the
+    changes, then how many teams are left."""
+    what = "Chance to survive this week's cut"
+    if outlook.recommended is None or outlook.recommended_chance is None:
+        lines = [
+            f"{what}: {percent(outlook.chance)} with your lineup as set.",
+            f"Projected score: {_score(outlook.mine)}.",
+        ]
+    else:
+        lines = [
+            f"{what}: {percent(outlook.chance)} with your lineup as set, "
+            f"{percent(outlook.recommended_chance)} with the start/sit changes.",
+            f"Projected score: {_score(outlook.mine)} as set and {_score(outlook.recommended)} "
+            "with the changes.",
+        ]
+    return [*lines, f"{outlook.teams} teams are left, and the lowest score this week is cut."]
+
+
+def survival_risk(outlook: SurvivalOutlook) -> list[str]:
+    """Whether a riskier or a steadier choice than the most expected points helps the chance to
+    survive, as the first swap that raises it says, or why nothing is left to choose."""
+    if outlook.locked:
+        return [WEEK_LOCKED]
+    if outlook.mine.locked:
+        return [STARTERS_LOCKED]
+    if not outlook.swaps:
+        return [SURVIVE_BEST_ALREADY]
+    first = outlook.swaps[0]
+    lead = SWING_HIGH if (first.start.spread or 0.0) > (first.sit.spread or 0.0) else STEADIER
+    chance = outlook.best_chance
+    return [lead, *(describe_swap(swap, chance, GOAL) for swap in outlook.swaps)]
+
+
+def survival_rows(outlook: SurvivalOutlook) -> list[tuple[str, str, str, str]]:
+    """Every team left, the likeliest to have the lowest score first, in the order of
+    `SURVIVAL_HEADER`: its name, yours marked, its projected score and spread as set, and its
+    chance to have the week's lowest score."""
+    sides = {**outlook.others, outlook.mine_id: outlook.mine}
+    teams = sorted(
+        sides, key=lambda team: (-outlook.lowest.get(team, 0.0), sides[team].points, team)
+    )
+    return [
+        (
+            sides[team].team_name + (" (you)" if team == outlook.mine_id else ""),
+            f"{sides[team].points:.1f}",
+            f"{sides[team].spread:.1f}",
+            chance_text(outlook.lowest.get(team, 0.0)),
+        )
+        for team in teams
+    ]
+
+
+def survival_table(outlook: SurvivalOutlook) -> list[str]:
+    """The rows of `survival_rows` under their header, lined up for the terminal."""
+    widths = (8, 6, 8)
+    lines = []
+    for name, *cells in [SURVIVAL_HEADER, *survival_rows(outlook)]:
+        figures = "".join(f"{cell:>{width}}" for cell, width in zip(cells, widths, strict=True))
+        lines.append(f"{name:<{NAME_WIDTH}}{figures}")
+    return lines
+
+
+def _with_others(mine: Sequence[Entry], others: int) -> str:
+    """Your players in `mine`, each named once, then how many other teams have some too."""
+    named = [_named(mine)] if mine else []
+    if others:
+        named.append(f"starters of {_plural(others, 'other team')}")
+    return " and ".join(named)
+
+
+def survival_cautions(outlook: SurvivalOutlook) -> list[str]:
+    """What the chance to survive leaves out or rests on, for this league."""
+    lines = []
+    if outlook.paired_with is not None:
+        lines.append(
+            f"Sleeper lists {outlook.paired_with} as your opponent this week. This league cuts "
+            "the lowest score of all the teams left, so that game is left out."
+        )
+    others = list(outlook.others.values())
+    missing = sum(1 for other in others if other.without_scores())
+    if missing:
+        lines.append(
+            f"{_plural(missing, 'other team')} {'starts' if missing == 1 else 'start'} a slot "
+            "that will not score as it stands, so they may still change their lineup."
+        )
+    best = outlook.best
+    unprojected = sum(1 for other in others if other.unprojected())
+    if best.unprojected() or unprojected:
+        lines.append(
+            f"No projection, so each counts as 0: {_with_others(best.unprojected(), unprojected)}."
+        )
+    live = sum(1 for other in others if other.live())
+    if best.live() or live:
+        lines.append(
+            "Games on now, counted at the points so far and the share of each projection for "
+            f"the time left, which is rough: {_with_others(best.live(), live)}. Run this again "
+            "once they end."
+        )
+    return [*lines, SURVIVAL_HOW]
+
+
+def _text_survival(title: str, outlook: SurvivalOutlook) -> str:
+    """A league that cuts the lowest score each week: the chance to survive the week's cut."""
+    lines = [title]
+    lines += [f"  {line}" for line in survival_headline(outlook)]
+    if outlook.changes:
+        lines.append("  The start/sit changes")
+        lines += [f"    {describe_change(change)}" for change in outlook.changes]
+    lines.append("  A riskier or steadier choice")
+    lines += [f"    {line}" for line in survival_risk(outlook)]
+    lines.append(f"  {SURVIVAL_LEAD}")
+    lines += [f"    {row}".rstrip() for row in survival_table(outlook)]
+    lines += _starters(MINE_TITLE, outlook.mine)
+    lines += [f"  - {line}" for line in survival_cautions(outlook)]
+    return "\n".join(lines)
+
+
 def _text_team(team: TeamMatchup, week: int) -> str:
     league, lineup, outlook = team.entry.league, team.entry.lineup, team.outlook
     title = f"{league.name} ({league.season}), week {week}"
     if lineup is not None:
         title += f": {lineup.team_name}"
+    if team.survival is not None:
+        return _text_survival(title, team.survival)
     if outlook is None:
         return f"{title}\n  {team.skipped or ''}".rstrip()
     lines = [f"{title} against {outlook.opponent.team_name}"]

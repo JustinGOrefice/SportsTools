@@ -1,11 +1,13 @@
 """Made-up leagues, games and bets for the exposure tests. Nothing here is real data."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
 from sportstools.lineup.matchup import Basis, Entry, MatchupOutlook, Side
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
+from sportstools.lineup.survival import SurvivalOutlook, lowest_shown, survival_chance
 from sportstools.projections.models import Game, Schedule
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.sleeper.lineup import LeagueLineup
@@ -48,6 +50,20 @@ def team(league: str, mine: Sequence[Entry], theirs: Sequence[Entry]) -> TeamMat
     sides = Side("Synthetic Squad", tuple(mine)), Side("Rival", tuple(theirs))
     outlook = MatchupOutlook(*sides, chance=0.5)
     return TeamMatchup(LeagueLineup(found, lineup), outlook)
+
+
+def cutting(league: str, mine: Sequence[Entry], *others: Sequence[Entry]) -> TeamMatchup:
+    """A league of that name that cuts the lowest score each week, with your starters and
+    those of each other team left."""
+    found = League.model_validate(league_json(name=league))
+    lineup = team_lineup([(item.slot, item.player) for item in mine])
+    sides = {
+        number: Side(f"Team {number}", tuple(theirs)) for number, theirs in enumerate(others, 2)
+    }
+    outlook = SurvivalOutlook(Side("Synthetic Squad", tuple(mine)), 1, sides, 0.0)
+    scores = outlook.scores()
+    outlook = replace(outlook, chance=survival_chance(scores, 1), lowest=lowest_shown(scores))
+    return TeamMatchup(LeagueLineup(found, lineup), survival=outlook)
 
 
 def skipped(league: str, reason: str) -> TeamMatchup:

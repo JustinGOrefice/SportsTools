@@ -681,11 +681,76 @@ export const matchupPage: MatchupPage = {
         "time left, which is rough: Late Show (WR, MIA). Run this again once they end.",
     ],
   },
+  survival: null,
   skipped: null,
   notes: [
     "Your opponent's lineup counts as it is set now.",
     "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
+};
+
+/** The Matchup tab of a made-up league that cuts the lowest score each week. */
+export const survivalPage: MatchupPage = {
+  ...matchupPage,
+  league: { ...league, record: null },
+  matchup: null,
+  survival: {
+    headline: [
+      "Chance to survive this week's cut: 7% with your lineup as set, >99% with the start/sit " +
+        "changes.",
+      "Projected score: 55.6 ± 0.8 as set and 65.6 ± 0.9 with the changes.",
+      "4 teams are left, and the lowest score this week is cut.",
+    ],
+    chance: 0.068,
+    chance_text: "7%",
+    recommended_chance: 0.9995,
+    recommended_chance_text: ">99%",
+    changes: [{ text: "Start Tad Ender (TE, DET) at FLEX, which is empty now (+9.9)", room: [] }],
+    risk: [
+      "No bench player raises the chance to survive the cut by 0.5 percentage points or more, " +
+        "so the lineup with the most expected points also gives the best chance.",
+    ],
+    table_lead:
+      "Each team left, with its projected score as set and its chance to have the lowest score " +
+      "this week:",
+    table: {
+      header: ["Team", "Points", "+/-", "Lowest"],
+      rows: [
+        ["Synthetic Squad (you)", "55.6", "0.8", "93%"],
+        ["Third Team", "57.5", "0.9", "5%"],
+        ["Rival Squad", "58.0", "0.9", "2%"],
+        ["Fourth Team", "75.7", "0.9", "<1%"],
+      ],
+    },
+    mine: {
+      team_name: "Synthetic Squad",
+      title: "Your starters as set",
+      points: 55.6,
+      spread: 0.8,
+      starters: [
+        {
+          slot: "QB",
+          player: player("Quinn Backer", {
+            position: "QB",
+            team: "KC",
+            game: "DAL",
+            points: 18.2,
+            spread: 0.3,
+          }),
+          points: 18.2,
+          spread: 0.3,
+          label: "",
+        },
+        { slot: "FLEX", player: null, points: 0, spread: null, label: "" },
+      ],
+    },
+    cautions: [
+      "Sleeper lists Rival Squad as your opponent this week. This league cuts the lowest score " +
+        "of all the teams left, so that game is left out.",
+      "In a league that cuts the lowest score each week, the chance to survive is the chance " +
+        "that your score is not the lowest of the teams left.",
+    ],
+  },
 };
 
 export const playoffsPage: PlayoffsPage = {

@@ -1788,12 +1788,12 @@ first part is described here, from 2026-12-25. Each choice in it is Claude's:
 - `values` sets the replacement level for a lineup for each team left, and says "with the 3
   teams left". The waiver targets, values and trades count every week to the last in full,
   as for any league; weighting them by the chance the team is still in is the fourth part.
-- In place of the chance to survive the week's cut and to be the last team left, the second
-  and third parts, `matchups` gives no chance to win a game against one team in such a league
-  and says so: "This league cuts the lowest score each week, so a chance to win a game against
-  one team is left out." `exposure` lists the league among those it leaves out, with the same
-  words, and `playoffs` says that the league has no playoffs and in which week its last two
-  teams play. The web app shows no record for such a league.
+- Until the second part, below, `matchups` gave no chance to win a game against one team in
+  such a league and said so: "This league cuts the lowest score each week, so a chance to win
+  a game against one team is left out." `exposure` listed the league among those it left out,
+  with the same words. In place of the chance to be the last team left, the third part,
+  `playoffs` says that the league has no playoffs and in which week its last two teams play.
+  The web app shows no record for such a league.
 - Claude checked the rule on 2026-12-25 against two such leagues read through the tool's cache,
   one of 2025 and one of 2026, both starting in week 1 and both complete, counting only,
   with no name, id or score kept. In each, one more team was shown without players each week
@@ -1804,6 +1804,53 @@ first part is described here, from 2026-12-25. Each choice in it is Claude's:
   week has a `matchup_id`. The settings keys that name a chop or a leg are `last_chopped_leg`,
   `last_scored_leg` and `leg`, each a whole number. So it shows one cut a week, as the rule
   takes it, and the last week it gives for both is week 15, as their `last_chopped_leg` says.
+
+The second part, the chance to survive the week's cut, followed on 2026-12-25 and was tested
+with made-up leagues only. Each choice in it is Claude's:
+
+- In such a league `matchups` gives the chance that your score is not the lowest of the teams
+  left this week, in place of the chance to win, with the lineup as set and with the start/sit
+  changes (`lineup/survival.py`). Each team's score is normal, as for the chance to win, and
+  with `SAME_GAME_LINK` at 0 the teams' scores are independent of each other, so the chance
+  that one team has the lowest score is one integral over its score: the chance of each score
+  times the chance that every other team scores more. Simpson's rule works it out over nine
+  spreads either side, in 16 panels, each halved until its halves agree to within 1e-10, so
+  that the steep step of a team whose spread is near zero is followed closely. In a made-up
+  league of 18 teams the chances took under a tenth of a second and summed to 1 within
+  1e-10, and each was within 2.1 standard errors of a simulation of 200,000 runs from a fixed
+  seed. With two teams the chance matches the chance to win to within 1e-11. Were the link
+  set above 0, the links between teams would be left out, as each team's own would not.
+- Every other team left counts as its lineup is set now, with the points so far, as the
+  chance to make the playoffs counts the other teams. A team whose every starter's game is
+  over has a fixed score. A tie for the lowest score between fixed scores, compared to the
+  hundredth as Sleeper scores, is split evenly, since Sleeper does not document how it breaks
+  one. A chance is kept off 0 and 1 unless the fixed scores settle it: every score fixed, or
+  yours fixed and another fixed score lower.
+- The report lists every team left with its projected score as set and its chance to have the
+  lowest score, the likeliest first, then your starters, and no other team's. Its cautions
+  count the other teams with a slot that will not score as it stands, a starter without a
+  projection or one in a game on now, and name your own such starters.
+- The riskier or steadier choice checks each bench player against the chance to survive, as
+  the chance to win checks them (`bench_swaps` in `lineup/matchup.py`). The line before the
+  swaps says which helps by the first one listed, where the chance to win says it by who is
+  expected to win: a score that can swing high when that swap starts the player whose
+  projection misses by more, and a steadier score otherwise.
+- When Sleeper still pairs your team with another, the report names that team and says the
+  game is left out.
+- The chance is for the week of the next cut. A later week says the teams left then are not
+  known yet, while the week before it still has games to play. Once that week is over, as in a
+  league whose first cut comes after its first week, the teams with players are the teams
+  left, and the chance is given. A week before the next cut whose games are over, with your
+  team still in, says that Sleeper has made its cut and names the next. One still to play, as
+  the count can give after a week with two cuts, gets the chance, since the teams left play
+  it. A week before the league's first says that no team is cut before it.
+- A best-ball league that cuts the lowest score each week gets no chance to survive, and the
+  report says so, since Sleeper sets its lineups; best-ball guillotine leagues are the fifth
+  part.
+- `exposure` lists only your starters in such a league, since no one team is your opponent,
+  each weighed by how far the chance to survive moves when he scores one spread below and one
+  above his points, and its notes say what the two chances are there. The digest gives the
+  chance's first line, and the web app's Matchup tab shows the report's lines and table.
 
 A claim settled after a league's last game still counted in the waiver review when Sleeper
 listed it under the league's last week, among the league's claims and the owner's moves, until
@@ -5952,7 +5999,11 @@ rough order of value for the effort:
      depend only on position and projection size, two players seldom differ enough in
      risk to make up for fewer points, so the list is usually empty.
    - A week without an opponent is skipped, as the review reads Sleeper's matchups. The
-     game against the median and best-ball leagues followed on 2026-12-24, below.
+     game against the median and best-ball leagues followed on 2026-12-24, below. From
+     2026-12-25 a league that cuts the lowest score each week gets the chance to survive the
+     week's cut in its place
+     ([#290](https://github.com/JustinGOrefice/SportsTools/issues/290), with guillotine
+     leagues above).
 
    Left out so far: any check of the figure against past seasons, because the backtest
    replays made-up leagues without opponents
