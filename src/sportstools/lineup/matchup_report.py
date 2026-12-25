@@ -72,6 +72,16 @@ def later_cut(week: int, next_week: int) -> str:
     )
 
 
+def cut_to_come(week: int, next_week: int) -> str:
+    """Why a league that cuts the lowest score each week has no chance to survive to give for
+    `week`, a week after the next cut's, `next_week`, whose games are over: Sleeper has yet to
+    make that cut, so one of the teams with players now will not play `week`."""
+    return (
+        f"Week {next_week}'s games are over, and Sleeper has yet to make its cut, so the teams "
+        f"left in week {week} are not known yet."
+    )
+
+
 def cut_done(week: int, next_week: int) -> str:
     """Why a league that cuts the lowest score each week has no chance to survive to give for
     `week`, whose cut Sleeper has made, with your team still in: the next is `next_week`'s."""

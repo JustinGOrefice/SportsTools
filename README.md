@@ -1043,11 +1043,12 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   riskier or steadier choice is weighed by the chance to survive, and the first swap listed
   says which helps: a score that can swing high, or a steadier one. When Sleeper still pairs
   your team with another, the report names that team and says the game is left out. The
-  chance is for the week of the next cut: a later week says the teams left then are not
-  known yet, a week whose cut Sleeper has made, with your team still in, says so and names
-  the next, and a week before the league's first says no team is cut before it. In a
-  best-ball league that cuts the lowest score each week the chance is left out, and the
-  report says so.
+  chance is for the week of the next cut. A later week says the teams left then are not
+  known yet while the week before it has games to play, or while the next cut's games are
+  over and Sleeper has yet to make it. A week whose cut Sleeper has made, with your team
+  still in, says so and names the next, in place of saying that every game has kicked off,
+  and a week before the league's first says no team is cut before it. In a best-ball league
+  that cuts the lowest score each week the chance is left out, and the report says so.
 - A team with nobody to start is skipped, as `start-sit` counts
   players, since one on the reserve or taxi list cannot score this week. So is a team
   whose lineup decides nothing this week, in the same words as `start-sit`: Sleeper lists

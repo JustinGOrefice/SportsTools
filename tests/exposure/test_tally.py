@@ -584,6 +584,20 @@ def test_a_prop_on_a_starter_who_will_not_score_is_not_one_in_no_lineup() -> Non
     assert (found.players, found.unstarted) == ((), ())
 
 
+def test_a_prop_on_your_starter_who_will_not_score_where_a_team_is_cut_is_in_a_lineup() -> None:
+    """In a league that cuts the lowest score each week, a starter of yours who rides on
+    nothing is still one of the week's starters."""
+    hurt = starter("Hurt Back", "KC", 0.0, basis=Basis.OUT, injury_status="Out")
+    on_him = prop("Hurt Back")
+    cut = cutting("Alpha League", [hurt], [starter("Other End", "MIA", 20.0)])
+
+    found = tally(report(cut), SCHEDULE, [on_him])
+
+    (game,) = found.games
+    assert game.bets == (on_him,)
+    assert (found.players, found.unstarted) == ((), ())
+
+
 def test_each_starter_is_weighed_by_how_far_his_score_moves_the_chance_to_win() -> None:
     # Level teams: the starter with the wider spread moves the chance most, so he comes
     # first though he has fewer points to come. Without a projection, he moves nothing.

@@ -23,6 +23,7 @@ from sportstools.lineup.matchup_report import (
     SURVIVAL_HOW,
     SURVIVE_BEST_ALREADY,
     cut_done,
+    cut_to_come,
     later_cut,
     not_started,
 )
@@ -43,7 +44,9 @@ from tests.test_cli_matchups import (
     FRIDAY,
     RIVAL_STARTERS,
     SUNDAY_NIGHT,
+    THURSDAY_NIGHT,
     rival_dataset,
+    thursday_game,
     with_rival,
 )
 
@@ -210,16 +213,20 @@ def test_matchups_give_the_chance_to_survive_the_week_s_cut(
     # With the empty flex filled it is 65.6 ± 0.9, far above every team but the fourth's.
     assert section(capsys.readouterr().out) == [
         "Synthetic League (2026), week 15: Synthetic Squad",
-        "  Chance to survive this week's cut: 7% with your lineup as set, >99% with the "
-        "start/sit changes.",
+        (
+            "  Chance to survive this week's cut: 7% with your lineup as set, >99% with the "
+            "start/sit changes."
+        ),
         "  Projected score: 55.6 ± 0.8 as set and 65.6 ± 0.9 with the changes.",
         "  4 teams are left, and the lowest score this week is cut.",
         "  The start/sit changes",
         "    Start Tad Ender (TE, DET) at FLEX, which is empty now (+9.9)",
         "  A riskier or steadier choice",
         f"    {SURVIVE_BEST_ALREADY}",
-        "  Each team left, with its projected score as set and its chance to have the lowest "
-        "score this week:",
+        (
+            "  Each team left, with its projected score as set and its chance to have the lowest "
+            "score this week:"
+        ),
         "    Team                                          Points   +/-  Lowest",
         "    Synthetic Squad (you)                           55.6   0.8     93%",
         "    Third Manager                                   57.5   0.9      5%",
@@ -232,8 +239,10 @@ def test_matchups_give_the_chance_to_survive_the_week_s_cut(
         "    WR          Wade Receiver (WR, MIA)                     BUF     17.5   0.5",
         "    FLEX        (nobody)                                             0.0",
         "    SUPER_FLEX  Sam Signal (QB, BUF)                        @MIA    15.0   0.3",
-        "  - Sleeper lists Rival Manager as your opponent this week. This league cuts the lowest "
-        "score of all the teams left, so that game is left out.",
+        (
+            "  - Sleeper lists Rival Manager as your opponent this week. This league cuts the "
+            "lowest score of all the teams left, so that game is left out."
+        ),
         f"  - {SURVIVAL_HOW}",
     ]
     assert SURVIVE_BEST_ALREADY == (
@@ -300,11 +309,59 @@ def test_another_team_s_slot_that_will_not_score_is_pointed_out(
     assert run(fake, settings, "matchups") == 0
 
     assert section(capsys.readouterr().out)[-3:] == [
-        "  - 1 other team starts a slot that will not score as it stands, so they may still "
-        "change their lineup.",
+        (
+            "  - 1 other team starts a slot that will not score as it stands, so they may still "
+            "change their lineup."
+        ),
         "  - No projection, so each counts as 0: starters of 1 other team.",
         f"  - {SURVIVAL_HOW}",
     ]
+
+
+def test_a_game_on_now_counts_the_points_so_far_for_your_team_and_the_others(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An hour into Thursday night's game, KC at DAL, in which every team left starts two
+    players: 5/7 of each projection is still to come."""
+    monkeypatch.setattr(cli, "current_time", lambda: THURSDAY_NIGHT.replace(hour=2))
+    fake = cutting_league(standard_sleeper())
+    sides = fake.routes[WEEK_15]
+    sides[0]["players_points"] = {"101": 11.0, "102": 6.5}
+    sides[2]["players_points"] = {"531": 7.0, "532": 3.0}
+
+    code = main(
+        ["matchups", "--league", LEAGUE_ID],
+        settings=settings,
+        client=fake.client(),
+        dataset=survival_dataset(rival_dataset(thursday_game())),
+    )
+
+    assert code == 0
+    lines = section(capsys.readouterr().out)
+    # 11.0 and 5/7 of a projection of about 18.1 is about 24.0; 6.5 and 5/7 of 4.8 is 10.0.
+    # The rival has no points so far, so his two players count for their share to come alone.
+    assert lines[2] == "  Projected score: 66.5 ± 0.7 as set and 76.5 ± 0.8 with the changes."
+    assert lines[10:14] == [
+        "    Rival Manager                                   52.2   0.8    >99%",
+        "    Third Manager                                   61.3   0.8     <1%",
+        "    Synthetic Squad (you)                           66.5   0.7     <1%",
+        "    Fourth Manager                                  67.9   0.8     <1%",
+    ]
+    assert lines[16:18] == [
+        (
+            "    QB          Quinn Backer (QB, KC)                       DAL     24.0   0.3  11.0 "
+            "so far, game on"
+        ),
+        (
+            "    RB          Rush Carrier (RB, DAL)                      @KC     10.0   0.4  6.5 "
+            "so far, game on"
+        ),
+    ]
+    assert lines[-2] == (
+        "  - Games on now, counted at the points so far and the share of each projection for "
+        "the time left, which is rough: Quinn Backer (QB, KC), Rush Carrier (RB, DAL) and "
+        "starters of 3 other teams. Run this again once they end."
+    )
 
 
 def test_matchups_leave_a_week_to_sleeper_once_every_game_of_it_has_kicked_off(
@@ -332,6 +389,38 @@ def test_the_teams_left_after_the_next_cut_are_not_known_yet(
     assert later_cut(16, 15) == (
         "This league cuts a team each week, so the teams left in week 16 are not known yet. "
         "The chance to survive is given for week 15."
+    )
+
+
+def test_matchups_after_sleeper_has_made_the_week_s_cut_say_so(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Week 15's cut has left three teams, and Sleeper's week has not moved on. Every game of
+    the week has kicked off, but the reason comes first."""
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT + timedelta(days=2))
+    fake = cutting_league(standard_sleeper(), last_chopped_leg=15, left=3)
+
+    assert run(fake, settings, "matchups") == 0
+
+    assert section(capsys.readouterr().out)[1:] == [f"  {cut_done(15, 16)}"]
+
+
+def test_the_teams_left_after_a_cut_sleeper_has_yet_to_make_are_not_known_yet(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Week 15's games are over and Sleeper has yet to cut its lowest score, so one of the four
+    teams with players now will not play week 16."""
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT + timedelta(days=2))
+    fake = cutting_league(standard_sleeper())
+    fake.routes[f"/league/{LEAGUE_ID}/matchups/16"] = fake.routes[WEEK_15]
+
+    assert run(fake, settings, "matchups", "--week", "16") == 0
+
+    out = capsys.readouterr().out
+    assert f"Synthetic League (2026), week 16: Synthetic Squad\n  {cut_to_come(16, 15)}\n" in out
+    assert cut_to_come(16, 15) == (
+        "Week 15's games are over, and Sleeper has yet to make its cut, so the teams left in "
+        "week 16 are not known yet."
     )
 
 
@@ -390,6 +479,23 @@ def test_a_best_ball_league_leaves_the_chance_to_survive_out(
     )
 
 
+def test_the_help_of_matchups_and_the_digest_names_the_chance_to_survive(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        main(["--help"])
+
+    out = " ".join(capsys.readouterr().out.split())
+    assert (
+        "as set and with the start/sit changes, or in a league that cuts the lowest score each "
+        "week, the chance to survive the week's cut"
+    ) in out
+    assert (
+        "the chance to win the matchup, or to survive the week's cut in a league that cuts the "
+        "lowest score each week, the chance to win the title"
+    ) in out
+
+
 def exposure(out: str) -> list[str]:
     """The games still to finish, in the exposure report."""
     lines = out.splitlines()
@@ -412,10 +518,14 @@ def test_exposure_weighs_your_starters_by_the_chance_to_survive_the_cut(
     # low or high moves the chance to survive by several points, the runner's most.
     assert games[2:5] == [
         "    For you: 23.1 points to come",
-        "      Rush Carrier (RB, DAL): 4.9 in Synthetic League (chance to survive the cut 2% to "
-        "12%)",
-        "      Quinn Backer (QB, KC): 18.2 in Synthetic League (chance to survive the cut 3% to "
-        "11%)",
+        (
+            "      Rush Carrier (RB, DAL): 4.9 in Synthetic League (chance to survive the cut 2% "
+            "to 12%)"
+        ),
+        (
+            "      Quinn Backer (QB, KC): 18.2 in Synthetic League (chance to survive the cut 3% "
+            "to 11%)"
+        ),
     ]
     assert f"{survival_note(COMMAND_LINE)}\n" in out
     assert survival_note(COMMAND_LINE) == (

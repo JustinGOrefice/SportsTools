@@ -193,6 +193,29 @@ def test_a_starter_s_swing_moves_your_score_and_leaves_the_others_as_they_are() 
     assert moves_with(mine.entries, mine.entries[0]) == pytest.approx(16.0)
 
 
+def test_a_link_in_one_game_moves_your_score_with_him_and_his_partner() -> None:
+    """Were two of your starters in one game linked at 0.5, your score and the catcher's would
+    share 16 + 0.5 * 4 * 3 = 22, and your score's variance would be 16 + 9 + 12 = 37."""
+    catcher = Entry(
+        "WR", player("Catcher", "WR", 25.0, spread=4.0, opponent="DAL"), Basis.PROJECTED, 25.0, 4.0
+    )
+    passer = Entry(
+        "QB", player("Passer", "QB", 5.0, spread=3.0, opponent="DAL"), Basis.PROJECTED, 5.0, 3.0
+    )
+    mine = team("Synthetic Squad", catcher, passer)
+    outlook = assess_survival(mine, 1, OTHERS, recommend([]), BEFORE, {})
+
+    found = survival_swing(outlook, "Catcher", link=0.5)
+
+    # Your score moves by 22 / 4 = 5.5, and 37 - 22 * 22 / 16 = 6.75 of its variance is left.
+    left = math.sqrt(6.75)
+    scores = outlook.scores()
+    assert found is not None
+    assert found.low == pytest.approx(survival_chance({**scores, 1: Score(24.5, left)}, 1))
+    assert found.high == pytest.approx(survival_chance({**scores, 1: Score(35.5, left)}, 1))
+    assert moves_with(mine.entries, catcher, 0.5) == pytest.approx(22.0)
+
+
 def test_a_starter_who_counts_at_fixed_points_or_is_not_yours_moves_nothing() -> None:
     done = Entry("QB", player("Done", "QB", 20.0), Basis.SCORED, 20.0, so_far=20.0)
     mine = team("Synthetic Squad", done, projected("WR", "Catcher", 25.0, 4.0))

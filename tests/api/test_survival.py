@@ -29,8 +29,10 @@ def test_the_matchup_tab_gives_the_chance_to_survive_the_week_s_cut(tmp_path: Pa
     assert (body["matchup"], body["skipped"]) == (None, None)
     survival = body["survival"]
     assert survival["headline"] == [
-        "Chance to survive this week's cut: 7% with your lineup as set, >99% with the start/sit "
-        "changes.",
+        (
+            "Chance to survive this week's cut: 7% with your lineup as set, >99% with the "
+            "start/sit changes."
+        ),
         "Projected score: 55.6 ± 0.8 as set and 65.6 ± 0.9 with the changes.",
         "4 teams are left, and the lowest score this week is cut.",
     ]
