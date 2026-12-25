@@ -205,8 +205,8 @@ def since_line(trade: Trade, roster: int) -> str | None:
 
 
 def _valued(pick: TradedPick, value: PickValue | None, names: Mapping[int, str]) -> str:
-    """A pick with its value today: the average over its round, and the least and the most
-    it can be by its place there."""
+    """A pick with its value today: the average over the places it may have, and the least and
+    the most it can be by where it falls."""
     described = describe_pick(pick, names)
     if value is None:
         return f"{described} ({NOT_VALUED})"
@@ -214,7 +214,7 @@ def _valued(pick: TradedPick, value: PickValue | None, names: Mapping[int, str])
         return f"{described}, worth {amount(value.later)} today"
     return (
         f"{described}, worth {amount(value.later)} today "
-        f"({amount(value.lowest)} to {amount(value.highest)} by its place in the round)"
+        f"({amount(value.lowest)} to {amount(value.highest)} by where it falls in the round)"
     )
 
 
@@ -421,8 +421,9 @@ def today_basis(today: Today) -> str:
     )
     if today.counts_later:
         line += (
-            " A pick still to be used is worth its value as a rookie pick, the average over its "
-            "round until its place is known."
+            " A pick still to be used is worth its value as a rookie pick: until its place is "
+            "known, the average over where it may fall, by the standings for the next draft and "
+            "over the whole round for later ones."
         )
     return line
 
