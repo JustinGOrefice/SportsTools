@@ -29,7 +29,7 @@ its picks are not rookie picks, and they are not valued either.
 """
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.models import (
@@ -262,8 +262,9 @@ class DraftStandings:
     the season before it.
 
     The draft is taken to go in the reverse of the regular season's final standings: the
-    team that finishes last picks first. Sleeper does not document how a league sets its
-    rookie draft's order, so this is what the tool assumes, and the reports say so.
+    team that finishes last picks first, and in a snake draft last in the even rounds. Sleeper
+    does not document how a league sets its rookie draft's order, so this is what the tool
+    assumes, and the reports say so.
     """
 
     # The draft's season.
@@ -271,16 +272,20 @@ class DraftStandings:
     # Each team's chance of each place in the final standings, from 1 for the best, by its
     # roster's number.
     finishes: Mapping[int, Mapping[int, float]]
+    # Whether the draft is a snake one, which turns round in the even rounds.
+    snake: bool = False
 
-    def chances(self, roster: int, teams: int) -> tuple[tuple[int, float], ...]:
-        """A team's chance of each place in the draft's rounds. Empty for a team the standings
-        do not hold, or a place outside the round."""
+    def chances(self, roster: int, teams: int, number: int = 1) -> tuple[tuple[int, float], ...]:
+        """A team's chance of each place in round `number`. Empty for a team the standings do
+        not hold, or a place outside the round."""
         found = self.finishes.get(roster, {})
-        return tuple(
-            (teams + 1 - finish, chance)
-            for finish, chance in sorted(found.items(), reverse=True)
+        turned = self.snake and number % 2 == 0
+        places = (
+            (finish if turned else teams + 1 - finish, chance)
+            for finish, chance in found.items()
             if 1 <= finish <= teams
         )
+        return tuple(sorted(places))
 
 
 @dataclass(frozen=True)
@@ -373,7 +378,7 @@ def picks_to_come(  # noqa: PLR0913 - the drafts and what Sleeper and the standi
                 place = _place(draft, column, number, len(names))
                 chances: tuple[tuple[int, float], ...] = ()
                 if place is None and standings is not None and standings.season == season:
-                    chances = standings.chances(roster, len(names))
+                    chances = standings.chances(roster, len(names), number)
                 pick = RookiePick(season, number, roster, team, holder, place, chances=chances)
                 found.append(pick)
     return tuple(found)
@@ -433,6 +438,10 @@ def league_picks(
     likely = None
     if standings is not None and not _columns(upcoming.draft):
         likely = standings(upcoming.season)
+    if likely is not None:
+        # A draft Sleeper does not list yet is taken to go as the league's latest rookie draft.
+        draft = upcoming.draft or _latest_short(drafts)
+        likely = replace(likely, snake=draft is not None and draft.type == SNAKE_DRAFT)
     picks = picks_to_come(upcoming, rounds, names, traded, made, standings=likely)
     auctions = _auctions({pick.season for pick in picks}, upcoming, drafts)
     if auctions:

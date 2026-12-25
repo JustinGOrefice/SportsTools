@@ -286,6 +286,15 @@ def test_the_standings_turn_round_into_the_draft_s_order() -> None:
     assert standings.chances(4, 3) == ()
 
 
+def test_in_a_snake_draft_the_standings_turn_round_in_the_even_rounds() -> None:
+    standings = DraftStandings(2027, {1: {4: 1.0}, 2: {1: 0.25, 2: 0.75}}, snake=True)
+
+    assert standings.chances(1, 4, 1) == ((1, 1.0),)
+    assert standings.chances(1, 4, 2) == ((4, 1.0),)
+    assert standings.chances(2, 4, 2) == ((1, 0.25), (2, 0.75))
+    assert standings.chances(2, 4, 3) == ((3, 0.75), (4, 0.25))
+
+
 def test_the_standings_place_only_the_next_draft_s_picks_whose_order_is_not_set() -> None:
     standings = DraftStandings(2027, {1: {4: 1.0}, 2: {1: 1.0}, 3: {2: 1.0}, 4: {3: 1.0}})
 
@@ -489,6 +498,22 @@ def test_the_standings_are_asked_about_the_next_draft_until_its_order_is_set(
     ordered.drafts(draft_json())
     ordered.read(dynasty(), begun=False, standings=standings)
     assert ordered.asked == []
+
+
+@pytest.mark.parametrize("listed", [True, False], ids=["its own draft", "the latest draft"])
+def test_a_snake_draft_s_even_rounds_turn_round_before_its_order_is_set(
+    everlasting: Everlasting, listed: bool
+) -> None:
+    """A draft Sleeper does not list yet goes as the league's latest rookie draft went."""
+    held = draft_json(draft_id="8", season="2025", status="complete", type="snake")
+    snake = draft_json(type="snake", draft_order=None)
+    everlasting.drafts(*([snake] if listed else []), held)
+    standings = DraftStandings(2026, {1: {4: 1.0}, 2: {3: 1.0}, 3: {2: 1.0}, 4: {1: 1.0}})
+
+    found = everlasting.read(dynasty(), begun=False, standings=standings)
+
+    owner = {pick.round: pick.chances for pick in found.held_by(1) if pick.season == 2026}
+    assert owner == {1: ((1, 1.0),), 2: ((4, 1.0),)}
 
 
 def test_a_draft_under_way_is_read_for_the_picks_it_has_used(everlasting: Everlasting) -> None:

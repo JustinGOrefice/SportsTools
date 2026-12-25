@@ -4670,7 +4670,8 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
 - **Where the next draft's picks are likely to fall** was added on 2026-12-25
   ([#271](https://github.com/JustinGOrefice/SportsTools/issues/271)). Until its order is set,
   the next draft is taken to go in the reverse of the regular season's standings, ranked as
-  `playoffs` ranks them: by record, then points scored. Sleeper doesn't document how a league
+  `playoffs` ranks them: by record, then points scored. A snake draft turns round in the even
+  rounds, and one Sleeper does not list yet goes as the league's latest rookie draft went. Sleeper doesn't document how a league
   sets its rookie draft's order, so this is an assumption, and a league that orders its draft
   another way (by its playoffs, by points or by a lottery) is not followed. Each pick counts
   every place its first team may finish in, by its chance. Once the regular season is over the

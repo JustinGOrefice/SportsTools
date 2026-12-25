@@ -1382,7 +1382,9 @@ included, each with its later value on the same scale as a player's `Later`:
   its place, as `2027 1.03`, and counts that place alone. Until then the next draft's picks
   count where they are likely to fall, taking the draft to go in the reverse of the regular
   season's standings: the worst record picks first, and teams level on record are split by
-  points scored. Sleeper doesn't document how a league sets its draft order, so that is an
+  points scored. A snake draft turns round in the even rounds, so the worst record picks last
+  there. A draft Sleeper doesn't list yet is taken to be linear or snake as the league's latest
+  rookie draft was. Sleeper doesn't document how a league sets its draft order, so that is an
   assumption. While regular-season weeks are left, the places come from playing out the rest
   of the season, as `playoffs` does. Once the regular season is over they come from its final
   standings, and a pick the standings leave one place is shown as `2027 1st (likely 1.02)`.
