@@ -1351,9 +1351,9 @@ Everlasting League (2027): Synthetic Squad
   week 1.
 - **Any other league** says that its season is over, from the week after its playoffs, because
   its rosters do not all carry over.
-- A team's [rookie picks](#rookie-picks-in-a-dynasty-league) go on counting. A player who has yet
-  to play in the NFL has no value here, so once a rookie draft is over a rookie has none until he
-  plays.
+- A team's [rookie picks](#rookie-picks-in-a-dynasty-league) go on counting. Once a rookie draft
+  is over, a rookie taken in it counts what his pick is worth until he plays. A player who has
+  yet to play in the NFL and was taken with no rookie pick has no value here.
 
 This season's value goes as the league's last week ends. The later values can move then too: that
 week's games are counted, and its opponent, betting line and injured teammates are no longer in a
@@ -1411,6 +1411,15 @@ included, each with its later value on the same scale as a player's `Later`:
   fills whole rosters and not with rookies alone.
 - The players' values, their order and the list of the league's most valuable stay as they
   were: picks are listed on their own. Waiver targets do not count them.
+- **Once the draft is over**, a rookie taken in it who has yet to play an NFL game counts, after
+  this season, what his pick was worth, and nothing this season. A rookie is a player Sleeper
+  lists in his first NFL season. `values` marks him with the
+  pick, as `New Rookie (WR, KC) [pick 2027 1.01]`, with `-` under `Seasons`, and `trade`, the
+  waiver wire's drops and the reviews count the same figure. Once he plays a game he is valued
+  from his points a game, as any other player is. The drafts counted are the league's completed
+  rookie drafts: a renewed dynasty league's drafts of ten rounds or fewer, as the
+  [draft review](#the-draft) tells them. A keeper's pick, an auction and a rookie picked up
+  as a free agent count nothing until he plays, and so does every rookie with `--seasons N`.
 
 [`trade`](#trade-analyzer) takes picks beside players, and the web app's Values and Trade tabs
 show them too. A keeper or single-season league has none.
@@ -1522,8 +1531,8 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **Between seasons** a dynasty league's trade counts only
   [the seasons to come](#between-seasons), and is worth making when it adds at least 17 points
   over them. No lineup is looked at. A team over its roster limit drops the player worth least,
-  never one with no value here, such as a rookie, and a spot the trade frees counts for
-  nothing. Without `--league` it looks for a league with something to count.
+  never one with no value here, such as a rookie picked up as a free agent, and a spot the trade
+  frees counts for nothing. Without `--league` it looks for a league with something to count.
 - **Left out.** Rookie picks count only in a dynasty league, and waiver budget that changes
   hands is not counted. Sleeper's documented API lists no proposed trades, so the trade is the
   one you name. Team defences and individual defenders have no projections, so they count in no

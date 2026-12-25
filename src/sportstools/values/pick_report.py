@@ -42,8 +42,9 @@ PICKS_CAUTION = (
 
 # Shown beside a pick, and wherever only the seasons to come count.
 PICKS_NOTE = (
-    "A player who has yet to play in the NFL has no value here, so once a rookie draft is over "
-    "a rookie has none until he plays."
+    "A player who has yet to play in the NFL has no points a game here. Once a rookie draft is "
+    "over, a rookie taken in it counts what his pick is worth until he plays, and one picked up "
+    "as a free agent counts nothing."
 )
 
 # The notes for a trade with a pick in it, and for a table of picks.
