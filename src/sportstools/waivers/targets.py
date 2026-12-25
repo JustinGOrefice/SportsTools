@@ -21,6 +21,10 @@ A target is listed only when he clearly beats the bench: the move has to add poi
 the probability that it does has to be outside the coin-flip range the start/sit calls use.
 "No move" is a normal result.
 
+In a league that cuts the lowest score each week, each week after the next cut's counts at
+the chance the team is still in then (`weights`): its gain and cover times the chance, their
+variance times its square, and the lineup points the bid is set against times it too.
+
 The targets are moves that fit on the roster together. The first is the move that adds most
 to the roster as it is. Each after it is the move that adds most with the moves above it
 made: their pickups are on the bench, their drops are gone and their open roster spots are
@@ -75,6 +79,7 @@ from sportstools.lineup.advice import (
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
 from sportstools.lineup.guillotine import CUT, lineup_in_league
 from sportstools.lineup.playoffs import FINAL_WEEK
+from sportstools.lineup.playoffs_report import chance_text
 from sportstools.lineup.report import percent
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
@@ -156,6 +161,25 @@ class WeekGain:
     # For each starter whose absence the move changes what the lineup loses, the chance that
     # he misses the week and the move then adds points.
     misses: tuple[float, ...] = ()
+    # What the week counts for: 1, or in a league that cuts a team each week, in a week after
+    # the next cut, the chance that the team is still in then.
+    weight: float = 1.0
+
+    @property
+    def counted_gain(self) -> float:
+        """What the move adds to the best lineup in the week, as the total counts it."""
+        return self.gain * self.weight
+
+    @property
+    def counted_cover(self) -> float:
+        """What the move saves in the week when a starter misses, as the total counts it."""
+        return self.cover * self.weight
+
+    @property
+    def counted_variance(self) -> float:
+        """The variance of the week's counted gain and cover: a week that counts times its
+        weight varies times its square."""
+        return self.variance * self.weight**2
 
 
 @dataclass(frozen=True)
@@ -258,7 +282,7 @@ class Target:
     @property
     def cover(self) -> float:
         """What the move saves when a starter misses a later week, which `gain` counts."""
-        return _clean(sum(week.cover for week in self.weeks))
+        return _clean(sum(week.counted_cover for week in self.weeks))
 
     @property
     def total(self) -> float:
@@ -311,6 +335,10 @@ class WaiverAdvice:
     # In a league that cuts a team each week, the week its last two teams play, when the
     # week looked at is the league's last because of it: the bid then says so.
     last_two: int | None = None
+    # What each week counts for, by week, in a league that cuts a team each week: the chance
+    # that the team is still in then, from the week of the next cut, the first given, which
+    # counts in full. A week it leaves out counts in full. None in any other league.
+    weights: Mapping[int, float] | None = None
 
 
 def has_players(lineup: TeamLineup) -> bool:
@@ -398,6 +426,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     this_week: int | None = None,
     past: Mapping[str | None, PastClaims] | None = None,
     priority: Priority | None = None,
+    weights: Mapping[int, float] | None = None,
 ) -> WaiverAdvice:
     """The free agents worth picking up for a team, best first, with a drop for each: moves
     that fit on the roster together.
@@ -417,15 +446,17 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     first week given unless it says otherwise, as for a trade whose weeks start with the
     next one. `past` gives the league's claims this season that went through, by position
     and for every position under None, and `priority` where the team stands in a league's
-    waiver order without a budget: each target carries what it is compared with. `now`
-    must carry a time zone.
+    waiver order without a budget: each target carries what it is compared with. `weights`
+    gives what each week counts for, by week, in a league that cuts a team each week: its
+    gain and cover times the weight, their variance times its square. A week it leaves out,
+    and every week without it, counts in full. `now` must carry a time zone.
     """
     if not weeks:
         raise ValueError("at least one week is needed")
     if not has_players(lineup):
         return without_players(week.week for week in weeks)
     pool = list(free_agents)
-    roster = _Roster(lineup, weeks, now, later, returns, this_week=this_week)
+    roster = _Roster(lineup, weeks, now, later, returns, this_week=this_week, weights=weights)
     trending = trending or {}
     budget = None if budget_left is None else _Budget(budget_left, rival_budget, last_run)
     targets = roster.targets(pool, open_spots, trending, budget, min(most, MAX_TARGETS))
@@ -446,6 +477,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
         pool=len(pool),
         counts_later=later is not None,
         later_cap=later_cap if later is not None else None,
+        weights=weights,
     )
 
 
@@ -458,8 +490,9 @@ def _clean(amount: float) -> float:
 
 
 def _gain(weeks: Iterable[WeekGain]) -> float:
-    """What a move adds over the weeks: to the best lineup, and when a starter misses."""
-    return _clean(sum(week.gain + week.cover for week in weeks))
+    """What a move adds over the weeks, each week at its weight: to the best lineup, and when
+    a starter misses."""
+    return _clean(sum(week.counted_gain + week.counted_cover for week in weeks))
 
 
 def _returning(week: WeekOutlooks, returns: Mapping[str, Return]) -> WeekOutlooks:
@@ -657,8 +690,9 @@ def _position_groups(starters: Iterable[LineupSlot]) -> dict[str, str]:
 
 
 def _lineup_gain(weeks: Iterable[WeekGain]) -> float:
-    """What a move adds to the best lineup over the weeks, in weeks everyone plays."""
-    return _clean(sum(week.gain for week in weeks))
+    """What a move adds to the best lineup over the weeks, in weeks everyone plays, each week
+    at its weight."""
+    return _clean(sum(week.counted_gain for week in weeks))
 
 
 def _only_cover(weeks: Iterable[WeekGain]) -> bool:
@@ -672,9 +706,17 @@ def _only_cover(weeks: Iterable[WeekGain]) -> bool:
 
 def _any_miss(weeks: Iterable[WeekGain]) -> float:
     """The chance that the move adds points in some week through a starter who misses,
-    each absence taken alone."""
+    each absence taken alone.
+
+    A week that counts for nothing, as one no team left plays in a league that cuts a team
+    each week, adds nothing whoever misses it, so its absences are left out. Any other week's
+    weight leaves its chance as it is, as a weight shared by every week leaves the chance of
+    any other move: what the move adds there still counts for something.
+    """
     none = 1.0
     for week in weeks:
+        if week.weight <= 0:
+            continue
         for chance in week.misses:
             none *= 1.0 - chance
     return 1.0 - none
@@ -691,14 +733,17 @@ def _swapped(lineup: TeamLineup, move: _Move) -> TeamLineup:
     return replace(lineup, starters=starters, bench=(*bench, LineupPlayer(move.add, move.add)))
 
 
-def _week_gain(
+def _week_gain(  # noqa: PLR0913 - the week's weight is named
     week: int,
     slots: Sequence[LineupSlot],
     before: Sequence[Candidate | None],
     after: Sequence[Candidate | None],
     move: _Move,
+    *,
+    weight: float = 1.0,
 ) -> WeekGain:
-    """What a move does in one week, from the best lineup before it and after it."""
+    """What a move does in one week, from the best lineup before it and after it, in a week
+    that counts for `weight`."""
     was = {candidate.player_id: candidate for candidate in before if candidate}
     now = {candidate.player_id: candidate for candidate in after if candidate}
     starting = [
@@ -720,6 +765,7 @@ def _week_gain(
         points=now[move.add].expected if index is not None else None,
         leaver=leaver,
         variance=_variance(_changed(before, after)),
+        weight=weight,
     )
 
 
@@ -824,9 +870,12 @@ class _Roster:
         returns: Mapping[str, Return] | None = None,
         *,
         this_week: int | None = None,
+        weights: Mapping[int, float] | None = None,
     ) -> None:
         self.lineup = lineup
         self.now = now
+        # What each week counts for, by week: in full where none is given.
+        self.weights = weights or {}
         # The week whose injury report is known: the chance of missing a game counts from
         # the week after it.
         self.this_week = weeks[0].week if this_week is None else this_week
@@ -845,6 +894,8 @@ class _Roster:
             if any(found.chances.get(week.week, 0.0) > 0 for week in weeks)
         }
         self.weeks = counted_weeks(weeks, self.returns)
+        # Each week's weight, in the order of `weeks`.
+        self.counted = [self.weights.get(week.week, 1.0) for week in self.weeks]
         # The players picked up by the moves made on this roster, who are never dropped.
         self.added: frozenset[str] = frozenset()
         self._rebase(lineup)
@@ -860,7 +911,12 @@ class _Roster:
         # Whether every week's expected loss to absences is worked out exactly.
         self.exact = all(found.shortfall is not None for found in self.absent)
         self.base = [found.full for found in self.absent]
-        self.points = sum(_total(starters) for starters in self.base)
+        # What the lineups are expected to score, each week at its weight, as the bid sets a
+        # move's gain against them: so a weight shared by every week leaves the bid as it is.
+        self.points = sum(
+            weight * _total(starters)
+            for weight, starters in zip(self.counted, self.base, strict=True)
+        )
         # What the lineup loses without each of them, and what two who miss together cost
         # beyond that.
         found = [_losses(absent) for absent in self.absent]
@@ -878,7 +934,8 @@ class _Roster:
         missing a game is counted, his own chance of missing takes his gain away. He saves
         nothing on a starter whose slots no player of his position can reach
         (`_position_groups`). So this, with `_most_together`, is never less than what `swap`
-        counts, and it costs no lineups to work out.
+        counts, and it costs no lineups to work out. Each week's bound counts times the week's
+        weight, as what `swap` counts there does, so the bound still holds.
         """
         most = 0.0
         for index, (points, week) in enumerate(zip(self._points(player_id), weeks, strict=True)):
@@ -900,7 +957,7 @@ class _Roster:
                 saved = sum(
                     self._chance_of(index, starter) * min(room, loss) for starter, loss in linked
                 )
-            most += saved - own * missed
+            most += week.weight * (saved - own * missed)
         return most + self._most_together(player_id, weeks)
 
     def _most_together(self, player_id: str, weeks: Sequence[WeekGain]) -> float:
@@ -913,12 +970,13 @@ class _Roster:
         his points over his gain: whatever he adds to the lineup without both, he adds
         at least his gain to the lineup without either. A pair whose absences meet only once
         he is on the roster costs more with him, not less, and he saves nothing on a pair
-        whose slots no player of his position can reach.
+        whose slots no player of his position can reach. Each week's bound counts times the
+        week's weight.
         """
         most = 0.0
         for index, (points, week) in enumerate(zip(self._points(player_id), weeks, strict=True)):
             room = max(points - week.gain, 0.0)
-            most += sum(
+            most += week.weight * sum(
                 self._chance_of(index, first) * self._chance_of(index, second) * min(room, extra)
                 for (first, second), extra in self.together[index].items()
                 if extra > 0 and self._linked(index, player_id, first)
@@ -973,7 +1031,9 @@ class _Roster:
         found = []
         for index, (week, before) in enumerate(zip(self.weeks, self.base, strict=True)):
             absent = self._lineups(index, lineup, cover=cover, pairs=pairs)
-            gained = _week_gain(week.week, lineup.starters, before, absent.full, move)
+            gained = _week_gain(
+                week.week, lineup.starters, before, absent.full, move, weight=self.counted[index]
+            )
             if not cover:
                 found.append(gained)
                 continue
@@ -1070,7 +1130,8 @@ class _Roster:
         return [player_id for _, player_id in found[: 2 * MAX_TARGETS]]
 
     def _droppable(self) -> list[Candidate]:
-        """The players who may be dropped, the one projected for the fewest points first.
+        """The players who may be dropped, the one projected for the fewest points first, each
+        week's points at its weight.
 
         A player picked up by a move above is not one of them.
         """
@@ -1085,7 +1146,11 @@ class _Roster:
                 continue
             status = classify(outlook, self.now)
             if status in (Status.AVAILABLE, Status.BYE):
-                valued.append((sum(self._points(member.player_id)), Candidate(outlook, status)))
+                points = self._points(member.player_id)
+                weighted = sum(
+                    weight * each for weight, each in zip(self.counted, points, strict=True)
+                )
+                valued.append((weighted, Candidate(outlook, status)))
         valued.sort(key=lambda item: (item[0], item[1].name, item[1].player_id))
         return [candidate for _, candidate in valued]
 
@@ -1237,7 +1302,7 @@ class _Roster:
             # a week a starter misses and he does better than whoever would fill in now.
             chance = _any_miss(weeks)
         else:
-            spread = math.sqrt(sum(week.variance for week in weeks))
+            spread = math.sqrt(sum(week.counted_variance for week in weeks))
             chance = chance_to_outscore(gain, spread, 0.0, 0.0)
         later = self.later.get(player_id, 0.0) - (
             self.later.get(drop.player_id, 0.0) if drop else 0.0
@@ -1323,7 +1388,7 @@ class _Roster:
         )
         if covering := outlook.covering_reason():
             reasons.append(f"Week {self.weeks[0].week}: {covering}")
-        cover = sum(week.cover for week in weeks)
+        cover = sum(week.counted_cover for week in weeks)
         if abs(cover) >= SHOWN_COVER:
             reasons.append(self._cover_reason(cover, outlook.position))
         if _only_cover(weeks):
@@ -1365,10 +1430,14 @@ class _Roster:
         more = "more" if cover > 0 else "less"
         weeks = [week.week for week in self.weeks]
         label = chances_label(self.this_week, weeks, "K" if position == "K" else None)
+        # In a league that cuts a team each week, a later week's cover counts at its weight.
+        still = " Each week counts at the chance your team is still in then."
+        weighted = still if any(weight < 1 for weight in self.counted) else ""
         return (
             f"Cover for injuries ({cover:+.1f}): with this move your bench saves "
             f"{abs(cover):.1f} points {more} over these weeks when a starter misses a game "
-            f"after this week, at the chance that one does: {label}. The total counts it."
+            f"after this week, at the chance that one does: {label}.{weighted} The total "
+            "counts it."
         )
 
     def _injury_reasons(self, player_id: str) -> list[str]:
@@ -1446,7 +1515,7 @@ def _clearly_more(moves: Sequence[Target | None], than: Sequence[Target | None])
     were apart, which they often are not, so the margin is wide.
     """
     variance = sum(
-        week.variance for move in (*moves, *than) if move is not None for week in move.weeks
+        week.counted_variance for move in (*moves, *than) if move is not None for week in move.weeks
     )
     more = _together(moves) - _together(than)
     return more > 0 and not is_coin_flip(chance_to_outscore(more, math.sqrt(variance), 0.0, 0.0))
@@ -1482,6 +1551,14 @@ def _with_reason(moves: Sequence[Target], one_at_a_time: Sequence[Target]) -> tu
 
 
 def _week_reason(week: WeekGain, drop: Candidate | None) -> str | None:
+    found = _week_change(week, drop)
+    if found is None:
+        return None
+    return f"{found}{still_in(week.weight, week.gain, week.counted_gain)}"
+
+
+def _week_change(week: WeekGain, drop: Candidate | None) -> str | None:
+    """What a move does to the lineup in a week, with the points it adds then."""
     if week.gain == 0:
         return None
     if week.slot is None:
@@ -1494,6 +1571,23 @@ def _week_reason(week: WeekGain, drop: Candidate | None) -> str | None:
     if drop is not None and week.leaver.player_id == drop.player_id:
         return f"{start}, in place of {week.leaver.name} ({week.gain:+.1f})."
     return f"{start}, and {week.leaver.name} leaves your lineup ({week.gain:+.1f})."
+
+
+def still_in(weight: float, points: float, counted: float, whose: str = "your team is") -> str:
+    """What a week's `points` count for at its `weight`, the chance that the team is still in
+    then, as " At the 81% chance your team is still in then, it counts +2.4.", or nothing
+    where the two read the same to a tenth of a point. A chance that is settled reads 0% or
+    100%, as on the playoffs page (`chance_text`), and a figure that rounds to nothing reads
+    +0.0, never -0.0."""
+    shown = _tenths(counted)
+    if shown == _tenths(points):
+        return ""
+    return f" At the {chance_text(weight)} chance {whose} still in then, it counts {shown}."
+
+
+def _tenths(amount: float) -> str:
+    """An amount to a tenth of a point, with its sign: +0.0 where it rounds to nothing."""
+    return f"{round(amount, 1) + 0.0:+.1f}"
 
 
 @dataclass(frozen=True)

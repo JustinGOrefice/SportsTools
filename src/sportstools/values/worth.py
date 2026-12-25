@@ -24,7 +24,10 @@ later weeks. A player listed questionable counts this week at his projection les
 for that status, and his later seasons go by his projection before the cut. A player on
 injured reserve, or with another status that rules him out, counts nothing in any week.
 Positions without projections, such as team defences and individual defenders, are not
-valued, and their slots are left out of the count.
+valued, and their slots are left out of the count. In a league that cuts the lowest score
+each week, each week after the next cut's counts at the chance your team is still in then,
+every player's and the replacement players' alike, so a value is what a player is worth to
+your team.
 
 In a dynasty league a player is also worth what he is expected to add in the seasons after
 this one, for as long as he is projected to play. With the age curve at his position
@@ -162,6 +165,10 @@ class LeagueValues:
     rates: Mapping[str, Replacement] = field(default_factory=dict)
     # Whether `teams` counts only the teams left, in a league that cuts a team each week.
     teams_left: bool = False
+    # What each week counts for, by week, in a league that cuts a team each week: the chance
+    # that your team is still in then, from the week of the next cut, the first given, which
+    # counts in full. A week it leaves out counts in full. None in any other league.
+    weights: Mapping[int, float] | None = None
 
     def get(self, player_id: str) -> PlayerValue | None:
         return next((value for value in self.values if value.player_id == player_id), None)
@@ -200,29 +207,43 @@ def _expected(outlook: PlayerOutlook | None) -> float | None:
     return 0.0 if is_ruled_out(outlook) else outlook.points
 
 
-def season_points(weeks: Sequence[Mapping[str, PlayerOutlook]]) -> dict[str, SeasonPoints]:
+def season_points(
+    weeks: Sequence[Mapping[str, PlayerOutlook]], weights: Sequence[float] | None = None
+) -> dict[str, SeasonPoints]:
     """What each player is expected to score over the weeks.
 
     `weeks` holds each week's outlooks, the current week first, as `Projector.outlooks`
     gives them. The later weeks are read without the statuses that only cover this week.
-    A player with no projection in any week is left out.
+    A player with no projection in any week is left out. `weights` gives what each week
+    counts for, in the order of `weeks`, as in a league that cuts a team each week: each
+    week's expected points count times its weight. His rate, and how many weeks he plays,
+    are his own whatever the weights.
     """
     if not weeks:
         return {}
     first, *later = weeks
     readings = [first, *(healed(week) for week in later)]
+    # One weight for each week: `zip` refuses any other count.
+    counted = list(weights) if weights is not None else [1.0] * len(readings)
     totals = {}
     for player_id in first:
-        found = [week[player_id] for week in readings if player_id in week]
+        found = [
+            (weight, week[player_id])
+            for weight, week in zip(counted, readings, strict=True)
+            if player_id in week
+        ]
         # The rate goes by his projection before any cut for being listed questionable.
         projected = [
-            item.points + item.questionable_cut for item in found if item.points is not None
+            item.points + item.questionable_cut for _, item in found if item.points is not None
         ]
         if not projected:
             continue
-        played = [points for item in found if (points := _expected(item))]
+        played = [(weight, points) for weight, item in found if (points := _expected(item))]
         totals[player_id] = SeasonPoints(
-            first[player_id], sum(played), len(played), sum(projected) / len(projected)
+            first[player_id],
+            sum(weight * points for weight, points in played),
+            len(played),
+            sum(projected) / len(projected),
         )
     return totals
 
@@ -302,12 +323,14 @@ def _by_position(
     return by_position
 
 
-def league_values(
+def league_values(  # noqa: PLR0913 - the weights are named
     slots: Sequence[str],
     teams: int,
     weeks: Sequence[int],
     outlooks: Sequence[Mapping[str, PlayerOutlook]],
     later: Later | None = None,
+    *,
+    weights: Mapping[int, float] | None = None,
 ) -> LeagueValues:
     """Each player's value for the rest of the season in a league, and after it if
     `later` is given.
@@ -315,8 +338,12 @@ def league_values(
     `slots` are the league's starting slots and `teams` its number of teams. `outlooks`
     holds each of `weeks`' outlooks for every player to value, and for the players the
     replacement level is found among: a whole league's worth, free agents included.
+    `weights` gives what each week counts for, by week, in a league that cuts a team each
+    week: every player's points then count times the weight, as what he is worth to your
+    team, and so do the replacement players'. A week it leaves out counts in full.
     """
-    totals = season_points(outlooks).values()
+    counted = [weights.get(week, 1.0) for week in weeks] if weights else None
+    totals = season_points(outlooks, counted).values()
     replacements = replacement_levels(
         slots, teams, _by_position(totals, _startable(slots), lambda item: item.points)
     )
@@ -335,7 +362,14 @@ def league_values(
     cap = later.cap if later is not None else None
     ranked = tuple(sorted(values, key=_best_first))
     return LeagueValues(
-        tuple(weeks), teams, ranked, replacements, later is not None, cap, rates=rates
+        tuple(weeks),
+        teams,
+        ranked,
+        replacements,
+        later is not None,
+        cap,
+        rates=rates,
+        weights=weights or None,
     )
 
 

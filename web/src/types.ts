@@ -141,6 +141,8 @@ export interface Waivers {
   intro: string;
   targets: Target[];
   no_move: string | null;
+  /** What the targets leave out, or count, in a keeper or dynasty league, or in a league that
+   * cuts a team each week how its later weeks count. */
   keeper_note: string | null;
   watched: Watched[];
 }
@@ -185,7 +187,8 @@ export interface TradeSide {
 
 /** A trade's worth to both teams in it, as `sportstools trade` prints it. */
 export interface Trade {
-  /** Who the trade is with and over which weeks, and who changes hands. */
+  /** Who the trade is with and over which weeks, who changes hands, and in a league that cuts
+   * a team each week how each team's later weeks count. */
   lead: string[];
   /** Whether it is worth making for you, and why. */
   verdict: string;
@@ -235,7 +238,8 @@ export interface RookiePicks {
 /** A league's player values, as `sportstools values` lists them. */
 export interface Values {
   /** Which weeks and seasons they cover and how many teams the league has, then the
-   * replacement player at each position. */
+   * replacement player at each position, and in a league that cuts a team each week how its
+   * later weeks count. */
   lead: string[];
   yours_title: string;
   /** Your players that have a value. */

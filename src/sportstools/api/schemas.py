@@ -220,7 +220,8 @@ class WaiversOut(Schema):
     targets: list[TargetOut]
     # Why there are no targets. None when there are some.
     no_move: str | None
-    # What the targets leave out, or count, in a keeper or dynasty league. None elsewhere.
+    # What the targets leave out, or count, in a keeper or dynasty league, or in a league that
+    # cuts a team each week how its later weeks count. None elsewhere.
     keeper_note: str | None
     # The most-added free agents the projections do not rate. Sleeper is credited in `notes`.
     watched: list[WatchedOut]
@@ -415,7 +416,8 @@ class TradeSideOut(Schema):
 class TradeOut(Schema):
     """A trade's worth to both teams in it, as `sportstools trade` prints it."""
 
-    # Who the trade is with and over which weeks, and who changes hands.
+    # Who the trade is with and over which weeks, who changes hands, and in a league that cuts
+    # a team each week how each team's later weeks count.
     lead: list[str]
     # Whether the trade is worth making for you, and why.
     verdict: str
@@ -470,7 +472,8 @@ class ValuesOut(Schema):
     """A league's player values, as `sportstools values` lists them."""
 
     # Which weeks and seasons the values cover and how many teams the league has, then the
-    # replacement player at each position.
+    # replacement player at each position, and in a league that cuts a team each week how its
+    # later weeks count.
     lead: list[str]
     # Your players that have a value, and how many have none: None when all have one.
     yours_title: str
@@ -834,7 +837,7 @@ def values_out(team: TeamValues, top: int) -> ValuesOut | None:
     yours_header, yours_rows = values_report.yours_table(team, values)
     best_header, best_rows = values_report.best_table(team, values, top)
     return ValuesOut(
-        lead=[values_report.covers_line(values), values_report.replacement_line(values)],
+        lead=values_report.lead_lines(values),
         yours_title=values_report.YOURS_TITLE,
         yours=TableOut(header=yours_header, rows=yours_rows),
         unvalued=values_report.unvalued_line(team, values),

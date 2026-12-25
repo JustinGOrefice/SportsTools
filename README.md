@@ -147,8 +147,8 @@ by `last_chopped_leg`. How each part is built is Claude's choice, as the owner l
 tool counts the weeks the league has left, lifts the bid cap in its last week, says when
 your team has been cut, gives the chance to survive this week's cut in place of the
 chance to win a matchup, and gives the chance to be the last team left in place of the
-chance to win the title. It counts each later week of a pickup, a player or a trade in full,
-as if your team were sure to be in the league then.
+chance to win the title. It counts each later week of a pickup, a player or a trade at the
+chance the team is still in the league then.
 
 - **The weeks left.** Sleeper's documentation does not say how many teams such a league
   cuts each week, or from which week, so one team is taken to be cut each week. While the
@@ -188,6 +188,31 @@ as if your team were sure to be in the league then.
   budget is taken to start again each season, so the bid is not held to half of what you
   have left." `values` sets the replacement level for a lineup for each team left, and
   says so: "with the 3 teams left".
+- **Each later week at the chance to still be in.** The week of the next cut counts in
+  full, since every team left plays it, and each week after it at the team's chance to
+  still be in the league then, from the same runs that give the chance to be the last team
+  left in `playoffs`. A week's points count times that chance, and their variance times its
+  square, so a pickup who adds 2.0 points in a week your team is 40% to be in counts 0.8
+  there. `waivers` and `values` count your team's chances, for other teams' players and
+  free agents too, so a value is what a player is worth to you, and a trade counts each
+  team's own. The lineup points a bid is set against count the same way, so a chance shared
+  by every week leaves the bid as it is. Each week's reason gives what it counts for, where
+  that reads differently to a tenth of a point: "Week 16: starts at RB for a projected 5.4
+  points, and Rush Carrier leaves your lineup (+0.4). At the 7% chance your team is still in
+  then, it counts +0.0." A line on cover for injuries adds "Each week counts at the chance
+  your team is still in then." The targets end with how the weeks count: "This league cuts the
+  lowest score each week, so each week after week 15 counts at the chance your team is still
+  in then: 81% in week 16 and 63% in week 17.", with a range from the first week to the last
+  past three weeks. `values` adds "Every player counts at your team's chance, so a value is
+  what he is worth to you.", and a trade gives both teams' chances: "Each week after week 15
+  counts at each team's chance to still be in then: yours from 82% in week 16 to 61% in week
+  17, Rival Manager's from 70% to 40%. A trade's own effect on either team's chance to
+  survive is not counted." Nor is a pickup's. Every week counts in full in a best-ball
+  league, which `playoffs` gives no chances for, in the week the last two teams play, and
+  while Sleeper has yet to make a cut whose week is over. A week the count runs past the week
+  the last two play, as after a week with two cuts, counts nothing. On an 18-team league in
+  week 1, `waivers` takes about 4.3 seconds against 3.2 without the chances. All of this is
+  Claude's choice.
 - **Matchups and playoffs.** Sleeper may still pair the teams each week, but what counts is
   not having the week's lowest score. `matchups` gives the chance to survive this week's
   cut in place of the chance to win a game against one team, with the chance of each team
@@ -1359,7 +1384,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   last week of the league's playoffs. That week comes from the league's settings: week 17
   in most leagues, 16 in one whose four-team playoffs start in week 15, and 18 in one whose
   final lasts two weeks. Where the settings do not say, it is week 17. In a
-  [guillotine league](#guillotine-leagues) it is the week its last two teams play. The sum
+  [guillotine league](#guillotine-leagues) it is the week its last two teams play, and each
+  week after the next cut's counts at the chance your team is still in then. The sum
   covers this week and the rest of the season, favours your weakest positions, because a
   pickup there takes a slot from your weakest starter, and counts byes on both sides. A free
   agent who would only sit on your bench adds nothing.
@@ -1606,7 +1632,9 @@ Synthetic League (2026): Synthetic Squad
   the bar at quarterback as far as quarterbacks win it.
 - **Each league's own** scoring, starting slots and number of teams go in, so a player can
   be worth more in one league than another. In a [guillotine league](#guillotine-leagues) in
-  play only the teams left fill their lineups, so the bar falls as teams are cut.
+  play only the teams left fill their lineups, so the bar falls as teams are cut, and each
+  week after the next cut's counts at the chance your team is still in then, for every
+  player and the replacement player alike, so a value is what a player is worth to you.
 - **Plays** is how many of the weeks he is expected to play. A week on a bye, or ruled out
   this week as out or doubtful, counts nothing, and he counts in full in the later weeks.
   Injured reserve and the other statuses that rule a player out count nothing in any week.
@@ -1893,7 +1921,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   to the last week of the league's playoffs, as a waiver pickup's are. Each week's lineup
   is the one the start/sit engine would set, so a player at a team's weakest position adds
   the most, and byes and injuries count week by week. Each team is set against its own
-  roster, so one trade can help both teams.
+  roster, so one trade can help both teams. In a [guillotine league](#guillotine-leagues)
+  each team's weeks after the next cut's count at its own chance to still be in then.
 - **Cover for injuries.** In each week after this one, each quarterback, running back,
   receiver and tight end in a team's lineup has a chance of missing his game, the same
   chance `sportstools waivers` counts: 5.5% a week ahead, rising to about 1 in 4 three
@@ -1922,7 +1951,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   his points this week go to is not known here.
 - **Value** is each player's value above a replacement player, from `sportstools values`:
   what he is worth to any team in the league, whatever its roster. The points above are
-  what the players are worth to these two teams, which is why the two can differ.
+  what the players are worth to these two teams, which is why the two can differ. In a
+  [guillotine league](#guillotine-leagues) a value counts your team's chance to still be in
+  each week, as `values` does, so it is what he is worth to your team, and the notes say so.
 - **In a dynasty league** the trade also counts what the players and any rookie picks are
   worth after this season: those got and picked up, less those given and dropped. The values
   gain `Later`

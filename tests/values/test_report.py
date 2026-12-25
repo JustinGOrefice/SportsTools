@@ -22,10 +22,13 @@ from sportstools.values.report import (
     estimates_note,
     kept_line,
     later_note,
+    lead_lines,
     notes_for,
     render_text,
+    replacement_line,
     seasons_label,
     unvalued_line,
+    weights_line,
 )
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue, Replacement
 from tests.lineup.builders import player, team_lineup
@@ -218,3 +221,20 @@ def test_the_page_of_leagues_says_what_a_dynasty_league_counts() -> None:
         "With no week of 2026 left, a dynasty league's values and trades count the seasons from "
         "2027 on:"
     )
+
+
+def test_a_league_that_cuts_a_team_each_week_says_its_values_count_at_your_chance() -> None:
+    plain = in_season()
+    weighted = replace(plain, weights={15: 1.0, 16: 0.72, 17: 0.4})
+    line = (
+        "This league cuts the lowest score each week, so each week after week 15 counts at the "
+        "chance your team is still in then: 72% in week 16 and 40% in week 17. Every player "
+        "counts at your team's chance, so a value is what he is worth to you."
+    )
+
+    assert weights_line(plain) is None
+    assert lead_lines(plain) == [covers_line(plain), replacement_line(plain)]
+    assert weights_line(weighted) == line
+    assert lead_lines(weighted) == [covers_line(weighted), replacement_line(weighted), line]
+    text = render_text(ValuesReport(2026, 15, [team(weighted)]))
+    assert f"  {replacement_line(weighted)}\n  {line}\n" in text

@@ -27,12 +27,14 @@ season (`race.py`), with one team cut each week. The chance to survive the first
 weeks' cuts is the exact one. A later chance is that chance times the share of the runs in
 which the team survives the first cut that keep it in until then, so it never says more than
 the exact chance does, and with two teams left the chance to be the last is the exact one.
+Those chances are also what a team's later weeks count at, as the waiver, value and trade
+engines weigh them (`week_weights`).
 """
 
 import itertools
 import math
 import random
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
@@ -391,6 +393,22 @@ def survival_odds(
     last = {team: _still_in(counts[team], first[team], len(played)) for team in teams}
     one_left = len(played) >= len(teams) - 1
     return Survival(played, dict(first), alive, last if one_left else None)
+
+
+def week_weights(survival: Survival, team: int, weeks: Iterable[int] = ()) -> dict[int, float]:
+    """How much each week played out counts for `team`, by week: in full in the first, which
+    every team left plays, and each week after it at the team's chance to still be in then.
+    Each of `weeks` after the last played out counts nothing, as the league is over by then.
+
+    A pickup's, a player's or a trade's points in a week count times the week's weight, as
+    what they are expected to be worth to the team: nothing in a week it has been cut by. A
+    week before the first, as the week whose cut Sleeper has made before its own week moves
+    on, is not among them, and counts in full.
+    """
+    chances = survival.alive[team]
+    over = {week: 0.0 for week in weeks if week > survival.weeks[-1]}
+    # The chance to be in the first week is 1, as `survival_odds` gives it.
+    return {week: chances[week] for week in survival.weeks} | over
 
 
 def _still_in(counts: Sequence[int], first: float, index: int) -> float:

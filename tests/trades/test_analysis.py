@@ -1,11 +1,13 @@
 """Trades between two made-up teams. Nothing here is real league data."""
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
+from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
 from sportstools.sleeper.models import League, Player
@@ -13,6 +15,7 @@ from sportstools.trades.analysis import (
     LATER_MARGIN,
     Limits,
     Trade,
+    TradeAnalysis,
     TradeError,
     Verdict,
     analyze_trade,
@@ -24,6 +27,7 @@ from sportstools.trades.analysis import (
 )
 from sportstools.values.picks import PickValue, RookiePick
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue
+from sportstools.waivers.cover import miss_chance
 from sportstools.waivers.targets import WeekOutlooks, lineups_without, week_cover
 from tests.lineup.builders import AFTER, BEFORE, player, team_lineup
 
@@ -1008,3 +1012,134 @@ def test_a_freed_spot_s_pickup_counts_cover_from_this_week_s_injury_report() -> 
     # it counts: he starts at the flex, and nobody would fill in for him.
     assert week.week == WEEK + 1
     assert week.cover == pytest.approx(-0.055 * 8.0)
+
+
+# In a league that cuts a team each week, each team's weeks after the next cut's count at its
+# own chance to still be in then, which `analyze_trade` takes by week as `weights`.
+
+Weights = tuple[Mapping[int, float], Mapping[int, float]]
+
+
+def on_a_bye(outlook: PlayerOutlook) -> PlayerOutlook:
+    """The player in a week his team does not play, as the projector describes him."""
+    return replace(outlook, points=None, spread=None, kickoff=None, games=0, bye=True)
+
+
+def test_each_team_s_weeks_count_at_its_own_weights() -> None:
+    outlooks = weeks(EVERYONE, [later_week(item) for item in EVERYONE])
+
+    def analysis(weights: Weights | None = None) -> TradeAnalysis:
+        return analyze_trade(
+            ours(),
+            theirs(),
+            Trade(("Spare Wide",), ("Good Back",)),
+            outlooks,
+            BEFORE,
+            values=valued(*EVERYONE),
+            limits=ROOMY,
+            weights=weights,
+        )
+
+    plain, weighted = analysis(), analysis(({16: 0.5}, {16: 0.25}))
+
+    assert weighted.weights == ({16: 0.5}, {16: 0.25})
+    for side, whole, weight in (
+        (weighted.yours, plain.yours, 0.5),
+        (weighted.theirs, plain.theirs, 0.25),
+    ):
+        first, later = whole.weeks
+        assert later.gain != 0
+        assert [week.weight for week in side.weeks] == [1.0, weight]
+        assert side.gain == pytest.approx(
+            first.gain + first.cover + weight * (later.gain + later.cover)
+        )
+        assert side.cover == pytest.approx(weight * later.cover)
+        spread = math.sqrt(first.variance + weight**2 * later.variance)
+        assert side.chance == pytest.approx(chance_to_outscore(side.gain, spread, 0.0, 0.0))
+
+
+def test_a_team_over_its_roster_limit_drops_the_player_who_costs_least_at_its_weights() -> None:
+    """Week 15 the starting defense is on a bye and the backup defense starts, and week 16 the
+    starting kicker is and the backup kicker does. Dropping the backup defense costs 5 in week
+    15, and the backup kicker about 6 in week 16, less his own chance of missing it."""
+    defense, spare_defense = player("Top Defense", "DEF", 12.0), player("Spare Defense", "DEF", 5.0)
+    kicker, spare_kicker = player("Top Kicker", "K", 12.0), player("Spare Kicker", "K", 6.0)
+    end = player("Spare End", "TE", 4.0)
+    ends = [player("Their End", "TE", 3.0), player("Other End", "TE", 2.0)]
+    lineup = team_lineup([("DEF", defense), ("K", kicker)], [spare_defense, spare_kicker, end])
+    first = [on_a_bye(defense), kicker, spare_defense, spare_kicker, end, *ends]
+    second = [later_week(item) for item in (defense, spare_defense, spare_kicker, end, *ends)]
+    outlooks = weeks(first, [*second, on_a_bye(later_week(kicker))])
+
+    def drops(weights: Weights | None = None) -> list[PlayerOutlook]:
+        analysis = analyze_trade(
+            lineup,
+            theirs([BACKUP_RB, *ends]),
+            Trade(("Spare End",), ("Their End", "Other End")),
+            outlooks,
+            BEFORE,
+            values=valued(defense, kicker, spare_defense, spare_kicker, end, *ends),
+            limits=Limits(roster=held(lineup)),
+            weights=weights,
+        )
+        found = analysis.yours.drops
+        assert len(found) == 1
+        if weights is not None:
+            assert found[0].cost == pytest.approx(0.5 * 6.0 * (1 - miss_chance(1, "K")))
+        return [drop.outlook for drop in found]
+
+    assert drops() == [spare_defense]
+    assert drops(({16: 0.5}, {})) == [spare_kicker]
+
+
+def test_among_drops_who_cost_nothing_the_one_with_the_fewest_points_at_its_weights_goes() -> None:
+    # A defense always plays, so neither bench defense covers for the starter. Able is
+    # projected for 7 over the two weeks and Depth for 6, but at a fifth of week 16 Able
+    # counts 2.2 and Depth 3.6.
+    defense = player("Top Defense", "DEF", 8.0)
+    able, depth = player("Able", "DEF", 1.0), player("Depth", "DEF", 3.0)
+    end = player("Spare End", "TE", 4.0)
+    ends = [player("Their End", "TE", 3.0), player("Other End", "TE", 2.0)]
+    lineup = team_lineup([("DEF", defense)], [able, depth, end])
+    first = [defense, able, depth, end, *ends]
+    second = [later_week(item) for item in first]
+    second[1] = replace(second[1], points=6.0)
+
+    def drops(weights: Weights | None = None) -> list[PlayerOutlook]:
+        analysis = analyze_trade(
+            lineup,
+            theirs([BACKUP_RB, *ends]),
+            Trade(("Spare End",), ("Their End", "Other End")),
+            weeks(first, second),
+            BEFORE,
+            values=valued(*first),
+            limits=Limits(roster=held(lineup)),
+            weights=weights,
+        )
+        return [drop.outlook for drop in analysis.yours.drops]
+
+    assert drops() == [depth]
+    assert drops(({16: 0.2}, {})) == [able]
+
+
+def test_a_spot_the_trade_frees_goes_to_a_pickup_counted_at_the_team_s_weights() -> None:
+    lineup = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", SPARE_WR)])
+    wire = player("Wire Wide", "WR", 8.0)
+    first = [*EVERYONE, wire]
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Weak Back", "Spare Wide"), ("Good Back",)),
+        weeks(first, [later_week(item) for item in first]),
+        BEFORE,
+        values=valued(*first),
+        limits=Limits(roster=held(lineup)),
+        free_agents=["Wire Wide"],
+        weights=({16: 0.5}, {}),
+    )
+
+    (pickup,) = analysis.yours.adds
+    assert [week.weight for week in pickup.weeks] == [1.0, 0.5]
+    this, later = pickup.weeks
+    assert pickup.gain == pytest.approx(this.gain + this.cover + 0.5 * (later.gain + later.cover))

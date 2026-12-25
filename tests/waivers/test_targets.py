@@ -14,12 +14,14 @@ from sportstools.waivers.targets import (
     MAX_TARGETS,
     MAX_WATCHED,
     NO_PLAYERS,
+    SHOWN_COVER,
     STASH_MARGIN,
     Bid,
     PastClaims,
     Priority,
     Target,
     WaiverAdvice,
+    WeekGain,
     WeekOutlooks,
     expected_loss,
     find_targets,
@@ -27,6 +29,7 @@ from sportstools.waivers.targets import (
     horizon,
     lineups_without,
     past_for,
+    still_in,
     suggested_bid,
     week_cover,
 )
@@ -1623,3 +1626,299 @@ def test_a_position_with_too_few_claims_is_compared_with_every_position() -> Non
     assert past_for("RB", {"RB": few}, budget=True) is None
     assert past_for("TE", {None: replace(every, contested=4)}, budget=True) is None
     assert few.beaten(2) == 1
+
+
+# In a league that cuts a team each week, each week after the next cut's counts at the chance
+# that the team is still in then, which `find_targets` takes by week as `weights`.
+
+
+def three_weeks_of_wire() -> tuple[TeamLineup, list[WeekOutlooks]]:
+    """A team whose receiver a free agent beats by 3 points in each of three weeks, with room
+    for him, so that the receiver he sends to the bench fills in for him in a later week he
+    misses."""
+    passer, starter = player("Passer", "QB", 27.0), player("Starter", "WR", 12.0)
+    wire = player("Wire", "WR", 15.0)
+    each = [passer, starter, wire]
+    return team_lineup([("QB", passer), ("WR", starter)]), weeks(each, each, each)
+
+
+def test_a_weight_every_week_shares_scales_gain_and_cover_and_keeps_chance_and_bid() -> None:
+    lineup, outlooks = three_weeks_of_wire()
+
+    def advice(weights: dict[int, float] | None = None) -> WaiverAdvice:
+        return find_targets(
+            lineup, ["Wire"], outlooks, BEFORE, open_spots=1, budget_left=63, weights=weights
+        )
+
+    whole, half = advice(), advice({15: 0.5, 16: 0.5, 17: 0.5})
+
+    assert targets(half) == targets(whole) == [("Wire", None)]
+    full, target = whole.targets[0], half.targets[0]
+    # Starter on the bench fills in when Wire misses week 16 or 17, which saves more than
+    # Starter's own absences cost now: worth something as cover.
+    assert full.cover > 2 * SHOWN_COVER
+    assert target.gain == pytest.approx(full.gain / 2)
+    assert target.cover == pytest.approx(full.cover / 2)
+    # The gain and its spread shrink alike, and so do the gain and the lineup's points the bid
+    # sets it against.
+    assert target.chance == pytest.approx(full.chance)
+    assert target.bid == full.bid
+    assert full.bid is not None
+    assert full.bid.amount > 1
+    assert [week.gain for week in target.weeks] == [week.gain for week in full.weeks]
+    assert [week.counted_gain for week in target.weeks] == pytest.approx([1.5, 1.5, 1.5])
+    assert [week.counted_variance for week in target.weeks] == pytest.approx(
+        [week.variance / 4 for week in full.weeks]
+    )
+    assert (half.weights, whole.weights) == ({15: 0.5, 16: 0.5, 17: 0.5}, None)
+
+
+def test_a_week_that_counts_for_nothing_adds_nothing() -> None:
+    lineup, outlooks = three_weeks_of_wire()
+
+    two = find_targets(lineup, ["Wire"], outlooks[:2], BEFORE, open_spots=1)
+    three = find_targets(lineup, ["Wire"], outlooks, BEFORE, open_spots=1, weights={17: 0.0})
+
+    target = three.targets[0]
+    # Week 17's gain and cover count for nothing, and nor does its variance.
+    assert target.gain == pytest.approx(two.targets[0].gain)
+    assert target.chance == pytest.approx(two.targets[0].chance)
+    assert [week.counted_gain for week in target.weeks] == pytest.approx([3.0, 3.0, 0.0])
+    assert target.weeks[2].cover > 0
+    assert target.reasons[2] == (
+        "Week 17: starts at WR for a projected 15.0 points, and Starter leaves your lineup "
+        "(+3.0). At the 0% chance your team is still in then, it counts +0.0."
+    )
+
+
+def test_a_pickup_who_would_only_sit_adds_nothing_through_a_week_that_counts_nothing() -> None:
+    """`test_a_pickup_who_would_only_sit_is_worth_his_cover_for_a_starter_who_misses`'s team,
+    with week 17 counting nothing, as a week no team left plays: Starter missing it adds
+    nothing, so the chance that the move adds points is week 16's alone."""
+    starter, spare = player("Starter", "RB", 10.0), player("Spare", "RB", 6.0)
+    each = [starter, spare]
+
+    def chance(weights: dict[int, float]) -> float:
+        advice = find_targets(
+            one_back_team(starter),
+            ["Spare"],
+            weeks(each, each, each),
+            BEFORE,
+            open_spots=1,
+            weights=weights,
+        )
+        assert targets(advice) == [("Spare", None)]
+        return advice.targets[0].chance
+
+    beats = chance_to_outscore(6.0, 5.0, 0.0, 0.0)
+    assert chance({17: 0.0}) == pytest.approx(0.055 * beats)
+    # A week that counts for something still counts its chance in full.
+    assert chance({16: 0.5, 17: 0.2}) == pytest.approx(
+        1 - (1 - 0.055 * beats) * (1 - 0.087 * beats)
+    )
+
+
+def test_a_free_agent_who_adds_only_in_a_week_that_counts_nothing_is_not_a_target() -> None:
+    starter, scrub = player("Starter", "WR", 12.0), player("Scrub", "WR", 1.0)
+    cover = player("Cover", "WR", 10.0)
+    outlooks = weeks([starter, scrub, cover], [bye(starter), next_week(scrub), next_week(cover)])
+    lineup = one_receiver_team(starter, [scrub])
+
+    found = find_targets(lineup, ["Cover"], outlooks, BEFORE, weights={16: 0.0})
+
+    # He fills in for Starter's bye in week 16, as `test_a_free_agent_covers_a_starter_s_bye`
+    # has it, but the team is taken to be out by then.
+    assert found.targets == ()
+
+
+def test_each_week_s_reason_gives_what_it_counts_for_and_they_add_up_to_the_total() -> None:
+    lineup, outlooks = three_weeks_of_wire()
+
+    advice = find_targets(
+        lineup, ["Wire"], outlooks, BEFORE, open_spots=1, weights={15: 1.0, 16: 0.8, 17: 0.5}
+    )
+
+    target = advice.targets[0]
+    covers = [week.cover for week in target.weeks]
+    assert target.cover == pytest.approx(0.8 * covers[1] + 0.5 * covers[2])
+    assert target.gain == pytest.approx(3.0 + 2.4 + 1.5 + target.cover)
+    starts = "starts at WR for a projected 15.0 points, and Starter leaves your lineup (+3.0)."
+    assert target.reasons[:4] == (
+        f"Week 15: {starts}",
+        f"Week 16: {starts} At the 80% chance your team is still in then, it counts +2.4.",
+        f"Week 17: {starts} At the 50% chance your team is still in then, it counts +1.5.",
+        "You have an open roster spot, so nobody has to be dropped.",
+    )
+    assert target.reasons[4].startswith(f"Cover for injuries ({target.cover:+.1f}): ")
+
+
+def test_a_week_s_reason_leaves_out_a_weight_that_changes_nothing_to_a_tenth() -> None:
+    assert still_in(0.999, 3.0, 2.997) == ""
+    # A settled chance reads as the playoffs page gives it, and a near one as it hedges it.
+    assert still_in(0.0, 3.0, 0.0) == (
+        " At the 0% chance your team is still in then, it counts +0.0."
+    )
+    assert still_in(0.001, 3.0, 0.003) == (
+        " At the <1% chance your team is still in then, it counts +0.0."
+    )
+
+
+def test_a_loss_that_counts_for_less_than_a_twentieth_of_a_point_reads_as_nothing() -> None:
+    # A week that loses 0.4 points counts 0.03 of them at a 7% chance: +0.0, never -0.0.
+    assert still_in(0.07, -0.4, -0.4 * 0.07, "their team is") == (
+        " At the 7% chance their team is still in then, it counts +0.0."
+    )
+    # A loss that reads as nothing either way says nothing more.
+    assert still_in(0.5, -0.04, -0.02) == ""
+    assert still_in(0.4, -5.0, -2.0, "their team is") == (
+        " At the 40% chance their team is still in then, it counts -2.0."
+    )
+
+
+def test_the_bounds_on_a_move_s_cover_shrink_with_the_weights_and_still_hold() -> None:
+    """The search passes over a free agent whose most possible worth as cover cannot reach
+    the moves found. That most counts each week at its weight, as his cover does."""
+    runner, receiver = player("Runner", "RB", 10.0), player("Receiver", "WR", 10.0)
+    backs = [player("Back One", "RB", 5.0), player("Back Two", "RB", 6.0)]
+    free = [player("Spare Back", "RB", 7.0), player("Spare Wide", "WR", 9.0)]
+    each = [runner, receiver, *backs, *free]
+    lineup = team_lineup([("RB", runner), ("WR", receiver), ("FLEX", backs[0])], backs[1:])
+    outlooks = weeks(each, each, each)
+    uniform = {15: 0.3, 16: 0.3, 17: 0.3}
+
+    def roster(weights: dict[int, float] | None) -> targets_module._Roster:
+        return targets_module._Roster(lineup, outlooks, BEFORE, None, weights=weights)
+
+    plain, weighted = roster(None), roster({16: 0.6, 17: 0.2})
+    shared = roster(uniform)
+    for found in free:
+        player_id = found.player_id
+        alone = weighted.swap(player_id, None, cover=False)
+        one_at_a_time = weighted.swap(player_id, None, pairs=False)
+        full = targets_module._gain(weighted.swap(player_id, None))
+        bound = targets_module._gain(alone) + weighted._most_cover(player_id, alone)
+        reach = targets_module._gain(one_at_a_time) + weighted._most_together(
+            player_id, one_at_a_time
+        )
+        assert full <= bound + 1e-9
+        assert full <= reach + 1e-9
+        # With one weight for every week, the bounds are the unweighted ones times it.
+        unweighted = plain.swap(player_id, None, cover=False)
+        scaled = shared.swap(player_id, None, cover=False)
+        most = plain._most_cover(player_id, unweighted)
+        assert most > 0
+        assert shared._most_cover(player_id, scaled) == pytest.approx(0.3 * most)
+        each_alone = plain.swap(player_id, None, pairs=False)
+        together = plain._most_together(player_id, each_alone)
+        scaled_alone = shared.swap(player_id, None, pairs=False)
+        assert shared._most_together(player_id, scaled_alone) == pytest.approx(0.3 * together)
+
+
+def test_the_bound_on_what_a_pickup_saves_on_two_absences_shrinks_with_the_weights() -> None:
+    """`test_where_the_flex_slots_overlap_a_pickup_s_cover_counts_two_at_a_time`'s team, where
+    Spare saves something when two players miss the same week."""
+    runner, end = player("Runner", "RB", 10.0), player("End", "TE", 10.0)
+    wide, spare = player("Wide", "WR", 5.0), player("Spare", "WR", 4.0)
+    each = [runner, end, wide, spare]
+    lineup = team_lineup([("WRRB_FLEX", runner), ("REC_FLEX", end)], [wide])
+    outlooks = weeks(each, each, each)
+
+    def bound(weights: dict[int, float] | None) -> float:
+        roster = targets_module._Roster(lineup, outlooks, BEFORE, None, weights=weights)
+        return roster._most_together("Spare", roster.swap("Spare", None, pairs=False))
+
+    plain = bound(None)
+    assert plain > 0
+    assert bound({15: 0.3, 16: 0.3, 17: 0.3}) == pytest.approx(0.3 * plain)
+
+
+def test_moves_clearly_add_more_by_the_spread_of_what_they_count() -> None:
+    """A move that adds 10 points in a week, with a spread of 10, counted at a tenth: it adds
+    1.0 with a spread of 1.0, which is as clear as 10 with 10."""
+
+    def move(weight: float) -> Target:
+        week = WeekGain(16, 10.0, "WR", 10.0, None, 100.0, weight=weight)
+        found = player("Wire", "WR", 10.0)
+        return Target(found, None, week.counted_gain, 0.84, (week,), None, None, ())
+
+    assert targets_module._clearly_more([move(1.0)], [None])
+    assert targets_module._clearly_more([move(0.1)], [None])
+    # Ten points with a spread of 100 are a coin flip.
+    many = WeekGain(16, 10.0, "WR", 10.0, None, 10_000.0)
+    assert not targets_module._clearly_more([replace(move(1.0), weeks=(many,))], [None])
+
+
+def test_a_drop_s_cost_counts_at_the_weights_as_the_total_does() -> None:
+    """`test_a_drop_that_costs_points_is_counted_in_the_gain`'s team, with this week counting
+    half: dropping Cover adds 5 now and loses 8 next week, dropping Baker adds 5 and loses 10,
+    and dropping Able adds 4, where he would have added 5 left on the bench."""
+    able, baker = player("Able", "WR", 12.0), player("Baker", "WR", 10.0)
+    cover = player("Cover", "WR", 2.0)
+    wire = player("Wire", "WR", 20.0)
+    lineup = team_lineup([("WR", able), ("WR", baker)], [cover])
+    outlooks = weeks(
+        [able, baker, cover, wire], [bye(able), next_week(baker), next_week(cover, 8.0), bye(wire)]
+    )
+
+    advice = find_targets(lineup, ["Wire"], outlooks, BEFORE, weights={15: 0.5, 16: 1.0})
+
+    assert targets(advice) == [("Wire", "Able")]
+    assert advice.targets[0].gain == pytest.approx(4.0)
+    assert advice.targets[0].reasons == (
+        (
+            "Week 15: starts at WR for a projected 20.0 points, in place of Able (+8.0). At the "
+            "50% chance your team is still in then, it counts +4.0."
+        ),
+        (
+            "Dropping Able costs your lineup 1.0 points over these weeks, which the total already "
+            "counts. Nobody costs less."
+        ),
+    )
+
+
+def test_the_moves_found_do_not_change_when_the_bounds_are_not_used(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    runner, receiver = player("Runner", "RB", 10.0), player("Receiver", "WR", 10.0)
+    backs = [player("Back One", "RB", 5.0), player("Back Two", "RB", 6.0)]
+    free = [
+        player("Spare Back", "RB", 7.0),
+        player("Spare Wide", "WR", 9.0),
+        player("Big Wide", "WR", 13.0),
+    ]
+    each = [runner, receiver, *backs, *free]
+    lineup = team_lineup([("RB", runner), ("WR", receiver), ("FLEX", backs[0])], backs[1:])
+    pool = [found.player_id for found in free]
+
+    def found() -> list[tuple[str, str | None, float]]:
+        advice = find_targets(
+            lineup, pool, weeks(each, each, each), BEFORE, weights={16: 0.6, 17: 0.2}
+        )
+        moves = targets(advice)
+        return [(*move, target.gain) for move, target in zip(moves, advice.targets, strict=True)]
+
+    bounded = found()
+    monkeypatch.setattr(targets_module._Roster, "_most_cover", lambda *_: math.inf)
+    monkeypatch.setattr(targets_module._Roster, "_most_together", lambda *_: math.inf)
+
+    assert bounded
+    assert found() == bounded
+
+
+def test_the_drop_among_players_who_cost_nothing_goes_by_their_points_at_the_weights() -> None:
+    # A defense always plays, so neither bench defense covers for the starter: dropping
+    # either costs nothing. Able is projected for 7 over the two weeks and Depth for 6, but
+    # at a fifth of week 16 Able counts 2.2 and Depth 3.6.
+    starter, wire = player("Starter", "DEF", 8.0), player("Wire", "DEF", 15.0)
+    able, depth = player("Able", "DEF", 1.0), player("Depth", "DEF", 3.0)
+    lineup = team_lineup([("DEF", starter)], [able, depth])
+    outlooks = weeks(
+        [starter, able, depth, wire],
+        [next_week(starter), next_week(able, 6.0), next_week(depth), next_week(wire)],
+    )
+
+    plain = find_targets(lineup, ["Wire"], outlooks, BEFORE)
+    weighted = find_targets(lineup, ["Wire"], outlooks, BEFORE, weights={16: 0.2})
+
+    assert targets(plain) == [("Wire", "Depth")]
+    assert targets(weighted) == [("Wire", "Able")]

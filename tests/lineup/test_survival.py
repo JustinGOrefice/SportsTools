@@ -18,6 +18,7 @@ from sportstools.lineup.survival import (
     survival_chance,
     survival_odds,
     survival_swing,
+    week_weights,
 )
 from tests.lineup.builders import BEFORE, player, recommend
 
@@ -375,3 +376,23 @@ def test_weeks_after_the_last_two_teams_play_change_nothing() -> None:
 
     assert found.last is not None
     assert found.last == pytest.approx(first, abs=1e-12)
+
+
+def test_a_team_s_weeks_count_in_full_in_the_first_and_at_its_chance_to_be_in_after() -> None:
+    weeks = weeks_of(made_up(5, 1), made_up(5, 2), made_up(5, 3))
+
+    found = survival_odds(weeks, exact(weeks[0]), runs=1_000)
+
+    for team, alive in found.alive.items():
+        assert week_weights(found, team) == {15: 1.0, 16: alive[16], 17: alive[17]}
+    assert week_weights(found, 0)[16] == found.first[0]
+
+
+def test_a_week_after_the_last_two_play_counts_nothing() -> None:
+    weeks = weeks_of(made_up(3, 1), made_up(3, 2))
+
+    found = survival_odds(weeks, exact(weeks[0]), runs=1_000)
+
+    alive = found.alive[0]
+    assert week_weights(found, 0, (15, 16, 17, 18)) == {15: 1.0, 16: alive[16], 17: 0.0, 18: 0.0}
+    assert week_weights(found, 0, (14, 15, 16)) == {15: 1.0, 16: alive[16]}

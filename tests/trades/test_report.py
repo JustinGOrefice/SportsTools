@@ -25,10 +25,12 @@ from sportstools.trades.report import (
     dynasty_note,
     ended_line,
     ended_note,
+    lead_lines,
     notes_for,
     render_team,
     render_text,
     verdict_line,
+    weights_line,
 )
 from sportstools.values.pick_report import TRADE_NOTES
 from sportstools.values.picks import PickValue, RookiePick
@@ -670,3 +672,70 @@ def test_cover_counts_from_the_week_the_trade_is_counted_from_when_this_week_is_
 
     # Without the week of the injury report, the first week counted stands in for it.
     assert "at the chance that one does: 6% a game." in render_text(report(found))
+
+
+def test_a_league_that_cuts_a_team_each_week_says_how_each_team_s_weeks_count() -> None:
+    weights = ({15: 1.0, 16: 0.82, 17: 0.61}, {15: 1.0, 16: 0.7, 17: 0.4})
+    found = analysis(weeks=(15, 16, 17), weights=weights)
+    line = (
+        "Each week after week 15 counts at each team's chance to still be in then: yours from "
+        "82% in week 16 to 61% in week 17, Rival Squad's from 70% to 40%. A trade's own effect "
+        "on either team's chance to survive is not counted."
+    )
+
+    assert weights_line(found) == line
+    assert lead_lines(report(found))[-1] == line
+    assert f"  You get Wire Wonder (WR, DET).\n  {line}\n" in render_team(report(found))
+    one = analysis(weeks=(15, 16), weights=({15: 1.0, 16: 0.82}, {15: 1.0, 16: 0.7}))
+    assert weights_line(one) == (
+        "Each week after week 15 counts at each team's chance to still be in then: yours 82% in "
+        "week 16, Rival Squad's 70%. A trade's own effect on either team's chance to survive is "
+        "not counted."
+    )
+
+
+def test_a_league_that_cuts_a_team_each_week_says_a_value_is_what_he_is_worth_to_you() -> None:
+    """The values count your team's chance to still be in, so a value is not the same for
+    every team in such a league."""
+    any_team = "what he is worth to any team in the league, whatever its roster."
+    to_you = (
+        "Value is a player's expected points over the weeks shown above a replacement "
+        "player's, as `sportstools values` gives it: what he is worth to your team, whatever "
+        "its roster, with each week after the next cut's at your team's chance to still be in "
+        "then. The trade's points are what the players are worth to these two teams, each at "
+        "its own chance."
+    )
+    weights = ({15: 1.0, 16: 0.82}, {15: 1.0, 16: 0.7})
+
+    weighted = notes_for(report(analysis(weeks=(15, 16), weights=weights)), COMMANDS)
+    plain = notes_for(report(analysis(weeks=(15, 16))), COMMANDS)
+    full = notes_for(report(analysis(weights=({15: 1.0}, {15: 1.0}))), COMMANDS)
+
+    # In the place the note on any team's value has elsewhere.
+    place = [index for index, note in enumerate(plain) if any_team in note]
+    assert place == [weighted.index(to_you)]
+    assert not any(any_team in note for note in weighted)
+    for notes in (plain, full):
+        assert any(any_team in note for note in notes)
+        assert to_you not in notes
+
+
+def test_no_line_on_each_team_s_chance_without_a_week_after_the_next_cut() -> None:
+    assert weights_line(analysis()) is None
+    assert weights_line(analysis(weights=({15: 1.0}, {15: 1.0}))) is None
+    assert weights_line(analysis(weights=({}, {}))) is None
+    assert len(lead_lines(report(analysis()))) == 3
+
+
+def test_a_week_that_counts_for_less_says_what_it_counts_for() -> None:
+    yours = side(weeks=(week(4.0), week(3.0, 16, weight=0.5), week(2.0, 17, weight=0.99)))
+
+    text = render_team(report(analysis(weeks=(15, 16, 17), yours=yours)))
+
+    assert "    - Week 15: +4.0. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL).\n" in text
+    assert (
+        "    - Week 16: +3.0. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL). At the 50% "
+        "chance your team is still in then, it counts +1.5.\n"
+    ) in text
+    # +2.0 at 99% rounds to +2.0 still, so nothing is added.
+    assert "    - Week 17: +2.0. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL).\n" in text

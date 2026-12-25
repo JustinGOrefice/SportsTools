@@ -21,13 +21,17 @@ from sportstools.waivers.report import (
     ROLE_NOTE,
     TeamWaivers,
     WaiverReport,
+    chance_range,
+    chances_in_weeks,
     checks,
     describe_bid,
     describe_move,
     dynasty_note,
     footnotes_for,
     html_section,
+    league_note,
     render_text,
+    still_in_line,
     verdict,
     weeks_label,
 )
@@ -456,3 +460,60 @@ def test_a_league_without_a_budget_says_where_you_stand_in_the_waiver_order(
     assert describe_bid(replace(target, past=past), None) == (
         "Of the 14 WR claims this season, 2 had another team claiming the same player."
     )
+
+
+def test_the_weeks_after_the_next_cut_are_named_with_the_chance_to_still_be_in() -> None:
+    weights = {10: 1.0, 11: 0.81, 12: 0.63, 13: 0.4, 14: 0.2}
+
+    assert still_in_line(weights, (10, 11)) == (
+        "This league cuts the lowest score each week, so each week after week 10 counts at "
+        "the chance your team is still in then: 81% in week 11."
+    )
+    assert chances_in_weeks([(11, 0.81), (12, 0.63)]) == "81% in week 11 and 63% in week 12"
+    assert chances_in_weeks([(11, 0.81), (12, 0.63), (13, 0.4)]) == (
+        "81% in week 11, 63% in week 12 and 40% in week 13"
+    )
+    assert chances_in_weeks([(11, 0.81), (12, 0.63), (13, 0.4), (14, 0.2)]) == (
+        "from 81% in week 11 to 20% in week 14"
+    )
+    line = still_in_line(weights, (10, 11, 12, 13, 14))
+    assert line is not None
+    assert line.endswith("then: from 81% in week 11 to 20% in week 14.")
+
+
+def test_a_chance_that_reads_alike_in_every_week_is_given_once() -> None:
+    assert chances_in_weeks([(16, 0.071), (17, 0.068)]) == "7% in weeks 16 and 17"
+    assert chances_in_weeks([(15, 0.07), (16, 0.07), (17, 0.07)]) == "7% in weeks 15 to 17"
+    assert chance_range([(16, 0.07)]) == "7% in week 16"
+    assert chance_range([(16, 0.07)], weeks=False) == "7%"
+    assert chance_range([(16, 0.98), (17, 0.62)], weeks=False) == "from 98% to 62%"
+    assert chance_range([(16, 0.98), (17, 0.981)], weeks=False) == "98%"
+
+
+def test_a_week_no_team_left_plays_reads_as_settled() -> None:
+    """As after a week with two cuts, where the horizon has a week after the runs have the
+    last two play: no team is in then, as the playoffs page would give it."""
+    assert chances_in_weeks([(16, 0.07), (17, 0.0)]) == "7% in week 16 and 0% in week 17"
+    assert chance_range([(16, 0.07), (17, 0.0)], weeks=False) == "from 7% to 0%"
+    assert chance_range([(16, 0.001), (17, 0.0)]) == "from <1% in week 16 to 0% in week 17"
+    assert chance_range([(16, 1.0), (17, 0.999)]) == "from 100% in week 16 to >99% in week 17"
+
+
+def test_no_line_on_the_chance_to_still_be_in_without_a_week_after_the_next_cut() -> None:
+    assert still_in_line(None, (15, 16)) is None
+    assert still_in_line({}, (15, 16)) is None
+    assert still_in_line({15: 1.0, 16: 0.5}, (15,)) is None
+    # A week before the next cut's counts in full and is not one after it.
+    assert still_in_line({15: 1.0, 16: 0.5}, (14, 15)) is None
+
+
+def test_a_league_that_cuts_a_team_each_week_says_how_its_later_weeks_count() -> None:
+    advice = replace(advise(("Wire", 15.0)), weeks=(15, 16), weights={15: 1.0, 16: 0.5})
+    line = still_in_line(advice.weights, advice.weeks)
+
+    assert line is not None
+    assert league_note(LEAGUE, advice) == line
+    assert f"  {line}\n" in render_text(report(advice))
+    assert f'<p class="soft">{html_prose(line)}</p>' in html_section(LEAGUE, advice)
+    no_move = replace(advise(("Depth", 6.0)), weeks=(15, 16), weights={15: 1.0, 16: 0.5})
+    assert line not in render_text(report(no_move))

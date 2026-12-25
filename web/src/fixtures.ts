@@ -1440,6 +1440,94 @@ export const lastTeamPage: PlayoffsPage = {
   ],
 };
 
+/** How each week after the next cut counts in the made-up league of `lastTeamPage`. */
+const stillIn =
+  "This league cuts the lowest score each week, so each week after week 15 counts at the " +
+  "chance your team is still in then: 64% in week 16 and 41% in week 17.";
+
+/** That league's Waivers tab, with one target whose later weeks count at those chances. */
+export const cuttingWaiversPage: WaiversPage = {
+  ...waiversPage,
+  league: { ...league, record: null },
+  waivers: {
+    heading: "Waiver targets for weeks 15 to 17",
+    intro:
+      "The points each move adds to your best lineup with the moves above it made, and the " +
+      "probability that it adds any.",
+    targets: [
+      {
+        player: player("Spare Back", { position: "RB", team: "GB", game: "@DET" }),
+        drop: null,
+        gain: 3.08,
+        chance: 0.82,
+        chance_text: "82%",
+        later: 0,
+        stash: false,
+        verdict: "+3.1 points, 82% to add points",
+        trending: false,
+        reasons: [
+          "Week 15: starts at RB for a projected 7.0 points, and Rush Carrier leaves your lineup " +
+            "(+1.5).",
+          "Week 16: starts at RB for a projected 7.0 points, and Rush Carrier leaves your lineup " +
+            "(+1.5). At the 64% chance your team is still in then, it counts +1.0.",
+          "Week 17: starts at RB for a projected 7.0 points, and Rush Carrier leaves your lineup " +
+            "(+1.5). At the 41% chance your team is still in then, it counts +0.6.",
+        ],
+      },
+    ],
+    no_move: null,
+    keeper_note: stillIn,
+    watched: [],
+  },
+};
+
+/** That league's Trade tab, where each team's later weeks count at its own chance. */
+export const cuttingTrade: TradePage = {
+  ...tradePage,
+  league: { ...league, record: null },
+  trade: {
+    lead: [
+      "A trade with Rival Manager, counted over weeks 15 to 17.",
+      "You give Rush Carrier (RB, DAL).",
+      "You get Wire Wonder (WR, DET).",
+      "Each week after week 15 counts at each team's chance to still be in then: yours from 64% " +
+        "in week 16 to 41% in week 17, Rival Manager's from 80% to 68%. A trade's own effect on " +
+        "either team's chance to survive is not counted.",
+    ],
+    verdict: "Worth making: it clearly adds points to your lineups.",
+    yours: {
+      heading: "For you: +5.1 points, 80% to add points.",
+      lines: [
+        "Week 15: +2.5. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL).",
+        "Week 16: +2.5. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL). At the 64% " +
+          "chance your team is still in then, it counts +1.6.",
+        "Week 17: +2.5. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL). At the 41% " +
+          "chance your team is still in then, it counts +1.0.",
+      ],
+    },
+    theirs: {
+      heading:
+        "For Rival Manager: -6.2 points, 18% to add points. By these projections it costs them.",
+      lines: [
+        "Week 15: -2.5. In: Rush Carrier (RB, DAL). Out: Wire Wonder (WR, DET).",
+        "Week 16: -2.5. In: Rush Carrier (RB, DAL). Out: Wire Wonder (WR, DET). At the 80% " +
+          "chance their team is still in then, it counts -2.0.",
+        "Week 17: -2.5. In: Rush Carrier (RB, DAL). Out: Wire Wonder (WR, DET). At the 68% " +
+          "chance their team is still in then, it counts -1.7.",
+      ],
+    },
+    values_title: "Value above a replacement player",
+    values: {
+      header: ["", "Player", "Value"],
+      rows: [
+        ["Give", "Rush Carrier (RB, DAL)", "+8.1"],
+        ["Get", "Wire Wonder (WR, DET)", "+13.2"],
+      ],
+    },
+    values_lines: ["In all you give +8.1 and get +13.2, a difference of +5.1."],
+  },
+};
+
 /**
  * The review of the lineups set in 2026 in the first of two leagues, with an earlier season
  * to choose.

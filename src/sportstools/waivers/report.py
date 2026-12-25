@@ -4,10 +4,11 @@ Like the start/sit report, everything shown comes from the owner's leagues, so t
 real league data and belongs outside the repository.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from html import escape
 
+from sportstools.lineup.playoffs_report import chance_text
 from sportstools.lineup.report import (
     describe,
     html_card,
@@ -288,6 +289,64 @@ def guillotine_last_bid(last: int) -> str:
     )
 
 
+# How many weeks after the next cut's are named one by one: more are given as a range.
+NAMED_WEEKS = 3
+
+
+def later_chances(
+    weights: Mapping[int, float] | None, weeks: Sequence[int]
+) -> tuple[int, list[tuple[int, float]]] | None:
+    """In a league that cuts a team each week, the week of the next cut, the first `weights`
+    gives, which counts in full, and each week of `weeks` after it with what it counts for.
+    None where no week after it is counted, and in any other league."""
+    if not weights:
+        return None
+    first = min(weights)
+    later = [(week, weights[week]) for week in weeks if week > first and week in weights]
+    return (first, later) if later else None
+
+
+def chance_range(later: Sequence[tuple[int, float]], *, weeks: bool = True) -> str:
+    """A team's chance over `later`, its weeks with their chances, from its first to its last:
+    "from 88% in week 3 to 6% in week 17", or "7% in weeks 16 and 17" where they read alike.
+    Without `weeks` the weeks are left out, for where they are said already. A chance that is
+    settled reads 0% or 100%, as on the playoffs page (`chance_text`)."""
+    (first, high), (last, low) = later[0], later[-1]
+    if chance_text(high) == chance_text(low):
+        if not weeks:
+            return chance_text(high)
+        if first == last:
+            return f"{chance_text(high)} in week {first}"
+        joined = "and" if len(later) == 2 else "to"  # noqa: PLR2004 - two weeks are joined
+        return f"{chance_text(high)} in weeks {first} {joined} {last}"
+    if not weeks:
+        return f"from {chance_text(high)} to {chance_text(low)}"
+    return f"from {chance_text(high)} in week {first} to {chance_text(low)} in week {last}"
+
+
+def chances_in_weeks(later: Sequence[tuple[int, float]]) -> str:
+    """Each week's chance, as "81% in week 10, 63% in week 11 and 40% in week 12", or with
+    more than `NAMED_WEEKS` weeks, or where every week's reads alike, as `chance_range` gives
+    it."""
+    if len(later) > NAMED_WEEKS or len({chance_text(chance) for _, chance in later}) == 1:
+        return chance_range(later)
+    named = [f"{chance_text(chance)} in week {week}" for week, chance in later]
+    return f"{', '.join(named[:-1])} and {named[-1]}"
+
+
+def still_in_line(weights: Mapping[int, float] | None, weeks: Sequence[int]) -> str | None:
+    """How the weeks after the next cut's count, in a league that cuts a team each week.
+    None where none of `weeks` is after it, and in any other league."""
+    found = later_chances(weights, weeks)
+    if found is None:
+        return None
+    first, later = found
+    return (
+        f"This league cuts the lowest score each week, so each week after week {first} counts "
+        f"at the chance your team is still in then: {chances_in_weeks(later)}."
+    )
+
+
 def _ordinal(number: int) -> str:
     if 10 <= number % 100 <= 20:  # noqa: PLR2004 - the teens all take "th"
         return f"{number}th"
@@ -426,11 +485,14 @@ def _stashes_note(advice: WaiverAdvice) -> str:
 
 
 def league_note(league: League, advice: WaiverAdvice) -> str | None:
-    """What the targets leave out, or count, in a league whose rosters carry over."""
+    """What the targets leave out, or count, in a league whose rosters carry over, or how
+    their weeks count in a league that cuts a team each week."""
     if advice.over is not None:
         return _stashes_note(advice)
     if advice.counts_later:
         return dynasty_note(advice.later_cap)
+    if (line := still_in_line(advice.weights, advice.weeks)) is not None:
+        return line
     return KEEPER_NOTE if league.settings.type in KEEPER_TYPES else None
 
 

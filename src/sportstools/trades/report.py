@@ -36,9 +36,9 @@ from sportstools.values.report import (
 )
 from sportstools.values.worth import Ended
 from sportstools.waivers.cover import chances_label
-from sportstools.waivers.report import KEEPER_TYPES, weeks_label
+from sportstools.waivers.report import KEEPER_TYPES, chance_range, later_chances, weeks_label
 from sportstools.waivers.report import verdict as pickup_verdict
-from sportstools.waivers.targets import SHOWN_COVER
+from sportstools.waivers.targets import SHOWN_COVER, still_in
 
 NAME_WIDTH = 40
 
@@ -66,6 +66,22 @@ _COVER = (
     "players are not projected, so neither counts as cover."
 )
 
+_VALUE = (
+    "Value is a player's expected points over the weeks shown above a replacement player's, "
+    "as `sportstools values` gives it: what he is worth to any team in the league, whatever "
+    "its roster. The trade's points are what the players are worth to these two teams."
+)
+
+# The same in a league that cuts a team each week, where `values` counts each week after the
+# next cut's at your team's chance to still be in then, so a value is what a player is worth
+# to you.
+_VALUE_TO_YOU = (
+    "Value is a player's expected points over the weeks shown above a replacement player's, "
+    "as `sportstools values` gives it: what he is worth to your team, whatever its roster, "
+    "with each week after the next cut's at your team's chance to still be in then. The "
+    "trade's points are what the players are worth to these two teams, each at its own chance."
+)
+
 _HOW = (
     "A trade's points are the expected points it adds to a team's best lineup over the weeks "
     "shown, each week's lineup set as the start/sit engine would set it, against the team as "
@@ -76,9 +92,7 @@ _HOW = (
     "The percentage is the probability that the trade adds points to a team's lineups. "
     f"Within {_MARGIN_POINTS} of 50% it is too close to call.",
     _COVER,
-    "Value is a player's expected points over the weeks shown above a replacement player's, "
-    "as `sportstools values` gives it: what he is worth to any team in the league, whatever "
-    "its roster. The trade's points are what the players are worth to these two teams.",
+    _VALUE,
     "A player on a reserve or taxi list counts in no lineup. One who changes hands goes on the "
     "same list at his new team if it has room there, and on its bench if not.",
     _LEFT_OUT,
@@ -264,7 +278,8 @@ def _week_line(week: TradeWeek, whose: str) -> str:
         parts.append(f"In: {_listed(week.joins)}.")
     if week.leaves:
         parts.append(f"Out: {_listed(week.leaves)}.")
-    return " ".join(parts)
+    counted = still_in(week.weight, week.gain, week.counted_gain, f"{whose} team is")
+    return " ".join(parts) + counted
 
 
 def _cover_line(cover: float, analysis: TradeAnalysis, *, yours: bool) -> str:
@@ -274,10 +289,13 @@ def _cover_line(cover: float, analysis: TradeAnalysis, *, yours: bool) -> str:
     more = "less" if cover > 0 else "more"
     this_week = analysis.this_week if analysis.this_week is not None else analysis.weeks[0]
     label = chances_label(this_week, analysis.weeks)
+    # In a league that cuts a team each week, a later week's cover counts at its weight.
+    still = f" Each week counts at the chance {whose} team is still in then."
+    weighted = still if any(week.weight < 1 for week in _side(analysis, yours=yours).weeks) else ""
     return (
         f"Cover for injuries ({cover:+.1f}): after the trade {whose} lineups are expected to "
         f"lose {abs(cover):.1f} points {more} over these weeks to starters who miss a game "
-        f"after this week, at the chance that one does: {label}. The figures count it."
+        f"after this week, at the chance that one does: {label}.{weighted} The figures count it."
     )
 
 
@@ -302,14 +320,36 @@ def _drop_line(drop: Drop, analysis: TradeAnalysis, *, yours: bool) -> str:
     )
 
 
+def weights_line(analysis: TradeAnalysis) -> str | None:
+    """How the weeks after the next cut's count for each team, in a league that cuts a team
+    each week. None where no week after it is counted, and in any other league."""
+    if analysis.weights is None:
+        return None
+    mine, theirs = analysis.weights
+    yours = later_chances(mine, analysis.weeks)
+    found = later_chances(theirs, analysis.weeks)
+    if yours is None or found is None:
+        return None
+    first, later = yours
+    other = chance_range(found[1], weeks=False)
+    return (
+        f"Each week after week {first} counts at each team's chance to still be in then: yours "
+        f"{chance_range(later)}, {analysis.theirs.team_name}'s {other}. A trade's own effect "
+        "on either team's chance to survive is not counted."
+    )
+
+
 def lead_lines(report: TradeReport) -> list[str]:
-    """Who the trade is with and over which weeks, and who changes hands. Whether it is
-    worth making comes after, in `verdict_line`."""
+    """Who the trade is with and over which weeks, who changes hands, and in a league that
+    cuts a team each week how its later weeks count. Whether it is worth making comes after,
+    in `verdict_line`."""
     analysis = report.analysis
+    weighted = weights_line(analysis)
     return [
         f"A trade with {analysis.theirs.team_name}, {_counted(analysis)}.",
         f"You give {_names(analysis.yours.gives, analysis.yours.gives_picks)}.",
         f"You get {_names(analysis.yours.gets, analysis.yours.gets_picks)}.",
+        *([weighted] if weighted else []),
     ]
 
 
@@ -484,6 +524,9 @@ def notes_for(report: TradeReport, places: Places) -> list[str]:
         how = ended_note(analysis.ended, analysis.later_cap)
         return [how, *extra, _LEFT_OUT, estimates_note(places)]
     notes = list(_notes(places))
+    if analysis.weights is not None and later_chances(analysis.weights[0], analysis.weeks):
+        # The values count your team's chance, so they are not the same for every team.
+        notes[notes.index(_VALUE)] = _VALUE_TO_YOU
     notes[3:3] = extra
     if analysis.counts_later:
         notes.insert(3, dynasty_note(analysis.later_cap))
