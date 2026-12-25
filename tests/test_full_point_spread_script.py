@@ -92,6 +92,11 @@ def test_the_restated_gap_finds_a_call_its_spread_does_not_give(script: ModuleTy
     assert script.restated_gap([*calls, off]) == pytest.approx(
         0.7 - chance_to_outscore(2.0, 5.0, 0.0, 0.0)
     )
+    # A call stated below what its gap and spread give is as far off as one stated above.
+    under = GradedCall(2020, 1, "WR", "WR", 0.55, 2.0, 5.0, 1.0)
+    assert script.restated_gap([*calls, under]) == pytest.approx(
+        chance_to_outscore(2.0, 5.0, 0.0, 0.0) - 0.55
+    )
     assert script.restated_gap([]) == 0.0
 
 
@@ -117,6 +122,17 @@ def test_the_fit_is_a_setting_the_spreads_were_replayed_at_times_the_multiple(
     assert (fit.weeks, fit.calls) == (12, 2400)
     assert 1.03 * 1.2 < fit.setting < 1.03 * 1.8
     assert script.fit_setting([], 1.03) is None
+
+
+def test_a_fit_on_one_week_gives_a_setting_and_no_range(script: ModuleType) -> None:
+    calls = made_up((2013,), 1.5, seed=13, weeks=1)
+    multiple = fit_spread_scale(calls)
+    assert multiple is not None
+    assert multiple.margin is None
+    fit = script.fit_setting(calls, 1.03)
+    assert fit.setting == pytest.approx(1.03 * multiple.scale)
+    assert (fit.low, fit.high, fit.weeks) == (None, None, 1)
+    assert script._range(fit) == "no range"
 
 
 def test_graded_at_the_setting_replayed_the_calls_score_as_they_are(script: ModuleType) -> None:
