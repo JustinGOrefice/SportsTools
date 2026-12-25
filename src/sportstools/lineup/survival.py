@@ -34,7 +34,7 @@ engines weigh them (`week_weights`).
 import itertools
 import math
 import random
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
@@ -395,9 +395,10 @@ def survival_odds(
     return Survival(played, dict(first), alive, last if one_left else None)
 
 
-def week_weights(survival: Survival, team: int) -> dict[int, float]:
+def week_weights(survival: Survival, team: int, weeks: Iterable[int] = ()) -> dict[int, float]:
     """How much each week played out counts for `team`, by week: in full in the first, which
     every team left plays, and each week after it at the team's chance to still be in then.
+    Each of `weeks` after the last played out counts nothing, as the league is over by then.
 
     A pickup's, a player's or a trade's points in a week count times the week's weight, as
     what they are expected to be worth to the team: nothing in a week it has been cut by. A
@@ -406,7 +407,8 @@ def week_weights(survival: Survival, team: int) -> dict[int, float]:
     """
     first, *later = survival.weeks
     chances = survival.alive[team]
-    return {first: 1.0, **{week: chances[week] for week in later}}
+    over = {week: 0.0 for week in weeks if week > survival.weeks[-1]}
+    return {first: 1.0, **{week: chances[week] for week in later}, **over}
 
 
 def _still_in(counts: Sequence[int], first: float, index: int) -> float:
