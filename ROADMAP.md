@@ -404,6 +404,44 @@ What the baseline leaves out:
     regular season is played: a season counts in a week's ratio only with its later weeks.
     That run left out the Rams' players to 2015, the Chargers' to 2016 and the Raiders' to
     2019 ("Teams that have moved", in Phase 7).
+  - Whether week 1's projections lean high or low for three groups was measured on
+    2026-12-26 ([#318](https://github.com/JustinGOrefice/SportsTools/issues/318)), as the
+    owner chose on 2026-12-23 ("Decisions"), and nothing changes. The groups are a player
+    on a team other than the one he last played for, and tight ends and running backs who
+    stayed; quarterbacks and receivers who stayed are a check and get no multiple, and
+    kickers are left out. `scripts/week_one_bias.py` replays week 1 of nflverse's 2014 to
+    2026 seasons with the backtest's code, for both sources, with nflverse's own ids
+    standing in for DynastyProcess's table and none of the owner's leagues. For each group
+    it fits the multiple of the projected points with the least squared miss on 2014 to
+    2019, kept to two places, and grades it on 2020 to 2026 against no multiple, each team's
+    game in a season one unit for the margin. Under half a point for each reception, with
+    the usage model and players projected for 5 points or more:
+
+    | Group | 2014 to 2019: players, miss, points scored over projected | 2020 to 2026 | Multiple | Squared miss on 2020 to 2026 with it, less without |
+    |------|------|------|------|------|
+    | On a new team | 199, -0.94 ± 0.93, 0.895 | 263, -1.07 ± 0.82, 0.882 | 0.86 | -1.03 ± 2.50 |
+    | Tight ends who stayed | 131, -0.00 ± 1.06, 1.000 | 169, -1.38 ± 0.78, 0.819 | 1.00 | 0 |
+    | Running backs who stayed | 269, -0.58 ± 0.79, 0.941 | 293, -0.40 ± 0.76, 0.962 | 0.94 | +0.17 ± 1.06 |
+    | Quarterbacks and receivers who stayed | 533, -0.02 ± 0.75, 0.998 | 628, +0.02 ± 0.65, 1.002 | none | none |
+
+    - No multiple did better on 2020 to 2026 by more than its margin, so by the owner's rule
+      none is used. With the baseline the multiples were 0.89, 1.04 and 0.96: the first
+      cut the squared miss by 0.15 ± 2.00, and the other two added to it, the tight ends'
+      by 0.88 ± 0.53.
+    - With the usage model players on a new team scored about 11% less than projected in
+      both halves, each by a little more than its margin; with the baseline 10% and 7%,
+      within the margins. A multiple of 0.86 takes the usage model's lean away, but week
+      1's misses are so wide that it changes the squared miss by less than chance does.
+      Counting every player, not just those projected for 5 points or more, gave the same
+      with the usage model: 0.85, -0.52 ± 1.59.
+    - Tight ends were projected right on 2014 to 2019 and about 18% too high on 2020 to
+      2026, so a fit on the earlier seasons cannot carry to the later ones. Running backs
+      leant a little low in both, within the margin.
+    - With no points or a full point for each reception, one multiple of the 12 did better:
+      the usage model's tight ends with no points, at 0.99, by 0.18 ± 0.13. With a full
+      point their multiple, 1.02, did worse by more than the margin, so it is not taken as
+      a setting either.
+    - The script is to be run again once 2027's week 1 is played.
 
 Built on 2026-12-10, in `src/sportstools/lineup/`:
 
