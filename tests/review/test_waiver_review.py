@@ -911,6 +911,24 @@ def test_a_player_released_in_a_trade_before_a_pickup_was_free(sleeper: FakeSlee
     assert found == (1, "Hot Hand", 112.0)
 
 
+@pytest.mark.parametrize(
+    "drops", [{"207": 2}, None], ids=["traded away", "listed only among the adds"]
+)
+def test_a_player_traded_before_a_pickup_was_on_a_roster(
+    sleeper: FakeSleeper, drops: dict[str, int] | None
+) -> None:
+    """On the Monday after week 6's games the rival trades Hot Hand, whom it had through week
+    6, to a third team, whose side Sleeper's matchups do not list. He was on the third team's
+    roster when the owner picked up Spare Back on the Tuesday."""
+    pick_up_after_week_6(sleeper)
+    list_hot_hand(sleeper, range(1, 7))
+    trade_with_a_third_team(sleeper, 6, MONDAY_AFTER_WEEK_6, adds={"207": 3}, drops=drops)
+
+    found = against(sleeper)
+
+    assert found == (0, None, None)
+
+
 # The Wednesday after week 6's games, when a run of claims is settled.
 RUN_AFTER_WEEK_6 = kickoff(6) + timedelta(days=3)
 
@@ -986,18 +1004,83 @@ def test_the_owner_s_other_claims_in_the_run_are_not_set_against_his_claim(
     assert found == (0, None, None)
 
 
-def test_a_claim_with_no_time_is_not_read_with_a_run(sleeper: FakeSleeper) -> None:
-    """The rival's claim for Hot Hand has no time and is listed under week 6, so it is placed
-    just before week 6's games, before the run that settles the owner's claim after them. Hot
-    Hand was on the rival's roster by then."""
-    claim_in_the_run(sleeper)
-    list_hot_hand(sleeper, range(7, 15))
-    claim = rival_claim_json(transaction_id="610000000000000082", leg=6, status_updated=None)
+@pytest.mark.parametrize("untimed", ["the rival's", "the owner's"])
+def test_a_claim_with_no_time_is_not_read_with_a_run(sleeper: FakeSleeper, untimed: str) -> None:
+    """Sleeper lists the owner's claim for Spare Back and the rival's for Hot Hand under week 6.
+    The rival's has no time, so it is placed just before week 6's games, before the run after
+    them that settles the owner's. Or the owner's has none, and the rival's was settled in the
+    run on the Wednesday before the games. Either way the rival had Hot Hand by the time of the
+    owner's claim."""
+    if untimed == "the rival's":
+        claim_in_the_run(sleeper)
+        list_hot_hand(sleeper, range(7, 15))
+        rival_made = None
+    else:
+        sleeper.routes[transactions_path(6)][0] = move_json(type="waiver", status_updated=None)
+        list_hot_hand(sleeper, range(6, 15))
+        rival_made = millis(MOVE_MADE)
+    claim = rival_claim_json(transaction_id="610000000000000082", leg=6, status_updated=rival_made)
     sleeper.routes[transactions_path(6)].append(claim | {"adds": {"207": 2}})
 
     found = against(sleeper)
 
     assert found == (0, None, None)
+
+
+@pytest.mark.parametrize(
+    ("owner_made", "rival", "free"),
+    [
+        # The rival signs Hot Hand a minute before the run that settles the owner's claim.
+        pytest.param(None, "signs", False, id="a signing before the run"),
+        # The owner's pickup comes a minute after the run in which the rival drops Hot Hand.
+        pytest.param(RUN_AFTER_WEEK_6 + timedelta(minutes=1), "drops", True, id="after the run"),
+    ],
+)
+def test_a_free_agent_move_is_not_read_with_a_run(
+    sleeper: FakeSleeper, owner_made: datetime | None, rival: str, free: bool
+) -> None:
+    """A free-agent move made a minute from a run of claims went through before it or after it,
+    not with it."""
+    if owner_made is None:
+        claim_in_the_run(sleeper)
+        list_hot_hand(sleeper, range(7, 15))
+        rival_move(
+            sleeper,
+            "610000000000000083",
+            6,
+            RUN_AFTER_WEEK_6 - timedelta(minutes=1),
+            adds={"207": 2},
+        )
+    else:
+        sleeper.routes[transactions_path(6)][0] = move_json(status_updated=millis(owner_made))
+        list_hot_hand(sleeper, range(1, 7))
+        claim = rival_claim_json(
+            transaction_id="610000000000000083", leg=6, status_updated=millis(RUN_AFTER_WEEK_6)
+        )
+        sleeper.routes[transactions_path(6)].append(
+            claim | {"adds": {"206": 2}, "drops": {"207": 2}}
+        )
+
+    found = against(sleeper)
+
+    assert found == ((1, "Hot Hand", 112.0) if free else (0, None, None))
+
+
+def test_a_claim_that_failed_says_nothing_of_who_was_free(sleeper: FakeSleeper) -> None:
+    """The rival's claim for Hot Hand, whom nobody has, fails on the Monday after week 6's
+    games. He was still free for the owner's pickup of Spare Back on the Tuesday."""
+    pick_up_after_week_6(sleeper)
+    claim = rival_claim_json(
+        transaction_id="610000000000000084",
+        leg=6,
+        status="failed",
+        status_updated=millis(MONDAY_AFTER_WEEK_6),
+    )
+    sleeper.routes[transactions_path(6)].append(claim | {"adds": {"207": 2}})
+
+    found = against(sleeper)
+
+    assert found == (1, "Hot Hand", 112.0)
 
 
 def league_context(sleeper: FakeSleeper) -> LeagueContext:

@@ -146,7 +146,7 @@ def seen_after(
     """Whether each player seen after a move was free as it went through, by the first thing
     seen of him after it, from the matchups of `week` on.
 
-    `after` holds the moves read that went through after the move, in order (`free_agents_when`).
+    `after` holds the moves read that count as after the move, in order (`free_agents_when`).
     The first of them that names a player decides (`_see`): a claim or free-agent move that
     added him found him free, and one that dropped him, a trade that moved or released him, or
     a cut, found him on a roster. A week's matchups list who was on its rosters after the moves
@@ -269,9 +269,9 @@ def free_agents_when(
 
     A player one of them named before this move stood where the last of them left him. They
     are made in order: what a move added was on a roster, and what it dropped was free. A trade
-    lists the players it moved among both, so they stay on a roster, and a player it released
-    is free. So a player another team signed and put on IR or its taxi squad, whom no week's
-    matchups list, was on a roster.
+    lists a player it moved among its adds, and most often among its drops too, so he stays on
+    a roster, and a player it released is free. So a player another team signed and put on IR
+    or its taxi squad, whom no week's matchups list, was on a roster.
 
     Every other player is read from what was seen of him after the move, from the matchups of
     the first week whose first game kicked off after it on (`rosters_week`), and the first thing
