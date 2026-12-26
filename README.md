@@ -2243,7 +2243,7 @@ Left out so far:
 - Auction drafts, and any other whose picks go in no set order, which are named and not
   followed.
 - A guess at who will still be there at your next pick: the tool has no figures on where
-  players are taken. Team defences and individual defenders are not valued.
+  players are taken. Individual defenders are not valued.
 
 The output holds your real league data, so it should not be committed or posted anywhere.
 
