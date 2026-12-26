@@ -17,7 +17,8 @@ command line, on the web app's Review page and, with `review --html`, as one pag
 complete, and Phases 4 and 5 in progress, as their issues are open. What each section below
 still lists as left is mostly running what is built. The Sleeper commands, the backtest and
 the performance review have been run on real data. On 2026-12-11 so were `start-sit`,
-`waivers`, `alerts`, `matchups`, `playoffs`, `exposure` and `smart-bets`; the bet log, with the owner's bankroll
+`waivers`, `alerts`, `matchups`, `playoffs`, `exposure` and `smart-bets`; the bet log,
+with the owner's bankroll
 rules and a first real bet, settled that night; the web app, in Chrome on a computer and
 installed on an Android phone; and `promos`, with the example promotions and then with the
 owner's own. Still to come are a look at the start/sit page and a league's own page on a
