@@ -2325,18 +2325,28 @@ Synthetic League (2026): Synthetic Squad
   the first week whose first game kicked off after it dropped him or traded him away, by
   nflverse's schedule, whatever week Sleeper lists that move under. A player dropped on the
   Tuesday after a week's games keeps that week, and one dropped after the league's last game
-  keeps its last week. If the team gets him back, the weeks after it let him go still do not
-  count for the trade, so where Sleeper gives both moves a time no week counts twice.
+  keeps its last week. If the team gets him back, the weeks after it let him go do not count
+  for the trade: each week counts for one of the moves that got him, and no week counts twice.
   Sleeper's documentation does not say under which week it lists a move. This rests on how
-  it was seen to list them: many moves made
-  after a week's games are listed under that week, whose matchups still show the player on
-  the roster. A move Sleeper gives no time is taken as made before every move it gives a
-  time, and moves without one in the order of the weeks they are listed under. So a drop or
-  trade away with no time stops the count from the week it is listed under only when the
-  trade has no time either and is listed under an earlier week. After a trade with a time it
-  stops nothing, and the player counts in each week Sleeper's matchups list him on the
-  roster, up to a later move with a time that lets him go. Where a move has no time, or the
-  schedule gives a week's games none, a week can count twice for a player the team got back.
+  it was seen to list them: many moves made after a week's games are listed under that week,
+  whose matchups still show the player on the roster.
+- **A move or a week with no time.** Sleeper's answers seen so far give every move a time. A
+  move without one is placed just before the first game of the week Sleeper lists it under:
+  among the other moves, and for the week a player it got counts from. A drop or trade away
+  without one also keeps that week for the team wherever the week's matchups still list the
+  player on its roster, since then it went through after the week's games. Where Sleeper
+  lists a move that lets a player go and one that gets him under the same week, and one of
+  them has no time, which came first cannot be told from the times. He was let go first if
+  the team had him then, and got first if it did not. Once the team has let him go, it has
+  him again only after a move that gets him back. Before that it may have had him from
+  before, such as from the draft, and Sleeper's matchups decide: it had him if they list him
+  on its roster in an earlier week, or in a later week before his next move counts, since a
+  team that drops a player and gets him back has him on both sides. Where no such week was
+  read, the two are read in the order they are placed in. Where neither has a time, that
+  week counts for the move that got him. Where the schedule gives a week's games no time, so
+  that the week may have kicked off before a move or after it, the week Sleeper lists the
+  move under decides among the weeks that can be the first after it, for the week a player
+  starts counting as for the week he stops.
 - **Weeks started** is out of the weeks he was on the active roster, as Sleeper lists it
   for each week. That list leaves out the reserve and taxi lists, so a week a player spent
   on IR counts as a week he was not on the roster.
@@ -2406,10 +2416,12 @@ Synthetic League (2026): Synthetic Squad
   straight on IR shows no week on the roster.
 - **Best free agent** is the player of the same position who was on nobody's roster that
   week and went on to score the most, if he scored more than your pickup. Who was free is
-  read from the rosters Sleeper shows for that week, once the week's moves were made. A
-  player another team had on IR or its taxi squad is not shown there, so he counts as
-  rostered when a later week lists him on a roster with no claim or free-agent move
-  putting him there. Hindsight again.
+  read from the rosters Sleeper shows for that week, once the week's moves were made, with
+  the moves made after yours that week undone. A move Sleeper gives no time is placed just
+  before the week's first game for this too, so it comes after a move made before that game
+  and before one made after it. A player another team had on IR or its taxi squad is not
+  shown there, so he counts as rostered when a later week lists him on a roster with no
+  claim or free-agent move putting him there. Hindsight again.
 - **Failed claims** are listed with the bid, the claim that took the player where another
   did and whose it was, Sleeper's note on why, and what the player scored since.
 - **What the claims went for** counts every waiver claim that went through in the league, in
@@ -2450,14 +2462,11 @@ Synthetic League (2026): Synthetic Squad
   lists that move under, as in the [review of the trades](#trades). One dropped on the
   Tuesday after a week's games keeps that week, and one dropped after the league's last game
   keeps its last week. A player you picked up again counts for the second move only from the
-  weeks after it, so where Sleeper gives both moves a time no week counts twice. This too
+  weeks after it, so each week counts for one of the moves and no week counts twice. This too
   rests on how Sleeper was seen to list moves, since its documentation does not say. A move
-  Sleeper gives no time is read as in the
-  review of the trades, as made before every move it gives a time. So a drop or trade away
-  with no time stops the count from the week it is listed under only when the move that got
-  him has no time either and is listed under an earlier week, and after one with a time it
-  stops nothing. Where a move has no time, or the schedule gives a week's games none, a week
-  can count twice for a player you picked up again.
+  Sleeper gives no time, or a week whose games it gives none, is read as in the review of the
+  trades: such a move is placed just before the first game of the week it is listed under,
+  and is graded from that week.
 - **All three measures are results.** An injury after a pickup counts as much as a bad
   choice does. The tool's own waiver call for a past week is not replayed, so there is
   nothing of its own to compare. Team defences and individual defenders have no

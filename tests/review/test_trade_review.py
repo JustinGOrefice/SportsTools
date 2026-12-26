@@ -1,13 +1,14 @@
 """A league's trades, read from a stand-in for Sleeper and graded on made-up results."""
 
 from collections.abc import Callable, Iterable
-from datetime import timedelta
+from dataclasses import replace
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
 
 from sportstools.backtest.replay import finished_weeks
-from sportstools.projections.models import Dataset
+from sportstools.projections.models import Dataset, Schedule
 from sportstools.review.draft_review import Results
 from sportstools.review.season import NO_TEAM
 from sportstools.review.trade_review import (
@@ -421,17 +422,20 @@ def test_trades_are_ordered_by_when_they_went_through(sleeper: FakeSleeper) -> N
     assert (first.transaction_id, second.transaction_id) == (TRADE_ID, SWAP_ID)
 
 
-def test_a_trade_without_a_date_comes_first_and_is_graded_on_every_week(
+def test_a_trade_without_a_time_is_placed_just_before_its_week_s_games(
     sleeper: FakeSleeper,
 ) -> None:
     sleeper.routes[transactions_path(10)] = [trade_json(status_updated=None, created=None)]
     sleeper.routes[transactions_path(11)] = []
 
-    first, _ = my_team(sleeper).trades
+    swap, trade = my_team(sleeper).trades
 
-    assert first.transaction_id == TRADE_ID
-    assert first.made is None
-    assert first.weeks == tuple(range(1, 15))
+    assert (swap.transaction_id, trade.transaction_id) == (SWAP_ID, TRADE_ID)
+    assert trade.made is None
+    assert trade.weeks == tuple(range(10, 15))
+    # Week 10's matchups show Flex Option on the rival's roster, so it counts for nothing.
+    (got,) = trade.got(1)
+    assert (got.started, got.rostered, got.weeks_rostered) == (30.0, 40.0, 4)
 
 
 def test_the_summary_adds_the_leagues_trades_up(sleeper: FakeSleeper) -> None:
@@ -478,7 +482,8 @@ def test_owner_trades_keeps_the_completed_trades_of_the_roster(sleeper: FakeSlee
     client = sleeper.client()
     league = League.model_validate(league_json())
 
-    found = owner_trades(league_transactions(client, league, [3, 5]), 1)
+    starts: dict[int, datetime | None] = {week: kickoff(week) for week in range(1, 6)}
+    found = owner_trades(league_transactions(client, league, [3, 5]), 1, starts)
 
     assert [trade.transaction_id for trade in found] == [SWAP_ID]
     assert [request for request in sleeper.requests if "/transactions/" in request] == [
@@ -619,22 +624,26 @@ def test_a_player_taken_with_a_pick_and_dropped_after_a_week_s_games_keeps_that_
     assert (got.weeks_started, got.weeks_rostered) == (2, 2)
 
 
-def test_a_drop_without_a_time_is_read_by_the_week_sleeper_lists_it_under(
-    sleeper: FakeSleeper,
+@pytest.mark.parametrize(
+    ("off_from", "started", "weeks"),
+    [pytest.param(13, 20.0, 2, id="after the games"), pytest.param(12, 10.0, 1, id="before")],
+)
+def test_a_drop_without_a_time_keeps_its_week_where_its_matchups_show_the_player(
+    sleeper: FakeSleeper, off_from: int, started: float, weeks: int
 ) -> None:
     """Neither the week 10 trade nor the test manager's drop of Flex Option listed under week
-    12 has a time, so the drop is read as made before week 12's games, although week 12's
-    matchups still show him."""
+    12 has a time. Week 12's matchups still show him, so the drop came after the week's games,
+    or no longer do, so it came before them."""
     sleeper.routes[transactions_path(10)] = [trade_json(status_updated=None, created=None)]
     sleeper.routes[transactions_path(11)] = []
     sleeper.routes[transactions_path(12)] = [owner_move("12", 12, None, drops={"108": 1})]
-    off_the_roster(sleeper, "108", [13, 14])
+    off_the_roster(sleeper, "108", range(off_from, 15))
 
-    trade, _ = my_team(sleeper).trades
+    _, trade = my_team(sleeper).trades
 
     assert trade.transaction_id == TRADE_ID
     (got,) = trade.got(1)
-    assert (got.started, got.weeks_started, got.weeks_rostered) == (10.0, 1, 1)
+    assert (got.started, got.weeks_started, got.weeks_rostered) == (started, weeks, weeks)
 
 
 def test_a_player_dropped_and_got_back_between_two_weeks_games_counts_once(
@@ -655,6 +664,145 @@ def test_a_player_dropped_and_got_back_between_two_weeks_games_counts_once(
     (got,) = trade.got(1)
     assert (got.started, got.rostered) == (20.0, 20.0)
     assert (got.weeks_started, got.weeks_rostered) == (2, 2)
+
+
+AWAY_ID = "600000000000000012"
+BACK_ID = "600000000000000013"
+
+
+def without_kickoffs(dataset: Dataset, week: int) -> Dataset:
+    """The dataset with no kickoff time for a week's games."""
+    games = [
+        replace(game, kickoff=None) if game.week == week else game
+        for game in dataset.schedule.games
+    ]
+    return replace(dataset, schedule=Schedule(games))
+
+
+@pytest.mark.parametrize(
+    ("away", "back", "no_time_for"),
+    [
+        pytest.param(
+            kickoff(12) + AFTER, kickoff(12) + AFTER + timedelta(days=1), None, id="timed"
+        ),
+        pytest.param(None, kickoff(12) + AFTER + timedelta(days=1), None, id="away untimed"),
+        pytest.param(kickoff(12) + AFTER, None, None, id="back untimed"),
+        pytest.param(
+            kickoff(12) + AFTER, kickoff(12) + AFTER + timedelta(days=1), 11, id="week 11"
+        ),
+    ],
+)
+def test_a_player_traded_away_and_got_back_counts_each_week_once(
+    sleeper: FakeSleeper, away: datetime | None, back: datetime | None, no_time_for: int | None
+) -> None:
+    """The test manager trades Flex Option to the rival on the Tuesday after week 12's games,
+    listed under week 12, and gets him back in another trade the next day, listed under week
+    13. Every week's matchups show him. A trade, or the schedule for week 11's games, has no
+    time. Weeks 11 and 12 go to the week 10 trade, and weeks 13 and 14 to the one back."""
+    sleeper.routes[transactions_path(12)] = [
+        transaction_json(
+            AWAY_ID,
+            12,
+            status_updated=millis(away) if away else None,
+            adds={"108": 2},
+            drops={"108": 1},
+        )
+    ]
+    sleeper.routes[transactions_path(13)] = [
+        transaction_json(
+            BACK_ID,
+            13,
+            status_updated=millis(back) if back else None,
+            adds={"108": 1},
+            drops={"108": 2},
+        )
+    ]
+    dataset = waiver_dataset()
+    if no_time_for is not None:
+        dataset = without_kickoffs(dataset, no_time_for)
+
+    trades = {trade.transaction_id: trade for trade in my_team(sleeper, dataset).trades}
+
+    (got,) = trades[TRADE_ID].got(1)
+    assert (got.started, got.rostered, got.weeks_rostered) == (20.0, 20.0, 2)
+    assert trades[BACK_ID].weeks == (13, 14)
+    (again,) = trades[BACK_ID].got(1)
+    assert (again.started, again.rostered, again.weeks_rostered) == (10.0, 20.0, 2)
+
+
+def test_a_player_taken_with_a_pick_and_dropped_without_a_time_keeps_his_weeks(
+    sleeper: FakeSleeper,
+) -> None:
+    """The test manager drops Wire Wonder, taken with the pick the swap got him, in a move
+    listed under week 2 with no time, and picks him up again on the Wednesday after week 2's
+    games. Every week's matchups show him, so the drop came after week 2's games: the pick is
+    credited with weeks 1 and 2."""
+    sleeper.routes[transactions_path(2)] = [owner_move("2", 2, None, drops={"201": 1})]
+    sleeper.routes[transactions_path(3)] = [
+        owner_move("3", 3, kickoff(2) + AFTER + timedelta(days=1), adds={"201": 1})
+    ]
+
+    swap, _ = my_team(sleeper).trades
+
+    (got,) = swap.got(1)
+    assert (got.started, got.rostered) == (24.0, 24.0)
+    assert (got.weeks_started, got.weeks_rostered) == (2, 2)
+
+
+def test_a_player_dropped_without_a_time_and_traded_back_the_same_week_counts_once(
+    sleeper: FakeSleeper,
+) -> None:
+    """The test manager drops Wire Wonder, taken with the pick the swap got him, in a move listed
+    under week 12 with no time. The rival claims him, and trades him back on the Thursday
+    before week 12's games, listed under week 12. Every week's matchups show him on the test
+    manager's roster, so he was dropped first: the swap is credited with weeks 1 to 11, and the
+    trade back with weeks 12 to 14."""
+    sleeper.routes[transactions_path(12)] = [
+        owner_move("12", 12, None, drops={"201": 1}),
+        transaction_json(
+            "600000000000000014",
+            12,
+            type="waiver",
+            status_updated=millis(kickoff(12) - timedelta(days=4)),
+            roster_ids=[2],
+            adds={"201": 2},
+        ),
+        transaction_json(
+            BACK_ID,
+            12,
+            status_updated=millis(kickoff(12) + BEFORE),
+            adds={"201": 1},
+            drops={"201": 2},
+        ),
+    ]
+
+    trades = {trade.transaction_id: trade for trade in my_team(sleeper).trades}
+
+    (drafted,) = trades[SWAP_ID].got(1)
+    assert (drafted.started, drafted.rostered, drafted.weeks_rostered) == (24.0, 132.0, 11)
+    (back,) = trades[BACK_ID].got(1)
+    assert (back.started, back.rostered, back.weeks_rostered) == (0.0, 36.0, 3)
+
+
+@pytest.mark.parametrize(
+    "made", [kickoff(4) + AFTER, None], ids=["after week 4's games", "without a time"]
+)
+def test_a_player_taken_with_a_pick_counts_from_the_trade_when_it_came_later(
+    sleeper: FakeSleeper, made: datetime | None
+) -> None:
+    """The swap goes through after the draft: on the Tuesday after week 4's games, or with no
+    time, and Sleeper lists it under week 5. Wire Wonder counts from week 5."""
+    swap = swap_json(leg=5, status_updated=millis(made) if made else None)
+    sleeper.routes[transactions_path(1)] = sleeper.routes[transactions_path(1)][1:]
+    sleeper.routes[transactions_path(5)] = [swap]
+
+    swap, _ = my_team(sleeper).trades
+
+    assert swap.weeks == tuple(range(5, 15))
+    (got,) = swap.got(1)
+    assert (got.started, got.weeks_rostered) == (0.0, 10)
+    assert got.since is not None
+    assert got.since.games == 10
 
 
 def test_team_names_fall_back_to_the_roster_number() -> None:

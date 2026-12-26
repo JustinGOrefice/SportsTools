@@ -158,13 +158,14 @@ def test_credit_stops_where_the_team_let_the_player_go(sleeper: FakeSleeper) -> 
     assert (back.weeks_started, back.weeks_rostered) == (0, 5)
 
 
-def drop_deep_reserve(sleeper: FakeSleeper, week: int, moment: datetime) -> None:
-    """A free-agent move of the owner's dropping Deep Reserve, listed under `week`."""
+def drop_deep_reserve(sleeper: FakeSleeper, week: int, moment: datetime | None) -> None:
+    """A free-agent move of the owner's dropping Deep Reserve, listed under `week`, with no time
+    when `moment` is None."""
     sleeper.routes[transactions_path(week)].append(
         move_json(
             transaction_id="610000000000000040",
             leg=week,
-            status_updated=millis(moment),
+            status_updated=millis(moment) if moment else None,
             adds=None,
             drops={"203": 1},
         )
@@ -175,20 +176,44 @@ def drop_deep_reserve(sleeper: FakeSleeper, week: int, moment: datetime) -> None
 AFTER_WEEK_6 = kickoff(6) + timedelta(days=2)
 
 
-def test_a_pickup_dropped_after_a_week_s_games_keeps_that_week(sleeper: FakeSleeper) -> None:
-    """Deep Reserve, claimed in week 3, is dropped on the Tuesday after week 6's games, and
-    Sleeper lists the drop under week 6, whose matchups still show him in the lineup."""
-    drop_deep_reserve(sleeper, 6, AFTER_WEEK_6)
+@pytest.mark.parametrize("moment", [AFTER_WEEK_6, None], ids=["on the Tuesday", "without a time"])
+def test_a_pickup_dropped_after_a_week_s_games_keeps_that_week(
+    sleeper: FakeSleeper, moment: datetime | None
+) -> None:
+    """Deep Reserve, claimed in week 3, is dropped on the Tuesday after week 6's games, or with
+    no time, and Sleeper lists the drop under week 6, whose matchups still show him in the
+    lineup."""
+    drop_deep_reserve(sleeper, 6, moment)
     for week in range(7, 15):
         side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"][0]
         side["players"].remove("203")
         del side["players_points"]["203"]
 
-    claim, *_ = my_team(sleeper).moves
+    moves = {move.transaction_id: move for move in my_team(sleeper).moves}
 
-    (reserve,) = claim.adds
+    (reserve,) = moves[CLAIM_ID].adds
     assert (reserve.started, reserve.rostered) == (14.0, 14.0)
     assert (reserve.weeks_started, reserve.weeks_rostered) == (4, 4)
+
+
+def test_a_pickup_dropped_without_a_time_before_the_week_s_games_does_not_keep_it(
+    sleeper: FakeSleeper,
+) -> None:
+    """Deep Reserve's drop, listed under week 6, has no time, and week 6's matchups no longer
+    show him: the drop came before the week's games."""
+    drop_deep_reserve(sleeper, 6, None)
+    for week in range(6, 15):
+        side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"][0]
+        if "203" in side["starters"]:
+            side["starters"].remove("203")
+        side["players"].remove("203")
+        del side["players_points"]["203"]
+
+    moves = {move.transaction_id: move for move in my_team(sleeper).moves}
+
+    (reserve,) = moves[CLAIM_ID].adds
+    assert (reserve.started, reserve.rostered) == (10.5, 10.5)
+    assert (reserve.weeks_started, reserve.weeks_rostered) == (3, 3)
 
 
 @pytest.mark.parametrize("listed_under", [6, 7])
@@ -217,6 +242,174 @@ def test_a_pickup_dropped_and_claimed_again_between_two_weeks_games_counts_once(
     (again,) = moves["610000000000000041"].adds
     assert (again.started, again.rostered) == (0.0, 28.0)
     assert (again.weeks_started, again.weeks_rostered) == (0, 8)
+
+
+# Deep Reserve's claim again, listed under week 6 or 7.
+AGAIN_ID = "610000000000000041"
+
+
+def without_kickoffs(dataset: Dataset, week: int) -> Dataset:
+    """The dataset with no kickoff time for a week's games."""
+    games = [
+        replace(game, kickoff=None) if game.week == week else game
+        for game in dataset.schedule.games
+    ]
+    return replace(dataset, schedule=Schedule(games))
+
+
+@pytest.mark.parametrize(
+    ("dropped", "claimed", "no_time_for"),
+    [
+        pytest.param((6, AFTER_WEEK_6), (7, AFTER_WEEK_6 + timedelta(days=1)), None, id="timed"),
+        pytest.param((6, None), (7, AFTER_WEEK_6 + timedelta(days=1)), None, id="drop untimed"),
+        pytest.param((6, AFTER_WEEK_6), (7, None), None, id="claim untimed"),
+        pytest.param((6, None), (7, None), None, id="both untimed"),
+        pytest.param((6, AFTER_WEEK_6), (7, AFTER_WEEK_6 + timedelta(days=1)), 5, id="week 5"),
+        # Listed under the same week, one of them without a time.
+        pytest.param((6, AFTER_WEEK_6), (6, None), None, id="one week, claim untimed"),
+        pytest.param((6, None), (6, AFTER_WEEK_6 + timedelta(days=1)), None, id="one week, drop"),
+    ],
+)
+def test_a_pickup_got_back_counts_each_week_once_where_a_move_or_a_week_has_no_time(
+    sleeper: FakeSleeper,
+    dropped: tuple[int, datetime | None],
+    claimed: tuple[int, datetime | None],
+    no_time_for: int | None,
+) -> None:
+    """Deep Reserve, claimed in week 3, is dropped after week 6's games and claimed again the
+    next day, and every week's matchups show him. A move, or the schedule for week 5's games,
+    has no time. Weeks 3 to 6 go to the first claim, and weeks 7 to 14 to the second."""
+    drop_deep_reserve(sleeper, *dropped)
+    week, moment = claimed
+    sleeper.routes[transactions_path(week)].append(
+        claim_json(
+            transaction_id=AGAIN_ID,
+            leg=week,
+            status_updated=millis(moment) if moment else None,
+            adds={"203": 1},
+            drops=None,
+        )
+    )
+    dataset = waiver_moves_dataset()
+    if no_time_for is not None:
+        dataset = without_kickoffs(dataset, no_time_for)
+
+    moves = {move.transaction_id: move for move in my_team(sleeper, dataset).moves}
+
+    (first,) = moves[CLAIM_ID].adds
+    assert (first.started, first.rostered) == (14.0, 14.0)
+    assert (first.weeks_started, first.weeks_rostered) == (4, 4)
+    # The second claim is graded from week 7, or, without a time, from the week it is listed
+    # under.
+    assert moves[AGAIN_ID].weeks == tuple(range(7 if moment else week, 15))
+    (again,) = moves[AGAIN_ID].adds
+    assert (again.started, again.rostered) == (0.0, 28.0)
+    assert (again.weeks_started, again.weeks_rostered) == (0, 8)
+
+
+def test_a_drop_and_a_claim_again_listed_under_one_week_without_a_time_count_each_week_once(
+    sleeper: FakeSleeper,
+) -> None:
+    """Neither Deep Reserve's drop nor his claim again, both listed under week 6, has a time,
+    and every week's matchups show him. Which went first, and whether before week 6's games,
+    cannot be told: week 6 goes to the second claim, and no week counts twice."""
+    drop_deep_reserve(sleeper, 6, None)
+    sleeper.routes[transactions_path(6)].append(
+        claim_json(transaction_id=AGAIN_ID, leg=6, status_updated=None, adds={"203": 1}, drops=None)
+    )
+
+    moves = {move.transaction_id: move for move in my_team(sleeper).moves}
+
+    (first,) = moves[CLAIM_ID].adds
+    assert (first.rostered, first.weeks_rostered) == (10.5, 3)
+    (again,) = moves[AGAIN_ID].adds
+    assert (again.rostered, again.weeks_rostered) == (31.5, 9)
+
+
+@pytest.mark.parametrize("on_before", [True, False], ids=["on the roster", "not on it"])
+def test_a_drop_without_a_time_and_a_pickup_the_same_week_go_by_the_matchups(
+    sleeper: FakeSleeper, on_before: bool
+) -> None:
+    """The owner drops Flex Option in a move listed under week 6 with no time, and picks him up
+    on the Thursday before week 6's games, listed under week 6. Which came first cannot be told
+    from the times. Every week's matchups show him, so he was dropped first and picked up
+    again; or only week 6's do, so he was picked up first and dropped after the week's games."""
+    owners = sleeper.routes[transactions_path(6)]
+    owners.append(
+        move_json(
+            transaction_id="610000000000000042",
+            status_updated=None,
+            adds=None,
+            drops={"108": 1},
+        )
+    )
+    owners.append(
+        move_json(
+            transaction_id="610000000000000043",
+            status_updated=millis(kickoff(6) - timedelta(days=3)),
+            adds={"108": 1},
+        )
+    )
+    if not on_before:
+        for week in (*range(1, 6), *range(7, 15)):
+            side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"][0]
+            side["starters"] = [player for player in side["starters"] if player != "108"]
+            side["players"].remove("108")
+            del side["players_points"]["108"]
+
+    moves = {move.transaction_id: move for move in my_team(sleeper).moves}
+
+    (flex,) = moves["610000000000000043"].adds
+    weeks = 9 if on_before else 1
+    assert (flex.rostered, flex.weeks_rostered) == (10.0 * weeks, weeks)
+
+
+def test_a_drop_without_a_time_after_a_pickup_the_same_week_ends_that_pickup(
+    sleeper: FakeSleeper,
+) -> None:
+    """The owner picks up Hot Hand on the Monday after week 4's games and drops him in a move
+    with no time, both listed under week 4, and claims him again on the Wednesday, listed
+    under week 5. The drop is placed just before week 4's games, ahead of the pickup, but the
+    matchups list Hot Hand on the owner's roster from week 5 only, so the drop ended the
+    pickup. Weeks 5 to 14 count for the claim again."""
+    owners = sleeper.routes[transactions_path(4)]
+    owners.append(
+        move_json(
+            transaction_id="610000000000000044",
+            leg=4,
+            status_updated=millis(kickoff(4) + timedelta(days=1)),
+            adds={"207": 1},
+        )
+    )
+    owners.append(
+        move_json(
+            transaction_id="610000000000000045",
+            leg=4,
+            status_updated=None,
+            adds=None,
+            drops={"207": 1},
+        )
+    )
+    sleeper.routes[transactions_path(5)].append(
+        claim_json(
+            transaction_id=AGAIN_ID,
+            leg=5,
+            status_updated=millis(kickoff(4) + timedelta(days=3)),
+            adds={"207": 1},
+            drops=None,
+        )
+    )
+    for week in range(5, 15):
+        side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"][0]
+        side["players"].append("207")
+        side["players_points"]["207"] = 14.0
+
+    moves = {move.transaction_id: move for move in my_team(sleeper).moves}
+
+    (first,) = moves["610000000000000044"].adds
+    assert (first.rostered, first.weeks_rostered) == (0.0, 0)
+    (again,) = moves[AGAIN_ID].adds
+    assert (again.rostered, again.weeks_rostered) == (140.0, 10)
 
 
 def test_a_player_a_rival_dropped_later_in_the_week_was_not_free(sleeper: FakeSleeper) -> None:
@@ -409,14 +602,68 @@ def test_a_player_not_in_the_player_list(sleeper: FakeSleeper) -> None:
     assert (gone.name, gone.since) == ("Unknown player 888", None)
 
 
-def test_a_move_without_a_date_comes_first_and_counts_every_week(sleeper: FakeSleeper) -> None:
+def test_a_move_without_a_time_is_placed_just_before_its_week_s_games(
+    sleeper: FakeSleeper,
+) -> None:
     sleeper.routes[transactions_path(6)] = [move_json(status_updated=None, created=None)]
 
-    first, *_ = my_team(sleeper).moves
+    claim, move, failed = my_team(sleeper).moves
 
-    assert first.transaction_id == MOVE_ID
-    assert first.made is None
-    assert first.weeks == tuple(range(1, 15))
+    assert (claim.transaction_id, move.transaction_id, failed.transaction_id) == (
+        CLAIM_ID,
+        MOVE_ID,
+        FAILED_ID,
+    )
+    assert move.made is None
+    assert move.weeks == tuple(range(6, 15))
+    (back,) = move.adds
+    assert (back.started, back.rostered, back.weeks_rostered) == (72.0, 81.0, 9)
+
+
+def rival_drops_hot_hand(sleeper: FakeSleeper, moment: datetime | None) -> None:
+    """Hot Hand is on the rival's roster until week 5, and the rival drops him in a move
+    listed under week 6."""
+    for week in range(1, 6):
+        side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"][1]
+        side["players"].append("207")
+        side["players_points"]["207"] = 14.0
+    sleeper.routes[transactions_path(6)].append(
+        move_json(
+            transaction_id="610000000000000008",
+            status_updated=millis(moment) if moment else None,
+            roster_ids=[2],
+            adds=None,
+            drops={"207": 2},
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("picked_up", "dropped", "free"),
+    [
+        # The drop without a time sits just before week 6's games, after the Wednesday pickup.
+        pytest.param(MOVE_MADE, None, False, id="the drop without a time"),
+        # The pickup without a time sits after the drop on the Thursday before the games, and
+        # before one on the Tuesday after them.
+        pytest.param(None, MOVE_MADE + timedelta(days=1), True, id="the pickup without a time"),
+        pytest.param(None, AFTER_WEEK_6, False, id="the pickup before a later drop"),
+        pytest.param(None, None, True, id="neither with a time"),
+    ],
+)
+def test_who_was_free_places_a_move_without_a_time_just_before_its_week_s_games(
+    sleeper: FakeSleeper, picked_up: datetime | None, dropped: datetime | None, free: bool
+) -> None:
+    sleeper.routes[transactions_path(6)][0] = move_json(
+        status_updated=millis(picked_up) if picked_up else None
+    )
+    rival_drops_hot_hand(sleeper, dropped)
+
+    _, move, _ = my_team(sleeper).moves
+
+    (back,) = move.adds
+    assert back.outscored_by == (1 if free else 0)
+    best = back.best_available
+    assert (best.name if best else None) == ("Hot Hand" if free else None)
 
 
 def test_a_move_with_no_week_since_is_listed_ungraded(sleeper: FakeSleeper) -> None:
@@ -788,9 +1035,9 @@ def test_a_claim_without_a_time_in_the_league_s_last_week_still_counts(
         ("Sore Catcher", 35),
         ("Deep Reserve", 15),
     ]
-    # A move without a date comes first and counts every week of the league.
-    first, *_ = team.moves
-    assert (first.transaction_id, first.weeks) == ("610000000000000028", tuple(range(1, 14)))
+    # A move without a time is placed just before its week's games, and counts from that week.
+    *_, last = team.moves
+    assert (last.transaction_id, last.weeks) == ("610000000000000028", (13,))
 
 
 def test_every_move_counts_where_the_schedule_gives_the_last_week_no_time(
