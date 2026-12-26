@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from sportstools.backtest.models import GradedCall
+from sportstools.backtest.models import GradedCall, GradedPair
 from sportstools.backtest.scores import (
     ALL_POSITIONS,
     Band,
@@ -15,6 +15,7 @@ from sportstools.backtest.scores import (
     calibration_gap,
     check_gap,
     fit_spread_scale,
+    links_by_position,
     log_loss,
     measure_link,
     summarize,
@@ -390,3 +391,48 @@ def test_accuracy_counts_only_projections_of_the_smallest_size_or_more() -> None
     assert rows[0].typical_miss == pytest.approx(1.0)
     assert accuracy(players, min_points=30.0) == []
     assert accuracy([]) == []
+
+
+def positioned(
+    first: float, second: float, week: int, positions: tuple[str, str], *, teammates: bool
+) -> GradedPair:
+    return GradedPair(2026, week, first, second, teammates, positions)
+
+
+def test_links_by_position_measure_each_pair_of_positions_teammates_and_opponents_apart() -> None:
+    pairs = [
+        # A quarterback and his own receiver rise and fall as one, whichever comes first.
+        positioned(1.0, 1.0, 5, ("QB", "WR"), teammates=True),
+        positioned(-1.0, -1.0, 6, ("WR", "QB"), teammates=True),
+        # Two opposing quarterbacks have nothing in common.
+        positioned(1.0, 1.0, 5, ("QB", "QB"), teammates=False),
+        positioned(1.0, -1.0, 6, ("QB", "QB"), teammates=False),
+        # A quarterback and the other team's receiver, one gain the other's loss.
+        positioned(1.0, -1.0, 5, ("QB", "WR"), teammates=False),
+        positioned(-0.5, 0.5, 6, ("QB", "WR"), teammates=False),
+        # A kicker with no miss to measure.
+        positioned(0.0, 0.0, 5, ("K", "K"), teammates=False),
+    ]
+
+    links = links_by_position(pairs)
+
+    assert [(link.positions, link.teammates) for link in links] == [
+        (("QB", "QB"), False),
+        (("QB", "WR"), True),
+        (("QB", "WR"), False),
+    ]
+    opponents, teammates, crossed = links
+    assert teammates.link.value == pytest.approx(1.0)
+    assert (teammates.link.pairs, teammates.weeks) == (2, 2)
+    assert teammates.apart_from_zero is True
+    assert opponents.link.value == pytest.approx(0.0)
+    assert opponents.apart_from_zero is False
+    assert crossed.link.value == pytest.approx(-1.0)
+
+
+def test_a_pair_of_positions_from_one_week_has_no_margin_to_say_it_is_apart_from_zero() -> None:
+    (link,) = links_by_position([positioned(1.0, 1.0, 5, ("RB", "TE"), teammates=True)])
+
+    assert link.link.margin is None
+    assert link.apart_from_zero is None
+    assert links_by_position([]) == []

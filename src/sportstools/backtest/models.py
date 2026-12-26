@@ -70,7 +70,7 @@ class GradedCall:
 
 @dataclass(frozen=True)
 class GradedPair:
-    """Two players in the same game who could have met in one start/sit call."""
+    """Two players in the same game, such as two who could have met in one start/sit call."""
 
     season: int
     week: int
@@ -79,6 +79,8 @@ class GradedPair:
     second: float
     # Whether the two were on the same team. They were opponents when not.
     teammates: bool
+    # Each player's position: the first's, then the second's.
+    positions: tuple[str, str] = ("", "")
 
     @property
     def when(self) -> tuple[int, int]:

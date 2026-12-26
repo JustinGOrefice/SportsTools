@@ -50,10 +50,11 @@ WEEKLY = [
     ["playoffs"],
     ["exposure"],
     ["digest"],
+    ["draft"],
 ]
 NAMES = [argv[0] for argv in WEEKLY]
 # The commands that take --week.
-WITH_WEEK = [argv for argv in WEEKLY if argv[0] not in {"playoffs", "digest"}]
+WITH_WEEK = [argv for argv in WEEKLY if argv[0] not in {"playoffs", "digest", "draft"}]
 
 REVIEW = "`sportstools review --season 2026` grades the lineups you set in it.\n"
 OVER = f"error: the 2026 regular season is over, so there is no week left to look at. {REVIEW}"
