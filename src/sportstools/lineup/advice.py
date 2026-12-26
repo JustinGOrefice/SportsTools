@@ -442,6 +442,27 @@ def _first_open(
     return next((place[kind] for kind in path if filled[place[kind]] < room[place[kind]]), None)
 
 
+def _listed_once(lineup: TeamLineup) -> tuple[dict[int, LineupPlayer], list[LineupPlayer]]:
+    """The team's starters by slot index and its bench, with each player in one place: the
+    first slot that lists him, or else the bench.
+
+    A lineup from Sleeper never lists a player twice, but one put together otherwise may,
+    and then a slot that lists him again is read as empty.
+    """
+    seen: set[str] = set()
+    starting: dict[int, LineupPlayer] = {}
+    for index, item in enumerate(lineup.starters):
+        if item.player is not None and item.player.player_id not in seen:
+            seen.add(item.player.player_id)
+            starting[index] = item.player
+    bench = []
+    for player in lineup.bench:
+        if player.player_id not in seen:
+            seen.add(player.player_id)
+            bench.append(player)
+    return starting, bench
+
+
 def _outlook(player: LineupPlayer, outlooks: Mapping[str, PlayerOutlook]) -> PlayerOutlook:
     """The player's outlook, or one without a projection when none was given."""
     return outlooks.get(player.player_id) or PlayerOutlook(
@@ -552,16 +573,16 @@ class _Plan:
     ) -> None:
         self.stale = stale_statuses
         self.slots = tuple(item.slot for item in lineup.starters)
+        starting, benched = _listed_once(lineup)
         # The current starters by slot index. An empty slot has no entry.
         self.current = {
             index: Candidate(outlook, classify(outlook, now), index)
-            for index, item in enumerate(lineup.starters)
-            if item.player is not None
-            for outlook in [_outlook(item.player, outlooks)]
+            for index, player in starting.items()
+            for outlook in [_outlook(player, outlooks)]
         }
         self.bench = [
             Candidate(outlook, classify(outlook, now))
-            for player in lineup.bench
+            for player in benched
             for outlook in [_outlook(player, outlooks)]
         ]
         self.candidates = {
@@ -628,14 +649,22 @@ class _Plan:
         moves are followed until they reach a player who leaves or a slot that was empty.
         Every starter who changes slot is on one newcomer's path: the optimizer leaves a
         starter where he is unless a newcomer needs his slot.
+
+        Each player is read once, so each move on a path reaches a slot it has not passed,
+        and a path has fewer moves than the lineup has slots. Whatever it is given, the loop
+        makes no more moves than there are slots, so it always ends.
         """
         arrivals: dict[str, _Arrival] = {}
         for index, player_id in sorted(self.chosen.items()):
             if self.candidates[player_id].slot is not None:
                 continue
-            moves = []
+            moves: list[Move] = []
             source, leaver = index, self.current.get(index)
-            while leaver is not None and leaver.player_id in self.slot_of:
+            while (
+                leaver is not None
+                and leaver.player_id in self.slot_of
+                and len(moves) < len(self.slots)
+            ):
                 target = self.slot_of[leaver.player_id]
                 moves.append(Move(leaver.outlook, self.slots[source], self.slots[target]))
                 source, leaver = target, self.current.get(target)
