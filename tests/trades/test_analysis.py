@@ -620,12 +620,25 @@ def test_a_player_got_whom_the_team_already_starts_is_listed_once() -> None:
 
 
 @pytest.mark.usefixtures("moves_capped")
-def test_a_trade_for_a_player_the_team_already_starts_is_judged_as_if_it_did_not() -> None:
+@pytest.mark.parametrize(
+    ("roster", "open_before"),
+    [
+        # Every spot held by the clean team: a player counted twice after the trade would
+        # need a drop.
+        (3, 0),
+        # One spot open before the trade: a player counted twice before it would leave none
+        # open, and the trade would read as freeing one.
+        (4, 1),
+    ],
+    ids=["full", "one-open"],
+)
+def test_a_trade_for_a_player_the_team_already_starts_is_judged_as_if_it_did_not(
+    roster: int, open_before: int
+) -> None:
     listing = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", GOOD_RB)], [SPARE_WR])
     clean = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", None)], [SPARE_WR])
     trade = Trade(("Spare Wide",), ("Good Back",))
-    # Three roster spots, all held by the clean team, so a player counted twice needs a drop.
-    limits = Limits(roster=3)
+    limits = Limits(roster=roster)
 
     found = analyze_trade(
         listing, theirs(), trade, weeks(EVERYONE), BEFORE, values=valued(*EVERYONE), limits=limits
@@ -638,7 +651,7 @@ def test_a_trade_for_a_player_the_team_already_starts_is_judged_as_if_it_did_not
     # Good Back starts in place of Spare Wide: 14 points against 12.
     yours = found.yours
     assert yours.gain == pytest.approx(2.0)
-    assert (yours.drops, yours.undropped, yours.freed) == ((), 0, 0)
+    assert (yours.drops, yours.undropped, yours.freed, yours.open_before) == ((), 0, 0, open_before)
 
 
 def test_a_player_given_away_leaves_whatever_list_he_is_on() -> None:
