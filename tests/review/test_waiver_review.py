@@ -682,6 +682,41 @@ def test_a_player_a_rival_claimed_before_a_pickup_and_put_on_ir_was_not_free(
     assert found == (0, None, None)
 
 
+@pytest.mark.parametrize(
+    ("week", "signed", "listed", "picked_up"),
+    [
+        pytest.param(6, MONDAY_AFTER_WEEK_6, (), AFTER_WEEK_6, id="the day before"),
+        pytest.param(2, kickoff(2) - timedelta(days=3), range(2, 5), MOVE_MADE, id="weeks before"),
+    ],
+)
+def test_a_player_a_rival_signed_and_kept_off_the_matchups_was_not_free(
+    sleeper: FakeSleeper, week: int, signed: datetime, listed: Iterable[int], picked_up: datetime
+) -> None:
+    """The rival signs Hot Hand before the owner picks up Spare Back, on the Monday before the
+    Tuesday pickup after week 6's games, or before week 2's games. It keeps him on IR or its
+    taxi squad, so no week's matchups list him after the pickup, and no move lets him go. He
+    was on the rival's roster when the pickup was made."""
+    sleeper.routes[transactions_path(6)][0] = move_json(status_updated=millis(picked_up))
+    rival_move(sleeper, "610000000000000008", week, signed, adds={"207": 2})
+    list_hot_hand(sleeper, listed)
+
+    found = against(sleeper)
+
+    assert found == (0, None, None)
+
+
+def test_a_player_dropped_before_a_pickup_and_still_listed_was_free(sleeper: FakeSleeper) -> None:
+    """The rival drops Hot Hand on the Tuesday before week 6's games, the day before the owner
+    picks up Spare Back, and week 6's matchups still list him on its roster, as they do for a
+    few players dropped before a week's games. He was free when the pickup was made."""
+    list_hot_hand(sleeper, range(1, 7))
+    rival_move(sleeper, "610000000000000008", 6, MOVE_MADE - timedelta(days=1), drops={"207": 2})
+
+    found = against(sleeper)
+
+    assert found == (1, "Hot Hand", 126.0)
+
+
 @pytest.mark.parametrize("rival", ["drops", "signs"])
 def test_who_was_free_is_read_from_the_week_listed_where_the_next_week_s_matchups_are_missing(
     sleeper: FakeSleeper, rival: str
@@ -702,6 +737,33 @@ def test_who_was_free_is_read_from_the_week_listed_where_the_next_week_s_matchup
     found = against(sleeper)
 
     assert found == ((1, "Hot Hand", 112.0) if rival == "drops" else (0, None, None))
+
+
+@pytest.mark.parametrize(
+    ("week", "moment", "monday_game"),
+    [
+        pytest.param(7, MONDAY_AFTER_WEEK_6, False, id="listed under week 7"),
+        # Week 6's last game is on Monday night.
+        pytest.param(6, kickoff(6) + timedelta(hours=4), True, id="during the games"),
+    ],
+)
+def test_a_player_dropped_before_a_pickup_was_free_where_the_next_week_s_matchups_are_missing(
+    sleeper: FakeSleeper, week: int, moment: datetime, monday_game: bool
+) -> None:
+    """Sleeper's answer for week 7's matchups is empty, so who was free for the owner's pickup
+    on the Tuesday after week 6's games is read from week 6's, which list Hot Hand on the
+    rival's roster. The rival dropped him before the pickup: on the Monday, in a move Sleeper
+    lists under week 7, or on the Sunday evening, during week 6's games, which end on Monday
+    night. He was free."""
+    pick_up_after_week_6(sleeper)
+    list_hot_hand(sleeper, range(1, 7))
+    rival_move(sleeper, "610000000000000008", week, moment, drops={"207": 2})
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/7"] = []
+    dataset = waiver_moves_dataset()
+
+    found = against(sleeper, with_monday_game(dataset, 6) if monday_game else dataset)
+
+    assert found == (1, "Hot Hand", 112.0)
 
 
 # Four hours after week 6's last game kicked off, when the league cuts the rival.
