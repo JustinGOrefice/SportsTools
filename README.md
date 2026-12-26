@@ -2123,9 +2123,9 @@ uv run sportstools draft --watch         # read each draft again every 30 second
   can fill counts as one a replacement player fills, so the first player at a position adds his
   whole value, and one who would only sit on your bench adds nothing. Bench players count
   nothing as cover. Once no week of the season is left, there is no Adds.
-- **`--watch`** prints a draft again each time a pick is made or its status changes, and stops
-  once every draft it follows is over, or when you press Ctrl+C. A failed read is tried again at
-  the next look.
+- **`--watch`** prints a draft again each time a pick is made or traded, or its status
+  changes, and stops once every draft it follows is over, or when you press Ctrl+C. A failed
+  read is tried again at the next look.
 
 Left out so far:
 
