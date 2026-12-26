@@ -280,7 +280,8 @@ def test_a_defence_s_line_counts_what_it_did_and_what_it_held_the_other_team_to(
         1,
         def_interceptions=2,
         def_interception_yards=35,
-        def_tackles_solo=40,
+        def_tackles_solo=36,
+        def_tackles_with_assist=4,
         def_tackle_assists=12,
         def_punt_blocks=1,
         def_tds=1,
@@ -303,6 +304,7 @@ def test_a_defence_s_line_counts_what_it_did_and_what_it_held_the_other_team_to(
     assert defence_line(row, faced, 20.0) == {
         "int": 2.0,
         "int_ret_yd": 35.0,
+        # A tackle made with help is solo, as the NFL counts it.
         "tkl_solo": 40.0,
         "tkl_ast": 12.0,
         "tkl": 52.0,

@@ -140,7 +140,6 @@ DEFENCE_COLUMNS: Mapping[str, str] = {
     "safe": "def_safeties",
     "def_st_td": "special_teams_tds",
     "def_2pt": "def_2pt_made",
-    "tkl_solo": "def_tackles_solo",
     "tkl_ast": "def_tackle_assists",
     "tkl_loss": "def_tackles_for_loss",
     "qb_hit": "def_qb_hits",
@@ -153,6 +152,9 @@ FACED_COLUMNS: Mapping[str, str] = {
     "sack_yd": "sack_yards_lost",
     "def_forced_punts": "pt_att",
 }
+# A solo tackle: nflverse counts one made with others' help apart, and the NFL's figures and
+# Sleeper's count it as solo. Their sum gives each season's leaders the totals reported.
+SOLO_TACKLES = ("def_tackles_solo", "def_tackles_with_assist")
 # The touchdowns a team scored by recovering a fumble. They are its defence's when it
 # recovered the other team's fumble, and its offence's when it recovered its own.
 FUMBLE_TDS = "fumble_recovery_tds"
@@ -173,6 +175,7 @@ TEAM_COLUMNS = tuple(
             "opponent_team",
             *DEFENCE_COLUMNS.values(),
             *FACED_COLUMNS.values(),
+            *SOLO_TACKLES,
             "def_tds",
             FUMBLE_TDS,
             *BLOCKED_KICKS,
@@ -277,6 +280,7 @@ def defence_line(row: Row, faced: Row, scored: float) -> dict[str, float]:
     stats.update({name: _number(faced.get(column)) for name, column in FACED_COLUMNS.items()})
     stats["def_td"] = defence_tds(row)
     stats["blk_kick"] = _total(row, BLOCKED_KICKS)
+    stats["tkl_solo"] = _total(row, SOLO_TACKLES)
     stats["tkl"] = stats["tkl_solo"] + stats["tkl_ast"]
     recovered, forced = (
         _number(row.get("fumble_recovery_opp")),
