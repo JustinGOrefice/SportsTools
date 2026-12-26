@@ -179,7 +179,7 @@ def test_the_same_starters_in_other_slots_are_left_as_they_are() -> None:
 def test_a_starter_also_listed_on_the_bench_is_left_in_his_slot() -> None:
     runner = player("Runner", "RB", 12.0)
 
-    # A lineup put together by hand may list a player twice. Sleeper's never does.
+    # A lineup put together by hand may list a player twice. One from Sleeper never does.
     advice = recommend([("RB", runner)], [runner])
 
     (call,) = advice.calls
@@ -222,12 +222,13 @@ def _as_listed(lineup: TeamLineup) -> tuple[dict[int, LineupPlayer], list[Lineup
             [player("Backup", "RB", 8.0)],
         ),
     ],
+    ids=["also-on-the-bench", "in-two-slots"],
 )
 def test_the_moves_to_fit_a_newcomer_end_even_with_a_player_read_twice(
     monkeypatch: pytest.MonkeyPatch, starters: Starters, bench: list[PlayerOutlook]
 ) -> None:
-    # Read as listed, the path of moves to fit a newcomer comes back to the same player in
-    # the slot it left, and it went round without end.
+    # Read as listed, the path of moves to fit a newcomer meets the player listed twice again
+    # and again: before the plan capped it, it never ended.
     monkeypatch.setattr(advice_module, "_listed_once", _as_listed)
 
     advice = recommend(starters, bench)
