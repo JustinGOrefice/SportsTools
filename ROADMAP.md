@@ -5732,9 +5732,15 @@ owner's leagues for 2026 starts one; the leagues of 2021 to 2024 did.
 
 Left out of team defences:
 
-- Three-and-outs, fourth-down stops and special-teams tackles, which nflverse's team
-  statistics do not count, and return touchdowns of 50 yards or more, which they do not
-  split out. Kick and punt return touchdowns count together as `def_st_td`.
+- Three-and-outs and fourth-down stops, which nflverse's team statistics do not count, and
+  return touchdowns of 50 yards or more and special-teams tackles, which they do not split
+  out. Kick and punt return touchdowns count together as `def_st_td`. A team's tackles are
+  the sum of its players' (in 1,054 of 1,056 team games of 2019 and 2024), and those count
+  the tackles on kicks and punts with the rest: recounted from nflverse's play-by-play on
+  2026-12-26, all plays matched every defender's game of those two seasons, and the plays
+  from scrimmage alone 86%. Sleeper's scoring has a stat of its own for them,
+  `def_st_tkl_solo`, which is not projected. Whether its tackles leave them out is not
+  known, and taking them out of the tackles is the owner's decision.
 - The links between teams in a league that cuts the lowest score, and in best-ball
   leagues' draws, as for two players.
 - Individual defenders, which come next.

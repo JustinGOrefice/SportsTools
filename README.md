@@ -392,10 +392,11 @@ Sleeper scores a defence on, so your league's own scoring applies:
   rarer ones lean towards a defence that faces an offence expected to score little. A fumble
   counts as the defence's when the offence lost it on a play from scrimmage, and as its
   special teams' when it came on a kick or a punt.
-- **Not projected**: three-and-outs, fourth-down stops and special-teams tackles, which
-  nflverse's team statistics do not count, and return touchdowns of 50 yards or more, which
+- **Not projected**: three-and-outs and fourth-down stops, which nflverse's team statistics
+  do not count, and return touchdowns of 50 yards or more and special-teams tackles, which
   they do not split out. Kick and punt return touchdowns count together as special-teams
-  touchdowns. A league that pays for any of these gets nothing for it here.
+  touchdowns, and tackles on kicks and punts count with the defence's other tackles. A
+  league that pays for any of these on its own gets nothing for it here.
 
 Rebuilt this way, a defence's stat line gave the points Sleeper scored it exactly in 1,319
 of 1,368 games from four past seasons of real leagues (96.4%). Its settings were fitted on
