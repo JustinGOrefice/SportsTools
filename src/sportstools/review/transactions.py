@@ -108,7 +108,9 @@ def let_go(
 
     None when it kept him through the weeks read, or let him go once the last of them had
     kicked off. A team's lineup credit for a player it acquired stops there, so that getting
-    him back later does not count the weeks twice.
+    him back later does not count the weeks twice. Which move came next goes by `later`, so a
+    move without a time, which it takes as made before every move with one, is never the next
+    after a transaction with a time.
     """
     for transaction in involving(listed, roster_id):
         if (

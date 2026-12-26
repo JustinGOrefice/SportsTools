@@ -2329,8 +2329,13 @@ Synthetic League (2026): Synthetic Squad
   count for the trade, so no week counts twice. Sleeper's documentation does not say under
   which week it lists a move. This rests on how it was seen to list them: many moves made
   after a week's games are listed under that week, whose matchups still show the player on
-  the roster. A move Sleeper gives no time is read as made before the games of the week it
-  is listed under.
+  the roster. A move Sleeper gives no time is taken as made before every move it gives a
+  time, and moves without one in the order of the weeks they are listed under. So a drop or
+  trade away with no time stops the count from the week it is listed under only when the
+  trade has no time either and is listed under an earlier week. After a trade with a time it
+  stops nothing, and the player counts in each week Sleeper's matchups list him on the
+  roster, up to a later move with a time that lets him go. Where a move has no time, or the
+  schedule gives a week's games none, a week can count twice for a player the team got back.
 - **Weeks started** is out of the weeks he was on the active roster, as Sleeper lists it
   for each week. That list leaves out the reserve and taxi lists, so a week a player spent
   on IR counts as a week he was not on the roster.
@@ -2445,8 +2450,12 @@ Synthetic League (2026): Synthetic Squad
   Tuesday after a week's games keeps that week, and one dropped after the league's last game
   keeps its last week. A player you picked up again counts for the second move only from the
   weeks after it, so no week counts twice. This too rests on how Sleeper was seen to list
-  moves, since its documentation does not say. A move Sleeper gives no time is read as made
-  before the games of the week it is listed under.
+  moves, since its documentation does not say. A move Sleeper gives no time is read as in the
+  review of the trades, as made before every move it gives a time. So a drop or trade away
+  with no time stops the count from the week it is listed under only when the move that got
+  him has no time either and is listed under an earlier week, and after one with a time it
+  stops nothing. Where a move has no time, or the schedule gives a week's games none, a week
+  can count twice for a player you picked up again.
 - **All three measures are results.** An injury after a pickup counts as much as a bad
   choice does. The tool's own waiver call for a past week is not replayed, so there is
   nothing of its own to compare. Team defences and individual defenders have no

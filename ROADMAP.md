@@ -2152,12 +2152,19 @@ was Claude's choice:
 - The same holds for a trade that sends a player away, for a player taken with a pick that
   changed hands, who counts from the later of the trade and the draft, and in a league that
   cuts a team each week, where nothing counts for a team after it was cut anyway.
-- A player the team got back still counts once. The move that got him back counts from the
-  weeks after it, and none of those weeks counts for the earlier one.
-- Kept as before: a move Sleeper gives no time is read as made before the games of the week it
-  is listed under. Where the schedule gives a week's games no time, so that the week may have
-  kicked off before the move or after it, the week Sleeper lists the move under decides among
-  the weeks that can be the first after it.
+- A player the team got back still counts once, where Sleeper gives the moves a time and the
+  schedule gives the weeks' games one. The move that got him back counts from the weeks after
+  it, and none of those weeks counts for the earlier one.
+- Kept as before: a move Sleeper gives no time is taken as made before every move with one,
+  and moves without one in the order of their weeks (`later`). A drop or trade away with no
+  time stops the count from the week it is listed under when the move that got the player has
+  no time either and is listed under an earlier week. After a move with a time it stops
+  nothing, and a move with no time that gets a player back counts from the first week read, so
+  there a week can count twice. Where the schedule gives a week's games no time, so that the
+  week may have kicked off before the move or after it, the week Sleeper lists the move under
+  decides among the weeks that can be the first after it. Such a week counts after every move
+  that gets a player, so it can count twice too. Leaving these as they were was Claude's
+  choice.
 - The waiver review's cut after the league's last game (#296, above) is kept for everything it
   counts. For when a pickup stops counting it now changes nothing, since no week read kicked off
   after a move it leaves out.
