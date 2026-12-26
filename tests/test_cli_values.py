@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -6,9 +7,10 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.projections.models import Placement
 from sportstools.projections.sources import BASELINE
 from sportstools.values.picks import NO_ROUNDS
-from sportstools.values.report import NOTES, THIS_SEASON_NOTE, later_note
+from sportstools.values.report import BACK_NOTE, NOTES, THIS_SEASON_NOTE, later_note
 from sportstools.waivers.report import dynasty_note
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
@@ -230,3 +232,42 @@ def test_waivers_in_a_dynasty_league_say_the_cap_on_the_seasons_counted(
     assert code == 0
     out = capsys.readouterr().out
     assert dynasty_note(2) in out
+
+
+def test_a_player_on_injured_reserve_counts_from_the_week_he_may_return(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Sore Catcher went on injured reserve in week 11. BUF's games in weeks 11 to 14 are the
+    four he misses, so he may play from week 15, at 19% then and 38% by week 17."""
+    sleeper = waiver_sleeper()
+    sleeper.routes["/players/nfl"]["204"]["injury_status"] = "IR"
+    dataset = replace(waiver_dataset(), reserve={"204": Placement(2026, 11)})
+
+    code = main(
+        ["values", "--league", "Synthetic", "--top", "12"],
+        settings=settings,
+        client=sleeper.client(),
+        dataset=dataset,
+    )
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        "  10. Sore Catcher (WR, BUF) [IR, week 15: 38%]   20.4   +10.1   3 wk  free agent"
+    ) in out.splitlines()
+    assert BACK_NOTE in out
+
+
+def test_injured_reserve_without_the_week_he_went_on_it_counts_nothing(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sleeper = waiver_sleeper()
+    sleeper.routes["/players/nfl"]["204"]["injury_status"] = "IR"
+
+    assert run(sleeper, settings, "--league", "Synthetic", "--top", "30") == 0
+
+    out = capsys.readouterr().out
+    assert (
+        "  11. Sore Catcher (WR, BUF) [IR]                 0.0    +0.0   0 wk  free agent"
+    ) in out.splitlines()
+    assert BACK_NOTE not in out
