@@ -612,11 +612,10 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
 
     An individual defender's position is nflverse's group for it: DL, LB or DB. `defended` is
     what `defensive_games` gives: a game in it that a defender has no row of statistics for is
-    a game in which he did nothing that scores. A defender's game counts only when both cover
-    his team's game that week: without `defended` his average would leave out the games he
-    did nothing in and be too high, and without the statistics a game in `defended` would
-    count as one of none before nflverse has published what he did. Without `defended` no
-    defender has a game.
+    a game in which he did nothing that scores, once the statistics have a row of his team's
+    game: before that nflverse has not published what he did. The snap counts mostly come out
+    after the statistics, and until `defended` covers a game, only the defenders with
+    statistics have it, as the owner chose on 2026-12-26.
     """
     schedule_rows = list(schedule_rows)
     id_rows = list(id_rows)
@@ -628,7 +627,6 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
     # The defenders, by nflverse id, and the games each has statistics for.
     defenders: dict[str, str] = {}
     played: set[SnapKey] = set()
-    covered = {(team, season, week) for (_, season, week), (team, _) in (defended or {}).items()}
     # Each team's games that the statistics have a row of.
     published: set[tuple[str, int, int]] = set()
     for row in stat_rows:
@@ -638,9 +636,9 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
         published.add(team_week)
         _, season, week = team_week
         position = projected_position(row)
-        defender = position in DEFENDER_POSITIONS
-        if position is None or (defender and team_week not in covered):
+        if position is None:
             continue
+        defender = position in DEFENDER_POSITIONS
         nflverse_id = str(row.get("player_id"))
         sleeper_id = ids.get(nflverse_id)
         if sleeper_id is None:
@@ -875,7 +873,8 @@ def _load_snap_counts(
     defence (`defensive_games`), without those of a season that cannot be read.
 
     The usage model reads snap shares, and works without them. Without a week's games on
-    defence no defender has a game that week (`build_dataset`). Neither stops the projections.
+    defence only the defenders with statistics have a game that week (`build_dataset`).
+    Neither stops the projections.
     """
     frames = _load_each_season(
         "snap counts",

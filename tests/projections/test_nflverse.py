@@ -564,8 +564,6 @@ def test_a_defender_s_games_are_those_he_has_statistics_for_and_those_he_had_non
     stat_rows = [
         stat_row("00-0000004", "DE", 1, position_group="DL", def_sacks=1.0),
         stat_row("00-0000005", "CB", 2, position_group="DB", def_pass_defended=1),
-        # No snap counts were read for his team's game in week 3.
-        stat_row("00-0000004", "DE", 3, position_group="DL", def_sacks=2.0),
         # A player at a position on offence keeps it, whatever group nflverse puts him in.
         stat_row("00-0000002", "RB", 1, position_group="RB", carries=12),
         # A punter is not projected, but his row shows the Rams' statistics of week 1 are in.
@@ -596,10 +594,41 @@ def test_a_defender_s_games_are_those_he_has_statistics_for_and_those_he_had_non
     ]
     assert [log.week for log in dataset.logs["102"]] == [1]
     assert dataset.followed(2026) == {"QB", "RB", "WR", "TE", "K", "DL", "DB"}
-    # Without the snap counts, a defender's average would leave out the games he did nothing
-    # in, so he has no games at all.
-    without = build_dataset(stat_rows, [schedule_row(1), schedule_row(2)], ID_ROWS)
-    assert without.positions == {"102": "RB"}
+
+
+def test_a_week_without_snap_counts_counts_the_defenders_with_statistics() -> None:
+    """nflverse publishes a game's snap counts some hours after its statistics."""
+    stat_rows = [
+        stat_row("00-0000004", "DE", 1, position_group="DL", def_sacks=1.0),
+        stat_row("00-0000005", "CB", 1, position_group="DB", def_pass_defended=1),
+        # Week 2's statistics are out. The cornerback did nothing that scores in it.
+        stat_row("00-0000004", "DE", 2, position_group="DL", def_sacks=2.0),
+    ]
+    schedule = [schedule_row(1), schedule_row(2)]
+    first = [
+        snap_row("LineLi00", 1, 0.0, defense_snaps=40),
+        snap_row("CornCo00", 1, 0.0, defense_snaps=60),
+    ]
+    second = [
+        snap_row("LineLi00", 2, 0.0, defense_snaps=38),
+        snap_row("CornCo00", 2, 0.0, defense_snaps=55),
+    ]
+
+    def games(snaps: list[dict[str, Any]]) -> dict[str, list[tuple[int, dict[str, float]]]]:
+        defended = defensive_games(snaps, PLAYER_ROWS)
+        dataset = build_dataset(stat_rows, schedule, ID_ROWS, defended=defended)
+        return {
+            player_id: [(log.week, dict(log.stats)) for log in logs]
+            for player_id, logs in dataset.logs.items()
+        }
+
+    lineman = [(1, {"idp_sack": 1.0}), (2, {"idp_sack": 2.0})]
+    cornerback = [(1, {"idp_pass_def": 1.0})]
+    assert games(first) == {"104": lineman, "105": cornerback}
+    # The snap counts then give the cornerback his game without statistics.
+    assert games([*first, *second]) == {"104": lineman, "105": [*cornerback, (2, {})]}
+    # Without any snap counts, every week counts the defenders with statistics.
+    assert games([]) == {"104": lineman, "105": cornerback}
 
 
 def test_a_week_s_snap_counts_give_no_games_before_its_statistics_are_out() -> None:

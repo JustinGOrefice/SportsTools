@@ -349,8 +349,9 @@ its report listed as out or doubtful before kickoff. The values and the waiver t
 nflverse's weekly rosters for this season, to know which week each player on injured reserve
 went on it. If a season's snap counts, injury reports, weekly rosters or team statistics cannot
 be loaded, the commands carry on without them. Without team statistics no team defence is
-projected, and the reviews do not grade one. Without a team's snap counts for a week its
-individual defenders have no game that week. The downloads are kept for up to a day in your
+projected, and the reviews do not grade one. nflverse publishes a game's snap counts some
+hours after its statistics, and without them only the individual defenders with statistics
+have that game. The downloads are kept for up to a day in your
 user cache directory, outside the repository, and what is built from them for six hours, so
 the first run after that is slower than the rest.
 
@@ -432,7 +433,8 @@ as the tool gives every player one position.
   game, fumbles forced and recovered and their return yards, return touchdowns, safeties and
   blocked kicks, in Sleeper's `idp_` names. nflverse has a row only for a game in which he did
   something, so its snap counts give him the games he was on the field for on defence and
-  did nothing that scores. As the NFL counts them, a tackle made with a teammate's help is
+  did nothing that scores, once they are out. His tackles include those on kicks and punts,
+  as nflverse counts them. As the NFL counts them, a tackle made with a teammate's help is
   solo for the one who made it and assisted for the teammate.
 - **His projection** is the average of those games, the latest counting most and last
   season's half as much, pulled towards his position's average by a game or two of it. It
