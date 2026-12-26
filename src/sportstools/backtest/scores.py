@@ -69,19 +69,24 @@ class Stated(Protocol):
     """
 
     @property
-    def confidence(self) -> float: ...
+    def confidence(self) -> float:
+        """The chance stated."""
 
     @property
-    def outcome(self) -> float: ...
+    def outcome(self) -> float:
+        """1 when the side stated came out ahead, 0 when it did not, and 0.5 for a tie."""
 
     @property
-    def gap(self) -> float: ...
+    def gap(self) -> float:
+        """The projected difference the chance rests on, in points."""
 
     @property
-    def spread(self) -> float: ...
+    def spread(self) -> float:
+        """One standard deviation around `gap`."""
 
     @property
-    def when(self) -> tuple[int, int]: ...
+    def when(self) -> tuple[int, int]:
+        """The season and the week."""
 
 
 class Verdict(StrEnum):
