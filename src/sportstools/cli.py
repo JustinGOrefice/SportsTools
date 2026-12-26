@@ -43,6 +43,17 @@ from sportstools.betting import (
 )
 from sportstools.betting import check_same_game as same_game_price
 from sportstools.config import Settings, load_settings
+from sportstools.draft.follow import (
+    ALL_OVER,
+    NOTHING_TO_FOLLOW,
+    WATCH_SECONDS,
+    changed_drafts,
+    draft_report,
+    read_again,
+)
+from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
+from sportstools.draft.report import render_boards
+from sportstools.draft.report import render_text as render_draft
 from sportstools.exposure.report import render_text as render_exposure
 from sportstools.lineup import alerts
 from sportstools.lineup.alerts import GameWeek
@@ -165,7 +176,7 @@ NAME_WIDTH = 44
 THIS_WEEK_ONLY = {"playoffs", "digest"}
 
 # The commands that go on between seasons for a dynasty league, counting the seasons to come.
-COUNT_LATER = {"values", "trade", "waivers"}
+COUNT_LATER = {"values", "trade", "waivers", "draft"}
 
 # The commands that read Sleeper and look at no week that is still to come.
 NO_WEEK = {"leagues", "lineup", "review"}
@@ -264,7 +275,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="a player or a rookie pick to get, named as for --give. Give it once for each; they "
         "must all be on one team",
     )
-    for dynasty in (waivers, values, trade):
+    draft = commands.add_parser(
+        "draft",
+        parents=[shared, one_league],
+        help="follow your leagues' snake and linear drafts that are not over: whose pick it is, "
+        "your next pick, and the best players still there by each league's values, with what "
+        "each adds to your lineup",
+    )
+    draft.add_argument(
+        "--top",
+        type=whole_number,
+        default=DRAFT_TOP,
+        metavar="N",
+        help="how many of the players still there to list in each draft (default: %(default)s)",
+    )
+    draft.add_argument(
+        "--watch",
+        action="store_true",
+        help=f"read each draft again every {WATCH_SECONDS:.0f} seconds and show it again when a "
+        "pick is made, until every draft is over or you press Ctrl+C",
+    )
+    # It looks from the week it is now.
+    draft.set_defaults(week=None)
+    for dynasty in (waivers, values, trade, draft):
         dynasty.add_argument(
             "--seasons",
             type=whole_number,
@@ -325,6 +358,7 @@ def build_parser() -> argparse.ArgumentParser:
         playoffs,
         exposure_command,
         digest,
+        draft,
     ):
         weekly.add_argument(
             "--source",
@@ -669,6 +703,8 @@ def run_week(
         return show_exposure(context, lineups, settings)
     if args.command == "digest":
         return show_digest(args, context, lineups, settings, clock=pennsylvania_now)
+    if args.command == "draft":
+        return show_draft(args, [(context, lineups)])
     # The commands that print one report and nothing more.
     printed: dict[str, Callable[[], str]] = {
         "matchups": lambda: render_matchups(matchup_chances(context, lineups)),
@@ -1459,12 +1495,22 @@ def run_offseason(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed o
             return 1
         context = week_context(args, client, settings, user, data, week, over=over)
         parts.append((context, fetch_lineups(client, user, part)))
+    return show_offseason(args, parts)
+
+
+def show_offseason(
+    args: argparse.Namespace, parts: Sequence[tuple[Week, Sequence[LeagueLineup]]]
+) -> int:
+    """What `run_offseason` was asked for, from the parts it has read: those of the next
+    season first, then those of the season that is over."""
     context, lineups = parts[0]
     if args.command == "trade":
         return show_trade(context, lineups[0], args.give, args.get)
     if args.command == "waivers":
         print(waiver_report.render_text(offseason_waivers(parts)))
         return 0
+    if args.command == "draft":
+        return show_draft(args, parts)
     report = player_values(context, lineups, args.top)
     for others, teams in parts[1:]:
         report = replace(
@@ -1476,6 +1522,52 @@ def run_offseason(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed o
             ],
         )
     print(render_values(report))
+    return 0
+
+
+def show_draft(
+    args: argparse.Namespace, parts: Sequence[tuple[Week, Sequence[LeagueLineup]]]
+) -> int:
+    """`draft`: each league's drafts that are not over, and with `--watch` each again as picks
+    are made, until every draft is over or the watch is stopped."""
+    report = draft_report(parts[0][0], parts[0][1], args.top)
+    for others, teams in parts[1:]:
+        more = draft_report(others, teams, args.top)
+        report = replace(
+            report,
+            leagues=[*report.leagues, *more.leagues],
+            # The leagues of the season that is over count from that season's own statistics.
+            season_notes=[
+                f"For the {report.season} leagues: {note}" for note in report.season_notes
+            ],
+        )
+    print(render_draft(report), flush=True)
+    if not args.watch:
+        return 0
+    if not report.following:
+        print(NOTHING_TO_FOLLOW, flush=True)
+        return 0
+    print(
+        f"Reading each draft again every {WATCH_SECONDS:.0f} seconds. Press Ctrl+C to stop.",
+        flush=True,
+    )
+    client = parts[0][0].client
+    try:
+        while report.following:
+            pause(WATCH_SECONDS)
+            try:
+                again = read_again(client, report)
+            except SleeperError as error:
+                print(f"Sleeper could not be read just now ({error}). Trying again.", flush=True)
+                continue
+            changed = changed_drafts(report, again)
+            if changed:
+                print(f"\n{render_boards(again, changed)}", flush=True)
+            report = again
+    except KeyboardInterrupt:
+        print("Stopped following the drafts.", flush=True)
+        return 0
+    print(ALL_OVER, flush=True)
     return 0
 
 
