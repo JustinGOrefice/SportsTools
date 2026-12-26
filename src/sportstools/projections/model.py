@@ -304,9 +304,12 @@ class UsageModel:
         players not expected to play, whose chances go to their teammates. Without it,
         the injury report in the dataset decides.
         """
+        # The baseline's projections for individual defenders are this model's, and are
+        # not kept, for the reason `Baseline.project_players` gives.
+        defenders = self._baseline.project_defenders(season, week, teams)
         cached = teams is None and absent is None
         if cached and (season, week) in self._cache:
-            return self._cache[(season, week)]
+            return {**self._cache[(season, week)], **defenders}
         if absent is None:
             absent = self.dataset.absences.get((season, week), ())
 
@@ -314,13 +317,13 @@ class UsageModel:
             return self.dataset.schedule.game_for(season, week, team)
 
         # The baseline projects exactly the players with past games and a game this week.
-        simple = self._baseline.project_week(season, week, teams)
+        simple = self._baseline.project_players(season, week, teams)
         projections = self._modelled(
             simple, (season, week), find_game, teams or {}, frozenset(absent)
         )
         if cached:
             self._cache[(season, week)] = projections
-        return projections
+        return {**projections, **defenders}
 
     def project_average(self, season: int, week: int) -> dict[str, StatProjection]:
         """What each player with past games would do in an average game, on the team he last

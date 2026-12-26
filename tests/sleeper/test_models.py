@@ -171,6 +171,44 @@ def test_player_names() -> None:
     assert Player.model_validate({"player_id": 7}).name == "7"
 
 
+@pytest.mark.parametrize(
+    ("position", "listed", "expected"),
+    [
+        # The more exact positions fall under the lineup slots' own.
+        ("CB", ["DB"], "DB"),
+        ("FS", ["DB"], "DB"),
+        ("DE", ["DL"], "DL"),
+        ("NT", ["DL"], "DL"),
+        ("OLB", ["LB"], "LB"),
+        # One listed under two keeps the one his own falls under.
+        ("OLB", ["DL", "LB"], "LB"),
+        ("DE", ["DL", "LB"], "DL"),
+        # One whose own falls under a slot he is not listed for takes the slot he is.
+        ("SS", ["LB"], "LB"),
+        # Without his own, the first slot listed.
+        (None, ["LB", "DL"], "LB"),
+        # Already a slot's, or not a defender's, is kept.
+        ("LB", ["DL", "LB"], "LB"),
+        ("WR", ["WR", "DB"], "WR"),
+        ("DEF", ["DEF"], "DEF"),
+        ("DE", [], "DL"),
+        # A position the tool does not know, listed under a defender's slot, takes it.
+        ("EDGE", ["DL"], "DL"),
+        ("QB", ["QB", "TE"], "QB"),
+        (None, [], None),
+    ],
+)
+def test_a_defender_s_position_is_the_one_sleeper_s_lineups_name(
+    position: str | None, listed: list[str], expected: str | None
+) -> None:
+    player = Player.model_validate(
+        {"player_id": "9", "position": position, "fantasy_positions": listed}
+    )
+
+    assert player.position == expected
+    assert player.fantasy_positions == listed
+
+
 def test_user_and_league_user_names() -> None:
     assert User.model_validate({"user_id": "1", "display_name": "Shown"}).name == "Shown"
     assert User.model_validate({"user_id": "1", "username": "handle"}).name == "handle"

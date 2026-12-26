@@ -30,6 +30,8 @@ from sportstools.projections.nflverse import (
     dataset_to_json,
     defence_line,
     defence_logs,
+    defender_line,
+    defensive_games,
     game,
     kickoff,
     load_dataset,
@@ -47,12 +49,16 @@ ID_ROWS = [
     {"gsis_id": "00-0000001", "sleeper_id": 101},
     {"gsis_id": "00-0000002", "sleeper_id": 102},
     {"gsis_id": "00-0000003", "sleeper_id": 103},
+    {"gsis_id": "00-0000004", "sleeper_id": 104},
+    {"gsis_id": "00-0000005", "sleeper_id": 105},
 ]
 # nflverse's player table, which links the id in its snap counts to the id in its statistics.
 PLAYER_ROWS = [
     {"gsis_id": "00-0000001", "pfr_id": "QuarQu00"},
     {"gsis_id": "00-0000002", "pfr_id": "RunnRu00"},
     {"gsis_id": "00-0000003", "pfr_id": None},
+    {"gsis_id": "00-0000004", "pfr_id": "LineLi00"},
+    {"gsis_id": "00-0000005", "pfr_id": "CornCo00"},
     {"gsis_id": None, "pfr_id": "GhosGh00"},
 ]
 
@@ -63,7 +69,10 @@ def snap_row(pfr_id: str | None, week: int, share: Any, **fields: Any) -> dict[s
         "week": week,
         "game_type": "REG",
         "pfr_player_id": pfr_id,
+        "team": "KC",
+        "opponent": "DAL",
         "offense_pct": share,
+        "defense_snaps": 0,
     }
     return row | fields
 
@@ -238,6 +247,70 @@ def test_snap_shares_are_keyed_by_nflverse_id_season_and_week() -> None:
         ("00-0000001", 2026, 1): 1.0,
         ("00-0000002", 2026, 1): 0.62,
         ("00-0000002", 2026, 2): 0.0,
+    }
+
+
+def test_the_games_on_defence_are_those_with_a_defensive_snap() -> None:
+    rows = [
+        snap_row("LineLi00", 1, 0.0, defense_snaps=40),
+        # The Rams' and Raiders' old names are today's.
+        snap_row("CornCo00", 1, 0.0, defense_snaps=55, team="LA", opponent="OAK"),
+        # Left out: no snap on defence, a playoff game and a player the table does not link.
+        snap_row("LineLi00", 2, 0.0, defense_snaps=0),
+        snap_row("LineLi00", 3, 0.0),
+        snap_row("LineLi00", 19, 0.0, defense_snaps=40, game_type="WC"),
+        snap_row("NobodNo00", 1, 0.0, defense_snaps=40),
+    ]
+
+    assert defensive_games(rows, PLAYER_ROWS) == {
+        ("00-0000004", 2026, 1): ("KC", "DAL"),
+        ("00-0000005", 2026, 1): ("LAR", "LV"),
+    }
+
+
+def test_a_defender_s_line_counts_what_he_did_in_sleeper_s_names() -> None:
+    row = stat_row(
+        "00-0000004",
+        "CB",
+        1,
+        position_group="DB",
+        def_tackles_solo=4,
+        def_tackles_with_assist=1,
+        def_tackle_assists=2,
+        def_tackles_for_loss=1,
+        def_sacks=0.5,
+        def_qb_hits=1,
+        def_interceptions=1,
+        def_interception_yards=30,
+        def_pass_defended=3,
+        def_tds=1,
+        def_fg_blocks=1,
+        fumble_recovery_opp=1,
+        fumble_recovery_tds=1,
+        special_teams_tds=1,
+    )
+
+    assert defender_line(row, "DB") == {
+        # A tackle made with help is solo, as the NFL counts it.
+        "idp_tkl_solo": 5.0,
+        "idp_tkl_ast": 2.0,
+        "idp_tkl": 7.0,
+        "idp_tkl_loss": 1.0,
+        "idp_sack": 0.5,
+        "idp_qb_hit": 1.0,
+        "idp_int": 1.0,
+        "idp_int_ret_yd": 30.0,
+        "idp_pass_def": 3.0,
+        "idp_pass_def_3p": 1.0,
+        # The interception's and the fumble's.
+        "idp_def_td": 2.0,
+        "idp_blk_kick": 1.0,
+        "idp_fum_rec": 1.0,
+        # What he did as a player on offence or returning kicks counts too.
+        "st_td": 1.0,
+    }
+    assert defender_line(stat_row("00-0000004", "DE", 1, def_pass_defended=2), "DL") == {
+        "idp_pass_def": 2.0
     }
 
 
@@ -487,13 +560,53 @@ def test_build_dataset_gives_each_game_its_snap_share() -> None:
     assert [log.snap_share for log in dataset.logs["102"]] == [None, 0.71]
 
 
+def test_a_defender_s_games_are_those_he_has_statistics_for_and_those_he_had_none_in() -> None:
+    stat_rows = [
+        stat_row("00-0000004", "DE", 1, position_group="DL", def_sacks=1.0),
+        stat_row("00-0000005", "CB", 2, position_group="DB", def_pass_defended=1),
+        # No snap counts were read for his team's game in week 3.
+        stat_row("00-0000004", "DE", 3, position_group="DL", def_sacks=2.0),
+        # A player at a position on offence keeps it, whatever group nflverse puts him in.
+        stat_row("00-0000002", "RB", 1, position_group="RB", carries=12),
+    ]
+    snaps = [
+        snap_row("LineLi00", 1, 0.0, defense_snaps=40),
+        snap_row("LineLi00", 2, 0.0, defense_snaps=38),
+        snap_row("CornCo00", 1, 0.0, defense_snaps=60, team="LA"),
+        # Only a defender is given games without statistics.
+        snap_row("RunnRu00", 2, 0.4, defense_snaps=2),
+    ]
+    defended = defensive_games(snaps, PLAYER_ROWS)
+
+    dataset = build_dataset(
+        stat_rows, [schedule_row(1), schedule_row(2)], ID_ROWS, defended=defended
+    )
+
+    assert dataset.positions == {"104": "DL", "105": "DB", "102": "RB"}
+    assert [(log.week, dict(log.stats)) for log in dataset.logs["104"]] == [
+        (1, {"idp_sack": 1.0}),
+        (2, {}),
+    ]
+    # His game without statistics comes first, on the team the snap counts give.
+    assert [(log.week, log.team, dict(log.stats)) for log in dataset.logs["105"]] == [
+        (1, "LAR", {}),
+        (2, "KC", {"idp_pass_def": 1.0}),
+    ]
+    assert [log.week for log in dataset.logs["102"]] == [1]
+    assert dataset.followed(2026) == {"QB", "RB", "WR", "TE", "K", "DL", "DB"}
+    # Without the snap counts, a defender's average would leave out the games he did nothing
+    # in, so he has no games at all.
+    without = build_dataset(stat_rows, [schedule_row(1), schedule_row(2)], ID_ROWS)
+    assert without.positions == {"102": "RB"}
+
+
 def test_build_dataset_leaves_out_what_the_projections_do_not_cover(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     stat_rows = [
         stat_row("00-0000001", "QB", 1, passing_yards=240.0),
         stat_row("00-0000001", "QB", 19, season_type="POST", passing_yards=300.0),
-        stat_row("00-0000003", "LB", 1),
+        stat_row("00-0000003", "P", 1, position_group="SPEC"),
         stat_row("00-0000009", "WR", 1, receptions=4),
         stat_row("00-0000009", "WR", 2, receptions=6),
     ]
@@ -609,6 +722,7 @@ class FakeNflverse:
         rows = [
             stat_row("00-0000001", "QB", 1, passing_yards=240.0, ignored_column=1),
             stat_row("00-0000002", "RB", 1, team="DAL", opponent_team="KC", rushing_yards=90.0),
+            stat_row("00-0000004", "DE", 1, position_group="DL", def_sacks=1.0),
         ]
         # nflverse's frame has every column, empty where a player has no figure.
         every = dict.fromkeys(STAT_FRAME_COLUMNS)
@@ -628,7 +742,12 @@ class FakeNflverse:
         return FakeFrame(rows)
 
     def load_snap_counts(self, seasons: list[int]) -> FakeFrame:
-        rows = [snap_row("QuarQu00", 1, 1.0, player="ignored column")]
+        rows = [
+            snap_row("QuarQu00", 1, 1.0, player="ignored column"),
+            # A defender's game with a statistic, and one without.
+            snap_row("LineLi00", 1, 0.0, defense_snaps=40),
+            snap_row("LineLi00", 2, 0.0, defense_snaps=35),
+        ]
         return self.optional("snaps", seasons, rows)
 
     def load_players(self) -> FakeFrame:
@@ -699,6 +818,9 @@ def test_load_dataset_downloads_and_caches(tmp_path: Path, monkeypatch: pytest.M
     }
     assert dataset.logs["DAL"][0].stats["int"] == 1.0
     assert dataset.logs["DAL"][0].stats["pts_allow_21_27"] == 1.0
+    # A defender has his game with a sack, and the one the snap counts give without one.
+    assert dataset.positions["104"] == "DL"
+    assert [dict(log.stats) for log in dataset.logs["104"]] == [{"idp_sack": 1.0}, {}]
 
     again = load_dataset([2025, 2026], tmp_path / "nflverse", cache)
 
@@ -764,14 +886,14 @@ def test_a_download_that_fails_is_reported_and_not_cached(
     with pytest.raises(NflverseError, match=f"Could not load the nflverse data: {failure}"):
         load_dataset([2025, 2026], tmp_path, cache)
 
-    assert cache.get("nflverse-dataset:6:2025,2026", 60) is None
+    assert cache.get("nflverse-dataset:7:2025,2026", 60) is None
 
 
 def test_a_cached_dataset_is_read_without_loading_nflreadpy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cache = MemoryCache()
-    cache.set("nflverse-dataset:6:2025,2026", dataset_to_json(standard_dataset()))
+    cache.set("nflverse-dataset:7:2025,2026", dataset_to_json(standard_dataset()))
     # Importing a module whose entry is None fails, so this proves it is not imported.
     monkeypatch.setitem(sys.modules, "nflreadpy", None)
 

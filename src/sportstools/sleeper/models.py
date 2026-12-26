@@ -84,6 +84,25 @@ TRANSACTION_COMPLETE = "complete"
 # Sleeper answers kept in the tool's cache.
 CHOPPED = "chopped"
 
+# The positions of individual defenders, as Sleeper's lineup slots name them: linemen,
+# linebackers and defensive backs.
+DEFENDER_POSITIONS = ("DL", "LB", "DB")
+
+# The more exact positions Sleeper gives some defenders, such as a cornerback's CB, and the
+# defender's position each falls under. Sleeper lists the lineup's in `fantasy_positions`.
+DEFENDER_POSITION_NAMES: Mapping[str, str] = {
+    "DE": "DL",
+    "DT": "DL",
+    "NT": "DL",
+    "ILB": "LB",
+    "MLB": "LB",
+    "OLB": "LB",
+    "CB": "DB",
+    "S": "DB",
+    "SS": "DB",
+    "FS": "DB",
+}
+
 # The positions each starting slot accepts. A slot that is not listed accepts only the
 # position of the same name.
 SLOT_ELIGIBILITY: Mapping[str, frozenset[str]] = {
@@ -91,7 +110,7 @@ SLOT_ELIGIBILITY: Mapping[str, frozenset[str]] = {
     "SUPER_FLEX": frozenset({"QB", "RB", "WR", "TE"}),
     "WRRB_FLEX": frozenset({"RB", "WR"}),
     "REC_FLEX": frozenset({"WR", "TE"}),
-    "IDP_FLEX": frozenset({"DL", "LB", "DB"}),
+    "IDP_FLEX": frozenset(DEFENDER_POSITIONS),
 }
 
 
@@ -599,6 +618,33 @@ class Player(SleeperModel):
     depth_chart_position: str | None = None
     depth_chart_order: int | None = None
     search_rank: int | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _defender_position(cls, data: object) -> object:
+        """A defender's position as Sleeper's lineup slots name it: DL, LB or DB.
+
+        Sleeper gives many defenders a more exact one, such as CB or OLB, and lists the
+        slots' in `fantasy_positions`. A defender listed under two, such as an edge rusher
+        under DL and LB, keeps the one his own position falls under: the tool gives each
+        player one position, as it does a quarterback who also plays tight end.
+        """
+        if not isinstance(data, dict):
+            return data
+        position, slots = data.get("position"), data.get("fantasy_positions") or ()
+        if position in DEFENDER_POSITIONS:
+            return data
+        listed = [name for name in slots if name in DEFENDER_POSITIONS]
+        named = DEFENDER_POSITION_NAMES.get(position) if isinstance(position, str) else None
+        if named is None:
+            # Not a position the tool knows a defender by: a player listed under his own,
+            # such as a receiver who also plays cornerback, keeps it.
+            if not listed or position in slots:
+                return data
+            named = listed[0]
+        elif listed and named not in listed:
+            named = listed[0]
+        return {**data, "position": named}
 
     @property
     def name(self) -> str:

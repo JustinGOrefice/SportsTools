@@ -42,6 +42,13 @@ OWN, FACING = "own", "facing"
 # team's likely starters: its best-projected quarterback, two backs, three receivers, tight
 # end and kicker. Each is within about 0.03 of the figure over a bootstrap of the weeks.
 # ROADMAP.md has the check on 2020 to 2026. A position not here counts `SAME_GAME_LINK`.
+#
+# An individual defender's score rises and falls with his own team's defence, which counts
+# his sacks and takeaways too, and a little against the defence he faces. Measured the same
+# way on 2026-12-26, with two of each defender's position a team, under the backtest's
+# standard scoring, each within about 0.02 of the figure. With every player on offence or
+# kicker, and with every other defender, in his game a defender's link was within 0.05 of
+# none, so it counts `SAME_GAME_LINK`.
 DEFENCE_LINKS: Mapping[tuple[str, str], float] = {
     (FACING, "QB"): -0.38,
     (FACING, "RB"): -0.16,
@@ -54,6 +61,12 @@ DEFENCE_LINKS: Mapping[tuple[str, str], float] = {
     (OWN, "WR"): -0.06,
     (OWN, "TE"): -0.07,
     (OWN, "K"): 0.19,
+    (FACING, "DL"): -0.05,
+    (FACING, "LB"): -0.03,
+    (FACING, "DB"): -0.06,
+    (OWN, "DL"): 0.21,
+    (OWN, "LB"): 0.17,
+    (OWN, "DB"): 0.16,
 }
 
 

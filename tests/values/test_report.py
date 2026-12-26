@@ -143,8 +143,13 @@ OTHERS = "no projection or no slot to start in"
         ((CUT, ROOKIE), f"no NFL team, {OTHERS}"),
         ((OLD_HAND,), "no NFL team and no game in 2026"),
         ((ROOKIE, OLD_HAND), f"no NFL team and no game in 2026, {OTHERS}"),
-        # With a team he would have no value either.
-        ((player("Stout Tackler", "LB", None, team=None, missed=2026),), OTHERS),
+        # With a team he would have no value either: the projections do not cover punters.
+        ((player("Long Punter", "P", None, team=None, missed=2026),), OTHERS),
+        # A defender is valued as the others are.
+        (
+            (player("Stout Tackler", "LB", None, team=None, missed=2026),),
+            "no NFL team and no game in 2026",
+        ),
         # He counts with no team, so it is his position that no slot takes.
         ((player("Kick Booter", "K", 8.0, team=None, unsigned=True),), OTHERS),
         # Sleeper's list does not have him, so nothing is known of his team.

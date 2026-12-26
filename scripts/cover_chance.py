@@ -32,6 +32,12 @@ with a game missed when he had no special-teams snap in it. It prints their game
 beside the other positions' chances, and beside those chances times a factor fitted on
 the first seasons.
 
+So are individual defenders (#1): linemen, linebackers and defensive backs, at nflverse's
+group for each, ranked among the starters of a league of 12 teams starting 24 of each and a
+defenders' flex, shared between the linebackers and defensive backs, by the common scoring
+for defenders (`DEFENDER_WEIGHTS` in `src/sportstools/projections/defenders.py`), with a
+game missed when he had no defensive snap in it. They are printed as the kickers are.
+
 It also checks, on the seasons held out, that two starters miss the same later week about
 as often as the chance squared, as `waivers` counts two absences (#259): it counts the
 pairs of starters expected to play at a week whose teams play a later week, and the pairs
@@ -44,6 +50,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from sportstools.projections.models import DEFENDER_POSITIONS
 from sportstools.projections.nflverse import (
     ABSENT_STATUSES,
     PLAYER_COLUMNS,
@@ -53,14 +60,26 @@ from sportstools.projections.nflverse import (
     SNAP_FIRST_SEASON,
     STAT_FRAME_COLUMNS,
     TEAM_NAMES,
+    defender_line,
+    defensive_games,
     snap_shares,
     stat_line,
 )
 from sportstools.values.ages import HALF_PPR
 from sportstools.waivers.cover import KICKER_MISS_CHANCES, MISS_CHANCES
 
-# How many starters a league of 12 teams has at each position, as in backtest_stash.py.
-STARTERS: Mapping[str, int] = {"QB": 12, "RB": 30, "WR": 42, "TE": 12, "K": 12}
+# How many starters a league of 12 teams has at each position, as in backtest_stash.py, and
+# at each defender's for a league that starts two of each and a defenders' flex.
+STARTERS: Mapping[str, int] = {
+    "QB": 12,
+    "RB": 30,
+    "WR": 42,
+    "TE": 12,
+    "K": 12,
+    "DL": 24,
+    "LB": 30,
+    "DB": 30,
+}
 
 # The positions whose chances `MISS_CHANCES` holds, measured together.
 SKILL = ("QB", "RB", "WR", "TE")
@@ -182,23 +201,32 @@ def load(first: int, last: int, cache_dir: Path) -> Seasons:
     for row in stats.iter_rows(named=True):
         raw = str(row.get("position"))
         position = POSITION_NAMES.get(raw, raw)
-        if row.get("season_type") != "REG" or position not in STARTERS:
+        group = str(row.get("position_group"))
+        defender = position not in STARTERS and group in DEFENDER_POSITIONS
+        if row.get("season_type") != "REG" or not (position in STARTERS or defender):
             continue
         player, season, week = str(row["player_id"]), int(row["season"]), int(row["week"])
+        position = group if defender else position
         positions[player] = position
-        points[(player, season)][week] = (
-            kicker_points(row) if position == "K" else HALF_PPR.points(stat_line(row, position))
-        )
+        if position == "K":
+            points[(player, season)][week] = kicker_points(row)
+        else:
+            line = defender_line(row, position) if defender else stat_line(row, position)
+            points[(player, season)][week] = HALF_PPR.points(line)
         teams[(player, season, week)] = team_name(row.get("team"))
     snaps = nflreadpy.load_snap_counts(seasons).select((*SNAP_COLUMNS, "st_snaps"))
-    players = nflreadpy.load_players().select(PLAYER_COLUMNS)
-    shares = snap_shares(snaps.iter_rows(named=True), players.iter_rows(named=True))
+    snap_rows = list(snaps.iter_rows(named=True))
+    players = list(nflreadpy.load_players().select(PLAYER_COLUMNS).iter_rows(named=True))
+    shares = snap_shares(snap_rows, players)
     played: defaultdict[tuple[int, int], set[str]] = defaultdict(set)
     for (player, season, week), share in shares.items():
-        if share > 0 and positions.get(player) != "K":
+        if share > 0 and positions.get(player) not in {"K", *DEFENDER_POSITIONS}:
             played[(season, week)].add(player)
-    for when, ids in kicked(snaps.iter_rows(named=True), players.iter_rows(named=True)).items():
+    for when, ids in kicked(snap_rows, players).items():
         played[when] |= {player for player in ids if positions.get(player) == "K"}
+    for player, season, week in defensive_games(snap_rows, players):
+        if positions.get(player) in DEFENDER_POSITIONS:
+            played[(season, week)].add(player)
     schedule = nflreadpy.load_schedules(seasons).select(SCHEDULE_COLUMNS)
     return Seasons(
         points,
@@ -359,25 +387,38 @@ def check(tallies: Mapping[str, Tally], fitted: Mapping[int, float]) -> None:
     print()
 
 
-def kickers(fitted: Tally, held_out: Tally, chances: Mapping[int, float]) -> None:
+def kickers(
+    fitted: Tally, held_out: Tally, chances: Mapping[int, float], name: str = "Kickers"
+) -> None:
     """Kickers' games missed beside the other positions' chances, and beside those chances
-    times a factor fitted on the first seasons (#260)."""
+    times a factor fitted on the first seasons (#260). Defenders' are printed the same way,
+    under their own `name`."""
 
     def expected(found: Tally) -> float:
         return sum(chance(chances, ahead) * games for ahead, games in found.games.items())
 
     factor = sum(fitted.missed.values()) / expected(fitted)
     missed = sum(held_out.missed.values())
-    print(f"Kickers fitted: missed {sum(fitted.missed.values())} of {sum(fitted.games.values())}")
+    print(f"{name} fitted: missed {sum(fitted.missed.values())} of {sum(fitted.games.values())}")
     print(
-        f"Kickers fitted: expected {expected(fitted):.0f} at the other chances, factor {factor:.3f}"
+        f"{name} fitted: expected {expected(fitted):.0f} at the other chances, factor {factor:.3f}"
     )
     print(
-        f"Kickers held out: missed {missed} of {sum(held_out.games.values())}, expected "
+        f"{name} held out: missed {missed} of {sum(held_out.games.values())}, expected "
         f"{expected(held_out):.0f} at the other chances, {factor * expected(held_out):.0f} "
         "with the factor"
     )
     print()
+
+
+def merged(tallies: Iterable[Tally]) -> Tally:
+    """Several tallies as one."""
+    found = Tally.empty()
+    for one in tallies:
+        for ahead, games in one.games.items():
+            found.games[ahead] += games
+            found.missed[ahead] += one.missed[ahead]
+    return found
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -400,6 +441,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     print("Held out, games missed beside the chances fitted on the seasons before:")
     check(held_out, shares(skill))
     kickers(fitted["K"], held_out["K"], shares(skill))
+    for position in DEFENDER_POSITIONS:
+        kickers(fitted[position], held_out[position], shares(skill), position)
+    kickers(
+        merged(fitted[position] for position in DEFENDER_POSITIONS),
+        merged(held_out[position] for position in DEFENDER_POSITIONS),
+        shares(skill),
+        "Defenders",
+    )
     every = {position: Tally.empty() for position in STARTERS}
     for position in STARTERS:
         for found in (fitted[position], held_out[position]):
@@ -418,6 +467,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     print(f"Kickers, {args.first} to {args.last}, the chances to keep:")
     print(", ".join(f"{value:.3f}" for value in kicked.values()))
     print(f"Kept now: {', '.join(f'{value:.3f}' for value in KICKER_MISS_CHANCES)}")
+    defended = shares({position: every[position] for position in DEFENDER_POSITIONS})
+    print(f"Defenders, {args.first} to {args.last}, the chances to keep:")
+    print(", ".join(f"{value:.3f}" for value in defended.values()))
+    print(f"The other positions' kept now: {', '.join(f'{value:.3f}' for value in MISS_CHANCES)}")
 
 
 if __name__ == "__main__":

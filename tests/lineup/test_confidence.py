@@ -105,7 +105,15 @@ def test_a_team_defence_is_linked_to_the_players_in_its_game_by_its_own_settings
     assert same_game_link(("DEF", "KC"), ("DEF", "DAL")) == -0.21
 
 
+def test_a_defender_rises_with_his_own_team_defence() -> None:
+    assert same_game_link(("DL", "KC"), ("DEF", "KC")) == DEFENCE_LINKS[(OWN, "DL")] == 0.21
+    assert same_game_link(("DEF", "KC"), ("LB", "KC")) == 0.17
+    assert same_game_link(("DB", "DAL"), ("DEF", "KC")) == DEFENCE_LINKS[(FACING, "DB")] == -0.06
+    # Two defenders count the players' link.
+    assert same_game_link(("LB", "KC"), ("LB", "KC"), 0.4) == 0.4
+
+
 def test_players_and_a_position_without_a_link_of_its_own_count_the_players_link() -> None:
     assert same_game_link(("QB", "KC"), ("WR", "DAL")) == SAME_GAME_LINK
     assert same_game_link(("QB", "KC"), ("WR", "DAL"), 0.4) == 0.4
-    assert same_game_link(("DEF", "KC"), ("LB", "DAL"), 0.4) == 0.4
+    assert same_game_link(("DEF", "KC"), (None, "DAL"), 0.4) == 0.4

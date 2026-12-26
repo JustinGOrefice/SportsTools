@@ -27,10 +27,10 @@ first week he may play, each week at his projection times the chance that he has
 by then (`waivers/returns.py`), as the waiver wire counts a free agent on it; his later
 seasons go by his projection in full. Any other player on injured reserve, or with another
 status that rules him out, counts nothing in any week.
-Positions without projections, such as individual defenders, are not valued, and their
-slots are left out of the count. A team defence has no age, so in a dynasty league it is
-valued on this season alone. In a league that cuts the lowest score
-each week, each week after the next cut's counts at the chance your team is still in then,
+A position without projections is not valued, and its slots are left out of the count. A
+team defence has no age, so in a dynasty league it is valued on this season alone. In a
+league that cuts the lowest score each week, each week after the next cut's counts at the
+chance your team is still in then,
 every player's and the replacement players' alike, so a value is what a player is worth to
 your team.
 

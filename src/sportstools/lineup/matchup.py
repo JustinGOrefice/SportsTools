@@ -20,8 +20,8 @@ What each starter counts for:
   adding its projection to them would count those twice.
 - A starter on a bye, without an NFL team, or listed as out, doubtful, on injured reserve
   or suspended counts for nothing, as in the start/sit calls.
-- A starter without a projection, such as an individual defender, counts for nothing, and
-  the report says so.
+- A starter without a projection, such as a player with no past games, counts for nothing,
+  and the report says so.
 - A questionable starter counts at his projection less the cut for being listed
   questionable, as in the start/sit calls.
 

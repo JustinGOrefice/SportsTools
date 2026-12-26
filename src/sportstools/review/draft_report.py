@@ -27,7 +27,7 @@ NOTES = (
     "does, and nobody knew either on draft day. The tool gave no advice on the draft, so it "
     "has no pick of its own to compare.",
     "A player the statistics could not be matched to counts as not having played. A team "
-    "defence counts its team's games. Individual defenders are not graded.",
+    "defence counts its team's games.",
     "A pick counts for the team that made it. Sleeper leaves a traded pick in its first "
     "owner's column of the draft board, which is how a trade is told. What a pick was "
     "traded for is not looked at.",

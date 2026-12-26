@@ -320,7 +320,7 @@ def test_backtest_under_a_league_s_rules_with_another_number_of_teams(
     sleeper: FakeSleeper, settings: Settings, seasons: Dataset, capsys: pytest.CaptureFixture[str]
 ) -> None:
     sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [
-        league_json(total_rosters=None, roster_positions=["QB", "RB", "DL", "BN"])
+        league_json(total_rosters=None, roster_positions=["QB", "RB", "DL", "P", "BN"])
     ]
     client = sleeper.client()
 
@@ -328,13 +328,13 @@ def test_backtest_under_a_league_s_rules_with_another_number_of_teams(
         main(["backtest", "--league", LEAGUE_ID], settings=settings, client=client, dataset=seasons)
         == 0
     )
-    # A league of unknown size is taken to have twelve teams, and a slot for an individual
-    # defender, who has no projection, is left out.
-    assert "each of 12 teams starting QB, RB with a bench of 1" in capsys.readouterr().out
+    # A league of unknown size is taken to have twelve teams, and a slot for a position the
+    # projections do not cover, such as a punter, is left out.
+    assert "each of 12 teams starting QB, RB, DL with a bench of 1" in capsys.readouterr().out
 
     argv = ["backtest", "--league", LEAGUE_ID, "--teams", "3", "--username", "test_manager"]
     assert main(argv, settings=settings, client=client, dataset=seasons) == 0
-    assert "each of 3 teams starting QB, RB with a bench of 1" in capsys.readouterr().out
+    assert "each of 3 teams starting QB, RB, DL with a bench of 1" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -395,7 +395,7 @@ def test_backtest_needs_a_slot_the_projections_cover(
     sleeper: FakeSleeper, settings: Settings, seasons: Dataset, capsys: pytest.CaptureFixture[str]
 ) -> None:
     sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [
-        league_json(roster_positions=["DL", "IDP_FLEX", "BN"])
+        league_json(roster_positions=["P", "BN"])
     ]
 
     code = main(

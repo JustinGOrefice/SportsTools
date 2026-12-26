@@ -41,10 +41,18 @@ seasons ran above it: fitted on 2013 to 2020, it expected 159 of the later games
 to 2025 to be missed, and 408 were. The owner chose on 2026-12-24 to count kickers at the
 share over every season together, which likely counts them a little low.
 
+Individual defenders were measured the same way (#1): linemen, linebackers and defensive
+backs ranked among the starters of a league of 12 teams starting 24 of each and a defenders'
+flex, by a common scoring for defenders, with a game missed when he had no defensive snap in
+it. Fitted on 2013 to 2020 they missed 6,209 of 55,739 later games, 0.85 times what the
+other positions' chances expect. On 2021 to 2025 they missed 4,210 of 33,774, where those
+chances expected 4,445 and the same chances times 0.85 expected 3,767. That factor did no
+better on the later seasons, as the factor for each position did not for the others, so a
+defender has their chance. Linemen missed fewer games than it expects (983 where it expected
+1,294 on the later seasons), linebackers and defensive backs about as many.
+
 A team's defense always plays, so it has no chance of missing a game, and a second
-defense is worth nothing as cover. Individual defensive players are not projected at all,
-since none of the owner's leagues starts them, so a chance of missing a game for them would
-change nothing; none is counted.
+defense is worth nothing as cover.
 """
 
 from collections.abc import Sequence
@@ -88,14 +96,15 @@ KICKER_MISS_CHANCES = (
 )
 
 # The positions the chance was measured for.
-COVERED_POSITIONS = frozenset({"QB", "RB", "WR", "TE", "K"})
+COVERED_POSITIONS = frozenset({"QB", "RB", "WR", "TE", "K", "DL", "LB", "DB"})
 
 
 def miss_chance(ahead: int, position: str | None = None) -> float:
     """The chance a starter misses a game `ahead` weeks from this one: none this week.
 
     It is a kicker's for `position` K, and none for a position that was not measured, such
-    as a defense. With no position given it is that of the other positions measured.
+    as a team defense. With no position given it is that of the other positions measured,
+    individual defenders' included.
     """
     if ahead <= 0 or (position is not None and position not in COVERED_POSITIONS):
         return 0.0

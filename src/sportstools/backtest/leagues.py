@@ -32,7 +32,12 @@ from sportstools.backtest.models import (
 from sportstools.lineup.advice import Advice, advise
 from sportstools.lineup.confidence import EVEN, SAME_GAME_LINK, combined_spread, same_game_link
 from sportstools.lineup.matchup import Basis, Entry, Side, gap, win_chance
-from sportstools.projections.models import PLAYER_POSITIONS, POSITIONS, TEAM_DEFENCE
+from sportstools.projections.models import (
+    DEFENDER_POSITIONS,
+    PLAYER_POSITIONS,
+    POSITIONS,
+    TEAM_DEFENCE,
+)
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.sleeper.models import RosterSlots
@@ -55,29 +60,32 @@ _NOW = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 def playable_slots(slots: RosterSlots) -> tuple[str, ...]:
-    """The starting slots a projected position can fill, which leaves out individual
-    defenders."""
+    """The starting slots a projected position can fill, which leaves out any slot for a
+    position the projections do not cover."""
     return tuple(
         slot for slot in slots.starting if RosterSlots.eligible_positions(slot) & set(POSITIONS)
     )
 
 
 def graded_positions(slots: RosterSlots) -> frozenset[str]:
-    """The positions a backtest grades for a lineup: every player's, and team defences when
-    the lineup starts one. A league that starts none has no use for their projections."""
+    """The positions a backtest grades for a lineup: every player's on offence and every
+    kicker's, and team defences' and each defender's position when the lineup starts one. A
+    league that starts none has no use for their projections."""
     started = {
         position for slot in slots.starting for position in RosterSlots.eligible_positions(slot)
     }
-    return frozenset(PLAYER_POSITIONS) | (started & {TEAM_DEFENCE})
+    return frozenset(PLAYER_POSITIONS) | (started & {TEAM_DEFENCE, *DEFENDER_POSITIONS})
 
 
 def _flex_position(eligible: frozenset[str], counts: dict[str, int]) -> str:
     """The position a made-up team rosters one more of for a slot that takes several."""
     if "QB" in eligible:
         return "QB"
-    backs = [position for position in ("RB", "WR") if position in eligible]
-    if backs:
-        return min(backs, key=lambda position: counts[position])
+    # Linebackers first among defenders, as they score the most.
+    for shared in (("RB", "WR"), ("LB", "DL", "DB")):
+        found = [position for position in shared if position in eligible]
+        if found:
+            return min(found, key=lambda position: counts[position])
     return next(position for position in POSITIONS if position in eligible)
 
 
@@ -85,7 +93,8 @@ def roster_counts(slots: RosterSlots) -> dict[str, int]:
     """How many players of each position a made-up team holds in a league of this shape.
 
     One for each slot of that position, one for each flex slot (a quarterback for a
-    superflex, otherwise a running back or a receiver), and the bench spots shared out in
+    superflex, otherwise a running back or a receiver, or a defender for a defenders' flex,
+    whichever the team holds fewest of so far), and the bench spots shared out in
     `BENCH_ORDER`.
     """
     counts = dict.fromkeys(POSITIONS, 0)

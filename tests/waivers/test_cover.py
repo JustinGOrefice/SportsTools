@@ -33,7 +33,9 @@ def test_the_chances_never_fall_further_ahead() -> None:
         ("K", 0, 0.0),
         ("QB", 1, 0.055),
         ("DEF", 3, 0.0),
-        ("LB", 3, 0.0),
+        # A defender has the others' chance.
+        ("LB", 3, 0.107),
+        ("DB", 1, 0.055),
     ],
 )
 def test_the_chance_is_a_kicker_s_for_a_kicker_and_none_for_a_defense(

@@ -9,6 +9,7 @@ from sportstools.projections.spread import (
     BASELINE_SPREAD_SCALE,
     DEFAULT_SPREAD,
     DEFENCE_SPREAD_SCALE,
+    DEFENDER_SPREAD_SCALE,
     MIN_SAMPLES,
     MODEL_FULL_POINT_SPREAD_SCALE,
     MODEL_SPREAD_SCALE,
@@ -150,8 +151,9 @@ def test_the_usage_model_s_setting_follows_what_a_catch_scores_at_each_position(
 ) -> None:
     found = spread_settings(UsageModel(empty_dataset()), ScoringSettings(weights))
 
-    # A team defence keeps its own, whatever a catch scores.
-    assert found == pytest.approx(scales | {"DEF": DEFENCE_SPREAD_SCALE})
+    # A team defence and the defenders keep their own, whatever a catch scores.
+    defenders = dict.fromkeys(("DL", "LB", "DB"), DEFENDER_SPREAD_SCALE)
+    assert found == pytest.approx(scales | {"DEF": DEFENCE_SPREAD_SCALE} | defenders)
 
 
 def test_the_baseline_has_one_setting_whatever_a_catch_scores() -> None:
@@ -161,6 +163,8 @@ def test_the_baseline_has_one_setting_whatever_a_catch_scores() -> None:
         found = spread_settings(baseline, ScoringSettings(weights))
         defence = found.pop("DEF")
         assert defence == DEFENCE_SPREAD_SCALE
+        defenders = [found.pop(position) for position in ("DL", "LB", "DB")]
+        assert defenders == [DEFENDER_SPREAD_SCALE] * 3
         assert set(found.values()) == {1.06}
 
 

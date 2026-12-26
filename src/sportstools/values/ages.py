@@ -2,8 +2,12 @@
 he keeps playing, fitted on past seasons, for what he is worth in the seasons after this one.
 
 The fit takes every player-season in the regular seasons fitted on in which a player at
-QB, RB, WR, TE or K played at least `MIN_GAMES` games and scored at least `MIN_RATE`
-points a game, and sets his points a game that season against the next season. The
+QB, RB, WR, TE, K, DL, LB or DB played at least `MIN_GAMES` games and scored at least
+`MIN_RATE` points a game, and sets his points a game that season against the next season.
+A defender is at nflverse's group for his position, and scored with a common scoring for
+defenders (`defenders.DEFENDER_WEIGHTS`). His games are those nflverse's player statistics
+have a row for, which leaves out a game in which he did nothing that scores: the snap counts
+that would give them start in 2013. The
 change splits in three:
 
 - Survival: the share of the players who played at least one game the next season. Each
@@ -47,7 +51,9 @@ from dataclasses import dataclass
 from datetime import date
 from typing import NamedTuple
 
-from sportstools.projections.nflverse import POSITION_NAMES, Row, stat_line
+from sportstools.projections.defenders import DEFENDER_WEIGHTS
+from sportstools.projections.models import DEFENDER_POSITIONS, PLAYER_POSITIONS
+from sportstools.projections.nflverse import POSITION_NAMES, Row, defender_line, stat_line
 from sportstools.sleeper.models import ScoringSettings
 
 # The fewest games a season counts with, and the fewest points a game.
@@ -61,7 +67,7 @@ MIN_PLAYERS = 40
 NEIGHBOURS = (-1, 0, 1)
 
 # The positions fitted.
-FITTED = ("QB", "RB", "WR", "TE", "K")
+FITTED = (*PLAYER_POSITIONS, *DEFENDER_POSITIONS)
 
 # A player's age in a season is his age on this day of the year it starts in.
 SEASON_START = (9, 1)
@@ -93,6 +99,7 @@ HALF_PPR = ScoringSettings(
         "fgmiss": -1.0,
         "xpm": 1.0,
         "xpmiss": -1.0,
+        **DEFENDER_WEIGHTS,
     }
 )
 
@@ -208,9 +215,13 @@ def season_lines(
             continue
         raw = str(row.get("position"))
         position = POSITION_NAMES.get(raw, raw)
+        group = str(row.get("position_group"))
+        defender = position not in PLAYER_POSITIONS and group in DEFENDER_POSITIONS
+        position = group if defender else position
+        line = defender_line(row, position) if defender else stat_line(row, position)
         key = (str(row.get("player_id")), _number(row.get("season")))
         games[key] += 1
-        points[key] += scoring.points(stat_line(row, position))
+        points[key] += scoring.points(line)
         positions[key][position] += 1
     lines = []
     for key, count in games.items():

@@ -27,17 +27,23 @@ def shuffler(seed: int) -> random.Random:
     return random.Random(seed)  # noqa: S311 - a repeatable shuffle, not a secret
 
 
-def test_team_defences_are_graded_only_for_a_lineup_that_starts_one() -> None:
+def test_defences_and_defenders_are_graded_only_for_a_lineup_that_starts_them() -> None:
     players = frozenset(PLAYER_POSITIONS)
 
     assert graded_positions(RosterSlots(("QB", "DEF"), bench=2)) == players | {"DEF"}
-    assert graded_positions(RosterSlots(("QB", "IDP_FLEX"), bench=2)) == players
+    assert graded_positions(RosterSlots(("QB", "IDP_FLEX"), bench=2)) == players | {
+        "DL",
+        "LB",
+        "DB",
+    }
+    assert graded_positions(RosterSlots(("QB", "LB"), bench=2)) == players | {"LB"}
+    assert graded_positions(RosterSlots(("QB",), bench=2)) == players
 
 
 def test_playable_slots_leave_out_what_the_projections_do_not_cover() -> None:
-    slots = RosterSlots(("QB", "RB", "FLEX", "K", "DEF", "IDP_FLEX", "DL"), bench=5)
+    slots = RosterSlots(("QB", "RB", "FLEX", "K", "DEF", "IDP_FLEX", "DL", "BN2"), bench=5)
 
-    assert playable_slots(slots) == ("QB", "RB", "FLEX", "K", "DEF")
+    assert playable_slots(slots) == ("QB", "RB", "FLEX", "K", "DEF", "IDP_FLEX", "DL")
 
 
 @pytest.mark.parametrize(
@@ -58,7 +64,10 @@ def test_playable_slots_leave_out_what_the_projections_do_not_cover() -> None:
         # A bench with nobody to put on it stays empty.
         (("K",), 4, {"K": 1}),
         (("DEF",), 4, {"DEF": 1}),
-        (("DL",), 4, {}),
+        (("DL",), 4, {"DL": 1}),
+        # A defenders' flex adds the defender the team has fewest of, a linebacker of those tied.
+        (("DL", "LB", "DB", "IDP_FLEX"), 0, {"DL": 1, "LB": 2, "DB": 1}),
+        (("DL", "LB", "IDP_FLEX", "IDP_FLEX"), 0, {"DL": 1, "LB": 2, "DB": 1}),
     ],
 )
 def test_roster_counts(starting: tuple[str, ...], bench: int, expected: dict[str, int]) -> None:

@@ -673,7 +673,7 @@ def test_render_text_and_html_show_the_matchups() -> None:
     assert "<td>All games</td>" in page
     for line in matchup_lines(found):
         assert f"  {line}" in text
-    assert "Kickers count, and team defences in a lineup that starts one" in text
+    assert "Kickers count, and team defences and defenders in a lineup that starts them" in text
     # The matchups come between the calls and the projections.
     assert (
         text.index("Start/sit calls")
