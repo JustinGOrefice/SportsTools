@@ -83,3 +83,27 @@ class GradedPair:
     @property
     def when(self) -> tuple[int, int]:
         return (self.season, self.week)
+
+
+@dataclass(frozen=True)
+class GradedMatchup:
+    """One week's game between two made-up teams, each starting the lineup the start/sit
+    engine sets, and whether the team the win chance favoured won it.
+
+    It is told from the favourite's side: the team the chance to win puts at 50% or more.
+    """
+
+    season: int
+    week: int
+    # The chance to win the favourite is given, as `sportstools matchups` works it out.
+    confidence: float
+    # The favourite's projected points less the other team's.
+    gap: float
+    # One standard deviation around `gap`.
+    spread: float
+    # 1 when the favourite scored more, 0 when the other team did, and 0.5 for a tie.
+    outcome: float
+
+    @property
+    def when(self) -> tuple[int, int]:
+        return (self.season, self.week)

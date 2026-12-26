@@ -788,6 +788,11 @@ export interface BacktestRun {
   accuracy: Table | null;
   accuracy_note: string;
   notes: string[];
+  /** The chance to win the made-up teams' matchups. Null in a run kept before they were graded. */
+  matchups_title: string | null;
+  matchups: Table | null;
+  matchup_scores: string[];
+  matchups_note: string | null;
 }
 
 export interface BacktestPage {
