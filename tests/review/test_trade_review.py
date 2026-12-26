@@ -601,11 +601,15 @@ def test_a_player_taken_with_a_pick_and_dropped_after_a_week_s_games_keeps_that_
     sleeper: FakeSleeper,
 ) -> None:
     """The test manager drops Wire Wonder, taken with the pick the swap got him, on the Tuesday
-    after week 2's games, and Sleeper lists the drop under week 2."""
+    after week 2's games, and Sleeper lists the drop under week 2. He picks him up again the
+    next day, listed under week 3, so every week's matchups show him, but the pick is credited
+    with weeks 1 and 2 only."""
     sleeper.routes[transactions_path(2)] = [
         owner_move("2", 2, kickoff(2) + AFTER, drops={"201": 1})
     ]
-    off_the_roster(sleeper, "201", range(3, 15))
+    sleeper.routes[transactions_path(3)] = [
+        owner_move("3", 3, kickoff(2) + AFTER + timedelta(days=1), adds={"201": 1})
+    ]
 
     swap, _ = my_team(sleeper).trades
 
