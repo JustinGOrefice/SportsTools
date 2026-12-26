@@ -17,7 +17,7 @@ from typing import Self
 
 from sportstools.backtest.replay import graded_weeks, replay_season
 from sportstools.lineup.playoffs import last_week, league_weeks
-from sportstools.projections.models import Dataset, GameLog
+from sportstools.projections.models import POSITIONS, Dataset, GameLog
 from sportstools.projections.sources import source_factory
 from sportstools.review.lineups import Idle, WeekReview, review_week
 from sportstools.sleeper import SleeperClient
@@ -265,7 +265,10 @@ def review_team(
         # Only a week asked for alone can come after the league's last.
         return TeamReview(entry, (), after_last(asked[-1], past.last(league)))
     dataset, season = past.dataset, past.season
-    replayed = replay_season(dataset, season, league.scoring, source=source_factory(past.source))
+    # Every position, team defences included, as the weekly start/sit calls project them.
+    replayed = replay_season(
+        dataset, season, league.scoring, source=source_factory(past.source), positions=POSITIONS
+    )
     projected = {
         week.week: {player.player_id: player for player in week.players} for week in replayed
     }
