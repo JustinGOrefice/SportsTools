@@ -27,6 +27,7 @@ from sportstools.trades.analysis import (
 from sportstools.values.pick_report import TRADE_NOTES, range_lines
 from sportstools.values.picks import PickValue
 from sportstools.values.report import (
+    BACK_NOTE,
     DRAFTED_NOTE,
     UNSIGNED_NOTE,
     estimates_note,
@@ -524,6 +525,21 @@ def _names_drafted(analysis: TradeAnalysis) -> bool:
     return any(player.value is not None and player.value.drafted for player in traded)
 
 
+# How the verdict counts a player on injured reserve whose value counts his chance to be back.
+BACK_LINEUPS_NOTE = (
+    "The verdict's lineups still count a player on injured reserve on either team as out for "
+    "the rest of the season. Only a free agent picked up for a spot the trade frees is counted "
+    "at his chance to be back."
+)
+
+
+def _names_back(analysis: TradeAnalysis) -> bool:
+    """Whether a player in the trade is on injured reserve and counts his chance to be back."""
+    sides = (analysis.yours, analysis.theirs)
+    traded = [player for side in sides for player in (*side.gives, *side.gets)]
+    return any(player.value is not None and player.value.back is not None for player in traded)
+
+
 def notes_for(report: TradeReport, places: Places) -> list[str]:
     """The notes, with how the league counts the seasons after this one, and the backtest
     named as `places` names it."""
@@ -531,6 +547,8 @@ def notes_for(report: TradeReport, places: Places) -> list[str]:
     extra = [UNSIGNED_NOTE] if _names_unsigned(analysis) else []
     if _names_drafted(analysis):
         extra.append(DRAFTED_NOTE)
+    if _names_back(analysis):
+        extra += [BACK_NOTE, BACK_LINEUPS_NOTE]
     extra += TRADE_NOTES if analysis.yours.picks else ()
     if analysis.ended is not None:
         how = ended_note(analysis.ended, analysis.later_cap)
