@@ -12,6 +12,8 @@ against which lineup scored more.
 
 The same players, before they are dealt, give every pair in one game who could meet in a
 call. Those pairs test the link the confidence puts between two players in the same game.
+Every pair in one game, by position, tests the links the chance to win leaves at 0, such
+as a quarterback's with his own receivers.
 """
 
 import math
@@ -323,6 +325,39 @@ def call_groups(slots: RosterSlots) -> dict[str, int]:
     return group
 
 
+def game_pairs(
+    weeks: Iterable[WeekReplay], slots: RosterSlots = DEFAULT_SLOTS, *, teams: int = DEFAULT_TEAMS
+) -> list[GradedPair]:
+    """Every two rostered players in one game, whatever their positions.
+
+    The players are the ones a made-up league of this shape holds each week, and a player
+    without a spread has no miss to measure. Each pair has its two positions, so the chance
+    to win can be checked against the link between, say, a quarterback and his own
+    receivers, which no start/sit call sets against each other. The positions come in the
+    order the projections list them.
+    """
+    pairs = []
+    for week in weeks:
+        games: dict[frozenset[str], list[GradedPlayer]] = defaultdict(list)
+        for pool in rostered(week.players, slots, teams).values():
+            for player in pool:
+                if player.spread > 0.0:
+                    games[frozenset((player.team, player.opponent))].append(player)
+        for game in games.values():
+            pairs += [
+                GradedPair(
+                    season=week.season,
+                    week=week.week,
+                    first=first.miss / first.spread,
+                    second=second.miss / second.spread,
+                    teammates=first.team == second.team,
+                    positions=(first.position, second.position),
+                )
+                for first, second in combinations(game, 2)
+            ]
+    return pairs
+
+
 def same_game_pairs(
     weeks: Iterable[WeekReplay], slots: RosterSlots = DEFAULT_SLOTS, *, teams: int = DEFAULT_TEAMS
 ) -> list[GradedPair]:
@@ -335,26 +370,9 @@ def same_game_pairs(
     """
     groups = call_groups(slots)
     counts = roster_counts(slots)
-    pairs = []
-    for week in weeks:
-        games: dict[frozenset[str], list[GradedPlayer]] = defaultdict(list)
-        for pool in rostered(week.players, slots, teams).values():
-            for player in pool:
-                if player.spread > 0.0:
-                    games[frozenset((player.team, player.opponent))].append(player)
-        for game in games.values():
-            for first, second in combinations(game, 2):
-                if groups[first.position] != groups[second.position]:
-                    continue
-                if first.position == second.position and counts[first.position] <= 1:
-                    continue
-                pairs.append(
-                    GradedPair(
-                        season=week.season,
-                        week=week.week,
-                        first=first.miss / first.spread,
-                        second=second.miss / second.spread,
-                        teammates=first.team == second.team,
-                    )
-                )
-    return pairs
+    return [
+        pair
+        for pair in game_pairs(weeks, slots, teams=teams)
+        if groups[pair.positions[0]] == groups[pair.positions[1]]
+        and not (pair.positions[0] == pair.positions[1] and counts[pair.positions[0]] <= 1)
+    ]

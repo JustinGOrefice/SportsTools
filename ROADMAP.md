@@ -6423,7 +6423,7 @@ performance review's issue, #33, is closed.
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
 | [#223](https://github.com/JustinGOrefice/SportsTools/issues/223) | Nothing yet. The owner split SGP+ and SGPx from #188 on 2026-12-22 | First, each book's rules for SGP+ and SGPx, how many games and legs one holds, how a promotion's leg count reads them and how a void or pushed leg settles, and whether each promotion that names them counts one as a parlay. Then a way for a promotion to take them, beside `parlay_type`'s `any`, `same_game` and `across_games`; each game's same-game parlay priced as now, from its sport's links, multiplied across games, which are unlinked; a rule for which to list, with a cap on the games; the report, the price check, and a logged bet that keeps its legs by game | Nothing waits on a decision of the owner's: NBA games have their links since #236, for the moneyline, the spread and the total. But the books' Pennsylvania terms and house rules refused an automated reader on 2026-12-10, when the owner read them in a browser ("Sportsbook terms"), so reading their SGP+ and SGPx rules may need the owner too |
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
-| [#326](https://github.com/JustinGOrefice/SportsTools/issues/326) | Nothing yet. Filed on 2026-12-26 from what #323, the pull request that closed #76, found | Measuring the links the chance to win leaves at 0, by position pair, a quarterback with his own receivers and tight ends first, on many seasons; using those the sample supports; and running #323's check again | Changing a fitted setting is the owner's decision once the figures are in |
+| [#326](https://github.com/JustinGOrefice/SportsTools/issues/326) | Filed on 2026-12-26 from what #323, the pull request that closed #76, found. The links measured by position, and #323's check run again with them: they move nothing (#330) | Measuring the links the chance to win leaves at 0, by position pair, a quarterback with his own receivers and tight ends first, on many seasons; using those the sample supports; and running #323's check again | Changing a fitted setting is the owner's decision once the figures are in |
 | [#331](https://github.com/JustinGOrefice/SportsTools/issues/331) | Nothing yet. Filed on 2026-12-26 under #10, from the owner's "Value them somehow" | A value for each rookie who has yet to play, in a full draft and in a dynasty league's rookie draft, with what it rests on | How to value them is not decided: one proposal is his NFL draft slot and position, fitted on past rookies' first seasons |
 | [#332](https://github.com/JustinGOrefice/SportsTools/issues/332) | Nothing yet. Filed on 2026-12-26 under #10, from the owner's "Web page too" | A service route and a Draft page that shows what `sportstools draft` shows | |
 | [#333](https://github.com/JustinGOrefice/SportsTools/issues/333) | Nothing yet. Filed on 2026-12-26 under #10 | `sportstools draft`, built in its open pull request: the order of picks, the clock, your next pick and the best players still there with what each adds to your lineup, with `--watch` | |
@@ -6509,9 +6509,25 @@ rough order of value for the effort:
    A quarterback's miss and his own receivers' and tight ends' had a link of +0.35 ± 0.02
    over 6,158 pairs, and the two quarterbacks of one game +0.29 ± 0.10, where the chance to
    win uses `SAME_GAME_LINK`, 0, which was measured only on pairs who can meet in a
-   start/sit call. That is the likely reason the chance runs a little high. No setting was
-   changed: that is the owner's call. The check leaves out team defences, injuries and late
-   scratches, the median game, best-ball leagues, two-week rounds and games under way.
+   start/sit call. That looked like the likely reason the chance runs a little high. No
+   setting was changed: that is the owner's call. The check leaves out team defences,
+   injuries and late scratches, the median game, best-ball leagues, two-week rounds and
+   games under way.
+
+   The links were measured by position on 2026-12-26
+   ([#326](https://github.com/JustinGOrefice/SportsTools/issues/326)), with
+   `scripts/position_links.py` on the backtest's code: every two rostered players in one
+   game over the same 241 weeks, half-point scoring and the usage model. A quarterback came
+   out at +0.36 ± 0.02 with his own receivers (9,757 pairs) and +0.27 ± 0.03 with his own
+   tight ends (4,806), the two quarterbacks of one game at +0.23 ± 0.04 (2,263), and a
+   quarterback at about +0.1 with the other team's receivers and tight ends. Every other
+   pair of positions came out within 0.07 of 0. Put into the chance to win, the links that
+   are clearly apart from 0 moved nothing: the same 28,920 games still came out at -0.8 ±
+   0.7 with a best-fitting team spread of 1.07 (seed 2: -0.6 ± 0.7 and 1.06), and the
+   spread of each game's gap came out 0.1% narrower on average. A quarterback and his receivers
+   are on the two teams of one matchup in only a few games, and on opposite teams their
+   links cancel. So the links are not why the chance runs a little high, and no setting was
+   changed.
 
    The game against the median and best-ball leagues followed on 2026-12-24
    ([#251](https://github.com/JustinGOrefice/SportsTools/issues/251), under #76). None of
