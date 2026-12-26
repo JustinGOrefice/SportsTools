@@ -5753,7 +5753,9 @@ owner's leagues starts one.
   regular-season game with a snap on defence and no row of statistics is a game of none
   (`nflverse.defensive_games`). A defender has no game in a week whose snap counts were not
   read for his team, since his average would leave out the games he did nothing in; every
-  defender row of 2013 to 2026 falls in a game the snap counts cover. Sleeper's more exact
+  defender row of 2013 to 2026 falls in a game the snap counts cover. Nor do the snap counts
+  give him a game of none before nflverse's statistics have a row of his team's game, since
+  it can publish a week's snap counts first. Sleeper's more exact
   positions (DE, DT and NT; ILB, MLB and OLB; CB, S, SS and FS) are read as the three when a
   player is read, and one listed under two keeps the one his own position falls under. The
   stat names are Sleeper's `idp_` ones, from its public scoring presets. A tackle made with a

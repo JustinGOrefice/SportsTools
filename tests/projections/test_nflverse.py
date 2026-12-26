@@ -568,6 +568,8 @@ def test_a_defender_s_games_are_those_he_has_statistics_for_and_those_he_had_non
         stat_row("00-0000004", "DE", 3, position_group="DL", def_sacks=2.0),
         # A player at a position on offence keeps it, whatever group nflverse puts him in.
         stat_row("00-0000002", "RB", 1, position_group="RB", carries=12),
+        # A punter is not projected, but his row shows the Rams' statistics of week 1 are in.
+        stat_row("00-0000009", "P", 1, position_group="SPEC", team="LA", opponent_team="OAK"),
     ]
     snaps = [
         snap_row("LineLi00", 1, 0.0, defense_snaps=40),
@@ -598,6 +600,26 @@ def test_a_defender_s_games_are_those_he_has_statistics_for_and_those_he_had_non
     # in, so he has no games at all.
     without = build_dataset(stat_rows, [schedule_row(1), schedule_row(2)], ID_ROWS)
     assert without.positions == {"102": "RB"}
+
+
+def test_a_week_s_snap_counts_give_no_games_before_its_statistics_are_out() -> None:
+    """nflverse can publish a week's snap counts before its player statistics."""
+    stat_rows = [stat_row("00-0000004", "DE", 1, position_group="DL", def_sacks=1.0)]
+    snaps = [
+        snap_row("LineLi00", 1, 0.0, defense_snaps=40),
+        snap_row("LineLi00", 2, 0.0, defense_snaps=38),
+        # A new season's first game, with no statistics yet.
+        snap_row("LineLi00", 1, 0.0, defense_snaps=41, season=2027),
+    ]
+    schedule = [schedule_row(1), schedule_row(2), schedule_row(1, season=2027)]
+
+    dataset = build_dataset(
+        stat_rows, schedule, ID_ROWS, defended=defensive_games(snaps, PLAYER_ROWS)
+    )
+
+    assert [log.when for log in dataset.logs["104"]] == [(2026, 1)]
+    assert not dataset.has_statistics(2027)
+    assert dataset.statistics_due(2027)
 
 
 def test_build_dataset_leaves_out_what_the_projections_do_not_cover(
@@ -744,7 +766,7 @@ class FakeNflverse:
     def load_snap_counts(self, seasons: list[int]) -> FakeFrame:
         rows = [
             snap_row("QuarQu00", 1, 1.0, player="ignored column"),
-            # A defender's game with a statistic, and one without.
+            # A defender's game with a statistic, and one whose statistics are not out.
             snap_row("LineLi00", 1, 0.0, defense_snaps=40),
             snap_row("LineLi00", 2, 0.0, defense_snaps=35),
         ]
@@ -818,9 +840,10 @@ def test_load_dataset_downloads_and_caches(tmp_path: Path, monkeypatch: pytest.M
     }
     assert dataset.logs["DAL"][0].stats["int"] == 1.0
     assert dataset.logs["DAL"][0].stats["pts_allow_21_27"] == 1.0
-    # A defender has his game with a sack, and the one the snap counts give without one.
+    # A defender has his game with a sack, which the snap counts cover, and none in week 2,
+    # whose statistics are not out.
     assert dataset.positions["104"] == "DL"
-    assert [dict(log.stats) for log in dataset.logs["104"]] == [{"idp_sack": 1.0}, {}]
+    assert [dict(log.stats) for log in dataset.logs["104"]] == [{"idp_sack": 1.0}]
 
     again = load_dataset([2025, 2026], tmp_path / "nflverse", cache)
 

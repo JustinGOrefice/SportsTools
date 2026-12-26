@@ -567,19 +567,29 @@ def projected_position(row: Row) -> str | None:
     return group if group in DEFENDER_POSITIONS else None
 
 
+def _team_week(row: Row) -> tuple[str, int, int] | None:
+    """A regular-season row's team, season and week, or None for a row of the playoffs."""
+    if row.get("season_type") != "REG":
+        return None
+    return _team(row.get("team")), int(_number(row.get("season"))), int(_number(row.get("week")))
+
+
 def _idle_games(
     defended: Mapping[SnapKey, tuple[str, str]],
     defenders: Mapping[str, str],
     played: Collection[SnapKey],
+    published: Collection[tuple[str, int, int]],
     snaps: Mapping[SnapKey, float],
 ) -> Iterator[tuple[str, GameLog]]:
     """Each defender's games without statistics, by Sleeper id: those in `defended` he has no
-    row for. `defenders` maps his nflverse id to his Sleeper id."""
+    row for, in a game of his team's the statistics have rows of. `defenders` maps his
+    nflverse id to his Sleeper id."""
     for key, (team, opponent) in defended.items():
         sleeper_id = defenders.get(key[0])
-        if sleeper_id is not None and key not in played:
-            _, season, week = key
-            yield sleeper_id, GameLog(season, week, team, opponent, {}, snaps.get(key))
+        _, season, week = key
+        if sleeper_id is None or key in played or (team, season, week) not in published:
+            continue
+        yield sleeper_id, GameLog(season, week, team, opponent, {}, snaps.get(key))
 
 
 def build_dataset(  # noqa: PLR0913 - the optional rows are named
@@ -602,9 +612,11 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
 
     An individual defender's position is nflverse's group for it: DL, LB or DB. `defended` is
     what `defensive_games` gives: a game in it that a defender has no row of statistics for is
-    a game in which he did nothing that scores. A defender's game counts only when `defended`
-    covers his team's game that week, since without the games he did nothing in his average
-    would be too high; without `defended` no defender has a game.
+    a game in which he did nothing that scores. A defender's game counts only when both cover
+    his team's game that week: without `defended` his average would leave out the games he
+    did nothing in and be too high, and without the statistics a game in `defended` would
+    count as one of none before nflverse has published what he did. Without `defended` no
+    defender has a game.
     """
     schedule_rows = list(schedule_rows)
     id_rows = list(id_rows)
@@ -617,13 +629,17 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
     defenders: dict[str, str] = {}
     played: set[SnapKey] = set()
     covered = {(team, season, week) for (_, season, week), (team, _) in (defended or {}).items()}
+    # Each team's games that the statistics have a row of.
+    published: set[tuple[str, int, int]] = set()
     for row in stat_rows:
-        position = projected_position(row)
-        if position is None or row.get("season_type") != "REG":
+        team_week = _team_week(row)
+        if team_week is None:
             continue
+        published.add(team_week)
+        _, season, week = team_week
+        position = projected_position(row)
         defender = position in DEFENDER_POSITIONS
-        season, week = int(_number(row.get("season"))), int(_number(row.get("week")))
-        if defender and (_team(row.get("team")), season, week) not in covered:
+        if position is None or (defender and team_week not in covered):
             continue
         nflverse_id = str(row.get("player_id"))
         sleeper_id = ids.get(nflverse_id)
@@ -644,7 +660,7 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
                 snap_share=snaps.get((nflverse_id, season, week)),
             )
         )
-    for sleeper_id, idle in _idle_games(defended or {}, defenders, played, snaps):
+    for sleeper_id, idle in _idle_games(defended or {}, defenders, played, published, snaps):
         logs[sleeper_id].append(idle)
     for player_logs in logs.values():
         player_logs.sort(key=lambda log: log.when)
