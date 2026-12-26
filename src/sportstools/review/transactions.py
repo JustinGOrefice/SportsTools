@@ -253,11 +253,9 @@ def _settle(
         moves[index], moves[index + 1] = second, first
 
 
-def _since(
-    got: Transaction, ended: int | None, starts: Mapping[int, datetime | None]
-) -> int | None:
+def _since(got: Transaction, ended: int, starts: Mapping[int, datetime | None]) -> int | None:
     first = counts_from(got, starts)
-    return None if first is None or ended is None else max(first, ended)
+    return None if first is None else max(first, ended)
 
 
 def stint(  # noqa: PLR0913 - the weeks on the roster are optional and named
@@ -313,8 +311,8 @@ def stint(  # noqa: PLR0913 - the weeks on the roster are optional and named
         return _held_before(rostered, starts, leg, then)
 
     moves = [move for move in found if gets(move) or _lets_go(move, player_id, roster_id)]
-    # The week the stints ahead had ended by: 0 before any ended, and None once one never did.
-    ended: int | None = 0
+    # The week the stints ahead had ended by, 0 before any ended.
+    ended = 0
     waiting: deque[Transaction] = deque()
     index = 0
     while index < len(moves):
@@ -324,14 +322,15 @@ def stint(  # noqa: PLR0913 - the weeks on the roster are optional and named
         if gets(transaction):
             waiting.append(transaction)
             continue
-        if ended is None:
-            continue
         held = waiting.popleft() if waiting else None
         following = chain(waiting, filter(gets, moves[index:]))
         until = _stops(transaction, following, starts)
         if held is not None and held.transaction_id == got.transaction_id:
             return Stint(_since(got, ended, starts), until)
-        ended = None if until is None else max(ended, until)
+        if until is None:
+            # It never ended, so no week read is left for the stints behind it.
+            return Stint(None)
+        ended = max(ended, until)
     if waiting and waiting[0].transaction_id == got.transaction_id:
         return Stint(_since(got, ended, starts))
     return Stint(None)
