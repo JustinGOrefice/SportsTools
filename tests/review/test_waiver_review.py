@@ -651,12 +651,13 @@ def test_a_player_a_rival_dropped_during_the_next_week_s_games_was_not_free_befo
     assert found == (0, None, None)
 
 
-def test_a_player_a_rival_claimed_after_the_week_s_games_was_free_before_them(
+def test_a_player_a_rival_signed_after_the_week_s_games_was_free_before_them(
     sleeper: FakeSleeper,
 ) -> None:
-    """The rival claims Hot Hand on the Tuesday after week 6's games, in a claim Sleeper lists
-    under week 6, and the matchups list him on its roster from week 7. He was free when the
-    owner picked up Spare Back on the Wednesday before the games, not on a reserve list."""
+    """The rival signs Hot Hand on the Tuesday after week 6's games, in a free-agent move
+    Sleeper lists under week 6, and the matchups list him on its roster from week 7. He was
+    free when the owner picked up Spare Back on the Wednesday before the games, not on a
+    reserve list."""
     rival_move(sleeper, "610000000000000008", 6, AFTER_WEEK_6, adds={"207": 2})
     list_hot_hand(sleeper, range(7, 15))
 
@@ -665,11 +666,11 @@ def test_a_player_a_rival_claimed_after_the_week_s_games_was_free_before_them(
     assert found == (1, "Hot Hand", 126.0)
 
 
-def test_a_player_a_rival_claimed_before_a_pickup_and_put_on_ir_was_not_free(
+def test_a_player_a_rival_signed_before_a_pickup_and_put_on_ir_was_not_free(
     sleeper: FakeSleeper,
 ) -> None:
-    """On the Wednesday after week 6's games the rival claims Hot Hand and puts him straight on
-    IR, and the matchups list him on its roster again from week 10. Sleeper lists the claim
+    """On the Wednesday after week 6's games the rival signs Hot Hand and puts him straight on
+    IR, and the matchups list him on its roster again from week 10. Sleeper lists the move
     under week 7, and the owner's pickup of Spare Back an hour later under week 6. Hot Hand
     was on the rival's roster when the pickup was made."""
     wednesday = kickoff(6) + timedelta(days=3)
