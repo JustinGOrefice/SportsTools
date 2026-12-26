@@ -62,6 +62,8 @@ BRACKET_MAX_AGE = 5 * MINUTE
 TRENDING_MAX_AGE = HOUR
 DRAFTS_MAX_AGE = HOUR
 DRAFT_PICKS_MAX_AGE = HOUR
+# How old a draft's picks may be while the draft assistant follows it as it happens.
+LIVE_DRAFT_MAX_AGE = 0.0
 # As short as the rosters', because a trade moves both.
 TRADED_PICKS_MAX_AGE = 5 * MINUTE
 TRANSACTIONS_MAX_AGE = 15 * MINUTE
@@ -238,18 +240,32 @@ class SleeperClient:
         data = self._get(path, max_age=TRADED_PICKS_MAX_AGE) or []
         return _parse(_TRADED_PICKS, data, "traded picks")
 
-    def draft(self, draft_id: str) -> Draft:
-        """One draft, with the roster each column of its board began with."""
-        data = self._get(f"/draft/{quote(draft_id, safe='')}", max_age=DRAFTS_MAX_AGE)
+    def draft(self, draft_id: str, *, max_age: float = DRAFTS_MAX_AGE) -> Draft:
+        """One draft, with the roster each column of its board began with. `max_age` is how
+        old a kept copy may be, in seconds."""
+        data = self._get(f"/draft/{quote(draft_id, safe='')}", max_age=max_age)
         if data is None:
             raise SleeperNotFoundError(f"Sleeper has no draft with the id {draft_id!r}")
         return _parse(_DRAFT, data, "draft")
 
-    def draft_picks(self, draft_id: str) -> list[DraftPick]:
-        """Every pick made in a draft so far."""
+    def draft_picks(
+        self, draft_id: str, *, max_age: float = DRAFT_PICKS_MAX_AGE
+    ) -> list[DraftPick]:
+        """Every pick made in a draft so far. `max_age` is how old a kept copy may be, in
+        seconds."""
         path = f"/draft/{quote(draft_id, safe='')}/picks"
-        data = self._get(path, max_age=DRAFT_PICKS_MAX_AGE) or []
+        data = self._get(path, max_age=max_age) or []
         return _parse(_DRAFT_PICKS, data, "draft picks")
+
+    def draft_traded_picks(
+        self, draft_id: str, *, max_age: float = TRADED_PICKS_MAX_AGE
+    ) -> list[TradedPick]:
+        """Each of a draft's picks that has changed hands, with the roster that has it now. A
+        pick not listed is still its first owner's. `max_age` is how old a kept copy may be,
+        in seconds."""
+        path = f"/draft/{quote(draft_id, safe='')}/traded_picks"
+        data = self._get(path, max_age=max_age) or []
+        return _parse(_TRADED_PICKS, data, "traded picks")
 
     def state(self) -> NflState:
         """The current NFL season and week."""

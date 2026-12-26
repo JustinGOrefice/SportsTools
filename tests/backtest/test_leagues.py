@@ -7,6 +7,7 @@ from sportstools.backtest.leagues import (
     DEFAULT_SLOTS,
     call_groups,
     deal,
+    game_pairs,
     grade,
     grade_all,
     graded_positions,
@@ -395,9 +396,9 @@ def test_same_game_pairs_are_the_rostered_players_who_could_meet_in_a_call() -> 
     # other game pairs with nobody, a quarterback meets no back, and a league that holds
     # one quarterback and one kicker a team never chooses between two of either.
     assert pairs == [
-        GradedPair(2026, 5, first=1.0, second=-1.0, teammates=True),
-        GradedPair(2026, 5, first=1.0, second=0.5, teammates=False),
-        GradedPair(2026, 5, first=-1.0, second=0.5, teammates=False),
+        GradedPair(2026, 5, first=1.0, second=-1.0, teammates=True, positions=("RB", "RB")),
+        GradedPair(2026, 5, first=1.0, second=0.5, teammates=False, positions=("RB", "WR")),
+        GradedPair(2026, 5, first=-1.0, second=0.5, teammates=False, positions=("RB", "WR")),
     ]
     assert pairs[0].when == (2026, 5)
 
@@ -418,3 +419,32 @@ def test_same_game_pairs_leave_out_what_the_league_does_not_roster_or_cannot_mea
     # measure a miss against.
     assert [(pair.first, pair.second) for pair in pairs] == [(1.0, -1.0), (1.0, -2.0), (-1.0, -2.0)]
     assert same_game_pairs([WeekReplay(2026, 1, ())]) == []
+
+
+def test_game_pairs_are_every_two_rostered_players_in_one_game_whatever_their_positions() -> None:
+    slots = RosterSlots(("QB", "RB", "FLEX", "K"), bench=1)
+
+    pairs = game_pairs([week_of_two_games()], slots, teams=2)
+
+    # The two quarterbacks, the backs, the receiver and the two kickers of KC and DAL all
+    # pair with each other, which no start/sit call does. The back in the other game pairs
+    # with nobody.
+    found = {(pair.positions, pair.teammates) for pair in pairs}
+    assert len(pairs) == 21
+    assert (("QB", "QB"), False) in found
+    assert (("QB", "RB"), True) in found
+    assert (("QB", "WR"), False) in found
+    assert (("K", "K"), False) in found
+    quarterback_and_back = next(
+        pair for pair in pairs if pair.positions == ("QB", "RB") and pair.teammates
+    )
+    # The quarterback scored 10 points under his projection, two spreads, and the first
+    # back 5 points over, one spread.
+    assert (quarterback_and_back.first, quarterback_and_back.second) == (-2.0, 1.0)
+
+
+def test_game_pairs_hold_every_pair_that_same_game_pairs_does() -> None:
+    week = [week_of_two_games()]
+
+    assert set(same_game_pairs(week)) <= set(game_pairs(week))
+    assert game_pairs([WeekReplay(2026, 1, ())]) == []

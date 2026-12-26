@@ -8,6 +8,7 @@ import pytest
 
 from sportstools.sleeper.cache import FileCache, MemoryCache
 from sportstools.sleeper.client import (
+    LIVE_DRAFT_MAX_AGE,
     MAX_RETRY_AFTER,
     PLAYERS_PLAN_KEY,
     Refreshed,
@@ -360,6 +361,36 @@ def test_a_draft_without_picks_and_an_escaped_id(sleeper: FakeSleeper) -> None:
 
     assert sleeper.client().draft_picks("odd/id") == []
     assert sleeper.requests == ["/draft/odd%2Fid/picks"]
+
+
+def test_draft_picks_read_again_when_asked_for_fresh_ones(sleeper: FakeSleeper) -> None:
+    sleeper.routes["/draft/7/picks"] = []
+    sleeper.routes["/draft/7"] = {"draft_id": "7", "status": "drafting"}
+    client = sleeper.client()
+
+    client.draft_picks("7")
+    client.draft_picks("7")
+    client.draft_picks("7", max_age=LIVE_DRAFT_MAX_AGE)
+    client.draft("7")
+    client.draft("7", max_age=LIVE_DRAFT_MAX_AGE)
+
+    assert sleeper.requests == ["/draft/7/picks", "/draft/7/picks", "/draft/7", "/draft/7"]
+
+
+def test_draft_traded_picks(sleeper: FakeSleeper) -> None:
+    sleeper.routes["/draft/7/traded_picks"] = [
+        {"season": "2027", "round": 2, "roster_id": 1, "previous_owner_id": 1, "owner_id": 2}
+    ]
+
+    (traded,) = sleeper.client().draft_traded_picks("7")
+
+    assert (traded.season, traded.round, traded.roster_id, traded.owner_id) == ("2027", 2, 1, 2)
+
+
+def test_a_draft_with_no_traded_picks(sleeper: FakeSleeper) -> None:
+    sleeper.routes["/draft/7/traded_picks"] = None
+
+    assert sleeper.client().draft_traded_picks("7") == []
 
 
 def test_state(sleeper: FakeSleeper) -> None:

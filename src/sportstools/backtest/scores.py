@@ -9,7 +9,9 @@ and one unusual game moves them all. So the margin of error on each band treats 
 not a call, as the unit that varies.
 
 The confidence also rests on a link between two players in the same game, which is
-measured from every such pair who could have met in a call.
+measured from every such pair who could have met in a call. The chance to win a matchup
+puts the same link between every two starters in one game, so it is also measured for each
+pair of positions, teammates and opponents apart.
 
 A fitted figure is only as steady as the weeks behind it, so the best-fitting spread comes
 with the range of spreads that fit those weeks about as well. And a call can be wrong
@@ -403,6 +405,52 @@ def measure_link(pairs: Sequence[GradedPair]) -> Link | None:
         size,
     )
     return Link(len(pairs), value, margin)
+
+
+@dataclass(frozen=True)
+class PairLink:
+    """The link between two positions in one game, as teammates or as opponents."""
+
+    positions: tuple[str, str]
+    teammates: bool
+    link: Link
+    # How many weeks the pairs come from.
+    weeks: int
+
+    @property
+    def apart_from_zero(self) -> bool | None:
+        """Whether 0 is outside the link's margin. None with too few weeks for a margin."""
+        fits = self.link.fits(0.0)
+        return None if fits is None else not fits
+
+
+def _position_order(position: str) -> tuple[int, str]:
+    """Where a position comes in the order the projections list them, then by name."""
+    return (POSITIONS.index(position) if position in POSITIONS else len(POSITIONS), position)
+
+
+def links_by_position(pairs: Iterable[GradedPair]) -> list[PairLink]:
+    """The link between the misses of two players in one game, for each pair of positions,
+    teammates and opponents apart.
+
+    A quarterback and a receiver are one pair of positions whichever of the two comes
+    first. They come in the order the projections list the positions, teammates before
+    opponents. A pair of positions with no miss to measure is left out.
+    """
+    grouped: dict[tuple[tuple[str, str], bool], list[GradedPair]] = defaultdict(list)
+    for pair in pairs:
+        positions = tuple(sorted(pair.positions, key=_position_order))
+        grouped[(positions[0], positions[1]), pair.teammates].append(pair)
+    found = []
+    for (positions, teammates), group in sorted(
+        grouped.items(),
+        key=lambda item: (*(_position_order(name) for name in item[0][0]), not item[0][1]),
+    ):
+        link = measure_link(group)
+        if link is not None:
+            weeks = len({pair.when for pair in group})
+            found.append(PairLink(positions, teammates, link, weeks))
+    return found
 
 
 @dataclass(frozen=True)
