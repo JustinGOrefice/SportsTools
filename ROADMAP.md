@@ -6157,6 +6157,17 @@ The values, the trade analyzer, the waiver wire's drops and the reviews all take
 Only the league's own drafts are read, so a rookie taken before the league was last renewed
 who has still not played counts nothing.
 
+A player on injured reserve was counted from the week he may return on 2026-12-26
+([#320](https://github.com/JustinGOrefice/SportsTools/issues/320)). Until then he counted
+nothing in any week of the values, though the waiver wire counted a free agent on it from the
+first week he may play (#144). Now a player whom nflverse's weekly rosters show going on
+injured reserve this season, and whom Sleeper still lists as IR, rostered or not, counts as
+the waiver wire counts him: each week from the first he may play at his projection times the
+chance that he has come back by then, from `waivers/returns.py`. His points a game, which the
+later seasons start from, stay his projection in full. The values mark him with that week and
+his chance to be back by the last week shown. The trade analyzer shows the same value, but its
+lineups still count a player on injured reserve on either team as out, and say so.
+
 Left for later: picks in the waiver targets.
 
 Still to do:
