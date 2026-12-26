@@ -40,12 +40,35 @@ describe("the backtest page", () => {
     expect(screen.getByText("Brier score: 0.231 (0.250 is a coin flip).")).toBeTruthy();
     expect(screen.getByText("A line the app has not seen before.")).toBeTruthy();
 
+    const matchups = screen.getByRole("table", { name: "Chance to win a matchup: 990 games graded" });
+    expect(within(matchups).getAllByRole("row")).toHaveLength(3);
+    expect(within(matchups).getByText("All games")).toBeTruthy();
+    expect(screen.getByText(/^The favourites were given 63.1%/)).toBeTruthy();
+    expect(screen.getByText(/^Each made-up league's teams play/)).toBeTruthy();
+
     const accuracy = screen.getByRole("table", { name: "Projection accuracy: 9,876 player weeks" });
     expect(accuracy.parentElement?.className).toBe("scroll");
     expect(within(accuracy).getByText("+0.3")).toBeTruthy();
     expect(screen.getByText("Points are fantasy points.")).toBeTruthy();
     expect(screen.getByText(/It does not promise the future/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Backtest" }).getAttribute("aria-current")).toBe("page");
+  });
+
+  it("leaves the matchups out of a run kept before they were graded", async () => {
+    const run = backtestPage.run;
+    if (run === null) throw new Error("the fixture has a run");
+    serve({
+      "/api/backtest": {
+        ...backtestPage,
+        run: { ...run, matchups_title: null, matchups: null, matchup_scores: [], matchups_note: null },
+      },
+    });
+
+    open(links.backtest);
+
+    expect(await screen.findByRole("heading", { name: "Backtest of the start/sit calls" })).toBeTruthy();
+    expect(screen.queryByRole("table", { name: /^Chance to win a matchup/ })).toBeNull();
+    expect(screen.getAllByRole("table")).toHaveLength(2);
   });
 
   it("says when nothing has been run yet", async () => {
@@ -148,6 +171,10 @@ describe("the backtest page", () => {
           scores: [],
           accuracy_title: null,
           accuracy: null,
+          matchups_title: null,
+          matchups: null,
+          matchup_scores: [],
+          matchups_note: null,
         },
       },
     });

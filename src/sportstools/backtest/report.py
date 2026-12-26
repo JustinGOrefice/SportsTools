@@ -11,7 +11,7 @@ from datetime import datetime
 from html import escape
 
 from sportstools.backtest.leagues import same_game_pairs
-from sportstools.backtest.models import GradedCall, WeekReplay
+from sportstools.backtest.models import GradedCall, GradedMatchup, WeekReplay
 from sportstools.backtest.scores import (
     EVEN_BRIER,
     EVEN_LOG_LOSS,
@@ -49,6 +49,15 @@ from sportstools.sleeper.models import RosterSlots, ScoringSettings
 TITLE = "Backtest of the projections and the start/sit confidence"
 
 NO_CALLS = "No start/sit call could be graded."
+
+MATCHUPS_HEADER = ("Chance", "Games", "Average chance", "Won", "Difference", "Verdict")
+
+MATCHUPS_NOTE = (
+    "Each made-up league's teams play each other in pairs, each starting the lineup the "
+    "start/sit engine sets, and each game is told from the side of the team the chance to "
+    "win favours. Won is how often that team scored more. Kickers count, team defences do "
+    "not, and no starter misses his game, so a real week holds more surprises than these."
+)
 
 # A best-fitting spread within this of 1 is called about right, when it has no range.
 ABOUT_RIGHT = 0.05
@@ -196,12 +205,23 @@ class BacktestReport:
     opponents: Link | None = None
     # The gap the confident calls projected against the gap the players finished with.
     gap: GapCheck | None = None
+    # The chance to win the made-up teams' matchups: by band, every game together, the
+    # scores and the multiple of every team's spread that fitted the games best.
+    matchup_bands: Sequence[Band] = ()
+    matchups: Band | None = None
+    matchup_brier: float | None = None
+    matchup_log_loss: float | None = None
+    matchup_spread_fit: SpreadFit | None = None
 
 
 def build_report(
-    weeks: Sequence[WeekReplay], calls: Sequence[GradedCall], setup: Setup, generated: datetime
+    weeks: Sequence[WeekReplay],
+    calls: Sequence[GradedCall],
+    setup: Setup,
+    generated: datetime,
+    matchups: Sequence[GradedMatchup] = (),
 ) -> BacktestReport:
-    """Score a replay and the calls graded from it."""
+    """Score a replay and the calls and the matchups graded from it."""
     players = [player for week in weeks for player in week.players]
     found = bands(calls)
     pairs = same_game_pairs(weeks, setup.slots, teams=setup.teams)
@@ -223,6 +243,11 @@ def build_report(
         teammates=measure_link([pair for pair in pairs if pair.teammates]),
         opponents=measure_link([pair for pair in pairs if not pair.teammates]),
         gap=check_gap(calls),
+        matchup_bands=bands(matchups),
+        matchups=summarize(matchups),
+        matchup_brier=brier_score(matchups),
+        matchup_log_loss=log_loss(matchups),
+        matchup_spread_fit=fit_spread_scale(matchups),
     )
 
 
@@ -495,6 +520,81 @@ def score_lines(report: BacktestReport) -> list[str]:
     return lines
 
 
+def matchup_headline(overall: Band) -> str:
+    """What the chance to win came to across every game, in a sentence."""
+    start = (
+        f"The favourites were given {overall.stated:.1%} on average and won "
+        f"{overall.right:.1%} of their games"
+    )
+    endings = {
+        Verdict.IN_LINE: "which is in line with each other.",
+        Verdict.TOO_CONFIDENT: "so the chance to win ran too high for them.",
+        Verdict.TOO_CAUTIOUS: "so the chance to win ran too low for them.",
+        Verdict.TOO_FEW: "over too few weeks to say whether that gap is chance.",
+    }
+    return f"{start}, {endings[overall.verdict]}"
+
+
+def matchup_spread_line(fit: SpreadFit) -> str:
+    """What the best-fitting multiple of the teams' spreads says about the chance to win.
+
+    It is measured against the spreads `matchups` uses, so 1 is the spreads as they are.
+    Above 1 the games were less certain than the chance said, and below 1 more certain.
+    """
+    start = f"Best-fitting team spread: {fit.scale:.2f} times the spread of each game's gap"
+    if fit.low is None or fit.high is None or fit.margin is None:
+        return f"{start}. These games cannot say how steady that figure is."
+    if fit.margin > NO_RANGE:
+        return (
+            f"{start}, but these {fit.weeks:,} weeks are too few to pin it down: spreads "
+            "far narrower and far wider fit them about as well."
+        )
+    if fit.fits(1.0):
+        verdict = (
+            "so the spreads behind the chance to win are the right size as far as these "
+            "weeks can tell"
+        )
+    elif fit.scale > 1.0:
+        verdict = "so the games were less certain than the chance to win said"
+    else:
+        verdict = "so the games were more certain than the chance to win said"
+    return (
+        f"{start}. Anything from {fit.low:.2f} to {fit.high:.2f} fits these {fit.weeks:,} "
+        f"weeks about as well, {verdict}."
+    )
+
+
+def matchup_lines(report: BacktestReport) -> list[str]:
+    """The scores under the matchups table, one sentence each. Empty with no game."""
+    if report.matchups is None:
+        return []
+    lines = [matchup_headline(report.matchups)]
+    if report.matchup_brier is not None:
+        lines.append(
+            f"Brier score: {report.matchup_brier:.3f}. A 50% guess on every game scores "
+            f"{EVEN_BRIER:.3f}, and lower is better."
+        )
+    if report.matchup_log_loss is not None:
+        lines.append(
+            f"Log loss: {report.matchup_log_loss:.3f}. A 50% guess scores {EVEN_LOG_LOSS:.3f}."
+        )
+    gap = calibration_gap(report.matchup_bands)
+    if gap is not None:
+        lines.append(
+            f"Average gap between chance and won across the bands: {gap * 100:.1f} points."
+        )
+    if report.matchup_spread_fit is not None:
+        lines.append(matchup_spread_line(report.matchup_spread_fit))
+    return lines
+
+
+def matchups_title(report: BacktestReport) -> str | None:
+    """The matchups section's title. None when no game was graded."""
+    if report.matchups is None:
+        return None
+    return f"Chance to win a matchup: {report.matchups.calls:,} games graded"
+
+
 def accuracy_title(report: BacktestReport) -> str:
     floor = report.setup.min_points
     if floor <= 0:
@@ -530,6 +630,16 @@ def render_text(report: BacktestReport) -> str:
         lines += [_band_row(band_label(band), band) for band in report.bands]
         lines.append(_band_row("All calls", report.overall))
         lines += ["", *(f"  {line}" for line in score_lines(report))]
+    title = matchups_title(report)
+    if title is not None and report.matchups is not None:
+        lines += ["", title]
+        lines.append(
+            f"  {'Chance':<12}{'Games':>9}{'Average':>10}{'Won':>9}   {'Difference':<16}Verdict"
+        )
+        lines += [_band_row(band_label(band), band) for band in report.matchup_bands]
+        lines.append(_band_row("All games", report.matchups))
+        lines += ["", *(f"  {line}" for line in matchup_lines(report))]
+        lines.append(f"  {MATCHUPS_NOTE}")
     if report.accuracy:
         lines += ["", accuracy_title(report)]
         lines.append(
@@ -722,6 +832,30 @@ def _html_calls(report: BacktestReport) -> str:
     )
 
 
+def matchup_rows(report: BacktestReport) -> list[list[str]]:
+    """The matchups table under `MATCHUPS_HEADER`: a row for each band, then every game."""
+    if report.matchups is None:
+        return []
+    rows = [_html_band(band_label(band), band) for band in report.matchup_bands]
+    rows.append(_html_band("All games", report.matchups))
+    return rows
+
+
+def _html_matchups(report: BacktestReport) -> str:
+    title = matchups_title(report)
+    if title is None:
+        return ""
+    scores = "".join(f"<li>{escape(line)}</li>" for line in matchup_lines(report))
+    return "\n".join(
+        [
+            f"<h2>{escape(title)}</h2>",
+            _html_table(MATCHUPS_HEADER, matchup_rows(report)),
+            f"<ul>{scores}</ul>",
+            f'<p class="soft">{escape(MATCHUPS_NOTE)}</p>',
+        ]
+    )
+
+
 def _html_accuracy(report: BacktestReport) -> str:
     if not report.accuracy:
         return ""
@@ -745,6 +879,7 @@ def render_html(report: BacktestReport) -> str:
         "</head>\n<body>\n"
         f'<header><h1>{escape(TITLE)}</h1><p class="soft">Generated {escape(generated)}.</p>'
         f"{setup}</header>\n"
-        f"<main>\n{_html_calls(report)}\n{_html_accuracy(report)}\n</main>\n"
+        f"<main>\n{_html_calls(report)}\n{_html_matchups(report)}\n"
+        f"{_html_accuracy(report)}\n</main>\n"
         f'<footer class="soft">{notes}</footer>\n</body>\n</html>\n'
     )

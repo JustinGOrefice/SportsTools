@@ -136,6 +136,26 @@ function Run({ run }: { run: BacktestRun }) {
           </ul>
         )}
       </section>
+      {run.matchups !== null && (
+        <section>
+          <h2>{run.matchups_title}</h2>
+          <DataTable table={run.matchups} label={run.matchups_title ?? "Matchups"} />
+          {run.matchup_scores.length > 0 && (
+            <ul>
+              {run.matchup_scores.map((line, index) => (
+                <li key={index}>
+                  <Prose text={line} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {run.matchups_note !== null && (
+            <p className="soft">
+              <Prose text={run.matchups_note} />
+            </p>
+          )}
+        </section>
+      )}
       {run.accuracy !== null && (
         <section>
           <h2>{run.accuracy_title}</h2>
