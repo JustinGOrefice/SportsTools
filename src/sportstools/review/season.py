@@ -163,11 +163,11 @@ def idle_players(
     A bye is in the schedule before the week, where nothing here says beforehand that a
     player whose team played would not.
 
-    The statistics do not follow everyone: an individual defender has none, nor has a team
-    defence when nflverse's team statistics could not be read, and neither has a player who
-    has yet to play. Such a player is on a bye when the team Sleeper lists him
-    on had no game, as the weekly commands work it out. He is never counted as not having
-    played, because without statistics there is no telling.
+    The statistics do not follow everyone: a team defence has none when nflverse's team
+    statistics could not be read, and neither has a player who has yet to play. Such a
+    player is on a bye when the team Sleeper lists him on had no game, as the weekly
+    commands work it out. He is never counted as not having played, because without
+    statistics there is no telling.
     """
     byes: set[str] = set()
     absent: set[str] = set()

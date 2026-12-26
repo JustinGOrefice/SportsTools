@@ -214,7 +214,13 @@ def frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
 def snap_rows(season: int) -> list[dict[str, Any]]:
     """Every player on the field for four plays in five of each of his games."""
     return [
-        dict(zip(SNAP_COLUMNS, (season, log.week, "REG", pfr(player_id), 0.8), strict=True))
+        dict(
+            zip(
+                SNAP_COLUMNS,
+                (season, log.week, "REG", pfr(player_id), log.team, log.opponent, 0.8, 0),
+                strict=True,
+            )
+        )
         for player_id, logs in waiver_dataset().logs.items()
         for log in logs
     ]

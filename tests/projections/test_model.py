@@ -420,9 +420,9 @@ def test_projections_for_a_week_are_computed_once() -> None:
     logs = {"1": [catches(1, 10.0)]}
     model = UsageModel(dataset(logs, weeks(2)), PLAIN)
 
-    assert model.project_week(2026, 2) is model.project_week(2026, 2)
+    assert model.project_week(2026, 2)["1"] is model.project_week(2026, 2)["1"]
     # A week projected for other teams is worked out afresh.
-    assert model.project_week(2026, 2, {"1": "KC"}) is not model.project_week(2026, 2)
+    assert model.project_week(2026, 2, {"1": "KC"})["1"] is not model.project_week(2026, 2)["1"]
 
 
 def test_team_totals_add_up_each_team_s_game_and_what_its_opponent_allowed() -> None:

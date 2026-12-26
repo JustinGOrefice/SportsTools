@@ -33,7 +33,7 @@ from sportstools.backtest.scores import (
 )
 from sportstools.lineup.confidence import SAME_GAME_LINK
 from sportstools.lineup.report import CSS
-from sportstools.projections.models import POSITIONS, TEAM_DEFENCE
+from sportstools.projections.models import DEFENDER_POSITIONS, POSITIONS, TEAM_DEFENCE
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.sources import (
     DEFAULT_SOURCE,
@@ -45,6 +45,7 @@ from sportstools.projections.sources import (
 )
 from sportstools.projections.spread import (
     DEFENCE_SPREAD_SCALE,
+    DEFENDER_SPREAD_SCALE,
     FULL_POINT,
     HALF_POINT,
     catch_scale,
@@ -61,8 +62,8 @@ MATCHUPS_NOTE = (
     "Each made-up league's teams play each other in pairs, each starting the lineup the "
     "start/sit engine sets, and each game is told from the side of the team the chance to "
     "win favours. Won is how often that team scored more. Kickers count, and team defences "
-    "in a lineup that starts one, and no starter misses his game, so a real week holds more "
-    "surprises than these."
+    "and defenders in a lineup that starts them, and no starter misses his game, so a real "
+    "week holds more surprises than these."
 )
 
 # A best-fitting spread within this of 1 is called about right, when it has no range.
@@ -87,6 +88,9 @@ PLURALS = {
     "TE": "tight ends",
     "K": "kickers",
     "DEF": "team defences",
+    "DL": "defensive linemen",
+    "LB": "linebackers",
+    "DB": "defensive backs",
 }
 
 NOTES = (
@@ -142,11 +146,13 @@ class Setup:
         points for each reception and no bonus.
 
         Each source has its own settings, so this follows `source`, and what a catch scores
-        the player. A name with none is the typical miss itself. A team defence has its own
-        setting, whatever the source.
+        the player. A name with none is the typical miss itself. A team defence and an
+        individual defender have their own settings, whatever the source.
         """
         if position == TEAM_DEFENCE:
             return DEFENCE_SPREAD_SCALE
+        if position in DEFENDER_POSITIONS:
+            return DEFENDER_SPREAD_SCALE
         own = SPREAD_SCALES.get(self.source, 1.0)
         full = FULL_POINT_SPREAD_SCALES.get(self.source, own)
         return catch_scale(own, full, self._catch_points(position))
@@ -155,6 +161,8 @@ class Setup:
         """The name of that setting in `spread.py`, as the reports give it."""
         if position == TEAM_DEFENCE:
             return "DEFENCE_SPREAD_SCALE"
+        if position in DEFENDER_POSITIONS:
+            return "DEFENDER_SPREAD_SCALE"
         own = SPREAD_SETTINGS.get(self.source, "no setting")
         full = FULL_POINT_SPREAD_SETTINGS.get(self.source, own)
         catch = self._catch_points(position)
@@ -176,8 +184,9 @@ class Setup:
 
     def other_scales(self) -> list[tuple[str, float, str]]:
         """The players the lineup starts with another setting: those whose catches score
-        another through a bonus for their position's catches, and team defences, which have
-        their own. Each as the reports name them, with their setting and its name."""
+        another through a bonus for their position's catches, and team defences and
+        defenders, which have their own. Each as the reports name them, with their setting
+        and its name."""
         started = {
             position
             for slot in self.slots.starting

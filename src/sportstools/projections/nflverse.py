@@ -8,7 +8,7 @@ committed or passed on: it is cached in the user's cache directory, outside the 
 import logging
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 
 from sportstools.projections.defence import allowed
 from sportstools.projections.models import (
+    DEFENDER_POSITIONS,
     PLAYER_POSITIONS,
     TEAM_DEFENCE,
     Dataset,
@@ -107,15 +108,34 @@ SUMMED_COLUMNS: Mapping[str, tuple[str, ...]] = {
     "fgm_50p": ("fg_made_50_59", "fg_made_60_"),
 }
 
-ID_COLUMNS = ("player_id", "position", "season", "week", "season_type", "team", "opponent_team")
-STAT_FRAME_COLUMNS = tuple(
-    dict.fromkeys(
-        (
-            *ID_COLUMNS,
-            *STAT_COLUMNS.values(),
-            *(c for cols in SUMMED_COLUMNS.values() for c in cols),
-        )
-    )
+# An individual defender's statistics, by Sleeper stat name, from his row of nflverse's player
+# statistics. Sleeper names them apart from a team defence's, with `idp_` in front.
+DEFENDER_COLUMNS: Mapping[str, str] = {
+    "idp_tkl_ast": "def_tackle_assists",
+    "idp_tkl_loss": "def_tackles_for_loss",
+    "idp_sack": "def_sacks",
+    "idp_sack_yd": "def_sack_yards",
+    "idp_qb_hit": "def_qb_hits",
+    "idp_int": "def_interceptions",
+    "idp_int_ret_yd": "def_interception_yards",
+    "idp_pass_def": "def_pass_defended",
+    "idp_ff": "def_fumbles_forced",
+    "idp_fum_rec": "fumble_recovery_opp",
+    "idp_fum_ret_yd": "fumble_recovery_yards_opp",
+    "idp_safe": "def_safeties",
+}
+# The passes a defender must break up in a game for Sleeper's bonus for three or more.
+PASSES_DEFENDED_BONUS = 3
+
+ID_COLUMNS = (
+    "player_id",
+    "position",
+    "position_group",
+    "season",
+    "week",
+    "season_type",
+    "team",
+    "opponent_team",
 )
 SCHEDULE_COLUMNS = (
     "season",
@@ -189,8 +209,32 @@ TEAM_COLUMNS = tuple(
     )
 )
 
+STAT_FRAME_COLUMNS = tuple(
+    dict.fromkeys(
+        (
+            *ID_COLUMNS,
+            *STAT_COLUMNS.values(),
+            *(c for cols in SUMMED_COLUMNS.values() for c in cols),
+            *DEFENDER_COLUMNS.values(),
+            *SOLO_TACKLES,
+            "def_tds",
+            FUMBLE_TDS,
+            *BLOCKED_KICKS,
+        )
+    )
+)
+
 PLAYER_COLUMNS = ("gsis_id", "pfr_id")
-SNAP_COLUMNS = ("season", "week", "game_type", "pfr_player_id", "offense_pct")
+SNAP_COLUMNS = (
+    "season",
+    "week",
+    "game_type",
+    "pfr_player_id",
+    "team",
+    "opponent",
+    "offense_pct",
+    "defense_snaps",
+)
 
 # The first season nflverse has snap counts for. It has a file for 2012, with no rows.
 SNAP_FIRST_SEASON = 2013
@@ -345,17 +389,23 @@ def player_ids(rows: Iterable[Row]) -> dict[str, str]:
     return ids
 
 
+def _pfr_ids(player_rows: Iterable[Row]) -> dict[str, str]:
+    """The id nflverse's statistics use, by Pro Football Reference id, from its player table."""
+    ids = {}
+    for row in player_rows:
+        pfr_id, gsis_id = row.get("pfr_id"), row.get("gsis_id")
+        if isinstance(pfr_id, str) and pfr_id.strip() and isinstance(gsis_id, str):
+            ids[pfr_id.strip()] = gsis_id.strip()
+    return ids
+
+
 def snap_shares(snap_rows: Iterable[Row], player_rows: Iterable[Row]) -> dict[SnapKey, float]:
     """Each player's share of his team's offensive snaps in each regular-season game.
 
     nflverse's snap counts name players by their Pro Football Reference id, which its
     player table links to the id its statistics use. A player it cannot link is left out.
     """
-    ids = {}
-    for row in player_rows:
-        pfr_id, gsis_id = row.get("pfr_id"), row.get("gsis_id")
-        if isinstance(pfr_id, str) and pfr_id.strip() and isinstance(gsis_id, str):
-            ids[pfr_id.strip()] = gsis_id.strip()
+    ids = _pfr_ids(player_rows)
     shares = {}
     for row in snap_rows:
         gsis_id = ids.get(str(row.get("pfr_player_id")))
@@ -366,6 +416,45 @@ def snap_shares(snap_rows: Iterable[Row], player_rows: Iterable[Row]) -> dict[Sn
             when = (int(_number(row.get("season"))), int(_number(row.get("week"))))
             shares[(gsis_id, *when)] = float(share)
     return shares
+
+
+def defensive_games(
+    snap_rows: Iterable[Row], player_rows: Iterable[Row]
+) -> dict[SnapKey, tuple[str, str]]:
+    """The team and the opponent of each player in each regular-season game he was on the
+    field for on defence, from the snap counts, linked as `snap_shares` links them.
+
+    nflverse's player statistics have a row only for a game in which a player did something,
+    so these give a defender the games in which he made no tackle or any other statistic.
+    """
+    ids = _pfr_ids(player_rows)
+    games = {}
+    for row in snap_rows:
+        gsis_id = ids.get(str(row.get("pfr_player_id")))
+        on_field = _number(row.get("defense_snaps")) > 0
+        if gsis_id is None or row.get("game_type") != "REG" or not on_field:
+            continue
+        when = (int(_number(row.get("season"))), int(_number(row.get("week"))))
+        games[(gsis_id, *when)] = (_team(row.get("team")), _team(row.get("opponent")))
+    return games
+
+
+def defender_line(row: Row, position: str) -> dict[str, float]:
+    """An individual defender's stat line in Sleeper's stat names, leaving out the zeros: his
+    defensive statistics and whatever he did as a player on offence or returning kicks.
+
+    A tackle made with others' help is solo, as the NFL and Sleeper count it: nflverse keeps
+    it in a column of its own. A defender's touchdowns on fumbles he recovered are counted as
+    a team defence's are (`defence_tds`).
+    """
+    stats = stat_line(row, position)
+    stats.update({name: _number(row.get(column)) for name, column in DEFENDER_COLUMNS.items()})
+    stats["idp_tkl_solo"] = _total(row, SOLO_TACKLES)
+    stats["idp_tkl"] = stats["idp_tkl_solo"] + stats["idp_tkl_ast"]
+    stats["idp_def_td"] = defence_tds(row)
+    stats["idp_blk_kick"] = _total(row, BLOCKED_KICKS)
+    stats["idp_pass_def_3p"] = float(stats["idp_pass_def"] >= PASSES_DEFENDED_BONUS)
+    return {name: amount for name, amount in stats.items() if amount}
 
 
 def absences(
@@ -464,6 +553,45 @@ def game(row: Row) -> Game:
     )
 
 
+def projected_position(row: Row) -> str | None:
+    """The position an nflverse row of player statistics is projected at, or None for one
+    that is not projected, such as a punter's.
+
+    A player at a position on offence keeps it, whatever group nflverse puts him in, and an
+    individual defender's position is nflverse's group for it: DL, LB or DB.
+    """
+    position = POSITION_NAMES.get(str(row.get("position")), str(row.get("position")))
+    if position in PLAYER_POSITIONS:
+        return position
+    group = str(row.get("position_group"))
+    return group if group in DEFENDER_POSITIONS else None
+
+
+def _team_week(row: Row) -> tuple[str, int, int] | None:
+    """A regular-season row's team, season and week, or None for a row of the playoffs."""
+    if row.get("season_type") != "REG":
+        return None
+    return _team(row.get("team")), int(_number(row.get("season"))), int(_number(row.get("week")))
+
+
+def _idle_games(
+    defended: Mapping[SnapKey, tuple[str, str]],
+    defenders: Mapping[str, str],
+    played: Collection[SnapKey],
+    published: Collection[tuple[str, int, int]],
+    snaps: Mapping[SnapKey, float],
+) -> Iterator[tuple[str, GameLog]]:
+    """Each defender's games without statistics, by Sleeper id: those in `defended` he has no
+    row for, in a game of his team's the statistics have rows of. `defenders` maps his
+    nflverse id to his Sleeper id."""
+    for key, (team, opponent) in defended.items():
+        sleeper_id = defenders.get(key[0])
+        _, season, week = key
+        if sleeper_id is None or key in played or (team, season, week) not in published:
+            continue
+        yield sleeper_id, GameLog(season, week, team, opponent, {}, snaps.get(key))
+
+
 def build_dataset(  # noqa: PLR0913 - the optional rows are named
     stat_rows: Iterable[Row],
     schedule_rows: Iterable[Row],
@@ -473,6 +601,7 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
     injury_rows: Iterable[Row] = (),
     roster_rows: Iterable[Row] = (),
     team_rows: Iterable[Row] = (),
+    defended: Mapping[SnapKey, tuple[str, str]] | None = None,
 ) -> Dataset:
     """Turn nflverse rows into game logs by Sleeper id. Only the regular season is kept.
 
@@ -480,6 +609,14 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
     `injury_rows` no one is known to be absent, and without `roster_rows` no one is known
     to be on injured reserve. `team_rows`, nflverse's team statistics, give each team
     defence its games, and without them there are none.
+
+    An individual defender's position is nflverse's group for it: DL, LB or DB. `defended` is
+    what `defensive_games` gives: a game in it that a defender has no row of statistics for is
+    a game in which he did nothing that scores. A defender's game counts only when both cover
+    his team's game that week: without `defended` his average would leave out the games he
+    did nothing in and be too high, and without the statistics a game in `defended` would
+    count as one of none before nflverse has published what he did. Without `defended` no
+    defender has a game.
     """
     schedule_rows = list(schedule_rows)
     id_rows = list(id_rows)
@@ -488,9 +625,21 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
     logs: dict[str, list[GameLog]] = defaultdict(list)
     positions: dict[str, str] = {}
     unmatched: set[str] = set()
+    # The defenders, by nflverse id, and the games each has statistics for.
+    defenders: dict[str, str] = {}
+    played: set[SnapKey] = set()
+    covered = {(team, season, week) for (_, season, week), (team, _) in (defended or {}).items()}
+    # Each team's games that the statistics have a row of.
+    published: set[tuple[str, int, int]] = set()
     for row in stat_rows:
-        position = POSITION_NAMES.get(str(row.get("position")), str(row.get("position")))
-        if row.get("season_type") != "REG" or position not in PLAYER_POSITIONS:
+        team_week = _team_week(row)
+        if team_week is None:
+            continue
+        published.add(team_week)
+        _, season, week = team_week
+        position = projected_position(row)
+        defender = position in DEFENDER_POSITIONS
+        if position is None or (defender and team_week not in covered):
             continue
         nflverse_id = str(row.get("player_id"))
         sleeper_id = ids.get(nflverse_id)
@@ -498,17 +647,21 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
             unmatched.add(nflverse_id)
             continue
         positions[sleeper_id] = position
-        season, week = int(_number(row.get("season"))), int(_number(row.get("week")))
+        if defender:
+            defenders[nflverse_id] = sleeper_id
+            played.add((nflverse_id, season, week))
         logs[sleeper_id].append(
             GameLog(
                 season=season,
                 week=week,
                 team=_team(row.get("team")),
                 opponent=_team(row.get("opponent_team")),
-                stats=stat_line(row, position),
+                stats=defender_line(row, position) if defender else stat_line(row, position),
                 snap_share=snaps.get((nflverse_id, season, week)),
             )
         )
+    for sleeper_id, idle in _idle_games(defended or {}, defenders, played, published, snaps):
+        logs[sleeper_id].append(idle)
     for player_logs in logs.values():
         player_logs.sort(key=lambda log: log.when)
     for team, team_logs in defence_logs(team_rows, schedule_rows).items():
@@ -715,13 +868,14 @@ def _rows(frames: Iterable[Any]) -> Iterator[Row]:
         yield from frame.iter_rows(named=True)
 
 
-def _load_snap_shares(
+def _load_snap_counts(
     nflreadpy: ModuleType, seasons: list[int], awaited: int | None
-) -> dict[SnapKey, float]:
-    """The snap shares for these seasons, without those of a season that cannot be read.
+) -> tuple[dict[SnapKey, float], dict[SnapKey, tuple[str, str]]]:
+    """The snap shares for these seasons, and the games each player was on the field for on
+    defence (`defensive_games`), without those of a season that cannot be read.
 
-    Only the usage model reads snap shares, and it works without them, so a season
-    without snap counts does not stop the projections.
+    The usage model reads snap shares, and works without them. Without a week's games on
+    defence no defender has a game that week (`build_dataset`). Neither stops the projections.
     """
     frames = _load_each_season(
         "snap counts",
@@ -730,15 +884,16 @@ def _load_snap_shares(
         awaited,
     )
     if not frames:
-        return {}
+        return {}, {}
     try:
         players = nflreadpy.load_players().select(PLAYER_COLUMNS)
     except _download_errors() as error:
         logger.warning(
             "Could not load nflverse's table of players, so no snap counts are used: %s", error
         )
-        return {}
-    return snap_shares(_rows(frames), players.iter_rows(named=True))
+        return {}, {}
+    snap_rows, player_rows = list(_rows(frames)), list(players.iter_rows(named=True))
+    return snap_shares(snap_rows, player_rows), defensive_games(snap_rows, player_rows)
 
 
 def _load_injuries(nflreadpy: ModuleType, seasons: list[int], awaited: int | None) -> list[Row]:
@@ -809,9 +964,10 @@ def load_dataset(
     until some hours after its first game, and the dataset then holds its schedule and the
     seasons before. Raises NflverseError if a download fails otherwise or cannot be read.
     """
-    # The 6 marks the cached shape that holds snap shares, absences, injured reserve and the
-    # team defences, with the teams that have moved since under today's names.
-    key = f"nflverse-dataset:6:{','.join(str(season) for season in seasons)}"
+    # The 7 marks the cached shape that holds snap shares, absences, injured reserve, the team
+    # defences and the individual defenders, with the teams that have moved since under
+    # today's names.
+    key = f"nflverse-dataset:7:{','.join(str(season) for season in seasons)}"
     entry = cache.entry(key, DATASET_MAX_AGE)
     cached = dataset_from_json(entry[1]) if entry is not None else None
     if entry is not None and cached is not None:
@@ -833,14 +989,16 @@ def load_dataset(
         # The page or command says why in words, where an error of polars' own would
         # have stopped the service with no reason given.
         raise NflverseError(f"Could not load the nflverse data: {error}") from error
+    snaps, defended = _load_snap_counts(nflreadpy, seasons, awaited)
     dataset = build_dataset(
         stats.iter_rows(named=True),
         schedule_rows,
         ids.iter_rows(named=True),
-        _load_snap_shares(nflreadpy, seasons, awaited),
+        snaps,
         injury_rows=_load_injuries(nflreadpy, seasons, awaited),
         roster_rows=_load_rosters(nflreadpy, seasons, awaited),
         team_rows=_load_team_stats(nflreadpy, seasons, awaited),
+        defended=defended,
     )
     # Statistics that are due may be out by the next run, which then asks for them again.
     if not dataset.statistics_due(seasons[-1]):

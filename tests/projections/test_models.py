@@ -63,6 +63,19 @@ def test_team_defences_are_followed_in_a_season_their_games_are_here_for() -> No
     }
     found = Dataset(logs, {"KC": "DEF", "101": "QB"}, Schedule([]))
 
-    assert found.followed(2025) == frozenset(POSITIONS)
+    assert found.followed(2025) == frozenset((*PLAYER_POSITIONS, "DEF"))
     # nflverse's team statistics for 2026 are not here, so nothing says how a defence did.
     assert found.followed(2026) == frozenset(PLAYER_POSITIONS)
+
+
+def test_a_defender_s_position_is_followed_in_a_season_a_game_of_one_is_here_for() -> None:
+    logs = {
+        "KC": [log(1, "KC", "DAL", season=2025, sack=2.0)],
+        "201": [log(1, "KC", "DAL", season=2025, idp_tkl=6.0)],
+        "202": [log(1, "KC", "DAL", season=2024, idp_sack=1.0)],
+    }
+    found = Dataset(logs, {"KC": "DEF", "201": "LB", "202": "DL"}, Schedule([]))
+
+    assert found.followed(2025) == frozenset((*PLAYER_POSITIONS, "DEF", "LB"))
+    assert found.followed(2024) == frozenset((*PLAYER_POSITIONS, "DL"))
+    assert frozenset(POSITIONS) == frozenset((*PLAYER_POSITIONS, "DEF", "DL", "LB", "DB"))

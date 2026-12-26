@@ -6,7 +6,8 @@ the betting lines expect from his team this week compared with those recent game
 assumes the player plays: injuries are handled where lineups are chosen.
 
 It does not yet use snap counts or the opposing defence, so it is slow to notice a change
-in a player's role. Team defences are projected by their own model, `defence.py`.
+in a player's role. Team defences are projected by their own model, `defence.py`, and
+individual defenders by theirs, `defenders.py`.
 
 The settings were compared on the 2025 and 2026 seasons to date. They matter little: every
 choice tried landed within 2% of the others, and the adjustment for expected team points
@@ -19,6 +20,7 @@ from dataclasses import dataclass
 
 from sportstools.projections.base import StatProjection
 from sportstools.projections.defence import DefenceModel
+from sportstools.projections.defenders import DefenderModel
 from sportstools.projections.models import PLAYER_POSITIONS, Dataset, Game, GameLog, average_game
 from sportstools.projections.spread import BASELINE_SPREAD_SCALE
 
@@ -67,6 +69,7 @@ class Baseline:
             if dataset.positions[player_id] in PLAYER_POSITIONS
         ]
         self._defences = DefenceModel(dataset)
+        self._defenders = DefenderModel(dataset)
 
     def project_week(
         self,
@@ -82,6 +85,21 @@ class Baseline:
         each player's own games, so `absent` changes nothing.
         """
         del absent
+        return {
+            **self.project_players(season, week, teams),
+            **self.project_defenders(season, week, teams),
+        }
+
+    def project_players(
+        self, season: int, week: int, teams: Mapping[str, str | None] | None = None
+    ) -> dict[str, StatProjection]:
+        """`project_week`'s projections for everyone but the individual defenders: the
+        players and the team defences.
+
+        Without `teams` they are kept for the week. The individual defenders are not, since
+        a thousand of them a week, for every past week a spread looks back on, would hold
+        tens of megabytes, and they take a few hundredths of a second to project again.
+        """
         if teams is None and (season, week) in self._cache:
             return self._cache[(season, week)]
         priors = self._position_averages(season, week)
@@ -102,6 +120,12 @@ class Baseline:
             self._cache[(season, week)] = projections
         return projections
 
+    def project_defenders(
+        self, season: int, week: int, teams: Mapping[str, str | None] | None = None
+    ) -> dict[str, StatProjection]:
+        """`project_week`'s projections for the individual defenders, made afresh each time."""
+        return self._defenders.project_week(season, week, teams)
+
     def project_average(self, season: int, week: int) -> dict[str, StatProjection]:
         """What each player with past games would do in an average game, on the team he last
         played for: see `ProjectionSource`."""
@@ -118,6 +142,7 @@ class Baseline:
             player_id: average for player_id, average in found.items() if average is not None
         }
         averages.update(self._defences.project_average(season, week))
+        averages.update(self._defenders.project_average(season, week))
         return averages
 
     def _history(self, player_id: str, season: int, week: int) -> list[GameLog]:

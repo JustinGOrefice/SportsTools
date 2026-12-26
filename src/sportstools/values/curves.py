@@ -2,7 +2,9 @@
 
 Fitted on 2026-12-17 on nflverse's regular seasons from 1999 to 2025 (CC BY 4.0), with the
 settings in `ages.py`: seasons of at least 6 games and 5 points a game, half a point a
-catch, each age pooled with the ages either side. Only the ages with at least 40
+catch, each age pooled with the ages either side. The defenders' rows (DL, LB and DB) were
+fitted on 2026-12-26 on the same seasons, with a common scoring for defenders, and that fit
+gave every other row as it is here. Only the ages with at least 40
 player-seasons of their own are kept. Each row is the position, the age as the season
 starts, the player-seasons at that age, the survival (the share, weighted by points a game,
 who played the next season), the growth (next season's points a game played over this
@@ -71,6 +73,42 @@ FITTED_STEPS: tuple[tuple[str, int, int, float, float, float], ...] = (
     ("K", 30, 52, 0.950, 0.944, 0.894),
     ("K", 31, 46, 0.954, 0.986, 0.878),
     ("K", 32, 43, 0.957, 0.972, 0.877),
+    ("DL", 22, 54, 0.994, 0.935, 0.853),
+    ("DL", 23, 100, 0.984, 0.902, 0.864),
+    ("DL", 24, 110, 0.961, 0.878, 0.846),
+    ("DL", 25, 156, 0.968, 0.857, 0.845),
+    ("DL", 26, 139, 0.967, 0.853, 0.847),
+    ("DL", 27, 132, 0.979, 0.852, 0.856),
+    ("DL", 28, 133, 0.965, 0.843, 0.854),
+    ("DL", 29, 109, 0.950, 0.823, 0.840),
+    ("DL", 30, 86, 0.954, 0.788, 0.816),
+    ("DL", 31, 61, 0.938, 0.785, 0.808),
+    ("LB", 21, 40, 0.984, 1.026, 0.874),
+    ("LB", 22, 124, 0.969, 0.976, 0.859),
+    ("LB", 23, 239, 0.969, 0.930, 0.853),
+    ("LB", 24, 288, 0.962, 0.905, 0.849),
+    ("LB", 25, 302, 0.959, 0.893, 0.848),
+    ("LB", 26, 306, 0.946, 0.894, 0.850),
+    ("LB", 27, 258, 0.945, 0.880, 0.843),
+    ("LB", 28, 217, 0.930, 0.853, 0.844),
+    ("LB", 29, 186, 0.920, 0.830, 0.835),
+    ("LB", 30, 135, 0.896, 0.823, 0.849),
+    ("LB", 31, 99, 0.879, 0.840, 0.844),
+    ("LB", 32, 76, 0.867, 0.837, 0.854),
+    ("LB", 33, 51, 0.856, 0.828, 0.852),
+    ("DB", 21, 65, 0.964, 0.915, 0.851),
+    ("DB", 22, 175, 0.957, 0.906, 0.840),
+    ("DB", 23, 291, 0.965, 0.887, 0.833),
+    ("DB", 24, 342, 0.962, 0.873, 0.826),
+    ("DB", 25, 368, 0.964, 0.872, 0.826),
+    ("DB", 26, 331, 0.951, 0.873, 0.823),
+    ("DB", 27, 279, 0.947, 0.867, 0.823),
+    ("DB", 28, 247, 0.927, 0.855, 0.818),
+    ("DB", 29, 205, 0.903, 0.842, 0.818),
+    ("DB", 30, 161, 0.878, 0.844, 0.822),
+    ("DB", 31, 103, 0.857, 0.823, 0.820),
+    ("DB", 32, 68, 0.836, 0.824, 0.802),
+    ("DB", 33, 50, 0.784, 0.832, 0.796),
 )
 
 # The row of every age older than the oldest kept one, at the age after it: position,
@@ -81,11 +119,23 @@ FITTED_OLDER: tuple[tuple[str, int, int, float, float, float], ...] = (
     ("WR", 34, 77, 0.790, 0.749, 0.855),
     ("TE", 30, 122, 0.843, 0.853, 0.833),
     ("K", 33, 213, 0.867, 0.959, 0.896),
+    ("DL", 32, 81, 0.854, 0.733, 0.826),
+    ("LB", 34, 70, 0.794, 0.854, 0.808),
+    ("DB", 34, 66, 0.679, 0.835, 0.863),
 )
 
 # The oldest age at which a player at each position had a season that counts. Nobody is
 # counted in a season past it.
-FITTED_OLDEST: dict[str, int] = {"QB": 45, "RB": 37, "WR": 41, "TE": 37, "K": 47}
+FITTED_OLDEST: dict[str, int] = {
+    "QB": 45,
+    "RB": 37,
+    "WR": 41,
+    "TE": 37,
+    "K": 47,
+    "DL": 39,
+    "LB": 38,
+    "DB": 38,
+}
 
 # The seasons the steps above were fitted on.
 FITTED_SEASONS = (1999, 2025)

@@ -166,8 +166,8 @@ _HOW = (
     "week every team, yours included, counts with the lineup the start/sit engine would set, "
     "with the injury statuses of today. A week of a round already played counts at Sleeper's "
     "points.",
-    "A starter on a bye, without an NFL team, ruled out or without a projection, such as an "
-    "individual defender, counts as 0, for every team.",
+    "A starter on a bye, without an NFL team, ruled out or without a projection, such as a "
+    "player with no past games, counts as 0, for every team.",
 )
 
 

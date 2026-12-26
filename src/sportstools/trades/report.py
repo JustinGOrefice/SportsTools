@@ -62,16 +62,15 @@ _LEFT_OUT = (
 # How a player's worth as cover for an injury is counted, with the chances and the counting
 # `sportstools waivers` uses.
 _COVER = (
-    "In each week after this one, a quarterback, running back, receiver or tight end in a "
-    "team's lineup misses his game about 1 time in 18 a week ahead and about 1 in 4 three "
-    "months ahead, and a kicker about 1 in 70 and 1 in 8, whatever the reason, as measured "
-    "on past seasons. The bench fills in for "
-    "him, and a trade's points count what each team's lineups are then expected to lose, as "
-    "`sportstools waivers` counts it. So sending away a team's only backup at a position "
-    "costs points, and a drop who would fill in costs his worth as cover. Players missing "
-    "the same week are counted together, however many there are, or two at a time in a "
-    "league whose flex slots overlap. A defense always plays, and individual defensive "
-    "players are not projected, so neither counts as cover."
+    "In each week after this one, a quarterback, running back, receiver, tight end or "
+    "individual defender in a team's lineup misses his game about 1 time in 18 a week ahead "
+    "and about 1 in 4 three months ahead, and a kicker about 1 in 70 and 1 in 8, whatever the "
+    "reason, as measured on past seasons. The bench fills in for him, and a trade's points "
+    "count what each team's lineups are then expected to lose, as `sportstools waivers` "
+    "counts it. So sending away a team's only backup at a position costs points, and a drop "
+    "who would fill in costs his worth as cover. Players missing the same week are counted "
+    "together, however many there are, or two at a time in a league whose flex slots overlap. "
+    "A team defense always plays, so it never counts as cover."
 )
 
 _VALUE = (

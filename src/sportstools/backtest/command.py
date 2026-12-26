@@ -34,6 +34,7 @@ from sportstools.backtest.report import (
     render_text,
 )
 from sportstools.config import Settings
+from sportstools.projections.defenders import DEFENDER_WEIGHTS
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import load_dataset
 from sportstools.projections.sources import (
@@ -98,6 +99,9 @@ STANDARD_WEIGHTS = {
     "pts_allow_21_27": 0.0,
     "pts_allow_28_34": -1.0,
     "pts_allow_35p": -4.0,
+    # An individual defender's: Sleeper's documentation gives no default for them, so a
+    # common scoring. Only a defender's stat line holds them.
+    **DEFENDER_WEIGHTS,
 }
 
 

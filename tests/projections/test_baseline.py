@@ -178,8 +178,10 @@ def test_projections_for_a_week_are_computed_once() -> None:
     logs = {"1": [log(1, "KC", "DAL", rec_yd=50.0)]}
     baseline = Baseline(dataset(logs, weeks(2)))
 
-    assert baseline.project_week(2026, 2) is baseline.project_week(2026, 2)
-    assert baseline.project_week(2026, 2, {"1": "KC"}) is not baseline.project_week(2026, 2)
+    assert baseline.project_week(2026, 2)["1"] is baseline.project_week(2026, 2)["1"]
+    assert (
+        baseline.project_week(2026, 2, {"1": "KC"})["1"] is not baseline.project_week(2026, 2)["1"]
+    )
 
 
 def test_an_average_game_leaves_out_everything_about_one_week() -> None:

@@ -285,8 +285,9 @@ Synthetic League (2026), week 15: Synthetic Squad
 These figures are estimates. The [backtest](#backtest) checks them against past seasons,
 counting only players who went on to play and using each game's betting line as it stood
 near kickoff, so it says nothing about injuries or late scratches.
-Quarterbacks, running backs, receivers, tight ends, kickers and
-[team defences](#team-defences) are projected. Individual defenders are not.
+Quarterbacks, running backs, receivers, tight ends, kickers,
+[team defences](#team-defences) and [individual defenders](#individual-defenders) are
+projected.
 
 ### The usage model and the baseline
 
@@ -347,10 +348,11 @@ them, and nflverse's injury reports, which start in 2009. A past week counts the
 its report listed as out or doubtful before kickoff. The values and the waiver targets read
 nflverse's weekly rosters for this season, to know which week each player on injured reserve
 went on it. If a season's snap counts, injury reports, weekly rosters or team statistics cannot
-be loaded, the commands carry on without them; without team statistics no team defence is
-projected, and the reviews do not grade one. The downloads are kept for up to a day in your user cache
-directory, outside the repository, and what is built from them for six hours, so the
-first run after that is slower than the rest.
+be loaded, the commands carry on without them. Without team statistics no team defence is
+projected, and the reviews do not grade one. Without a team's snap counts for a week its
+individual defenders have no game that week. The downloads are kept for up to a day in your
+user cache directory, outside the repository, and what is built from them for six hours, so
+the first run after that is slower than the rest.
 
 nflverse publishes a season's statistics once games are played, so there are none before
 its first game, nor for some hours after it. Until its schedule shows a game of week 2 or
@@ -414,6 +416,53 @@ the quarterback it faces at -0.38, to that team's kicker at -0.31, to the other 
 
 A team defence has no age, so in a dynasty league its value counts this season only.
 
+### Individual defenders
+
+Defensive linemen (DL), linebackers (LB) and defensive backs (DB) are projected by a model of
+their own, whichever source projects the players (`src/sportstools/projections/defenders.py`),
+so a league that starts them gets start/sit calls, waiver targets, values and the rest for
+them too, under its own scoring. Sleeper's more exact positions are read as the three: DE, DT
+and NT as DL, ILB, MLB and OLB as LB, and CB, S, SS and FS as DB. A defender Sleeper lets fill
+two, such as an edge rusher listed under DL and LB, keeps the one his own position falls under,
+as the tool gives every player one position.
+
+- **His games** come from nflverse's player statistics, this season and last: tackles (solo,
+  assisted and the two together), tackles for a loss, sacks and their yards, quarterback hits,
+  interceptions and their return yards, passes defended and the bonus for three or more in a
+  game, fumbles forced and recovered and their return yards, return touchdowns, safeties and
+  blocked kicks, in Sleeper's `idp_` names. nflverse has a row only for a game in which he did
+  something, so its snap counts give him the games he was on the field for on defence and
+  did nothing that scores. As the NFL counts them, a tackle made with a teammate's help is
+  solo for the one who made it and assisted for the teammate.
+- **His projection** is the average of those games, the latest counting most and last
+  season's half as much, pulled towards his position's average by a game or two of it. It
+  does not look at the opponent or the betting line: on the seasons fitted, neither a lean
+  towards an opponent whose defenders at the position did more or less, nor a rate for each
+  snap times his latest share of them, did better by more than a hundredth of a point.
+- **Not projected**: bonuses whose stat names Sleeper's documentation does not give, such as
+  for 10 or more tackles, 2 or more sacks or a return touchdown of 50 yards or more. Tackles
+  on kicks and punts count with his other tackles, since nflverse counts them together;
+  Sleeper's scoring has a stat of its own for them, `st_tkl_solo`, which is not projected.
+  None of the owner's leagues starts defenders, so his points were not checked against the
+  ones Sleeper scored, as a team defence's were.
+
+Its settings were fitted on the 2013 to 2019 seasons, with a common scoring for defenders
+(`DEFENDER_WEIGHTS`: a point a solo tackle, a tackle for a loss, a quarterback hit and a pass
+defended, half a point an assisted tackle, 2 a fumble recovered, 3 a sack, an interception
+and a fumble forced, and 6 a touchdown). Over 2020 to 2026 its typical miss was 3.29 points,
+against 3.75 for the position's average and 3.34 for the defender's own recent average, and
+its +/- figures fitted best at 0.99 times their size (0.99 to 1.00), so they are used as
+measured (`DEFENDER_SPREAD_SCALE`, 1). A defender's score rises and falls with his team's
+defence: in the chance to win a matchup he is linked to it at +0.21 for a lineman, +0.17 for
+a linebacker and +0.16 for a defensive back, and to the defence his team faces at -0.05,
+-0.03 and -0.06 (`DEFENCE_LINKS`). With the other players in his game, defenders included,
+the links were within 0.05 of none, so they are left at 0. `scripts/defender_check.py`
+reruns the check, and ROADMAP.md has the rest.
+
+In a dynasty league a defender's value follows an age curve for his position, as the other
+players' do, and as cover he misses a game as often as they do
+([Waivers](#waivers)).
+
 ## Start/sit
 
 `sportstools start-sit` picks the lineup with the most expected points in each league,
@@ -454,8 +503,9 @@ committed or posted anywhere.
   scores as independent, each spread around its projection by the +/- figure. Two players
   in the same game can be linked by a named setting, which is zero because the
   [backtest](#backtest) found no link between them; the two team defences of one game are
-  linked at -0.21 ([Team defences](#team-defences)). A call within 5 percentage points of
-  50% is a coin flip, and the report says so. The +/-
+  linked at -0.21 ([Team defences](#team-defences)), and a defender to his own team's defence
+  at about +0.2 ([Individual defenders](#individual-defenders)). A call within 5 percentage
+  points of 50% is a coin flip, and the report says so. The +/-
   figures hold the usage model's spread setting, 0.99, which the [backtest](#backtest) of
   the 2013 to 2026 seasons fitted best on 2026-12-17, or 1.03 for a player whose catch
   scores a full point in your league. The confidence figures are
@@ -488,7 +538,7 @@ committed or posted anywhere.
   is ruled inactive; on the 2020 to 2026 seasons the 11% cut gave better calls whether or
   not you check, and taking the sit chance off as well only helped when nobody checks. The
   reasons say how much was cut.
-- A starter with no projection, such as an individual defender, is left where you have him.
+- A starter with no projection, such as a player with no past games, is left where you have him.
   Players on your reserve and taxi lists are not considered.
 - A team whose lineup decides nothing this week gets no calls, only the reason, in the
   same words as the [lineup alerts](#lineup-alerts): Sleeper lists no game for it in a week
@@ -1027,7 +1077,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   assumptions the figure is exact. Two players in one game, on either team, are linked by
   the same setting as the start/sit calls, which the backtest measured at 0. A team defence
   is linked to the players in its game by its own settings, most of all the quarterback it
-  faces, at -0.38 ([Team defences](#team-defences)).
+  faces, at -0.38 ([Team defences](#team-defences)), and an individual defender to his own
+  team's defence at about +0.2 ([Individual defenders](#individual-defenders)).
 - Your opponent's lineup counts as it is set now. When it has a slot that will not score as
   it stands, the report says they may still change it.
 - A starter whose game is over counts at his points in Sleeper. One whose game is on counts
@@ -1038,7 +1089,7 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   the game goes on, so its points so far and its projection count by the time gone and the
   time left.
 - A starter on a bye, without an NFL team or ruled out counts as 0, as does a starter with
-  no projection, such as an individual defender. The report names each one without a projection,
+  no projection, such as a player with no past games. The report names each one without a projection,
   on either team. A questionable starter counts as if he plays, at his projection less
   the cut for being listed questionable, as in `start-sit`.
 - **A riskier or steadier choice.** The lineup with the most expected points does not
@@ -1701,8 +1752,10 @@ Synthetic League (2026), week 15: Synthetic Squad
   week ahead, rising to 12%, so a backup kicker is worth a little as cover. That share
   moves a lot from season to season (0.3% of later games in 2014, 14% in 2024), and recent
   seasons ran above it, so it likely counts them a little low. A defense always plays, so
-  a second defense is worth nothing as cover. Individual defensive players are not
-  projected, so they are not counted either.
+  a second defense is worth nothing as cover. Individual defenders count at the same chances
+  as the other players, with a snap on defence standing for a game played: fitted on 2013 to
+  2020, those chances expected 4,445 of their later games in 2021 to 2025 to be missed, and
+  4,210 were, nearer than a fit of their own (3,767).
 - A dropped player's worth next season in a keeper league is not counted, so look at the
   drop before you make it.
 - A team with no players gets no targets. In a league that drops a team each week, Sleeper
@@ -1765,9 +1818,8 @@ Synthetic League (2026): Synthetic Squad
   injured reserve this season, and the other statuses that rule a player out, count nothing
   in any week. The trade analyzer shows his value the same way, but its lineups still count a
   player on injured reserve on either team as out.
-- Individual defenders have no projections, so they are not valued and their slots are left
-  out of the count. A team defence has no age, so in a dynasty league it counts this season
-  only.
+- A team defence has no age, so in a dynasty league it counts this season only. An individual
+  defender has one, so his value follows his position's age curve.
 - Outside a dynasty league the values cover this season only, so in a keeper league a
   player can be worth more than he shows.
 
@@ -2061,8 +2113,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   what each team's lineups are expected to lose this way, when that rounds to a tenth of a
   point or more. Trading away a starter can lower it too, since a weaker starter costs less
   to lose. Players missing the same week are counted together, as `waivers` counts them,
-  and kickers count at their own chances. A defense always plays, and individual defensive
-  players are not projected, so neither counts as cover.
+  and kickers count at their own chances. A defense always plays, so it never counts as
+  cover; an individual defender counts as the other players do.
 - **The verdict** calls the trade worth making when it adds points and the probability
   that it does is more than 5 percentage points from 50%, not worth making when it costs
   points as clearly, and too close to call otherwise. The other team gets its own verdict,
@@ -2095,7 +2147,7 @@ Synthetic League (2026), week 15: Synthetic Squad
   frees counts for nothing. Without `--league` it looks for a league with something to count.
 - **Left out.** Rookie picks count only in a dynasty league, and waiver budget that changes
   hands is not counted. Sleeper's documented API lists no proposed trades, so the trade is the
-  one you name. Individual defenders have no projections, so they count in no lineup here.
+  one you name.
 
 ### Naming a rookie pick
 
@@ -2191,7 +2243,7 @@ Left out so far:
 - Auction drafts, and any other whose picks go in no set order, which are named and not
   followed.
 - A guess at who will still be there at your next pick: the tool has no figures on where
-  players are taken. Individual defenders are not valued.
+  players are taken.
 
 The output holds your real league data, so it should not be committed or posted anywhere.
 
@@ -2364,8 +2416,8 @@ Synthetic League (2026): Synthetic Squad
   there is no pick of its own to compare, as there is for a lineup.
 - **Which drafts.** Every finished snake or linear draft Sleeper lists for the league.
   An auction is named and not graded. A keeper is shown and not graded, because he was
-  not picked from the board. A team defence counts its team's games. Individual defenders
-  are not graded.
+  not picked from the board. A team defence counts its team's games, and an individual
+  defender his own, those in which he did nothing that scores included.
 - **Which weeks.** Every finished week of the season up to the league's last, as for the
   lineups. A draft that ended after the season had begun is graded on the weeks that kicked
   off after it only, and says so.
@@ -2482,8 +2534,8 @@ Synthetic League (2026): Synthetic Squad
   no record of its call, so the review has nothing of its own to compare.
 - **What is read.** Sleeper's transactions, week by week from week 1 to the last
   finished week; only your team's completed trades are kept. A team defence counts its
-  team's games. Individual defenders have no statistics here, so they count only in the
-  lineup.
+  team's games, and an individual defender his own, those in which he did nothing that
+  scores included.
 
 `--week` and `--source` belong to the review of the lineups and are refused here. The
 output holds your real league data, so it should not be committed or posted anywhere.
@@ -2603,8 +2655,8 @@ Synthetic League (2026): Synthetic Squad
   and is graded from that week.
 - **All three measures are results.** An injury after a pickup counts as much as a bad
   choice does. The tool's own waiver call for a past week is not replayed, so there is
-  nothing of its own to compare. A team defence counts its team's games. Individual
-  defenders have no statistics here, so they count only in the lineup.
+  nothing of its own to compare. A team defence counts its team's games, and an individual
+  defender his own, those in which he did nothing that scores included.
 
 `--week` and `--source` belong to the review of the lineups and are refused here. The
 output holds your real league data, so it should not be committed or posted anywhere.
@@ -3559,8 +3611,8 @@ Projections against results, for players projected for 5 points or more
 - **Matchups.** The made-up teams are paired in the order they were dealt, which is at
   random, and each game is told from the side of the team the chance to win favours. The
   chance is the one `matchups` gives two lineups before kickoff. Kickers count, and so do
-  team defences in a lineup that starts one, and only players who went on to play are
-  counted, so a real week holds more surprises. The best-fitting team spread is the one
+  team defences and individual defenders in a lineup that starts them, and only players who
+  went on to play are counted, so a real week holds more surprises. The best-fitting team spread is the one
   multiplier on the spread of every game's gap that would have made the chances fit best:
   above 1 the games were less certain than the chance to win said.
   On 2026-12-26 a run over the 2013 to 2026 seasons under half-point scoring, 241 weeks

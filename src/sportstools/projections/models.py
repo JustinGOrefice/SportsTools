@@ -8,15 +8,23 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-# The positions of players whose statistics come from nflverse's player statistics.
+from sportstools.sleeper import models as sleeper
+
+# The positions of the players on offence and the kickers, whose statistics come from
+# nflverse's player statistics.
 PLAYER_POSITIONS = ("QB", "RB", "WR", "TE", "K")
 
 # A team defence: one for each NFL team, which Sleeper lists as a player whose id and team
 # are both the team's code.
 TEAM_DEFENCE = "DEF"
 
-# The positions the projections cover. Individual defenders are not yet.
-POSITIONS = (*PLAYER_POSITIONS, TEAM_DEFENCE)
+# Individual defenders' positions, as Sleeper's lineup slots name them: linemen, linebackers
+# and defensive backs.
+DEFENDER_POSITIONS = sleeper.DEFENDER_POSITIONS
+
+# The positions the projections cover. Individual defenders (DL, LB and DB) have statistics
+# in nflverse's player statistics too, but a model of their own (`defenders.py`).
+POSITIONS = (*PLAYER_POSITIONS, TEAM_DEFENCE, *DEFENDER_POSITIONS)
 
 # The opponent in a game that stands for any other: no team, so none that has allowed more
 # or less than another.
@@ -112,16 +120,16 @@ class Dataset:
     reserve: Mapping[str, Placement] = field(default_factory=dict)
 
     def followed(self, season: int) -> frozenset[str]:
-        """The positions whose statistics the dataset holds for a season: the players' always,
-        and team defences' once a game log of one is here for it, which needs nflverse's team
-        statistics."""
-        defences = any(
-            log.season == season
-            for player_id, position in self.positions.items()
-            if position == TEAM_DEFENCE
-            for log in self.logs.get(player_id, ())
-        )
-        return frozenset(POSITIONS if defences else PLAYER_POSITIONS)
+        """The positions whose statistics the dataset holds for a season: the players' on
+        offence and the kickers' always, and team defences' and each defender's position once
+        a game log of one is here for it. Team defences' need nflverse's team statistics."""
+        found = set(PLAYER_POSITIONS)
+        for player_id, position in self.positions.items():
+            if position not in found and any(
+                log.season == season for log in self.logs.get(player_id, ())
+            ):
+                found.add(position)
+        return frozenset(found)
 
     def has_statistics(self, season: int) -> bool:
         """Whether there is a game log of the season. nflverse has none of a season before its

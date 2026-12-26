@@ -247,7 +247,7 @@ def test_an_age_curve_uses_the_nearest_fitted_age() -> None:
 def test_the_fitted_curves_rest_on_enough_player_seasons() -> None:
     found = fitted_curves()
 
-    assert set(found) == {"QB", "RB", "WR", "TE", "K"}
+    assert set(found) == {"QB", "RB", "WR", "TE", "K", "DL", "LB", "DB"}
     rows = (*FITTED_STEPS, *FITTED_OLDER)
     assert all(players >= MIN_PLAYERS for _, _, players, *_ in rows)
     # Every share is a share, and nobody plays more than all his team's games.

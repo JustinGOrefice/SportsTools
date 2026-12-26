@@ -15,7 +15,13 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from sportstools.projections.base import ProjectionSource
-from sportstools.projections.models import PLAYER_POSITIONS, TEAM_DEFENCE, Dataset, Schedule
+from sportstools.projections.models import (
+    DEFENDER_POSITIONS,
+    PLAYER_POSITIONS,
+    TEAM_DEFENCE,
+    Dataset,
+    Schedule,
+)
 from sportstools.sleeper.models import ScoringSettings
 
 # The upper edges of the projection-size groups, in fantasy points. The last group is open.
@@ -106,6 +112,14 @@ MODEL_FULL_POINT_SPREAD_SCALE = 1.03
 # its typical miss.
 DEFENCE_SPREAD_SCALE = 1.0
 
+# An individual defender's, whichever source projects the players: both hand defenders to the
+# same model (`defenders.py`). Their misses fitted best with every spread 0.993 times the
+# typical miss (0.982 to 1.003) over the 2013 to 2019 seasons, which its settings were fitted
+# on, and 0.994 (0.985 to 1.004) over 2020 to 2026, under a common scoring for defenders
+# (`DEFENDER_WEIGHTS`): `scripts/defender_check.py`, run on 2026-12-26. Each position's range
+# over 2020 to 2026 held 1 as well, so a defender's spread is his typical miss.
+DEFENDER_SPREAD_SCALE = 1.0
+
 # What a catch scores at each end: a player whose catch scores half a point or less has
 # his source's own setting, one whose catch scores a full point or more its full-point
 # setting, and one in between a setting in proportion between the two. Neither the
@@ -123,8 +137,9 @@ def catch_scale(scale: float, full_point_scale: float, catch_points: float) -> f
 
 
 def spread_settings(source: ProjectionSource, scoring: ScoringSettings) -> dict[str, float]:
-    """The spread setting for each position with `source` under `scoring`: for a player, by
-    what a catch scores him, and for a team defence its own."""
+    """The spread setting for each position with `source` under `scoring`: for a player on
+    offence or a kicker, by what a catch scores him, and for a team defence and an individual
+    defender their own."""
     settings = {
         position: catch_scale(
             source.spread_scale, source.full_point_spread_scale, scoring.catch_points(position)
@@ -132,6 +147,7 @@ def spread_settings(source: ProjectionSource, scoring: ScoringSettings) -> dict[
         for position in PLAYER_POSITIONS
     }
     settings[TEAM_DEFENCE] = DEFENCE_SPREAD_SCALE
+    settings.update(dict.fromkeys(DEFENDER_POSITIONS, DEFENDER_SPREAD_SCALE))
     return settings
 
 
@@ -157,7 +173,8 @@ class SpreadModel:
     without them a spread is the typical miss itself.
 
     A position with too little history of its own borrows the typical miss of every player
-    together. Team defences are left out of that, so they do not move the players' spreads.
+    together. Team defences and individual defenders are left out of that, so they do not move
+    the spreads of the players on offence and the kickers.
     """
 
     def __init__(

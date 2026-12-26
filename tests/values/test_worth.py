@@ -86,16 +86,30 @@ def test_a_position_every_player_of_starts_has_a_replacement_worth_nothing() -> 
 
 
 def test_slots_for_positions_without_projections_are_left_out() -> None:
-    levels = replacement_levels(["DL", "IDP_FLEX", "K"], 2, {"K": [9, 8, 7]})
+    # A slot for punters, which the projections do not cover.
+    levels = replacement_levels(["P", "K"], 2, {"K": [9, 8, 7]})
 
     assert set(levels) == {"K"}
     assert levels["K"].points == 7
 
 
 def test_a_team_defence_slot_is_valued() -> None:
-    levels = replacement_levels(["DEF", "IDP_FLEX"], 2, {"DEF": [9, 8, 7]})
+    levels = replacement_levels(["DEF"], 2, {"DEF": [9, 8, 7]})
 
     assert levels == {"DEF": Replacement("DEF", 2, 7)}
+
+
+def test_defenders_slots_are_valued_the_narrowest_first() -> None:
+    points = {"DL": [6, 5, 4, 1], "LB": [9, 8, 3], "DB": [2]}
+
+    levels = replacement_levels(["DL", "IDP_FLEX"], 2, points)
+
+    # The linemen's slot takes 6 and 5, and the flex the best left of any: 9 and 8.
+    assert levels == {
+        "DL": Replacement("DL", 2, 4),
+        "LB": Replacement("LB", 2, 3),
+        "DB": Replacement("DB", 0, 2),
+    }
 
 
 def test_a_position_with_a_slot_and_no_players_is_worth_nothing_to_replace() -> None:

@@ -675,10 +675,15 @@ def test_a_pick_sleeper_no_longer_lists_is_named_from_the_pick() -> None:
 def test_a_position_the_statistics_do_not_follow_has_no_outcome() -> None:
     defender = DraftPick.model_validate(pick_json(10, "908", "LB"))
 
-    pick = board_pick(defender, 2, LeagueResults({}, {}, followed=POSITIONS))
+    # Without a defender's game in the season's statistics, defenders are not followed: he
+    # is not taken to have scored nothing.
+    pick = board_pick(defender, 2, LeagueResults({}, {}, followed=PLAYER_POSITIONS))
+    # With them, a defender the statistics have nothing for did not play.
+    followed = board_pick(defender, 2, LeagueResults({}, {}, followed=POSITIONS))
 
     assert pick.outcome is None
     assert not pick.graded
+    assert followed.outcome == Outcome("908", "Unknown player 908", "LB", 0.0, 0)
 
 
 def test_a_team_defence_is_graded_once_its_statistics_are_here() -> None:
@@ -706,7 +711,7 @@ def test_what_each_player_scored_in_the_weeks_graded() -> None:
     listed = {
         "103": Player(player_id="103", full_name="Wade Receiver", position="WR"),
         # Sleeper lists him at a position the statistics do not follow.
-        "108": Player(player_id="108", full_name="Flex Option", position="DB"),
+        "108": Player(player_id="108", full_name="Flex Option", position="P"),
     }
 
     outcomes = season_outcomes(Results(dataset, 2026, [1, 2]), scoring, listed)

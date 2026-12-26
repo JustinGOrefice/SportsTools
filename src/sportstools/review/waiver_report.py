@@ -46,8 +46,8 @@ NOTES = (
     "A claim that failed is listed with its bid, the claim that took the player where "
     "another did, and what he scored since.",
     *claim_report.NOTES,
-    "A team defence counts its team's games. Individual defenders have no statistics here, so "
-    "they count only in the lineup.",
+    "A team defence counts its team's games, and a defender his own, those in which he did "
+    "nothing that scores included.",
     "Weeks started counts the weeks he was in the lineup out of the weeks he was on the "
     "active roster, as Sleeper lists it for each week. That list leaves out the reserve and "
     "taxi lists, so a week a player spent on IR counts as a week he was not on the roster.",
