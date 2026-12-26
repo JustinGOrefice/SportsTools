@@ -10,7 +10,8 @@ ruled out or questionable, and an empty slot. It gives the chance to win each we
 matchup, as you have set the lineup and with the start/sit changes, the chance to make each
 league's playoffs and to win its title through its playoff bracket, and what rides on each
 game across your lineups, your opponents' and your open bets. It values each player in each
-league, and weighs a trade you name for both teams in it. It looks back as well, and grades
+league, weighs a trade you name for both teams in it, and follows a draft as it is held.
+It looks back as well, and grades
 the lineups you set, the picks you drafted, the trades you made and the players you picked
 up and dropped. It also values the sportsbook promotions you enter and picks the best play
 for each, lists the prices at your books that beat the fair price, and keeps a log of your
@@ -47,6 +48,7 @@ uv run sportstools exposure      # what rides on each game: your starters, your 
 uv run sportstools waivers       # the free agents worth picking up, and who to drop
 uv run sportstools values        # each player's worth above a replacement player, by league
 uv run sportstools trade --give A --get B  # what a trade does for both teams in it
+uv run sportstools draft         # a draft as it is held: whose pick it is, and who is left
 uv run sportstools age-curves    # fit again the age curves a dynasty league's values use
 uv run sportstools review        # how the lineups you set did, week by week
 uv run sportstools review draft  # how the picks you drafted have turned out
@@ -125,7 +127,8 @@ only documented endpoints and stays far below Sleeper's limit of 1,000 calls a m
 
 Responses are cached in your user cache directory, outside the repository: rosters, traded
 picks, matchups and playoff brackets for five minutes, transactions for fifteen, leagues and
-drafts for up to an hour, and the player list for a day, as Sleeper asks. `--refresh`
+drafts for up to an hour, and the player list for a day, as Sleeper asks. `draft` reads
+the drafts it follows afresh each time it runs, and `--watch` every 30 seconds. `--refresh`
 fetches everything again except the player list. If the player list is due to be fetched
 again and Sleeper cannot give it, a copy up to a week old is used instead, and `start-sit`
 says so. `sportstools refresh` fetches the player list again once the last fetch is a day
@@ -2088,6 +2091,52 @@ to be:
 
 The [web app](#web-app)'s league page has a Trade tab that looks at a trade the same way,
 with the players and picks chosen from both teams.
+
+The output holds your real league data, so it should not be committed or posted anywhere.
+
+## Draft assistant
+
+`sportstools draft` follows each of your leagues' drafts that are not over, snake and linear,
+full drafts and a dynasty league's rookie drafts alike. For each it shows how many picks have
+been made, who is on the clock, your next pick and how many picks away it is, your picks so
+far, the latest picks, and the best players still there, ranked by the league's values as
+`sportstools values` gives them.
+
+```bash
+uv run sportstools draft                 # each draft as it stands now
+uv run sportstools draft --top 25        # list 25 of the players still there (default: 15)
+uv run sportstools draft --watch         # read each draft again every 30 seconds until it ends
+```
+
+- **The order.** Each pick begins with the roster of its column on Sleeper's draft board, and
+  goes to another roster when the draft's traded picks say so. In a snake draft the even rounds
+  go back the other way. A pick Sleeper already lists, a keeper's included, counts as made, and
+  a draft with a pick made counts as under way, or paused where Sleeper says so.
+  Sleeper does not document a third-round reversal, and the order does not read one.
+- **The values.** The same figures as `sportstools values`, so they rest on what the
+  projections rest on at the time: before a season, last season's games, as week 1 does
+  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). Between seasons a dynasty
+  league's rookie draft is read against the seasons to come alone. A player on a roster, or
+  picked already, is not among those still there.
+- **Adds.** What your best lineup gains with a player over the weeks the values count, from the
+  players you have already: your roster and your picks in this draft. A slot nobody of yours
+  can fill counts as one a replacement player fills, so the first player at a position adds his
+  whole value, and one who would only sit on your bench adds nothing. Bench players count
+  nothing as cover. Once no week of the season is left, there is no Adds.
+- **`--watch`** prints a draft again each time a pick is made or traded, or its status
+  changes, and stops once every draft it follows is over, or when you press Ctrl+C. A failed
+  read is tried again at the next look.
+
+Left out so far:
+
+- Rookies who have yet to play an NFL game have no projection, so they have no value and are
+  only counted, not ranked ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)).
+  In a dynasty league's rookie draft that leaves most of the board unranked.
+- A page in the web app ([#332](https://github.com/JustinGOrefice/SportsTools/issues/332)).
+- Auction drafts, and any other whose picks go in no set order, which are named and not
+  followed.
+- A guess at who will still be there at your next pick: the tool has no figures on where
+  players are taken. Team defences and individual defenders are not valued.
 
 The output holds your real league data, so it should not be committed or posted anywhere.
 
@@ -4571,6 +4620,8 @@ src/sportstools/   the package
                     team of one holds and what they are worth
   trades/           a trade's worth to both teams in it, from each team's lineups, and
                     its report
+  draft/            a draft as it is held: the order of its picks, whose turn it is, and
+                    the players still there by the league's values, with its report
   exposure/         what rides on each game across the leagues and the open bets
   review/           past weeks' lineups against the best there were and the tool's own,
                     the draft's picks against the going rate, the trades and the waiver
