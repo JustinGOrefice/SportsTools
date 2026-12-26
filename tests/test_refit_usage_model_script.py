@@ -246,10 +246,13 @@ def test_replay_points_projects_each_finished_week_from_the_weeks_before(
     logs = {
         "1": [log(s, w, "BUF", "MIA", rec=5.0, rec_yd=60.0) for s, w in weeks],
         "2": [log(2026, 2, "MIA", "BUF", rush_yd=50.0)],
+        # A team defence, which the usage model's settings do not move.
+        "BUF": [log(s, w, "BUF", "MIA", sack=2.0, pts_allow=20.0) for s, w in weeks],
     }
-    dataset = Dataset(logs, {"1": "WR", "2": "RB"}, Schedule(games))
+    dataset = Dataset(logs, {"1": "WR", "2": "RB", "BUF": "DEF"}, Schedule(games))
     points = script.replay_points(dataset, [2026], ModelConfig(), standard_scoring(0.5))
-    # Week 3 is not played, and the running back has no game before week 2 to go on.
+    # Week 3 is not played, the running back has no game before week 2 to go on, and the
+    # defence is left out.
     assert sorted(points) == [(2026, 1, "1"), (2026, 2, "1")]
     projected, scored = points[(2026, 2, "1")]
     assert scored == pytest.approx(2.5 + 6.0)
