@@ -83,7 +83,7 @@ moved teams' old names are read; the alerts, the digest and Send a test send a d
 while its push service asks to wait, and a main line's fix keeps its closing price
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)); and the bet log refuses odds
 past -100,000 or +100,000
-([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)). "Open issues on 2026-12-25"
+([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)). "Open issues on 2026-12-26"
 has what is left on each open issue.
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
@@ -6238,7 +6238,7 @@ is built:
 - **August 2027.** Draft tools from the extras list.
 - **September 2027.** The first full season on the complete tool.
 
-### Open issues on 2026-12-25
+### Open issues on 2026-12-26
 
 Each open issue, with what has merged, what is left and what is parked or waits for the
 owner. Merged is not deployed: Phase 4 records what went to the server.
@@ -7291,7 +7291,7 @@ Settled by the owner on 2026-12-23:
 
 Phase 2 has the first, "Player values" the next two, Phase 5 the same-game parlays', Phase 4
 the button and the player list's fetch, Phase 6 the bonus bets', Phase 3 and "Player values"
-the two Sleeper fields, and "Open issues on 2026-12-25" the week-1 adjustment.
+the two Sleeper fields, and "Open issues on 2026-12-26" the week-1 adjustment.
 
 Settled by the owner on 2026-12-24:
 
@@ -7308,7 +7308,7 @@ Settled by the owner on 2026-12-24:
 Phase 2 has what week 1's projections rest on, Phase 4 the waivers in week 18 that the second
 replaces and the fix for week 18, Phase 7 the usage model's settings and its spreads, and
 README's "Between seasons" the dynasty values after a league's last week. "Open issues on
-2026-12-25" lists the refit and the grading of a finished week as left, under #75.
+2026-12-26" lists the refit and the grading of a finished week as left, under #75.
 
 Still open:
 
