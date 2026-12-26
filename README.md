@@ -1141,7 +1141,9 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   [guillotine league](#guillotine-leagues) is told so.
 - `--league` looks at one league, `--week` at another week and `--source baseline` uses the
   baseline's projections in place of the usage model's.
-- The backtest checks the start/sit calls against past seasons, not this chance to win.
+- The [backtest](#backtest) checks this chance to win against past seasons, on made-up
+  teams before kickoff, with each team's lineup set by the start/sit engine. It does not
+  check the median game, best-ball leagues, a two-week round or a game already under way.
   The output is real league data, opponents included, so it stays out of the repository.
 - The web app's league page shows the same figures and words on its Matchup tab.
 
@@ -3394,8 +3396,10 @@ only when it cannot be read, after setting it aside too.
 `sportstools backtest` replays past weeks to check the projections and the confidence
 figures that `start-sit` shows. It projects each week from only the results before it,
 deals the best-projected players into made-up leagues, runs the start/sit code on every
-team and then grades each call against what the players went on to score. It reads no
-league and needs no key or username unless you pass `--league`.
+team and then grades each call against what the players went on to score. The teams of
+each made-up league then play each other in pairs, and the chance to win that `matchups`
+gives the favourite is graded against which lineup scored more. It reads no league and
+needs no key or username unless you pass `--league`.
 
 ```bash
 uv run sportstools backtest                          # the latest season and the one before
@@ -3429,6 +3433,14 @@ Start/sit calls: 1,190 graded
   Two players in the same game: 499 calls, stated 71.7%, right 78.6% (+6.9 ± 5.6, too cautious).
   Link between two players in the same game: -0.02 ± 0.03 across 1,564 pairs who could meet in one call (teammates -0.11 and opponents +0.05). 0 is no link, and 1 is two scores that rise and fall as one. The calls use a link of 0.00 (SAME_GAME_LINK), which fits the pairs taken together but not the teammates and opponents alone, so one setting may not be enough for both.
 
+Chance to win a matchup: 85 games graded
+  Chance          Games   Average      Won   Difference      Verdict
+  60% to 70%         31     64.8%    61.3%   -3.5 ± 17.9     in line
+  All games          85     63.0%    64.7%   +1.7 ± 10.2     in line
+
+  The favourites were given 63.0% on average and won 64.7% of their games, which is in line with each other.
+  Best-fitting team spread: 0.94 times the spread of each game's gap. Anything from 0.61 to 1.45 fits these 17 weeks about as well, so the spreads behind the chance to win are the right size as far as these weeks can tell.
+
 Projections against results, for players projected for 5 points or more
   Pos   Players  Projected  Scored   Bias  Typical miss  Average miss  Within 1  Within 2
   RB        136       12.2    12.3   +0.1           4.4           3.7       62%       99%
@@ -3438,6 +3450,24 @@ Projections against results, for players projected for 5 points or more
   figures are sound, the calls that said 70% were right about 70% of the time. The margin
   after each difference is what chance alone would do, counting each week as one unit, and
   the verdict says whether the difference is outside it.
+- **Matchups.** The made-up teams are paired in the order they were dealt, which is at
+  random, and each game is told from the side of the team the chance to win favours. The
+  chance is the one `matchups` gives two lineups before kickoff. Kickers count and team
+  defences do not, since nothing projects them, and only players who went on to play are
+  counted, so a real week holds more surprises. The best-fitting team spread is the one
+  multiplier on the spread of every game's gap that would have made the chances fit best:
+  above 1 the games were less certain than the chance to win said.
+  On 2026-12-26 a run over the 2013 to 2026 seasons under half-point scoring, 241 weeks
+  with 20 leagues a week and seed 1, graded 28,920 games: the favourites were given 62.3%
+  on average and won 61.5% (-0.8 ± 0.7), and the best-fitting team spread was 1.07, with
+  1.01 to 1.14 fitting about as well. Seed 2 gave -0.6 ± 0.65 and 1.06 (1.01 to 1.12). So
+  the chance to win runs a little high, most in the 70% to 80% band (-2.0 ± 1.5). The
+  likely reason is that a quarterback's score and his own receivers' and tight ends' rise
+  and fall together: their misses had a link of +0.35 ± 0.02 over 6,158 pairs, and the
+  two quarterbacks of one game +0.29 ± 0.10, where the chance to win puts
+  `SAME_GAME_LINK`, 0, on every pair in one game. That link was measured only on pairs who
+  could meet in a start/sit call, which never sets a quarterback against a receiver. No
+  setting was changed (ROADMAP.md, Other features, item 2).
 - **Scores.** The Brier score and the log loss put one number on all the calls, to compare
   one projection model with another. The best-fitting spread is the one multiplier on
   every +/- figure that would have made the calls fit best, with the range of multipliers

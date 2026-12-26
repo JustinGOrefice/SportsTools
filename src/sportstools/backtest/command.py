@@ -19,7 +19,7 @@ from sportstools.backtest.leagues import (
     DEFAULT_SEED,
     DEFAULT_SLOTS,
     DEFAULT_TEAMS,
-    grade,
+    grade_all,
     playable_slots,
 )
 from sportstools.backtest.models import WeekReplay
@@ -352,16 +352,16 @@ def backtest(
     dataset: Dataset | None,
     now: datetime,
 ) -> BacktestReport:
-    """Replay the seasons chosen and score the calls and the projections.
+    """Replay the seasons chosen and score the calls, the matchups and the projections.
 
     The command line and the web service both run this, so they report the same figures.
     """
     run = _run(chosen, choices, settings, dataset, now)
     weeks = run.replayed(run.setup.source)
-    calls = grade(
+    graded = grade_all(
         weeks, chosen.slots, teams=chosen.teams, leagues=choices.leagues, seed=choices.seed
     )
-    return build_report(weeks, calls, run.setup, now)
+    return build_report(weeks, graded.calls, run.setup, now, graded.matchups)
 
 
 def compare_sources(

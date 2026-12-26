@@ -1307,6 +1307,16 @@ export const backtestPage: BacktestPage = {
     },
     accuracy_note: "Points are fantasy points.",
     notes: ["A backtest grades the past. It does not promise the future."],
+    matchups_title: "Chance to win a matchup: 990 games graded",
+    matchups: {
+      header: ["Chance", "Games", "Average chance", "Won", "Difference", "Verdict"],
+      rows: [
+        ["50% to 55%", "221", "52.6%", "51.1%", "-1.5 ± 5.5", "in line"],
+        ["All games", "990", "63.1%", "61.2%", "-1.9 ± 3.3", "in line"],
+      ],
+    },
+    matchup_scores: ["The favourites were given 63.1% on average and won 61.2% of their games."],
+    matchups_note: "Each made-up league's teams play each other in pairs.",
   },
   running: false,
   how: [
