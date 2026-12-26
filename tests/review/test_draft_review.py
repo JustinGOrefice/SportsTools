@@ -357,6 +357,7 @@ def test_a_week_without_kickoff_times_counts() -> None:
 def test_the_last_kickoff_of_each_week_comes_from_the_schedule() -> None:
     """Week 6 ends with a Monday-night game, and the schedule gives week 7's games no time."""
     dataset = waiver_dataset()
+    sunday = datetime(2026, 10, 11, 18, tzinfo=UTC)
     monday = datetime(2026, 10, 20, 1, 15, tzinfo=UTC)
     untimed = [
         replace(game, kickoff=None) if game.week == 7 else game for game in dataset.schedule.games
@@ -369,7 +370,8 @@ def test_the_last_kickoff_of_each_week_comes_from_the_schedule() -> None:
 
     last = last_kickoffs(results)
 
-    assert (last[5], last[6]) == (datetime(2026, 10, 11, 18, tzinfo=UTC), monday)
+    # Week 5's games all kick off on the Sunday.
+    assert (last[5], last[6]) == (sunday, monday)
     assert 7 not in last
 
 
