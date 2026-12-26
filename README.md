@@ -3462,12 +3462,21 @@ Projections against results, for players projected for 5 points or more
   on average and won 61.5% (-0.8 ± 0.7), and the best-fitting team spread was 1.07, with
   1.01 to 1.14 fitting about as well. Seed 2 gave -0.6 ± 0.65 and 1.06 (1.01 to 1.12). So
   the chance to win runs a little high, most in the 70% to 80% band (-2.0 ± 1.5). The
-  likely reason is that a quarterback's score and his own receivers' and tight ends' rise
-  and fall together: their misses had a link of +0.35 ± 0.02 over 6,158 pairs, and the
-  two quarterbacks of one game +0.29 ± 0.10, where the chance to win puts
-  `SAME_GAME_LINK`, 0, on every pair in one game. That link was measured only on pairs who
-  could meet in a start/sit call, which never sets a quarterback against a receiver. No
-  setting was changed (ROADMAP.md, Other features, item 2).
+  chance to win puts `SAME_GAME_LINK`, 0, on every pair in one game, a link measured only
+  on pairs who could meet in a start/sit call, which never sets a quarterback against a
+  receiver. `scripts/position_links.py` measures the link for every pair of positions in
+  one game, teammates and opponents apart, and runs the same check again with the links
+  clearly apart from 0 put in. Over the same weeks a quarterback came out at +0.36 ± 0.02
+  with his own receivers (9,757 pairs), +0.27 ± 0.03 with his own tight ends (4,806) and
+  +0.23 ± 0.04 with the other quarterback (2,263), but with those links the check still
+  came out at -0.8 ± 0.7 and 1.07: a quarterback and his receivers are on the two teams
+  of one matchup in only a few games. So the links are not why the chance runs a little
+  high, and no setting was changed (ROADMAP.md, Other features, item 2).
+
+  ```bash
+  uv run python scripts/position_links.py                  # 2013 to the last season, 20 leagues a week
+  uv run python scripts/position_links.py --seed 2 --least 1000
+  ```
 - **Scores.** The Brier score and the log loss put one number on all the calls, to compare
   one projection model with another. The best-fitting spread is the one multiplier on
   every +/- figure that would have made the calls fit best, with the range of multipliers
