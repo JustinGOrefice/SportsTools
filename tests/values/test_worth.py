@@ -6,6 +6,7 @@ import pytest
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.values.ages import AgeCurve
 from sportstools.values.worth import (
+    Comeback,
     DraftedRookie,
     Ended,
     Later,
@@ -19,6 +20,7 @@ from sportstools.values.worth import (
     season_points,
     with_drafted,
 )
+from sportstools.waivers.returns import Return
 
 
 def outlook(
@@ -147,6 +149,60 @@ def test_injured_reserve_counts_nothing_in_any_week() -> None:
     assert (found.points, found.weeks) == (0, 0)
     # What he would score if he played still counts toward the seasons after this one.
     assert found.rate == 12
+
+
+def test_injured_reserve_counts_his_projection_times_the_chance_he_is_back() -> None:
+    hurt = outlook("1", "RB", 12, injury="IR")
+    weeks = [week(hurt), week(hurt), week(hurt)]
+
+    found = season_points(weeks, backs=[{}, {"1": 0.25}, {"1": 0.5}])["1"]
+
+    # Nothing this week, then a quarter and a half of his projection.
+    assert (found.points, found.weeks) == (pytest.approx(9), 2)
+    assert found.rate == 12
+
+
+def test_the_chance_he_is_back_counts_only_while_he_is_ruled_out() -> None:
+    weeks = [week(outlook("1", "RB", 12)), week(outlook("1", "RB", 12))]
+
+    found = season_points(weeks, backs=[{"1": 0.25}, {"1": 0.5}])["1"]
+
+    assert (found.points, found.weeks) == (24, 2)
+
+
+def test_injured_reserve_counts_from_the_week_he_may_return() -> None:
+    """Player 1 is on injured reserve and may play from week 16, with a chance of 0.19 to be
+    back then and 0.32 by week 17. Player 2 is on it with no week counted that he may play."""
+    hurt = outlook("1", "WR", 20, injury="IR")
+    out = outlook("2", "WR", 15, injury="IR")
+    weeks = [week(hurt, out, outlook("3", "WR", 5)) for _ in range(3)]
+    returns = {
+        "1": Return(11, 16, {16: 0.19, 17: 0.32}),
+        "2": Return(14, 18, {18: 0.19}),
+    }
+    curves = {"WR": AgeCurve("WR", {22: (1.0, 1.0, 1.0)}, 24)}
+    later = Later(2026, {"1": 22, "2": 22, "3": 22}, curves)
+
+    values = league_values(["WR"], 1, (15, 16, 17), weeks, later, returns=returns)
+
+    found = {value.player_id: value for value in values.values}
+    assert (found["1"].points, found["1"].weeks) == (pytest.approx(20 * 0.51), 2)
+    assert found["1"].back == Comeback(16, 0.32)
+    # His later seasons go by his projection in full.
+    assert found["1"].rate == 20
+    assert found["1"].later == pytest.approx((20 - 15) * 17 * 2)
+    # No week he may play is counted: he counts nothing, and is not marked.
+    assert (found["2"].points, found["2"].back) == (0, None)
+    assert found["3"].back is None
+
+
+def test_without_returns_injured_reserve_counts_nothing() -> None:
+    weeks = [week(outlook("1", "WR", 20, injury="IR"), outlook("2", "WR", 5))]
+
+    found = league_values(["WR"], 1, (15,), weeks).get("1")
+
+    assert found is not None
+    assert (found.points, found.weeks, found.back) == (0, 0, None)
 
 
 def test_a_player_never_projected_is_left_out() -> None:

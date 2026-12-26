@@ -685,8 +685,8 @@ def _stashes(
 
 
 def returning(context: Week, pool: Iterable[str]) -> dict[str, Return]:
-    """When each free agent on injured reserve may play again, and the chance he has by
-    each week, for those nflverse's weekly rosters show on it this season."""
+    """When each player of `pool` on injured reserve may play again, and the chance he has
+    by each week, for those nflverse's weekly rosters show on it this season."""
     found = {}
     for player_id in pool:
         player = context.players.get(player_id)
@@ -807,13 +807,15 @@ def _league_values(  # noqa: PLR0913 - the weights are named
     """Each player's value over the weeks `ahead`, each week at its weight in `weights`, by
     week, where it is given. The replacement level is set for a lineup for each of the
     league's teams, or in a league in play that cuts a team each week, each of the teams
-    left."""
+    left. A player on injured reserve counts from the first week he may play, at the chance
+    that he is back by then, as `returning` gives it."""
     found = guillotine.cuts(league, rosters)
     left = found.left if found is not None and found.members is not None else None
     teams = left or league.total_rosters or len(rosters)
     later = later_seasons(context, league)
     slots = league.roster_slots.starting
-    values = league_values(slots, teams, ahead, outlooks, later, weights=weights)
+    back = returning(context, outlooks[0]) if outlooks else {}
+    values = league_values(slots, teams, ahead, outlooks, later, weights=weights, returns=back)
     values = replace(values, teams_left=left is not None)
     return _with_drafted(context, league, values, outlooks[0] if outlooks else {})
 
