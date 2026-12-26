@@ -3,7 +3,8 @@
 Sleeper scores a defender on what he did himself: his tackles, sacks, passes broken up,
 takeaways and the like, under stat names that start `idp_`. His past games come from
 nflverse's player statistics, and a game he was on the field for on defence without doing
-any of those, from its snap counts, is a game of none (`nflverse.build_dataset`).
+any of those, from its snap counts, is a game of none (`nflverse.build_dataset`). A week whose snap
+counts are not out yet counts only the defenders with statistics.
 
 A defender's expected stat line is the average of his games this season and last, the
 latest counting most and last season's half as much, pulled towards his position's average

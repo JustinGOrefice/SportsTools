@@ -5737,7 +5737,7 @@ Left out of team defences:
   2026-12-26, all plays matched every defender's game of those two seasons, and the plays
   from scrimmage alone 86%. Sleeper's scoring has a stat of its own for them,
   `def_st_tkl_solo`, which is not projected. Whether its tackles leave them out is not
-  known, and taking them out of the tackles is the owner's decision.
+  known. They stay in the tackles, as the owner chose on 2026-12-26 (Individual defenders).
 - The links between teams in a league that cuts the lowest score, and in best-ball
   leagues' draws, as for two players.
 
@@ -5751,11 +5751,8 @@ owner's leagues starts one.
 - **Data.** A defender's games come from nflverse's player statistics, under the same CC BY
   4.0 licence, with his position the row's position group, and from its snap counts: a
   regular-season game with a snap on defence and no row of statistics is a game of none
-  (`nflverse.defensive_games`). A defender has no game in a week whose snap counts were not
-  read for his team, since his average would leave out the games he did nothing in; every
-  defender row of 2013 to 2026 falls in a game the snap counts cover. Nor do the snap counts
-  give him a game of none before nflverse's statistics have a row of his team's game, since
-  it can publish a week's snap counts first. Sleeper's more exact
+  (`nflverse.defensive_games`). The snap counts do not give him a game of none before
+  nflverse's statistics have a row of his team's game. Sleeper's more exact
   positions (DE, DT and NT; ILB, MLB and OLB; CB, S, SS and FS) are read as the three when a
   player is read, and one listed under two keeps the one his own position falls under. The
   stat names are Sleeper's `idp_` ones, from its public scoring presets. A tackle made with a
@@ -5768,7 +5765,22 @@ owner's leagues starts one.
   tackles (1,511 of 31,157 in 2019, 1,637 of 34,968 in 2024) and about 3% of their points
   under the common scoring, and 750 and 814 defender games scored from them alone. Sleeper's
   scoring has a stat of its own for them, `st_tkl_solo`. Whether its tackles leave them out
-  is not known, and taking them out is the owner's decision.
+  is not known: its documentation does not say, and none of the owner's leagues of 2018 to
+  2026 scored a tackle. They stay in, as the owner chose on 2026-12-26. Over weeks 5 to 17
+  of 2025 and 5 to 16 of 2026 (13,782 defender games), taking them out lowered a defender's
+  projection by 0.15 points on average and 1.42 at most, and the typical miss was 3.265 with
+  the choice that matches how the points count them, and 3.270 (left in) or 3.277 (taken
+  out) with the one that does not.
+- **A week whose snap counts are not out** counts only the defenders with statistics, as the
+  owner chose on 2026-12-26; until then it counted none. nflverse's workflow logs show the
+  snap counts of all 195 games of weeks 3 to 16 of 2026 out after their statistics, by a
+  median of 11 hours and at most 14, and a download is kept for a day. A defender who played
+  and did nothing that scores lacks that game until the snap counts are read. Over the same
+  25 weeks, with the week before's snap counts taken away from every team, the typical miss
+  was 3.269 against 3.298 for leaving the week out, better in 24 of the 25 (0.027 better on
+  the same defenders, 0.022 to 0.031 over a bootstrap of the weeks), and 3.265 with the snap
+  counts complete. A season without any snap counts, such as those before 2013, counts its
+  defenders with statistics the same way.
 - **Not checked against Sleeper.** None of the owner's leagues starts defenders, so no
   league's points could be set against the stat lines, as they were for team defences.
 - **Model.** The weighted average of his games this season and last, each counting a share
@@ -5831,7 +5843,8 @@ Left out of individual defenders:
 - Bonuses whose stat names Sleeper's documentation does not give: for 10 or more tackles,
   2 or more sacks, or a return touchdown of 50 yards or more.
 - A second position for a player Sleeper lists under two, as for players on offence.
-- Taking tackles on kicks and punts out of the tackles, as above.
+- Taking tackles on kicks and punts out of the tackles, which the owner chose to leave in,
+  as above.
 
 ### Performance review
 
@@ -6583,7 +6596,7 @@ performance review's issue, #33, is closed.
 
 | Issue | Merged | Left | Parked, or waiting for the owner |
 |-------|--------|------|-----------------------------------|
-| [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238); a dynasty league's rookie picks in its values and in the trade analyzer (#243); worth today, and draft day against today, in the draft and trade reviews, with players already rostered left out of a carried-over draft's places (#253, #257); the next rookie draft's picks counted where the standings say they are likely to fall, until its order is set (#273); a rookie taken in a rookie draft who has yet to play counting his pick's worth (#275); snap counts taken from 2013 and the 2002-2007 supplemental picks left out of the rookie fit (#279); a pick found in a trade by the name it is listed under (#284); in a guillotine league, each later week weighted by the chance the team is still in the league then, in the values and the trade analyzer (#306); a player on injured reserve counted in the values and the trade analyzer from the week he may return, at the chance that he is back by each week, as the waiver wire counts him (#321); team defences projected and valued, this season only (#335); individual defenders projected and valued, with age curves of their own (#337) | A spread for later values that keeps the stash and drop calls as good as now | Whether tackles on kicks and punts come out of the tackles of team defences and individual defenders, and whether a week without a team's snap counts leaves its defenders without a game (#337). Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
+| [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238); a dynasty league's rookie picks in its values and in the trade analyzer (#243); worth today, and draft day against today, in the draft and trade reviews, with players already rostered left out of a carried-over draft's places (#253, #257); the next rookie draft's picks counted where the standings say they are likely to fall, until its order is set (#273); a rookie taken in a rookie draft who has yet to play counting his pick's worth (#275); snap counts taken from 2013 and the 2002-2007 supplemental picks left out of the rookie fit (#279); a pick found in a trade by the name it is listed under (#284); in a guillotine league, each later week weighted by the chance the team is still in the league then, in the values and the trade analyzer (#306); a player on injured reserve counted in the values and the trade analyzer from the week he may return, at the chance that he is back by each week, as the waiver wire counts him (#321); team defences projected and valued, this season only (#335); individual defenders projected and valued, with age curves of their own (#337) | A spread for later values that keeps the stash and drop calls as good as now | Nothing now. Tackles on kicks and punts stay in the tackles of team defences and individual defenders, and a week whose snap counts are not out counts the defenders with statistics, as the owner chose on 2026-12-26. Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
 | [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181), with the tests on Windows a required check (#225); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); removing a bet logged by mistake, which the command line asks about first, removing it only on `y` or `yes` then Enter, or with `--yes`, changing a settled bet's result, correcting a bet's details, matching it to its game and naming its player, each keeping the earlier row in the log's history (#213, #217, #218, #221, #228, #229); logging a bet the promotions recommend, or its hedge, from the Promotions page (#239); the pre-kickoff alert (#196, #208), whose alerts with no game last until the week's last kickoff, are kept as sent across restarts and reach a device turned on mid-week, and which sends a notification again to any device whose push service could not take it (#214, #215, #224); the weekly digest (#201), which follows the same rules for each device (#224); and the player list's daily fetch (#209); a device sent nothing while its push service asks it to wait, by the watches, `digest --send` and Send a test alike (#281); a main spread's or total's line corrected keeping its closing price, and `bets player` asking the reason on a settled bet (#283); Send a test and `digest --send` held back no longer than a push service's wait, since the watches keep the wait's end and not their next try (#301); the Matchup and Playoffs tabs' chances for a guillotine league (#304, #305) | A job that refreshes the projections; a league's own page on a phone, and an iPhone | Whether the projections job is needed, since they are rebuilt when a command needs them. The owner settled the other two on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
 | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204); Early Win on NBA moneylines (#216); same-game parlays of college games (#219, #246) and of NBA games (#236, #245); a recommended bet logged from the page (#239) | The real API's error format, seen only when a real error comes; the promotion kinds of #190 and #223 | As for #188, #190 and #223 |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177), which counts injury cover since #263 and no longer hangs on a team that lists a player twice, which no Sleeper roster does (#310); in a guillotine league, told by Sleeper's league type, the weeks it has left and the chance to survive the week's cut and to be the last team left, in place of the matchup and playoff odds, best ball included (#303, #304, #305, #307) | The draft assistant, for August 2027: the command (#333), rookies who have yet to play (#331) and a web page (#332); the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input need a paid plan of The Odds API, since checking them needs past props, which only paid plans have ("Decisions", 2026-12-24); whether the weekly digest (#201) makes the written brief not needed |
