@@ -3545,6 +3545,25 @@ Projections against results, for players projected for 5 points or more
   Raiders' to 2019, and was not taken again with them. Measured over 2013 to 2026 from the
   backtest's replays, without them and then with them, each week's figure for the players
   moved by 0.01 or less (ROADMAP.md, Phase 7).
+- **Week 1's lean for three groups.** Week 1's projections rest on last season's games,
+  which may describe badly a player on a new team, and tight ends and running backs. A
+  script replays week 1 of past seasons with the backtest's code, measures how far each
+  group's projections leant, fits a multiple of the projected points on 2014 to 2019 and
+  tests it on 2020 to the last season. It reads nflverse's statistics, no league of yours,
+  and prints only totals:
+
+  ```bash
+  uv run python scripts/week_one_bias.py                         # both sources, half a point a catch
+  uv run python scripts/week_one_bias.py --sources model --ppr 0,1 --min-points 0
+  ```
+
+  For each group it prints the average miss with its 95% margin and the points scored over
+  the points projected, on the fitted and the tested seasons, then the multiple and what it
+  does to the squared miss on the tested seasons, with its margin. A multiple would be used
+  only if it cut the squared miss by more than the margin. On 2026-12-26 none did: players
+  on a new team scored about 11% less than projected, but a multiple of 0.86 cut the
+  squared miss by less than chance does, and tight ends were projected about right before
+  2020 and too high after. So week 1's projections are as they were (ROADMAP.md, Phase 2).
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
