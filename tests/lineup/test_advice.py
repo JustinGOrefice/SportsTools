@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from sportstools.lineup import advice as advice_module
 from sportstools.lineup.advice import (
     Advice,
     Status,
@@ -172,6 +173,67 @@ def test_the_same_starters_in_other_slots_are_left_as_they_are() -> None:
     assert started(advice) == [("RB", "Back"), ("FLEX", "Flex Back")]
     assert (advice.changes, advice.moves) == ((), ())
     assert not any(call.changed or call.moved_from for call in advice.calls)
+
+
+@pytest.mark.usefixtures("moves_capped")
+def test_a_starter_also_listed_on_the_bench_is_left_in_his_slot() -> None:
+    runner = player("Runner", "RB", 12.0)
+
+    # A lineup put together by hand may list a player twice. One from Sleeper never does.
+    advice = recommend([("RB", runner)], [runner])
+
+    (call,) = advice.calls
+    assert (call.player, call.was, call.changed, call.moved_from) == (runner, runner, False, None)
+    assert call.reasons == ("Nobody available on the bench can take his place.",)
+    assert (advice.changes, advice.moves, advice.bench) == ((), (), ())
+    assert advice.current_points == advice.recommended_points == pytest.approx(12.0)
+
+
+@pytest.mark.usefixtures("moves_capped")
+def test_a_player_listed_in_two_slots_starts_in_the_first_and_the_other_is_empty() -> None:
+    runner, backup = player("Runner", "RB", 12.0), player("Backup", "RB", 8.0)
+
+    advice = recommend([("RB", runner), ("FLEX", runner)], [backup])
+
+    assert started(advice) == [("RB", "Runner"), ("FLEX", "Backup")]
+    assert [(call.was, call.changed) for call in advice.calls] == [(runner, False), (None, True)]
+    (change,) = advice.changes
+    assert (change.slot, change.start, change.sit, change.moves) == ("FLEX", backup, None, ())
+    assert advice.calls[1].reasons[0] == "Fills a slot that is empty now."
+    assert (advice.current_points, advice.recommended_points) == (12.0, 20.0)
+
+
+def _as_listed(lineup: TeamLineup) -> tuple[dict[int, LineupPlayer], list[LineupPlayer]]:
+    """A lineup's starters by slot index and its bench as it lists them, twice where it lists a
+    player twice: as the lineup plan read them before it read each player once (#309)."""
+    starting = {
+        index: item.player for index, item in enumerate(lineup.starters) if item.player is not None
+    }
+    return starting, list(lineup.bench)
+
+
+@pytest.mark.usefixtures("moves_capped")
+@pytest.mark.parametrize(
+    ("starters", "bench"),
+    [
+        ([("RB", player("Runner", "RB", 12.0))], [player("Runner", "RB", 12.0)]),
+        (
+            [("RB", player("Runner", "RB", 12.0)), ("FLEX", player("Runner", "RB", 12.0))],
+            [player("Backup", "RB", 8.0)],
+        ),
+    ],
+    ids=["also-on-the-bench", "in-two-slots"],
+)
+def test_the_moves_to_fit_a_newcomer_end_even_with_a_player_read_twice(
+    monkeypatch: pytest.MonkeyPatch, starters: Starters, bench: list[PlayerOutlook]
+) -> None:
+    # Read as listed, the path of moves to fit a newcomer meets the player listed twice again
+    # and again: before the plan capped it, it never ended.
+    monkeypatch.setattr(advice_module, "_listed_once", _as_listed)
+
+    advice = recommend(starters, bench)
+
+    assert len(advice.moves) <= len(starters)
 
 
 def made_up_team(seed: int) -> tuple[Starters, list[PlayerOutlook]]:
