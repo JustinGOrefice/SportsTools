@@ -848,6 +848,95 @@ def test_a_player_released_in_a_trade_before_a_pickup_was_free(sleeper: FakeSlee
     assert found == (1, "Hot Hand", 112.0)
 
 
+# The Wednesday after week 6's games, when a run of claims is settled.
+RUN_AFTER_WEEK_6 = kickoff(6) + timedelta(days=3)
+
+
+def claim_in_the_run(sleeper: FakeSleeper) -> None:
+    """The owner's claim for Spare Back is settled in the run on the Wednesday after week 6's
+    games, and Sleeper lists it under week 6."""
+    sleeper.routes[transactions_path(6)][0] = move_json(
+        type="waiver", status_updated=millis(RUN_AFTER_WEEK_6)
+    )
+
+
+@pytest.mark.parametrize("week", [6, 7])
+@pytest.mark.parametrize(
+    "apart",
+    [timedelta(seconds=-1), timedelta(0), timedelta(seconds=1)],
+    ids=["a second before", "at the same time", "a second after"],
+)
+@pytest.mark.parametrize("rival", ["drops", "wins"])
+def test_a_claim_is_set_against_the_players_free_going_into_its_run(
+    sleeper: FakeSleeper, rival: str, apart: timedelta, week: int
+) -> None:
+    """In the run that settles the owner's claim, the rival's claim drops Hot Hand, whom it had
+    through week 6, or wins him. Sleeper lists it under week 6 or week 7, with the same time
+    as the owner's or a second either side. A player dropped in the run went on waivers only
+    once it was over, so Hot Hand was not free for the owner's claim. One another team won in
+    it was on waivers going into it, and the owner could have bid for him."""
+    claim_in_the_run(sleeper)
+    if rival == "drops":
+        list_hot_hand(sleeper, range(1, 7))
+        players: dict[str, Any] = {"adds": {"206": 2}, "drops": {"207": 2}}
+    else:
+        list_hot_hand(sleeper, range(7, 15))
+        players = {"adds": {"207": 2}}
+    claim = rival_claim_json(
+        transaction_id="610000000000000080",
+        leg=week,
+        status_updated=millis(RUN_AFTER_WEEK_6 + apart),
+    )
+    sleeper.routes[transactions_path(week)].append(claim | players)
+
+    found = against(sleeper)
+
+    assert found == ((0, None, None) if rival == "drops" else (1, "Hot Hand", 112.0))
+
+
+@pytest.mark.parametrize("week", [6, 7])
+@pytest.mark.parametrize("hot_hand", ["added", "dropped"])
+def test_the_owner_s_other_claims_in_the_run_are_not_set_against_his_claim(
+    sleeper: FakeSleeper, hot_hand: str, week: int
+) -> None:
+    """In the run that settles the owner's claim for Spare Back, another claim of his, listed
+    under week 6 or week 7, adds Hot Hand, or drops him after the owner had him through week
+    6. Hot Hand is not set against Spare Back: a player the owner claimed in the run is not a
+    free agent he passed over, and one he dropped in it was on his roster going into it."""
+    claim_in_the_run(sleeper)
+    if hot_hand == "added":
+        list_hot_hand(sleeper, range(7, 15), roster=1)
+        players: dict[str, Any] = {"adds": {"207": 1}, "drops": None}
+    else:
+        list_hot_hand(sleeper, range(1, 7), roster=1)
+        players = {"adds": {"206": 1}, "drops": {"207": 1}}
+    claim = claim_json(
+        transaction_id="610000000000000081",
+        leg=week,
+        status_updated=millis(RUN_AFTER_WEEK_6),
+        settings=None,
+    )
+    sleeper.routes[transactions_path(week)].append(claim | players)
+
+    found = against(sleeper)
+
+    assert found == (0, None, None)
+
+
+def test_a_claim_with_no_time_is_not_read_with_a_run(sleeper: FakeSleeper) -> None:
+    """The rival's claim for Hot Hand has no time and is listed under week 6, so it is placed
+    just before week 6's games, before the run that settles the owner's claim after them. Hot
+    Hand was on the rival's roster by then."""
+    claim_in_the_run(sleeper)
+    list_hot_hand(sleeper, range(7, 15))
+    claim = rival_claim_json(transaction_id="610000000000000082", leg=6, status_updated=None)
+    sleeper.routes[transactions_path(6)].append(claim | {"adds": {"207": 2}})
+
+    found = against(sleeper)
+
+    assert found == (0, None, None)
+
+
 def league_context(sleeper: FakeSleeper) -> LeagueContext:
     """What the review grades the test manager's moves with, read as `review_team` reads it."""
     client = sleeper.client()

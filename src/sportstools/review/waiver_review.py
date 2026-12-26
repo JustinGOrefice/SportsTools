@@ -35,7 +35,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
-from sportstools.review.claims import WonClaim, winning_claim, won_claims
+from sportstools.review.claims import WonClaim, same_run, winning_claim, won_claims
 from sportstools.review.draft import Outcome
 from sportstools.review.draft_review import Results, last_kickoffs, season_outcomes, week_starts
 from sportstools.review.season import NO_TEAM, ended_before
@@ -233,6 +233,18 @@ def season_close(results: Results, league: League) -> datetime | None:
     return last_kickoffs(results).get(results.last(league))
 
 
+def in_one_run(one: Transaction, other: Transaction) -> bool:
+    """Whether two waiver claims with a time were settled in the same run (`same_run`),
+    whatever weeks Sleeper lists them under."""
+    return (
+        one.type == WAIVER
+        and other.type == WAIVER
+        and one.status_updated is not None
+        and other.status_updated is not None
+        and same_run(one, other)
+    )
+
+
 def rosters_week(
     transaction: Transaction, context: LeagueContext, starts: Mapping[int, datetime | None]
 ) -> int | None:
@@ -267,13 +279,24 @@ def free_agents_when(
     Where the matchups read from are those of a week whose first game kicked off before the
     move, the moves made from then on and before it are made too, in order: what they added
     was on a roster, and what they dropped was free. A trade lists the players it moved among
-    both, so they stay on a roster, and a player it released is free. Last, the players this
-    move dropped count as free and the ones it added do not.
+    both, so they stay on a roster, and a player it released is free.
+
+    A waiver claim is read as of the rosters going into its run (`in_one_run`): the run's other
+    claims count as after it, whatever week Sleeper lists them under and whatever order their
+    times give. So a player another team won in the run was free, on waivers for anyone to bid
+    for, and one dropped in it was not: he went on waivers once the run was over. What the
+    same team's other claims of the run added does not count as free either, since he is not a
+    free agent it passed over. Last, the players this move dropped count as free and the ones
+    it added do not.
     """
     starts = week_starts(context.results)
     week = rosters_week(transaction, context, starts)
     if week is None or rostered_in(context.lineups, week) is None:
         return None
+
+    def after(other: Transaction) -> bool:
+        return later(other, transaction, starts) or in_one_run(other, transaction)
+
     moves = in_order(
         (
             other
@@ -285,15 +308,24 @@ def free_agents_when(
         ),
         starts,
     )
-    after = [other for other in moves if later(other, transaction, starts)]
-    seen = seen_after(context.lineups, after, week, starts, last_kickoffs(context.results))
+    seen = seen_after(
+        context.lineups,
+        [other for other in moves if after(other)],
+        week,
+        starts,
+        last_kickoffs(context.results),
+    )
     free = frozenset(player for player in outcomes if seen.get(player, True))
     for other in moves:
-        if not later(other, transaction, starts) and not made_before(
-            other, starts.get(week), starts
-        ):
+        if not after(other) and not made_before(other, starts.get(week), starts):
             free = (free | frozenset(other.drops)) - frozenset(other.adds)
-    return (free - frozenset(transaction.adds)) | frozenset(transaction.drops)
+    also_claimed = frozenset(
+        player
+        for other in moves
+        if in_one_run(other, transaction) and other.roster_ids == transaction.roster_ids
+        for player in other.adds
+    )
+    return (free - frozenset(transaction.adds) - also_claimed) | frozenset(transaction.drops)
 
 
 def grade_move(transaction: Transaction, context: LeagueContext) -> Move:
