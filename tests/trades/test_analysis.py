@@ -604,6 +604,43 @@ def test_a_player_got_goes_on_the_bench_when_his_list_is_full() -> None:
     assert after.reserve == (listed(WEAK_RB),)
 
 
+def test_a_player_got_whom_the_team_already_starts_is_listed_once() -> None:
+    # A team put together by hand may start a player the other team has. One from Sleeper
+    # never does.
+    listing = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", GOOD_RB)], [SPARE_WR])
+    clean = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", None)], [SPARE_WR])
+
+    after = traded(listing, theirs(), ["Spare Wide"], ["Good Back"], ROOMY)
+    expected = traded(clean, theirs(), ["Spare Wide"], ["Good Back"], ROOMY)
+
+    listed_ids = [item.player_id for item in members(after)]
+    assert listed_ids == ["Weak Back", "Star Wide", "Good Back"]
+    assert after.bench == (listed(GOOD_RB),)
+    assert after == expected
+
+
+@pytest.mark.usefixtures("moves_capped")
+def test_a_trade_for_a_player_the_team_already_starts_is_judged_as_if_it_did_not() -> None:
+    listing = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", GOOD_RB)], [SPARE_WR])
+    clean = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", None)], [SPARE_WR])
+    trade = Trade(("Spare Wide",), ("Good Back",))
+    # Three roster spots, all held by the clean team, so a player counted twice needs a drop.
+    limits = Limits(roster=3)
+
+    found = analyze_trade(
+        listing, theirs(), trade, weeks(EVERYONE), BEFORE, values=valued(*EVERYONE), limits=limits
+    )
+    expected = analyze_trade(
+        clean, theirs(), trade, weeks(EVERYONE), BEFORE, values=valued(*EVERYONE), limits=limits
+    )
+
+    assert found == expected
+    # Good Back starts in place of Spare Wide: 14 points against 12.
+    yours = found.yours
+    assert yours.gain == pytest.approx(2.0)
+    assert (yours.drops, yours.undropped, yours.freed) == ((), 0, 0)
+
+
 def test_a_player_given_away_leaves_whatever_list_he_is_on() -> None:
     lineup = replace(ours(), reserve=(listed(BACKUP_RB),), taxi=(listed(THEIR_WR),))
 

@@ -451,9 +451,10 @@ def traded(
     """The team after the trade: without the players it gives, and with those it gets.
 
     A player it gets goes on the list he is on now, reserve or taxi, if the team has room on
-    it, and on the bench if not.
+    it, and on the bench if not. He is listed once: a team put together by hand may list him
+    already, and is read without him first.
     """
-    after = _without(team, set(give))
+    after = _without(team, {*give, *get})
     bench, reserve, taxi = list(after.bench), list(after.reserve), list(after.taxi)
     on_reserve = {player.player_id for player in other.reserve}
     on_taxi = {player.player_id for player in other.taxi}
@@ -556,6 +557,9 @@ class _Found:
         at its weight for the team, by week: in full where `weights` leaves it out."""
         give, get = trade.give, trade.get
         weights = weights or {}
+        # A player the team gets is not on it before the trade, so a team put together by
+        # hand that lists him already is read without him.
+        team = _without(team, set(get))
         after = traded(team, other, give, get, self.limits)
         roster = max(self.limits.roster, 0)
         excess = held(after) - max(roster, held(team))
