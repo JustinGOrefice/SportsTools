@@ -192,14 +192,20 @@ def test_the_report_names_each_setting_and_each_verdict(script: ModuleType) -> N
         script.Test("every fitted value", 100, 1, 6.5, 6.45, -0.6, None),
     ]
     lines = script.report(found, results, [2013, 2019], [2020, 2026], 0.5)
+    alone = (
+        "  snap_weight 0.5 to 0.6: typical miss 6.5000 to 6.4000, squared miss -1.2000 "
+        "± 0.5000 over 100 players in 10 weeks, better"
+    )
+    together = (
+        "  every fitted value: typical miss 6.5000 to 6.4500, squared miss -0.6000 "
+        "no margin over 100 players in 1 weeks, not better by more than the margin"
+    )
     assert lines == [
         "Usage model, 0.5 points a reception, fitted on 2013 to 2019:",
         "  snap_weight: today 0.5, fitted 0.6 (0.5 6.5000, 0.6 6.4000)",
         "Tested on 2020 to 2026, against today's settings:",
-        "  snap_weight 0.5 to 0.6: typical miss 6.5000 to 6.4000, squared miss -1.2000 "
-        "± 0.5000 over 100 players in 10 weeks, better",
-        "  every fitted value: typical miss 6.5000 to 6.4500, squared miss -0.6000 "
-        "no margin over 100 players in 1 weeks, not better by more than the margin",
+        alone,
+        together,
     ]
     assert script.report([], [], [2013], [2014], 0)[-1] == "  no setting moved, so nothing to test"
 
