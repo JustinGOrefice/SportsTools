@@ -24,12 +24,19 @@ NOTES = (
     "worked out from nflverse's statistics under the league's own rules. It is hindsight: "
     "what you would have had if the pickup, or the player dropped for him, had been started "
     "every week.",
-    "Best free agent means the player of the same position who was on nobody's roster that "
-    "week, as Sleeper shows the rosters once the week's moves were made, and went on to "
-    "score the most, if he scored more than your pickup. That is hindsight too. A player "
-    "another team had on IR or its taxi squad that week is not shown on its roster, but he "
-    "is not free either: he counts as rostered when a later week lists him on a roster "
-    "with no claim or free-agent move putting him there.",
+    "Best free agent means the player of the same position who was on nobody's roster when "
+    "you made the move, and went on to score the most, if he scored more than your pickup. "
+    "That is hindsight too. Who was free is read from the league's claims, free-agent moves, "
+    "trades and cuts, and from the rosters Sleeper shows for each week from the first that "
+    "kicked off after your move. A player those moves named before yours stands where the "
+    "last of them left him. For anyone else, the first thing seen of him "
+    "after your move decides: a claim or free-agent move that added him found him free, and "
+    "a move that dropped him, a trade or a cut that named him, or a week's rosters listing "
+    "him found him on a roster. A waiver claim is set against the players free going into "
+    "its run: one another team won in the run was free, and one dropped in it was not. A "
+    "player another team had on IR or its taxi squad is not shown on its roster, but he is "
+    "not free either: he counts as rostered from the move that got him, or when a later week "
+    "lists him or a later move drops him before any move adds him.",
     "A week counts when its first game kicked off after the move went through. A week of "
     "the playoffs without a game, and the weeks after your team was out of the league, "
     "count for nothing on any measure.",
@@ -48,8 +55,8 @@ NOTES = (
     "and no further than the league's last week. A claim or free-agent move that went through "
     "or failed once the last game of the league's last week had kicked off is not among the "
     "league's claims or your moves, whatever week Sleeper lists it under, since nothing it "
-    "added could play in the league. It is still read for who was free, as the rosters "
-    "Sleeper shows for the week can show it.",
+    "added could play in the league. It is still read for who was free, since what it added "
+    "or dropped says where a player stood before it.",
 )
 
 KEEPER_NOTE = (

@@ -6,10 +6,11 @@ it, from the first week to the last finished one.
 
 A transaction is placed in time by when Sleeper says it went through. One Sleeper gives no
 time is placed just before the first game of the week it lists it under, by nflverse's
-schedule (`involving`, `later`), and a player it got counts from that week (`counts_from`).
-Sleeper lists many moves made after a week's games under that week, so a player such a
-transaction let go still counts for that week wherever its matchups show him on the roster
-(`stops_from`). No week counts for two of a roster's stints with a player (`stint`).
+schedule (`involving`, `later`, `made_before`), and a player it got counts from that week
+(`counts_from`). Sleeper lists many moves made after a week's games under that week, so a
+player such a transaction let go still counts for that week wherever its matchups show him on
+the roster (`stops_from`). No week counts for two of a roster's stints with a player
+(`stint`).
 """
 
 import math
@@ -100,6 +101,28 @@ def later(
     through together.
     """
     return _order(transaction, starts) > _order(than, starts)
+
+
+def made_before(
+    transaction: Transaction, moment: datetime | None, starts: Mapping[int, datetime | None]
+) -> bool:
+    """Whether a transaction went through before `moment`, by when Sleeper says it did. Every
+    one did when `moment` is None.
+
+    One without a time is placed as `later` places it, just before the first game of the
+    week Sleeper lists it under, so one placed at `moment` went through before it.
+    """
+    if moment is None:
+        return True
+    at, timed, _ = _order(transaction, starts)
+    return at < moment.timestamp() or (at == moment.timestamp() and not timed)
+
+
+def in_order(
+    transactions: Iterable[Transaction], starts: Mapping[int, datetime | None]
+) -> list[Transaction]:
+    """The transactions in the order they went through (`later`)."""
+    return sorted(transactions, key=lambda transaction: _order(transaction, starts))
 
 
 def first_week_after(transaction: Transaction, starts: Mapping[int, datetime | None]) -> int | None:
@@ -342,10 +365,10 @@ def involving(
     starts: Mapping[int, datetime | None],
 ) -> list[Transaction]:
     """The transactions a roster was in, in the order they went through (`later`)."""
-    found = [
+    found = (
         transaction
         for transactions in listed.values()
         for transaction in transactions
         if roster_id in transaction.roster_ids
-    ]
-    return sorted(found, key=lambda transaction: _order(transaction, starts))
+    )
+    return in_order(found, starts)

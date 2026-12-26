@@ -8,7 +8,7 @@ A pickup is graded three ways, and all three are results:
 - What he scored since, wherever he played, beside what the player dropped for him scored.
   That is what the move was worth if both had been started every week.
 - Who else was there. With the results in hand, which free agents of the same position
-  were on nobody's roster that week, and did any go on to score more?
+  were on nobody's roster when the move went through, and did any go on to score more?
 
 A claim that failed is listed with its bid, the bid that won where another claim did,
 and what the player scored since: what was missed. A claim that went through in a league
@@ -48,9 +48,9 @@ class Pickup:
     rostered: float = 0.0
     weeks_started: int = 0
     weeks_rostered: int = 0
-    # How many free agents of his position that week went on to score more than he did,
-    # and the one who scored the most. None for both when nobody did, and when the free
-    # agents of that week are not known.
+    # How many free agents of his position when the move went through went on to score more
+    # than he did, and the one who scored the most. None for both when nobody did, and when
+    # who was free then is not known.
     outscored_by: int | None = None
     best_available: Outcome | None = None
 
@@ -127,8 +127,8 @@ class WaiversSummary:
     started: float
     adds_since: float
     drops_since: float
-    # How many pickups could be set against the free agents of their week, and how many
-    # of those no free agent of the same position went on to outscore.
+    # How many pickups could be set against the free agents when their move went through, and
+    # how many of those no free agent of the same position went on to outscore.
     compared: int
     unbeaten: int
 

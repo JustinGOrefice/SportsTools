@@ -10,9 +10,11 @@ from sportstools.review.transactions import (
     Stint,
     counts_from,
     first_week_after,
+    in_order,
     involving,
     later,
     league_transactions,
+    made_before,
     settled_before,
     stint,
     stops_from,
@@ -285,6 +287,41 @@ def test_transactions_without_a_time_go_by_their_weeks() -> None:
     first = [later(preseason, unlisted, STARTS), later(week_6, unlisted, STARTS)]
 
     assert (by_week, together, first) == ([True, False], [False, False], [True, True])
+
+
+def test_made_before_goes_by_the_time_and_places_one_without_a_time_at_its_week() -> None:
+    moment = kickoff(6)
+    timed = [drop(6, moment + timedelta(milliseconds=apart)) for apart in (-1, 0, 1)]
+    # Placed just before week 6's first game, and week 7's.
+    untimed = [drop(6, None), drop(7, None)]
+
+    found = [made_before(transaction, moment, STARTS) for transaction in (*timed, *untimed)]
+    # Every one went through before no moment.
+    unbounded = made_before(drop(17, after_week(17, days=2)), None, STARTS)
+
+    # One made at the moment did not go through before it, and one placed there did.
+    assert found == [True, False, False, True, False]
+    assert unbounded
+
+
+def test_in_order_puts_transactions_in_the_order_they_went_through() -> None:
+    def made(transaction_id: str, week: int, moment: datetime | None) -> Transaction:
+        return Transaction.model_validate(
+            transaction_json(
+                transaction_id, week, status_updated=millis(moment) if moment else None
+            )
+        )
+
+    transactions = [
+        made("after week 6", 6, after_week(6, days=2)),
+        made("week 7, no time", 7, None),
+        made("before week 6", 7, after_week(6, days=-3)),
+        made("week 6, no time", 6, None),
+    ]
+
+    found = [transaction.transaction_id for transaction in in_order(transactions, STARTS)]
+
+    assert found == ["before week 6", "week 6, no time", "after week 6", "week 7, no time"]
 
 
 @pytest.mark.parametrize(

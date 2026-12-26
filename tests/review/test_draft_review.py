@@ -1,12 +1,13 @@
 """A league's draft, read from a stand-in for Sleeper and graded on made-up results."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
 from sportstools.backtest.replay import finished_weeks
-from sportstools.projections.models import Dataset
+from sportstools.projections.models import Dataset, Schedule
 from sportstools.review.draft import Alternative, Outcome
 from sportstools.review.draft_review import (
     AUCTION,
@@ -20,6 +21,7 @@ from sportstools.review.draft_review import (
     carries_rosters_over,
     drafter_of,
     is_rookie_draft,
+    last_kickoffs,
     review_drafts,
     rostered_before,
     season_outcomes,
@@ -350,6 +352,27 @@ def test_a_week_without_kickoff_times_counts() -> None:
     draft = Draft.model_validate(draft_json(last_picked=milliseconds(2026, 12, 20, 12)))
 
     assert weeks_since(draft, results) == [1, 2, 3]
+
+
+def test_the_last_kickoff_of_each_week_comes_from_the_schedule() -> None:
+    """Week 6 ends with a Monday-night game, and the schedule gives week 7's games no time."""
+    dataset = waiver_dataset()
+    sunday = datetime(2026, 10, 11, 18, tzinfo=UTC)
+    monday = datetime(2026, 10, 20, 1, 15, tzinfo=UTC)
+    untimed = [
+        replace(game, kickoff=None) if game.week == 7 else game for game in dataset.schedule.games
+    ]
+    games = [
+        replace(game, kickoff=monday) if (game.week, game.home) == (6, "SEA") else game
+        for game in untimed
+    ]
+    results = Results(replace(dataset, schedule=Schedule(games)), 2026, list(range(1, 15)))
+
+    last = last_kickoffs(results)
+
+    # Week 5's games all kick off on the Sunday.
+    assert (last[5], last[6]) == (sunday, monday)
+    assert 7 not in last
 
 
 def test_every_finished_draft_of_a_league_is_reviewed(sleeper: FakeSleeper) -> None:

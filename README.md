@@ -2414,14 +2414,32 @@ Synthetic League (2026): Synthetic Squad
 - **Weeks started** is out of the weeks he was on your active roster, as Sleeper lists it
   for each week. That list leaves out the reserve and taxi lists, so a pickup you put
   straight on IR shows no week on the roster.
-- **Best free agent** is the player of the same position who was on nobody's roster that
-  week and went on to score the most, if he scored more than your pickup. Who was free is
-  read from the rosters Sleeper shows for that week, once the week's moves were made, with
-  the moves made after yours that week undone. A move Sleeper gives no time is placed just
-  before the week's first game for this too, so it comes after a move made before that game
-  and before one made after it. A player another team had on IR or its taxi squad is not
-  shown there, so he counts as rostered when a later week lists him on a roster with no
-  claim or free-agent move putting him there. Hindsight again.
+- **Best free agent** is the player of the same position who was on nobody's roster when
+  you made the move and went on to score the most, if he scored more than your pickup. Who
+  was free is read from the league's waiver claims, free-agent moves, trades and cuts,
+  whatever week Sleeper lists them under, and from the rosters Sleeper shows for each week. A
+  player those moves named before yours stands where the last of them left him: on a roster
+  if it added him or traded him, and free if it dropped him, released him in a trade or let
+  him go in a cut. Anyone else is read from the first thing seen of him after your move, from
+  the rosters of the first week whose first game kicked off after it: a claim or free-agent
+  move that added him found him free, and a move that dropped him, a trade or a cut that
+  named him, or a week's rosters listing him found him on a roster. Seen nowhere, he was
+  free. The rosters Sleeper shows for a week are the ones it was played with: they show
+  nearly every move made before its first game, most of those made during its games, and
+  almost none made once its last game had kicked off. Where Sleeper shows no rosters for that
+  first week, those of the week your move is listed under are read. A waiver claim is set
+  against the players free going into its run, the claims Sleeper settled with it, whatever
+  week it lists each of them under: a player another team won in the run was free, one
+  another team dropped in it was not, and one you claimed in it is not set against your other
+  claims. A move Sleeper gives no time is placed just before the first game of the week it is
+  listed under, so it comes after a move made before that game and before one made after it.
+  A player another team had on IR or its taxi squad is not on the rosters Sleeper shows, so
+  he counts as rostered from the move that got him, or when a later week lists him, or a
+  later move drops him, before any move adds him. A cut, in a league that cuts a team each
+  week, was seen to drop the cut team's whole roster a few hours after the week's last game
+  kicked off, in a transaction Sleeper's documentation does not describe. This rests on what
+  Sleeper's rosters and transactions were seen to show, since its documentation does not say.
+  Hindsight again.
 - **Failed claims** are listed with the bid, the claim that took the player where another
   did and whose it was, Sleeper's note on why, and what the player scored since.
 - **What the claims went for** counts every waiver claim that went through in the league, in
@@ -2445,18 +2463,18 @@ Synthetic League (2026): Synthetic Squad
   A claim or free-agent move that went through or failed once the last game of the league's
   last week had kicked off, by nflverse's schedule, is not among the league's claims or your
   moves, whatever week Sleeper lists it under: nothing it added could play in the league.
-  It is still read for who was free, since the rosters Sleeper shows for the week can show
-  it. Sleeper's documentation does not say under which week it lists a claim. This rests on
-  how it was seen to list them, under the week they were made in, so that the run settled
-  after a league's last game is listed in part under its last week. A claim or move Sleeper
-  gives no time is kept, and so is every one when the schedule gives no time for the last
-  week's games. A move made before the last game is kept too. One made once the last week's
-  first game had kicked off, such as a pickup on the Sunday of a final that ends on Monday
-  night, has no week left to be graded on, and once that week is over the review says "This
-  league had no week left after it". A week of the playoffs without a game counts for
-  nothing. Once your team is out of the league, as in a league that cuts a team each week,
-  nothing later counts on any measure, and the review says from which week Sleeper shows your
-  team without players.
+  It is still read for who was free, since what it added or dropped says where a player
+  stood before it. Sleeper's documentation does not say under which week it lists a claim.
+  This rests on how it was seen to list them, under the week they were made in, so that the
+  run settled after a league's last game is listed in part under its last week. A claim or
+  move Sleeper gives no time is kept, and so is every one when the schedule gives no time
+  for the last week's games. A move made before the last game is kept too. One made once the
+  last week's first game had kicked off, such as a pickup on the Sunday of a final that ends
+  on Monday night, has no week left to be graded on, and once that week is over the review
+  says "This league had no week left after it". A week of the playoffs without a game counts
+  for nothing. Once your team is out of the league, as in a league that cuts a team each
+  week, nothing later counts on any measure, and the review says from which week Sleeper
+  shows your team without players.
 - **When a pickup stops counting.** A pickup stops counting for your team from the first week
   whose first game kicked off after you dropped him or traded him away, whatever week Sleeper
   lists that move under, as in the [review of the trades](#trades). One dropped on the

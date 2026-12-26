@@ -2171,6 +2171,50 @@ was Claude's choice:
 - This rests on how Sleeper was seen to list moves, since its documentation says only that
   `leg` is, "in football, this is the week".
 
+In the waiver review, who was free when a move was made was read from the rosters before the
+moves made after a week's games, until that was fixed on 2026-12-26
+([#314](https://github.com/JustinGOrefice/SportsTools/issues/314)). The review read them from
+the matchups of the week Sleeper listed the move under, taken as the rosters once that week's
+moves were made. Those matchups show the rosters the week was played with. In the Sleeper
+answers kept in the tool's cache, read on 2026-12-25 with only counts kept, they showed 219 of
+229 adds and 266 of 268 drops made before the week's games, 105 of 110 adds and 79 of 98 drops
+made during them, and none of 125 adds and 1 of 119 drops made after them. The next week's
+matchups showed 122 of those 125 adds and all 119 drops. For 64 of the 130 completed claims and
+free-agent moves made after their week's games, another move had been made between those games
+and them. Counted in the same kept answers on the same day: 754 transactions, every one with a
+time, of four types. They are waiver claims, free-agent moves, trades, and 15 of type `chopped`
+in the leagues that cut a team each week. Each of the 15 went through, names one roster, adds
+nobody and drops the cut team's whole roster, 13 or 14 players. 14 of them went through about
+four hours after their week's last game kicked off, before the first run of claims after it. In
+the other, a free-agent move came between the games and the cut. The claims of one run carry
+the same time, to the second. How it was fixed was Claude's choice:
+
+- Who was free is read from the league's claims, free-agent moves, trades and cuts that went
+  through, whatever week Sleeper lists them under, and from the matchups of each week from the
+  first whose first game kicked off after the move (`free_agents_when` and `seen_after` in
+  `review/waiver_review.py`). A player those moves named before the move stands where the last
+  of them left him: a trade lists the players it moved among its adds and its drops, so they
+  stay on a roster, and a player it released is free. For anyone else the first thing seen of
+  him after the move decides: a claim or free-agent move that added him found him free, and a
+  move that dropped him, a trade or a cut that named him, or a week's matchups listing him,
+  found him on a roster. A week's matchups come after the moves made before its last game
+  kicked off. This covers the reserve and taxi lists too, by when the moves went through,
+  where `stashed_in` went by the week Sleeper listed them under.
+- A waiver claim is read as of the rosters going into its run (`same_run` in
+  `review/claims.py`, for claims with a time): the run's other claims count as after it,
+  whatever week Sleeper lists them under. A player another team won in the run was free, and
+  one dropped in it was not. What the same team's other claims of the run added is not set
+  against its claim.
+- Where Sleeper's matchups of that first week were not read, those of the week the move is
+  listed under are read.
+- A move with no time is placed as #312 places it. The moves settled after the league's last
+  game (#296, above) are still read, but not for the reason given there: a week's own
+  matchups almost never show a move made after its games. What such a move dropped still says
+  the player was on a roster before it.
+- This rests on what Sleeper's matchups and transactions were seen to show, since its
+  documentation says neither what a week's matchups show nor that a team's cut is a
+  transaction of type `chopped`.
+
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
 What held it back that evening was not pinned down. Chrome's rule that held a page's offer
