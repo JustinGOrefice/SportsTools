@@ -3,9 +3,10 @@
 Sleeper's documented transactions call gives each week's waiver claims and free-agent
 moves, complete and failed, with the players added and dropped and the bid. Its matchups
 give what every player on a team scored each week and who was in its lineup, and which
-players were on a roster that week, so the free agents of the week are everyone else. Those
-lists leave out the reserve and taxi lists, so a player stashed there is found from the
-later week he is listed again, with no claim or free-agent move putting him there.
+players were on a roster as the week was played, so who was free when a move went through is
+read from them and the moves around it (`free_agents_when`). Those lists leave out the
+reserve and taxi lists, so a player stashed there is found from a later week that lists him,
+with no claim or free-agent move made after the move putting him there.
 nflverse's statistics give what a player scored wherever he played, under the league's
 own rules. The transactions list the other teams' claims too, so a league with a waiver
 budget also shows what each of its claims went for. No week after a league's last counts in
@@ -27,13 +28,14 @@ the first game of the week it lists it under, for this and for who was free.
 The command line calls this, and the web service can call the same function.
 """
 
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from sportstools.review.claims import WonClaim, winning_claim, won_claims
 from sportstools.review.draft import Outcome
-from sportstools.review.draft_review import Results, season_outcomes, week_starts
+from sportstools.review.draft_review import Results, last_kickoffs, season_outcomes, week_starts
 from sportstools.review.season import NO_TEAM, ended_before
 from sportstools.review.trade_review import (
     LeagueWeeks,
@@ -45,9 +47,12 @@ from sportstools.review.trade_review import (
     weeks_in_play,
 )
 from sportstools.review.transactions import (
+    counts_from,
+    in_order,
     involving,
     later,
     league_transactions,
+    made_before,
     settled_before,
     stint,
 )
@@ -105,25 +110,43 @@ def rostered_in(lineups: LeagueWeeks, week: int) -> frozenset[str] | None:
     return players or None
 
 
-def stashed_in(
-    lineups: LeagueWeeks, listed: Mapping[int, Sequence[Transaction]], week: int
-) -> frozenset[str]:
-    """The players on a roster in a week that Sleeper's list of it leaves out.
+def _see(seen: dict[str, bool], move: Transaction) -> None:
+    for player in move.adds:
+        seen.setdefault(player, True)
+    for player in move.drops:
+        seen.setdefault(player, False)
 
-    A week's list holds the active roster, not the reserve and taxi lists. A player listed
-    in a later week whom no claim or free-agent move put there between the two was on that
-    roster all along, so he was not a free agent in the week.
+
+def seen_after(
+    lineups: LeagueWeeks,
+    after: Sequence[Transaction],
+    week: int,
+    starts: Mapping[int, datetime | None],
+    ends: Mapping[int, datetime],
+) -> dict[str, bool]:
+    """Whether each player seen after a move was free as it went through, by the first thing
+    seen of him after it, from the matchups of `week` on.
+
+    `after` holds the claims and free-agent moves that went through after the move, in order.
+    The first of them that added a player found him free, and the first that dropped him found
+    him on a roster. A week's matchups list who was on its rosters after the moves made before
+    its last game kicked off, by `ends`, or after every move where the schedule gives that
+    week's games no time. So a player they list was on a roster, unless one of those moves
+    was seen of him first. They leave out the reserve and taxi lists, so a player a later week
+    lists with no move putting him there was on a roster all along. A player seen nowhere is
+    left out. `starts` places a move Sleeper gives no time (`made_before`).
     """
-    claimed: set[str] = set()
-    stashed: set[str] = set()
-    for following in sorted(number for number in lineups.matchups if number > week):
-        for transaction in listed.get(following, ()):
-            if transaction.is_completed_move:
-                claimed.update(transaction.adds)
-        on_rosters = rostered_in(lineups, following)
-        if on_rosters is not None:
-            stashed.update(on_rosters - claimed)
-    return frozenset(stashed)
+    seen: dict[str, bool] = {}
+    waiting = deque(after)
+    for number in sorted(read for read in lineups.matchups if read >= week):
+        end = ends.get(number)
+        while waiting and made_before(waiting[0], end, starts):
+            _see(seen, waiting.popleft())
+        for player in rostered_in(lineups, number) or ():
+            seen.setdefault(player, False)
+    for move in waiting:
+        _see(seen, move)
+    return seen
 
 
 def compare_to_free_agents(
@@ -164,8 +187,8 @@ class LeagueContext:
     # The league's claims that went through with a bid, by transaction id.
     claims: Mapping[str, WonClaim]
     # Every transaction Sleeper lists under the weeks read, those settled after the league's
-    # last game among them. The rosters Sleeper shows for a week can show them, so who was
-    # free is read with all of them.
+    # last game among them. Who was free is read with all of them: what a move did to the
+    # rosters does not depend on whether the review counts it.
     shown: Mapping[int, Sequence[Transaction]]
 
     @property
@@ -184,43 +207,64 @@ def season_close(results: Results, league: League) -> datetime | None:
     """When the last game of a league's last week kicked off, from the schedule: from then on
     nothing a move adds can play in the league. None when the schedule gives none of that
     week's games a time."""
-    last = results.last(league)
-    return max(
-        (
-            game.kickoff
-            for game in results.dataset.schedule.games
-            if game.season == results.season and game.week == last and game.kickoff is not None
-        ),
-        default=None,
-    )
+    return last_kickoffs(results).get(results.last(league))
+
+
+def rosters_week(
+    transaction: Transaction, context: LeagueContext, starts: Mapping[int, datetime | None]
+) -> int | None:
+    """The first week whose matchups are read for who was free as a move went through: the
+    first week whose first game kicked off after it (`counts_from`), or, where Sleeper's
+    matchups of that week were not read, the week Sleeper lists the move under."""
+    first = counts_from(transaction, starts)
+    if first is not None and rostered_in(context.lineups, first) is not None:
+        return first
+    return transaction.leg
 
 
 def free_agents_when(
-    transaction: Transaction,
-    week: int,
-    outcomes: Mapping[str, Outcome],
-    context: LeagueContext,
+    transaction: Transaction, outcomes: Mapping[str, Outcome], context: LeagueContext
 ) -> frozenset[str] | None:
-    """The free agents of the week as the move went through, or None when not known.
+    """The free agents as the move went through, or None when not known.
 
-    Everyone not on a roster in the week is free, counting the players stashed on reserve
-    or taxi lists, whom the week's lists leave out. The matchups show the rosters once the
-    week's moves were made, so the players this move dropped count as free and the ones it
-    added do not, and the moves that went through later in the week are undone: what they
-    added was still free, and what they dropped was still on a roster. Those moves include the
-    ones settled after the league's last game, which the review does not count. A move Sleeper
-    gives no time is placed just before the first game of the week it lists it under (`later`).
+    Sleeper's matchups of a week list the rosters the week was played with, as Sleeper was seen
+    to show them: every move made before its first game, most of those made during its games,
+    and none made once its last game had kicked off. So who was free is read from what was
+    seen of each player after the move, from the matchups of the first week whose first game
+    kicked off after it on (`rosters_week`), and the first thing seen of him decides
+    (`seen_after`). He was free where that is a claim or free-agent move that added him, and on
+    a roster where it is one that dropped him or a week's matchups listing him on one. With
+    nothing seen of him, he was free.
+
+    Where the matchups read from are those of a week whose first game kicked off before the
+    move, the moves made from then on and before it are made too, in order: what they added
+    was on a roster, and what they dropped was free. Last, the players this move dropped count
+    as free and the ones it added do not. The moves are read whatever week Sleeper lists them
+    under, those settled after the league's last game among them. A move Sleeper gives no time
+    is placed just before the first game of the week it lists it under (`later`).
     """
-    on_rosters = rostered_in(context.lineups, week)
-    if on_rosters is None:
-        return None
-    stashed = stashed_in(context.lineups, context.shown, week)
-    free = (frozenset(outcomes) - on_rosters - stashed) | frozenset(transaction.drops)
     starts = week_starts(context.results)
-    for other in context.shown.get(week, ()):
-        if other.is_completed_move and later(other, transaction, starts):
-            free = (free | frozenset(other.adds)) - frozenset(other.drops)
-    return free
+    week = rosters_week(transaction, context, starts)
+    if week is None or rostered_in(context.lineups, week) is None:
+        return None
+    moves = in_order(
+        (
+            other
+            for others in context.shown.values()
+            for other in others
+            if other.is_completed_move and other.transaction_id != transaction.transaction_id
+        ),
+        starts,
+    )
+    after = [other for other in moves if later(other, transaction, starts)]
+    seen = seen_after(context.lineups, after, week, starts, last_kickoffs(context.results))
+    free = frozenset(player for player in outcomes if seen.get(player, True))
+    for other in moves:
+        if not later(other, transaction, starts) and not made_before(
+            other, starts.get(week), starts
+        ):
+            free = (free - frozenset(other.adds)) | frozenset(other.drops)
+    return (free - frozenset(transaction.adds)) | frozenset(transaction.drops)
 
 
 def grade_move(transaction: Transaction, context: LeagueContext) -> Move:
@@ -231,8 +275,7 @@ def grade_move(transaction: Transaction, context: LeagueContext) -> Move:
     starts = week_starts(results)
     outcomes = season_outcomes(replace(results, weeks=weeks), league.scoring, players)
     failed = transaction.is_failed_claim
-    week = transaction.leg or 0
-    free = free_agents_when(transaction, week, outcomes, context)
+    free = free_agents_when(transaction, outcomes, context)
     adds = []
     for player_id in transaction.adds:
         name, position = describe(player_id, players)

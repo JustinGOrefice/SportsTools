@@ -172,6 +172,16 @@ def first_kickoffs(results: Results) -> dict[int, datetime]:
     return first
 
 
+def last_kickoffs(results: Results) -> dict[int, datetime]:
+    """When the last game of each week of the season kicked off, by the schedule, for the
+    weeks whose games it gives a time."""
+    last: dict[int, datetime] = {}
+    for game in results.dataset.schedule.games:
+        if game.season == results.season and game.kickoff is not None:
+            last[game.week] = max(last.get(game.week, game.kickoff), game.kickoff)
+    return last
+
+
 def week_starts(results: Results) -> dict[int, datetime | None]:
     """When the first game of each finished week counted kicked off, in order. None for a
     week whose games the schedule gives no time."""
