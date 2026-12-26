@@ -50,7 +50,7 @@ from sportstools.backtest.command import default_seasons, seasons_to_load, stand
 from sportstools.backtest.replay import graded_weeks, season_window
 from sportstools.config import load_settings
 from sportstools.projections.model import FITTED_SEASONS, ModelConfig, UsageModel
-from sportstools.projections.models import Dataset
+from sportstools.projections.models import PLAYER_POSITIONS, Dataset
 from sportstools.projections.nflverse import load_dataset
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.models import ScoringSettings
@@ -106,7 +106,16 @@ def replay_points(
     dataset: Dataset, seasons: Iterable[int], config: ModelConfig, scoring: ScoringSettings
 ) -> Points:
     """What the usage model with `config` projected for each player in each finished week of
-    the seasons, and what he scored, as `sportstools backtest` replays them."""
+    the seasons, and what he scored, as `sportstools backtest` replays them.
+
+    Team defences are left out: they have a model of their own, which `config` does not move.
+    """
+    players = {key for key, position in dataset.positions.items() if position in PLAYER_POSITIONS}
+    dataset = replace(
+        dataset,
+        logs={key: logs for key, logs in dataset.logs.items() if key in players},
+        positions={key: dataset.positions[key] for key in players},
+    )
     found: Points = {}
     for season in sorted(set(seasons)):
         window = season_window(dataset, season)

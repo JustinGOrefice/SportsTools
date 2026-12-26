@@ -10,6 +10,7 @@ from sportstools.backtest.leagues import (
     game_pairs,
     grade,
     grade_all,
+    graded_positions,
     playable_slots,
     roster_counts,
     rostered,
@@ -18,6 +19,7 @@ from sportstools.backtest.leagues import (
 )
 from sportstools.backtest.models import GradedPair, WeekReplay
 from sportstools.lineup.confidence import chance_to_outscore, combined_spread
+from sportstools.projections.models import PLAYER_POSITIONS
 from sportstools.sleeper.models import RosterSlots
 from tests.backtest.builders import graded
 
@@ -26,10 +28,17 @@ def shuffler(seed: int) -> random.Random:
     return random.Random(seed)  # noqa: S311 - a repeatable shuffle, not a secret
 
 
+def test_team_defences_are_graded_only_for_a_lineup_that_starts_one() -> None:
+    players = frozenset(PLAYER_POSITIONS)
+
+    assert graded_positions(RosterSlots(("QB", "DEF"), bench=2)) == players | {"DEF"}
+    assert graded_positions(RosterSlots(("QB", "IDP_FLEX"), bench=2)) == players
+
+
 def test_playable_slots_leave_out_what_the_projections_do_not_cover() -> None:
     slots = RosterSlots(("QB", "RB", "FLEX", "K", "DEF", "IDP_FLEX", "DL"), bench=5)
 
-    assert playable_slots(slots) == ("QB", "RB", "FLEX", "K")
+    assert playable_slots(slots) == ("QB", "RB", "FLEX", "K", "DEF")
 
 
 @pytest.mark.parametrize(
@@ -49,7 +58,8 @@ def test_playable_slots_leave_out_what_the_projections_do_not_cover() -> None:
         (("QB", "TE", "SUPER_FLEX"), 3, {"QB": 4, "TE": 2}),
         # A bench with nobody to put on it stays empty.
         (("K",), 4, {"K": 1}),
-        (("DEF",), 4, {}),
+        (("DEF",), 4, {"DEF": 1}),
+        (("DL",), 4, {}),
     ],
 )
 def test_roster_counts(starting: tuple[str, ...], bench: int, expected: dict[str, int]) -> None:

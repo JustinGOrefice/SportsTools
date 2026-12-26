@@ -34,7 +34,7 @@ from tests.exposure.test_tally import (
 from tests.lineup.builders import KICKOFF
 
 ATTRIBUTION = (
-    "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
+    "Player and team statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
     "Player ids: DynastyProcess."
 )
 SOURCE_NOTE = "Projections assume the player plays."

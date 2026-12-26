@@ -20,6 +20,7 @@ from sportstools.backtest.leagues import (
     DEFAULT_SLOTS,
     DEFAULT_TEAMS,
     grade_all,
+    graded_positions,
     playable_slots,
 )
 from sportstools.backtest.models import WeekReplay
@@ -78,6 +79,25 @@ STANDARD_WEIGHTS = {
     "fgm_40_49": 4.0,
     "fgm_50p": 5.0,
     "fgmiss": -1.0,
+    # A team defence's. No player's stat line holds any of these, so they change no
+    # player's points.
+    "sack": 1.0,
+    "int": 2.0,
+    "fum_rec": 2.0,
+    "ff": 1.0,
+    "safe": 2.0,
+    "blk_kick": 2.0,
+    "def_td": 6.0,
+    "def_st_td": 6.0,
+    "def_st_ff": 1.0,
+    "def_st_fum_rec": 1.0,
+    "pts_allow_0": 10.0,
+    "pts_allow_1_6": 7.0,
+    "pts_allow_7_13": 4.0,
+    "pts_allow_14_20": 1.0,
+    "pts_allow_21_27": 0.0,
+    "pts_allow_28_34": -1.0,
+    "pts_allow_35p": -4.0,
 }
 
 
@@ -312,6 +332,7 @@ class _Run:
             self.chosen.scoring,
             first_week=self.choices.first_week,
             source=source_factory(name),
+            positions=graded_positions(self.chosen.slots),
         )
         if not weeks:
             raise NoWeeksError(

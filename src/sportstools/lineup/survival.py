@@ -3,12 +3,12 @@
 What counts in such a league is not having the lowest score of the teams left, so the chance
 to survive is the chance that your score is not the lowest. Each team's score is treated as the
 chance to win treats it (`matchup.py`): normal around the sum of its starters' points, with a
-spread from theirs. Two players in one NFL game are linked by `SAME_GAME_LINK`, which is 0, so
-the teams' scores are independent of each other, and the chance that one team has the lowest
-score is one integral over its score: the chance of each score, times the chance that every
-other team scores more. It is worked out exactly, to well within a hundredth of a percentage
-point, so nothing is simulated. Were the link set above 0, the links between teams would be
-left out, as each team's own would not.
+spread from theirs. Two players in one NFL game are linked by `SAME_GAME_LINK`, which is 0,
+and a team defence by its own links (`confidence.same_game_link`). The links between teams
+are left out, as each team's own are not, so the teams' scores are independent of each other,
+and the chance that one team has the lowest score is one integral over its score: the chance
+of each score, times the chance that every other team scores more. It is worked out exactly,
+to well within a hundredth of a percentage point, so nothing is simulated.
 
 A team whose every starter's game is over, or who counts for nothing, has a fixed score. A tie
 for the lowest score between fixed scores, compared to the hundredth as Sleeper scores, is

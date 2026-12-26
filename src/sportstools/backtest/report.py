@@ -33,7 +33,7 @@ from sportstools.backtest.scores import (
 )
 from sportstools.lineup.confidence import SAME_GAME_LINK
 from sportstools.lineup.report import CSS
-from sportstools.projections.models import POSITIONS
+from sportstools.projections.models import POSITIONS, TEAM_DEFENCE
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.sources import (
     DEFAULT_SOURCE,
@@ -43,7 +43,12 @@ from sportstools.projections.sources import (
     SPREAD_SCALES,
     SPREAD_SETTINGS,
 )
-from sportstools.projections.spread import FULL_POINT, HALF_POINT, catch_scale
+from sportstools.projections.spread import (
+    DEFENCE_SPREAD_SCALE,
+    FULL_POINT,
+    HALF_POINT,
+    catch_scale,
+)
 from sportstools.sleeper.models import RosterSlots, ScoringSettings
 
 TITLE = "Backtest of the projections and the start/sit confidence"
@@ -55,8 +60,9 @@ MATCHUPS_HEADER = ("Chance", "Games", "Average chance", "Won", "Difference", "Ve
 MATCHUPS_NOTE = (
     "Each made-up league's teams play each other in pairs, each starting the lineup the "
     "start/sit engine sets, and each game is told from the side of the team the chance to "
-    "win favours. Won is how often that team scored more. Kickers count, team defences do "
-    "not, and no starter misses his game, so a real week holds more surprises than these."
+    "win favours. Won is how often that team scored more. Kickers count, and team defences "
+    "in a lineup that starts one, and no starter misses his game, so a real week holds more "
+    "surprises than these."
 )
 
 # A best-fitting spread within this of 1 is called about right, when it has no range.
@@ -80,6 +86,7 @@ PLURALS = {
     "WR": "receivers",
     "TE": "tight ends",
     "K": "kickers",
+    "DEF": "team defences",
 }
 
 NOTES = (
@@ -135,14 +142,19 @@ class Setup:
         points for each reception and no bonus.
 
         Each source has its own settings, so this follows `source`, and what a catch scores
-        the player. A name with none is the typical miss itself.
+        the player. A name with none is the typical miss itself. A team defence has its own
+        setting, whatever the source.
         """
+        if position == TEAM_DEFENCE:
+            return DEFENCE_SPREAD_SCALE
         own = SPREAD_SCALES.get(self.source, 1.0)
         full = FULL_POINT_SPREAD_SCALES.get(self.source, own)
         return catch_scale(own, full, self._catch_points(position))
 
     def setting_for(self, position: str | None = None) -> str:
         """The name of that setting in `spread.py`, as the reports give it."""
+        if position == TEAM_DEFENCE:
+            return "DEFENCE_SPREAD_SCALE"
         own = SPREAD_SETTINGS.get(self.source, "no setting")
         full = FULL_POINT_SPREAD_SETTINGS.get(self.source, own)
         catch = self._catch_points(position)
@@ -163,9 +175,9 @@ class Setup:
         return self.setting_for()
 
     def other_scales(self) -> list[tuple[str, float, str]]:
-        """The players the lineup starts whose catches score another setting, through a
-        bonus for their position's catches: each as the reports name them, with their
-        setting and its name."""
+        """The players the lineup starts with another setting: those whose catches score
+        another through a bonus for their position's catches, and team defences, which have
+        their own. Each as the reports name them, with their setting and its name."""
         started = {
             position
             for slot in self.slots.starting

@@ -17,7 +17,7 @@ from typing import Self
 
 from sportstools.backtest.replay import graded_weeks, replay_season
 from sportstools.lineup.playoffs import last_week, league_weeks
-from sportstools.projections.models import Dataset, GameLog
+from sportstools.projections.models import POSITIONS, Dataset, GameLog
 from sportstools.projections.sources import source_factory
 from sportstools.review.lineups import Idle, WeekReview, review_week
 from sportstools.sleeper import SleeperClient
@@ -163,8 +163,9 @@ def idle_players(
     A bye is in the schedule before the week, where nothing here says beforehand that a
     player whose team played would not.
 
-    The statistics do not follow everyone: a team defence has none, and neither has a
-    player who has yet to play. Such a player is on a bye when the team Sleeper lists him
+    The statistics do not follow everyone: an individual defender has none, nor has a team
+    defence when nflverse's team statistics could not be read, and neither has a player who
+    has yet to play. Such a player is on a bye when the team Sleeper lists him
     on had no game, as the weekly commands work it out. He is never counted as not having
     played, because without statistics there is no telling.
     """
@@ -264,7 +265,10 @@ def review_team(
         # Only a week asked for alone can come after the league's last.
         return TeamReview(entry, (), after_last(asked[-1], past.last(league)))
     dataset, season = past.dataset, past.season
-    replayed = replay_season(dataset, season, league.scoring, source=source_factory(past.source))
+    # Every position, team defences included, as the weekly start/sit calls project them.
+    replayed = replay_season(
+        dataset, season, league.scoring, source=source_factory(past.source), positions=POSITIONS
+    )
     projected = {
         week.week: {player.player_id: player for player in week.players} for week in replayed
     }

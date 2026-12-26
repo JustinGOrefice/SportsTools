@@ -6,7 +6,7 @@ the betting lines expect from his team this week compared with those recent game
 assumes the player plays: injuries are handled where lineups are chosen.
 
 It does not yet use snap counts or the opposing defence, so it is slow to notice a change
-in a player's role.
+in a player's role. Team defences are projected by their own model, `defence.py`.
 
 The settings were compared on the 2025 and 2026 seasons to date. They matter little: every
 choice tried landed within 2% of the others, and the adjustment for expected team points
@@ -18,7 +18,8 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from sportstools.projections.base import StatProjection
-from sportstools.projections.models import Dataset, Game, GameLog, average_game
+from sportstools.projections.defence import DefenceModel
+from sportstools.projections.models import PLAYER_POSITIONS, Dataset, Game, GameLog, average_game
 from sportstools.projections.spread import BASELINE_SPREAD_SCALE
 
 # Statistics that do not grow with the points a team is expected to score.
@@ -60,6 +61,12 @@ class Baseline:
         self.dataset = dataset
         self.config = config or BaselineConfig()
         self._cache: dict[tuple[int, int], dict[str, StatProjection]] = {}
+        self._players = [
+            player_id
+            for player_id in dataset.logs
+            if dataset.positions[player_id] in PLAYER_POSITIONS
+        ]
+        self._defences = DefenceModel(dataset)
 
     def project_week(
         self,
@@ -83,13 +90,14 @@ class Baseline:
             return self.dataset.schedule.game_for(season, week, team)
 
         projections = {}
-        for player_id in self.dataset.logs:
+        for player_id in self._players:
             team = teams.get(player_id) if teams is not None else None
             if teams is not None and player_id in teams and team is None:
                 continue  # a free agent has no game
             projection = self._project_player(player_id, (season, week), team, find_game, priors)
             if projection is not None:
                 projections[player_id] = projection
+        projections.update(self._defences.project_week(season, week, teams))
         if teams is None:
             self._cache[(season, week)] = projections
         return projections
@@ -104,9 +112,13 @@ class Baseline:
 
         found = {
             player_id: self._project_player(player_id, (season, week), None, find_game, priors)
-            for player_id in self.dataset.logs
+            for player_id in self._players
         }
-        return {player_id: average for player_id, average in found.items() if average is not None}
+        averages = {
+            player_id: average for player_id, average in found.items() if average is not None
+        }
+        averages.update(self._defences.project_average(season, week))
+        return averages
 
     def _history(self, player_id: str, season: int, week: int) -> list[GameLog]:
         """A player's games before the week, latest first, back to the season before."""
@@ -117,9 +129,9 @@ class Baseline:
     def _position_averages(self, season: int, week: int) -> dict[str, dict[str, float]]:
         totals: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
         games: dict[str, int] = defaultdict(int)
-        for player_id, logs in self.dataset.logs.items():
+        for player_id in self._players:
             position = self.dataset.positions[player_id]
-            for log in logs:
+            for log in self.dataset.logs[player_id]:
                 if log.when < (season, week) and log.season >= season - 1:
                     games[position] += 1
                     for name, amount in log.stats.items():

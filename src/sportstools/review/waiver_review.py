@@ -344,12 +344,14 @@ def grade_move(transaction: Transaction, context: LeagueContext) -> Move:
     weeks = weeks_in_play(transaction, results, out_after)
     starts = week_starts(results)
     outcomes = season_outcomes(replace(results, weeks=weeks), league.scoring, players)
+    followed = results.dataset.followed(results.season)
     failed = transaction.is_failed_claim
     free = free_agents_when(transaction, outcomes, context)
     adds = []
     for player_id in transaction.adds:
         name, position = describe(player_id, players)
-        pickup = Pickup(player_id, name, position, outcome_of(player_id, name, position, outcomes))
+        since = outcome_of(player_id, name, position, outcomes, followed)
+        pickup = Pickup(player_id, name, position, since)
         if not failed:
             on = context.lineups.rostered(context.roster_id, player_id)
             kept = stint(
@@ -368,7 +370,7 @@ def grade_move(transaction: Transaction, context: LeagueContext) -> Move:
     drops = []
     for player_id in transaction.drops:
         name, position = describe(player_id, players)
-        since = outcome_of(player_id, name, position, outcomes)
+        since = outcome_of(player_id, name, position, outcomes, followed)
         drops.append(Dropped(player_id, name, position, since))
     winner = winning_claim(transaction, context.listed) if failed else None
     return Move(

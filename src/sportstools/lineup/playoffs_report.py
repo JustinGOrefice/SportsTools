@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from sportstools.lineup.best_ball import RUNS as BEST_BALL_RUNS
-from sportstools.lineup.confidence import SAME_GAME_LINK
+from sportstools.lineup.confidence import DEFENCE_LINKS, FACING, SAME_GAME_LINK
 from sportstools.lineup.guillotine import BEST_BALL_LATER, CUT
 from sportstools.lineup.playoffs import FINAL_WEEK, MatchOdds, TitleOdds
 from sportstools.lineup.race import RUNS, RaceOdds, Record, SeededTitle, seeds
@@ -158,14 +158,16 @@ _HOW = (
     "team that scores more over its round, and a team's score in a week is treated as the "
     "chance to win a matchup treats it: each starter's score spread normally around his "
     "projection, with two players in one game linked by the same setting as the start/sit "
-    f"calls, which is {SAME_GAME_LINK:g}. Weeks and rounds are independent, so the chance "
+    f"calls, which is {SAME_GAME_LINK:g}, or for a team defence by its own, the strongest "
+    f"{DEFENCE_LINKS[(FACING, 'QB')]:g} with the quarterback it faces. Weeks and rounds are "
+    "independent, so the chance "
     "through a bracket is worked out exactly, without a simulation.",
     "This week's lineups count as they are set now, with the points scored so far. In a later "
     "week every team, yours included, counts with the lineup the start/sit engine would set, "
     "with the injury statuses of today. A week of a round already played counts at Sleeper's "
     "points.",
-    "A starter on a bye, without an NFL team, ruled out or without a projection, such as a team "
-    "defence, counts as 0, for every team.",
+    "A starter on a bye, without an NFL team, ruled out or without a projection, such as an "
+    "individual defender, counts as 0, for every team.",
 )
 
 

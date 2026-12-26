@@ -52,7 +52,7 @@ from sportstools.projections.outlook import PlayerOutlook
 from sportstools.promos.models import PENNSYLVANIA
 
 # The starters who may still score: those projected, those whose game is on, and those with
-# no projection, such as a team defence, who play all the same.
+# no projection, such as an individual defender, who play all the same.
 RIDING = (Basis.PROJECTED, Basis.LIVE, Basis.UNPROJECTED)
 
 # The endings a name may carry in one place and not another: "Kenneth Walker III".

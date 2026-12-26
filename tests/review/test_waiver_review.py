@@ -1275,11 +1275,27 @@ def test_the_free_agents_are_not_known_without_the_weeks_matchups(sleeper: FakeS
 def test_a_pickup_the_statistics_do_not_follow(sleeper: FakeSleeper) -> None:
     sleeper.routes[transactions_path(6)] = [move_json(adds={"DET": 1})]
 
+    # The dataset has no team defences, as when nflverse's team statistics could not be read,
+    # so a defence is not taken to have scored nothing.
     _, move, _ = my_team(sleeper).moves
 
     (defence,) = move.adds
     assert (defence.name, defence.position, defence.since) == ("Detroit Lions", "DEF", None)
     assert (defence.outscored_by, defence.started) == (None, 0.0)
+
+
+def test_a_team_defence_picked_up_is_graded_on_its_team_s_games(sleeper: FakeSleeper) -> None:
+    sleeper.routes[transactions_path(6)] = [move_json(adds={"DET": 1})]
+    base = waiver_moves_dataset()
+    games = [log(week, "DET", "GB", rec=1.0) for week in range(1, 15)]
+    dataset = Dataset({**base.logs, "DET": games}, {**base.positions, "DET": "DEF"}, base.schedule)
+
+    _, move, _ = my_team(sleeper, dataset).moves
+
+    (defence,) = move.adds
+    assert defence.since == Outcome(
+        "DET", "Detroit Lions", "DEF", float(len(move.weeks)), len(move.weeks)
+    )
 
 
 def test_a_player_not_in_the_player_list(sleeper: FakeSleeper) -> None:

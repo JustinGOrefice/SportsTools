@@ -19,11 +19,10 @@ of a team's stints with a player.
 The command line calls this, and the web service can call the same function.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
-from sportstools.projections.models import POSITIONS
 from sportstools.review.draft import Outcome
 from sportstools.review.draft_review import Results, season_outcomes, week_starts, weeks_after
 from sportstools.review.season import NO_TEAM, counts, ended_before
@@ -237,13 +236,18 @@ def credit(moved: Moved, weeks: Sequence[int], lineups: LeagueWeeks) -> Moved:
 
 
 def outcome_of(
-    player_id: str, name: str, position: str | None, outcomes: Mapping[str, Outcome]
+    player_id: str,
+    name: str,
+    position: str | None,
+    outcomes: Mapping[str, Outcome],
+    followed: Collection[str],
 ) -> Outcome | None:
-    """What a player scored, or None when the statistics do not follow his position.
+    """What a player scored, or None when his position is not in `followed`, those whose
+    statistics are here (`Dataset.followed`).
 
     A player they follow who has no statistics for the weeks did not play.
     """
-    if position not in POSITIONS:
+    if position is None or position not in followed:
         return None
     scored = outcomes.get(player_id)
     return Outcome(
@@ -318,6 +322,7 @@ def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
     weeks = weeks_in_play(transaction, results, out_after)
     starts = week_starts(results)
     outcomes = season_outcomes(replace(results, weeks=weeks), league.scoring, players)
+    followed = results.dataset.followed(results.season)
     others = set(transaction.roster_ids)
     moved: list[Moved] = []
     for player_id, receiver in transaction.adds.items():
@@ -330,7 +335,7 @@ def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
                 continue
             sender = rest.pop()
         name, position = describe(player_id, players)
-        since = outcome_of(player_id, name, position, outcomes)
+        since = outcome_of(player_id, name, position, outcomes, followed)
         played = Moved(player_id, name, position, sender, receiver, since)
         on = context.lineups.rostered(receiver, player_id)
         kept = stint(context.listed, player_id, receiver, transaction, starts, rostered=on)
@@ -340,7 +345,7 @@ def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
         if player_id in transaction.adds:
             continue
         name, position = describe(player_id, players)
-        since = outcome_of(player_id, name, position, outcomes)
+        since = outcome_of(player_id, name, position, outcomes, followed)
         released.append(Released(player_id, name, position, roster, since))
     unused = []
     drafted = context.drafted
@@ -362,7 +367,7 @@ def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
             position,
             pick.previous_owner_id or 0,
             pick.owner_id or 0,
-            outcome_of(made.player_id, name, position, scored),
+            outcome_of(made.player_id, name, position, scored, followed),
             pick=pick,
         )
         # He came onto the roster with the draft, so no stint of his there came before this.

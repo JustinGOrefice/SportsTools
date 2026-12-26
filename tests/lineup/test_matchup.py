@@ -94,6 +94,24 @@ def test_a_link_between_players_in_one_game_moves_the_spread_of_the_gap() -> Non
     assert linked == pytest.approx(0.5 * (1 + math.erf(gap / math.sqrt(72.0) / math.sqrt(2))))
 
 
+def test_a_team_defence_moves_against_the_offence_it_faces() -> None:
+    # My defence and the quarterback it faces, on the other side: their link of -0.38 adds
+    # 2 * 0.38 * 5 * 6 = 22.8 to the gap's variance of 25 + 36.
+    def starter(name: str, position: str, points: float, spread: float, **fields: Any) -> Entry:
+        outlook = player(name, position, points, spread=spread, **fields)
+        return Entry(position, outlook, Basis.PROJECTED, points, spread)
+
+    defence = starter("Defence", "DEF", 8.0, 5.0, team="KC", opponent="DAL")
+    rival = starter("Rival", "QB", 18.0, 6.0, team="DAL", opponent="KC")
+    elsewhere = starter("Elsewhere", "QB", 18.0, 6.0, team="MIA", opponent="BUF")
+
+    def chance(variance: float) -> float:
+        return 0.5 * (1 + math.erf(-10.0 / math.sqrt(variance) / math.sqrt(2)))
+
+    assert win_chance(team(defence), team(elsewhere)) == pytest.approx(chance(61.0))
+    assert win_chance(team(defence), team(rival)) == pytest.approx(chance(61.0 + 22.8))
+
+
 def test_what_each_starter_counts_for() -> None:
     scored = {"Locked": 17.25}
 
@@ -143,14 +161,31 @@ def test_a_starter_whose_game_is_on_adds_his_share_still_to_come() -> None:
     assert during.spread == pytest.approx(5.0 * math.sqrt(0.75))
 
 
+def test_a_team_defence_whose_game_is_on_weights_its_points_so_far_by_the_time_gone() -> None:
+    # A quarter of the game has gone with nothing allowed, which Sleeper scores at 10 so far.
+    # That falls with every score, so a quarter of it counts, and three quarters of the
+    # projection of 6 points.
+    defence = player("Defence", "DEF", 6.0, spread=4.0)
+    quarter = KICKOFF + GAME_LENGTH / 4
+
+    during = count("DEF", defence, quarter, {"Defence": 10.0})
+
+    assert during.basis is Basis.LIVE
+    assert during.so_far == 10.0
+    assert during.points == pytest.approx(2.5 + 4.5)
+    assert during.spread == pytest.approx(4.0 * math.sqrt(0.75))
+    # Once the game is over it counts at what it scored.
+    assert count("DEF", defence, KICKOFF + GAME_LENGTH, {"Defence": 10.0}).points == 10.0
+
+
 def test_a_starter_in_a_game_on_now_without_a_projection_counts_his_points_so_far() -> None:
     hurt = player("Hurt", "QB", 20.0, injury_status="Out")
-    defence = player("Defence", "DEF", None)
+    defender = player("Defender", "LB", None)
 
     assert count("QB", hurt, AFTER, {"Hurt": 1.5}) == Entry(
         "QB", hurt, Basis.LIVE, 1.5, 0.0, so_far=1.5
     )
-    assert count("DEF", defence, AFTER, {}) == Entry("DEF", defence, Basis.LIVE, 0.0)
+    assert count("IDP_FLEX", defender, AFTER, {}) == Entry("IDP_FLEX", defender, Basis.LIVE, 0.0)
 
 
 def test_a_side_counts_each_starter_by_slot() -> None:

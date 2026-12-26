@@ -8,8 +8,15 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
-# The positions the projections cover. Team defences and individual defenders are not yet.
-POSITIONS = ("QB", "RB", "WR", "TE", "K")
+# The positions of players whose statistics come from nflverse's player statistics.
+PLAYER_POSITIONS = ("QB", "RB", "WR", "TE", "K")
+
+# A team defence: one for each NFL team, which Sleeper lists as a player whose id and team
+# are both the team's code.
+TEAM_DEFENCE = "DEF"
+
+# The positions the projections cover. Individual defenders are not yet.
+POSITIONS = (*PLAYER_POSITIONS, TEAM_DEFENCE)
 
 # The opponent in a game that stands for any other: no team, so none that has allowed more
 # or less than another.
@@ -103,6 +110,18 @@ class Dataset:
     # The players on injured reserve in the latest week of nflverse's weekly rosters, by
     # Sleeper id, with the week each went on it. Empty when not known.
     reserve: Mapping[str, Placement] = field(default_factory=dict)
+
+    def followed(self, season: int) -> frozenset[str]:
+        """The positions whose statistics the dataset holds for a season: the players' always,
+        and team defences' once a game log of one is here for it, which needs nflverse's team
+        statistics."""
+        defences = any(
+            log.season == season
+            for player_id, position in self.positions.items()
+            if position == TEAM_DEFENCE
+            for log in self.logs.get(player_id, ())
+        )
+        return frozenset(POSITIONS if defences else PLAYER_POSITIONS)
 
     def has_statistics(self, season: int) -> bool:
         """Whether there is a game log of the season. nflverse has none of a season before its

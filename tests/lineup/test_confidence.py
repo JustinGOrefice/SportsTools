@@ -1,10 +1,14 @@
 import pytest
 
 from sportstools.lineup.confidence import (
+    DEFENCE_LINKS,
+    FACING,
+    OWN,
     SAME_GAME_LINK,
     chance_to_outscore,
     combined_spread,
     is_coin_flip,
+    same_game_link,
 )
 
 
@@ -90,3 +94,18 @@ def test_a_link_makes_a_call_surer_and_its_opposite_less_sure() -> None:
 )
 def test_a_call_within_five_points_of_even_is_a_coin_flip(chance: float, expected: bool) -> None:
     assert is_coin_flip(chance) is expected
+
+
+def test_a_team_defence_is_linked_to_the_players_in_its_game_by_its_own_settings() -> None:
+    # Its score falls as the quarterback's it faces rises, either way round.
+    assert same_game_link(("DEF", "KC"), ("QB", "DAL")) == DEFENCE_LINKS[(FACING, "QB")] == -0.38
+    assert same_game_link(("QB", "DAL"), ("DEF", "KC")) == -0.38
+    # It rises with its own kicker, and falls as the other defence rises.
+    assert same_game_link(("DEF", "KC"), ("K", "KC")) == DEFENCE_LINKS[(OWN, "K")] == 0.19
+    assert same_game_link(("DEF", "KC"), ("DEF", "DAL")) == -0.21
+
+
+def test_players_and_a_position_without_a_link_of_its_own_count_the_players_link() -> None:
+    assert same_game_link(("QB", "KC"), ("WR", "DAL")) == SAME_GAME_LINK
+    assert same_game_link(("QB", "KC"), ("WR", "DAL"), 0.4) == 0.4
+    assert same_game_link(("DEF", "KC"), ("LB", "DAL"), 0.4) == 0.4

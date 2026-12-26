@@ -100,7 +100,7 @@ def test_backtest_replays_the_latest_season_and_the_one_before(
     assert "The calls use a link of 0.00 (SAME_GAME_LINK)" in captured.out
     assert "Projections against results, for players projected for 5 points or more" in captured.out
     assert lines[-1] == (
-        "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
+        "Player and team statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
         "Player ids: DynastyProcess."
     )
     # Standard scoring needs nothing from Sleeper.
@@ -195,7 +195,7 @@ def test_backtest_compares_the_baseline_and_the_model(
     assert sum(line.startswith("Result: the model ") for line in lines) == 1
     assert "so this is a fair test." in captured.out
     assert lines[-1] == (
-        "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
+        "Player and team statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
         "Player ids: DynastyProcess."
     )
     assert sleeper.requests == []
@@ -320,7 +320,7 @@ def test_backtest_under_a_league_s_rules_with_another_number_of_teams(
     sleeper: FakeSleeper, settings: Settings, seasons: Dataset, capsys: pytest.CaptureFixture[str]
 ) -> None:
     sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [
-        league_json(total_rosters=None, roster_positions=["QB", "RB", "DEF", "BN"])
+        league_json(total_rosters=None, roster_positions=["QB", "RB", "DL", "BN"])
     ]
     client = sleeper.client()
 
@@ -328,8 +328,8 @@ def test_backtest_under_a_league_s_rules_with_another_number_of_teams(
         main(["backtest", "--league", LEAGUE_ID], settings=settings, client=client, dataset=seasons)
         == 0
     )
-    # A league of unknown size is taken to have twelve teams, and a slot for a team
-    # defence, which has no projection, is left out.
+    # A league of unknown size is taken to have twelve teams, and a slot for an individual
+    # defender, who has no projection, is left out.
     assert "each of 12 teams starting QB, RB with a bench of 1" in capsys.readouterr().out
 
     argv = ["backtest", "--league", LEAGUE_ID, "--teams", "3", "--username", "test_manager"]
@@ -395,7 +395,7 @@ def test_backtest_needs_a_slot_the_projections_cover(
     sleeper: FakeSleeper, settings: Settings, seasons: Dataset, capsys: pytest.CaptureFixture[str]
 ) -> None:
     sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [
-        league_json(roster_positions=["DEF", "DL", "BN"])
+        league_json(roster_positions=["DL", "IDP_FLEX", "BN"])
     ]
 
     code = main(

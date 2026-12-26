@@ -18,6 +18,7 @@ from sportstools.projections.scoring import score
 from sportstools.projections.spread import BASELINE_SPREAD_SCALE
 from sportstools.sleeper.models import ScoringSettings
 from tests.backtest.builders import season_dataset
+from tests.fakes import with_defences
 
 SCORING = ScoringSettings(
     {
@@ -33,6 +34,23 @@ SCORING = ScoringSettings(
         "fgm_30_39": 3.0,
     }
 )
+
+
+def test_team_defences_are_graded_only_when_asked_for() -> None:
+    dataset = with_defences(season_dataset())
+    scoring = ScoringSettings({"sack": 1.0, "pts_allow_14_20": 1.0, "rec": 0.5})
+
+    players = replay_season(dataset, 2026, scoring)
+    defences = replay_season(dataset, 2026, scoring, positions={"DEF"})
+
+    assert all(player.position != "DEF" for found in players for player in found.players)
+    graded = [player for found in defences for player in found.players]
+    assert graded
+    assert {player.position for player in graded} == {"DEF"}
+    # Two sacks and the range for 20 points allowed, in every game.
+    assert {player.actual for player in graded} == {3.0}
+    # The lines expect 21 or 24 points of the offence, so the sacks lean a little either way.
+    assert [player.projected for player in graded] == pytest.approx([3.0] * len(graded), rel=0.03)
 
 
 def test_the_window_keeps_a_season_and_the_one_before() -> None:

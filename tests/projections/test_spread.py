@@ -8,6 +8,7 @@ from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.spread import (
     BASELINE_SPREAD_SCALE,
     DEFAULT_SPREAD,
+    DEFENCE_SPREAD_SCALE,
     MIN_SAMPLES,
     MODEL_FULL_POINT_SPREAD_SCALE,
     MODEL_SPREAD_SCALE,
@@ -80,6 +81,14 @@ def test_a_thin_position_uses_its_own_history_then_everyone_s() -> None:
     assert model.typical_miss("K", 8.0) == pytest.approx(math.sqrt((30 * 25 + 30 * 9) / 60))
 
 
+def test_team_defences_are_left_out_of_everyone_s_typical_miss() -> None:
+    model = SpreadModel([*samples("DEF", 8.0, 9.0), *samples("WR", 8.0, 3.0)])
+
+    assert model.typical_miss("DEF", 8.0) == pytest.approx(9.0)
+    # Kickers have no history, so they get the players' typical miss.
+    assert model.typical_miss("K", 8.0) == pytest.approx(3.0)
+
+
 def test_the_default_spread_when_there_is_too_little_history() -> None:
     assert SpreadModel([]).typical_miss("WR", 10.0) == DEFAULT_SPREAD
     assert SpreadModel(samples("WR", 10.0, 2.0, count=5)).typical_miss("QB", 10.0) == DEFAULT_SPREAD
@@ -141,14 +150,18 @@ def test_the_usage_model_s_setting_follows_what_a_catch_scores_at_each_position(
 ) -> None:
     found = spread_settings(UsageModel(empty_dataset()), ScoringSettings(weights))
 
-    assert found == pytest.approx(scales)
+    # A team defence keeps its own, whatever a catch scores.
+    assert found == pytest.approx(scales | {"DEF": DEFENCE_SPREAD_SCALE})
 
 
 def test_the_baseline_has_one_setting_whatever_a_catch_scores() -> None:
     baseline = Baseline(empty_dataset())
 
     for weights in ({"rec": 0.5}, {"rec": 1.0}, {"rec": 0.5, "bonus_rec_te": 0.5}):
-        assert set(spread_settings(baseline, ScoringSettings(weights)).values()) == {1.06}
+        found = spread_settings(baseline, ScoringSettings(weights))
+        defence = found.pop("DEF")
+        assert defence == DEFENCE_SPREAD_SCALE
+        assert set(found.values()) == {1.06}
 
 
 def test_a_position_s_own_setting_takes_the_place_of_the_source_s() -> None:
