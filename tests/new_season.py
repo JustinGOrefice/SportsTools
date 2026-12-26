@@ -26,6 +26,7 @@ from sportstools.projections.nflverse import (
     SNAP_COLUMNS,
     STAT_COLUMNS,
     STAT_FRAME_COLUMNS,
+    TEAM_COLUMNS,
 )
 from sportstools.promos.models import PENNSYLVANIA
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json, set_week
@@ -48,6 +49,7 @@ SNAPS = "snap_counts_{}.parquet"
 INJURIES = "injuries_{}.parquet"
 ROSTERS = "roster_weekly_{}.parquet"
 PLAYERS = "players.parquet"
+TEAM_STATS = "stats_team_week_{}.parquet"
 
 # A player with no games behind him: a rookie on the made-up team's bench.
 ROOKIE = "301"
@@ -158,6 +160,7 @@ def schedule_row(season: int, week: int, home: str, away: str, *, played: bool) 
         "home_team": home,
         "away_team": away,
         "home_score": 24 if played else None,
+        "away_score": 17 if played else None,
         "spread_line": 3.0 if lined else None,
         "total_line": 45.0 if lined else None,
     }
@@ -186,6 +189,24 @@ def opener_stats() -> list[dict[str, Any]]:
     return [row for row in stat_rows(SEASON) if row["week"] == 1 and row["team"] in TEAMS[0]]
 
 
+def team_rows(season: int) -> list[dict[str, Any]]:
+    """Each team's row of the team statistics for each game of a season: two sacks a game."""
+    return [
+        dict.fromkeys(TEAM_COLUMNS, 0.0)
+        | {
+            "season": season,
+            "week": week,
+            "season_type": "REG",
+            "team": team,
+            "opponent_team": opponent,
+            "sacks_suffered": 2.0,
+        }
+        for week in range(1, 18)
+        for home, away in TEAMS
+        for team, opponent in ((home, away), (away, home))
+    ]
+
+
 def frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
     return pl.DataFrame(rows, infer_schema_length=None)
 
@@ -211,6 +232,7 @@ def new_season_files() -> dict[str, pl.DataFrame]:
     files = {SCHEDULE: frame(schedule_rows())}
     for season in EARLIER:
         files[STATS.format(season)] = frame(stat_rows(season))
+        files[TEAM_STATS.format(season)] = frame(team_rows(season))
         files[SNAPS.format(season)] = frame(snap_rows(season))
         # Rush Carrier missed week 15 hurt, and Hurt Runner ended on injured reserve.
         files[INJURIES.format(season)] = frame([injury_row(season, 15, "102")])

@@ -24,7 +24,8 @@ changes slowly and is mostly luck from week to week.
   replaced.
 
 The result is blended with the baseline, which supplies everything not modelled here:
-kickers, fumbles, sacks and special teams. Like the baseline it assumes the player plays.
+kickers, fumbles, sacks and special teams. Team defences come from the baseline too, which
+hands them to their own model, `defence.py`. Like the baseline it assumes the player plays.
 Player prop lines are not used. The free odds plan returns the current ones, one game at a
 time, but checking them against past seasons needs past prop lines, which are on paid
 plans only and start in May 2023.
@@ -40,7 +41,13 @@ from dataclasses import dataclass, field
 
 from sportstools.projections.base import StatProjection
 from sportstools.projections.baseline import Baseline, FindGame
-from sportstools.projections.models import Dataset, Game, GameLog, average_game
+from sportstools.projections.models import (
+    PLAYER_POSITIONS,
+    Dataset,
+    Game,
+    GameLog,
+    average_game,
+)
 from sportstools.projections.spread import MODEL_FULL_POINT_SPREAD_SCALE, MODEL_SPREAD_SCALE
 
 # The first and last seasons the settings were fitted on. A backtest of these seasons
@@ -153,11 +160,14 @@ def _in_window(when: tuple[int, int], season: int, week: int) -> bool:
 def team_totals(dataset: Dataset) -> tuple[Totals, Totals]:
     """What each team did in each game, and what it allowed, for the modelled statistics.
 
-    The first is keyed by the team and the second by its opponent, the defence.
+    The first is keyed by the team and the second by its opponent, the defence. Only players'
+    games count: a team defence's are its whole team's.
     """
     gained: Totals = defaultdict(lambda: defaultdict(float))
     allowed: Totals = defaultdict(lambda: defaultdict(float))
-    for logs in dataset.logs.values():
+    for player_id, logs in dataset.logs.items():
+        if dataset.positions[player_id] not in PLAYER_POSITIONS:
+            continue
         for log in logs:
             for name in MODELLED_STATS.intersection(log.stats):
                 amount = log.stats[name]
@@ -441,6 +451,8 @@ class UsageModel:
             tally = _Tally()
             for player_id, logs in self.dataset.logs.items():
                 position = self.dataset.positions[player_id]
+                if position not in PLAYER_POSITIONS:
+                    continue
                 for log in logs:
                     if _in_window(log.when, season, week):
                         tally.add(position, log, self._totals[(log.season, log.week, log.team)])

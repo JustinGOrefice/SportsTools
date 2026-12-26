@@ -19,7 +19,8 @@ date, so a call never presents an old status as a current fact.
 
 The confidence in a call is the probability that the starter outscores the best
 alternative: the player who would come into the lineup if the starter were taken out.
-Two players in the same game are linked by `SAME_GAME_LINK`.
+Two players in the same game are linked by `SAME_GAME_LINK`, or by a team defence's own links
+(`confidence.same_game_link`).
 
 A change to the lineup is about who starts: a player who comes in, the player who goes
 out, or both. A starter who stays in the lineup is never a change, whichever slot he ends
@@ -34,7 +35,12 @@ from datetime import datetime
 from enum import StrEnum
 from itertools import combinations
 
-from sportstools.lineup.confidence import SAME_GAME_LINK, chance_to_outscore, is_coin_flip
+from sportstools.lineup.confidence import (
+    SAME_GAME_LINK,
+    chance_to_outscore,
+    is_coin_flip,
+    same_game_link,
+)
 from sportstools.lineup.optimizer import Option, best_lineup
 from sportstools.projections.outlook import RULED_OUT, PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
@@ -501,7 +507,16 @@ def _chance(first: Candidate, second: Candidate) -> float:
         first.outlook.spread or 0.0,
         second.expected,
         second.outlook.spread or 0.0,
-        SAME_GAME_LINK if first.outlook.same_game(second.outlook) else 0.0,
+        _link(first.outlook, second.outlook),
+    )
+
+
+def _link(first: PlayerOutlook, second: PlayerOutlook) -> float:
+    """The link between two players' scores: none unless they play in the same game."""
+    if not first.same_game(second):
+        return 0.0
+    return same_game_link(
+        (first.position, first.team), (second.position, second.team), SAME_GAME_LINK
     )
 
 

@@ -13,7 +13,7 @@ from datetime import datetime
 
 from sportstools.lineup import alerts
 from sportstools.lineup.best_ball import RUNS as BEST_BALL_RUNS
-from sportstools.lineup.confidence import SAME_GAME_LINK
+from sportstools.lineup.confidence import DEFENCE_LINKS, FACING, SAME_GAME_LINK
 from sportstools.lineup.matchup import (
     MIN_GAIN,
     Basis,
@@ -167,10 +167,14 @@ _HOW = (
     "The chance to win treats each starter's score as the start/sit calls do: spread "
     "normally around his projection, and independent of the others except that two players "
     f"in one game, on either team, are linked by the same setting as those calls, which is "
-    f"{SAME_GAME_LINK:g}. A team's score is the sum of its starters'.",
+    f"{SAME_GAME_LINK:g}. A team defence has links of its own to the players in its game, the "
+    f"strongest {DEFENCE_LINKS[(FACING, 'QB')]:g} with the quarterback it faces. A team's score "
+    "is the sum of its starters'.",
     "A starter whose game is over counts at his points in Sleeper. One whose game is on counts "
     "at his points so far and the share of his projection for the time left, taking a game to "
-    "last three and a half hours from kickoff and to score at an even rate. A starter on a bye, "
+    "last three and a half hours from kickoff and to score at an even rate. A team defence's "
+    "points so far and its projection count by the time gone and the time left, since what its "
+    "points allowed score only falls as the game goes on. A starter on a bye, "
     "without an NFL team, ruled out or without a projection counts as 0. A questionable starter "
     "counts as if he plays, at his projection less the cut for being listed questionable.",
     "Your opponent's lineup counts as it is set now.",

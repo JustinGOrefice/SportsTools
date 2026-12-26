@@ -86,10 +86,16 @@ def test_a_position_every_player_of_starts_has_a_replacement_worth_nothing() -> 
 
 
 def test_slots_for_positions_without_projections_are_left_out() -> None:
-    levels = replacement_levels(["DEF", "IDP_FLEX", "K"], 2, {"K": [9, 8, 7]})
+    levels = replacement_levels(["DL", "IDP_FLEX", "K"], 2, {"K": [9, 8, 7]})
 
     assert set(levels) == {"K"}
     assert levels["K"].points == 7
+
+
+def test_a_team_defence_slot_is_valued() -> None:
+    levels = replacement_levels(["DEF", "IDP_FLEX"], 2, {"DEF": [9, 8, 7]})
+
+    assert levels == {"DEF": Replacement("DEF", 2, 7)}
 
 
 def test_a_position_with_a_slot_and_no_players_is_worth_nothing_to_replace() -> None:
@@ -238,9 +244,19 @@ def test_league_values_set_each_player_against_his_position() -> None:
     assert ranked == [("4", 14), ("1", 10), ("2", 5), ("5", 5), ("3", 0), ("6", 0)]
     assert values.weeks == (15,)
     assert values.teams == 2
-    # A team defence is not valued.
+    # A team defence is not valued in a league that starts none.
     assert values.get("7") is None
     assert values.get("4") is not None
+
+
+def test_a_league_that_starts_a_team_defence_values_one() -> None:
+    weeks = [week(outlook("7", "DEF", 10), outlook("8", "DEF", 7), outlook("9", "DEF", 4))]
+
+    values = league_values(["DEF"], 2, (15,), weeks)
+
+    ranked = [(value.player_id, value.value) for value in values.values]
+    assert ranked == [("7", 6), ("8", 3), ("9", 0)]
+    assert values.replacements["DEF"] == Replacement("DEF", starters=2, points=4)
 
 
 def test_league_values_set_the_replacement_level_from_the_weighted_points() -> None:

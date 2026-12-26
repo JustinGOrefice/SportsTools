@@ -15,7 +15,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from sportstools.projections.base import ProjectionSource
-from sportstools.projections.models import POSITIONS, Dataset, Schedule
+from sportstools.projections.models import PLAYER_POSITIONS, TEAM_DEFENCE, Dataset, Schedule
 from sportstools.sleeper.models import ScoringSettings
 
 # The upper edges of the projection-size groups, in fantasy points. The last group is open.
@@ -98,6 +98,14 @@ MODEL_SPREAD_SCALE = 0.99
 # seed. The owner chose on 2026-12-25 to keep 1.03 (ROADMAP.md, Phase 7).
 MODEL_FULL_POINT_SPREAD_SCALE = 1.03
 
+# A team defence's, whichever source projects the players: both hand team defences to the
+# same model (`defence.py`). Its misses fitted best with every spread 0.997 times the typical
+# miss (0.966 to 1.029) over the 2013 to 2019 seasons, which its settings were fitted on, and
+# 0.987 (0.959 to 1.017) over 2020 to 2026, under Sleeper's default team-defence scoring:
+# `scripts/defence_check.py`, run on 2026-12-26. Both ranges hold 1, so a defence's spread is
+# its typical miss.
+DEFENCE_SPREAD_SCALE = 1.0
+
 # What a catch scores at each end: a player whose catch scores half a point or less has
 # his source's own setting, one whose catch scores a full point or more its full-point
 # setting, and one in between a setting in proportion between the two. Neither the
@@ -115,14 +123,16 @@ def catch_scale(scale: float, full_point_scale: float, catch_points: float) -> f
 
 
 def spread_settings(source: ProjectionSource, scoring: ScoringSettings) -> dict[str, float]:
-    """The spread setting for each position with `source` under `scoring`, by what a catch
-    scores a player there."""
-    return {
+    """The spread setting for each position with `source` under `scoring`: for a player, by
+    what a catch scores him, and for a team defence its own."""
+    settings = {
         position: catch_scale(
             source.spread_scale, source.full_point_spread_scale, scoring.catch_points(position)
         )
-        for position in POSITIONS
+        for position in PLAYER_POSITIONS
     }
+    settings[TEAM_DEFENCE] = DEFENCE_SPREAD_SCALE
+    return settings
 
 
 @dataclass(frozen=True)
@@ -145,6 +155,9 @@ class SpreadModel:
     samples came from. `scales` gives a position its own setting in its place, which follows
     what a catch scores a player there (`spread_settings`). The projector passes both, and
     without them a spread is the typical miss itself.
+
+    A position with too little history of its own borrows the typical miss of every player
+    together. Team defences are left out of that, so they do not move the players' spreads.
     """
 
     def __init__(
@@ -162,8 +175,9 @@ class SpreadModel:
             miss = sample.actual - sample.projected
             by_group[(sample.position, self._bucket(sample.projected))].append(miss)
             by_position[sample.position].append(miss)
-            everything.append(miss)
-        self.samples = len(everything)
+            if sample.position in PLAYER_POSITIONS:
+                everything.append(miss)
+        self.samples = sum(len(misses) for misses in by_position.values())
         self._by_group = {
             key: _typical_miss(misses)
             for key, misses in by_group.items()
@@ -190,7 +204,7 @@ class SpreadModel:
         """How far projections like this one have missed, before `scale` widens it.
 
         A size group with too little history borrows from the nearest group of the same
-        position that has enough, then from the whole position, then from every position.
+        position that has enough, then from the whole position, then from every player.
         """
         bucket = self._bucket(projected)
         nearest_first = sorted(

@@ -59,7 +59,7 @@ from sportstools.backtest.scores import (
 from sportstools.config import load_settings
 from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.projections.model import FITTED_SEASONS
-from sportstools.projections.models import POSITIONS, Dataset
+from sportstools.projections.models import PLAYER_POSITIONS, Dataset
 from sportstools.projections.nflverse import ATTRIBUTION, SNAP_FIRST_SEASON, load_dataset
 from sportstools.projections.sources import (
     FULL_POINT_SPREAD_SCALES,
@@ -104,7 +104,7 @@ def replayed_setting(scoring: ScoringSettings) -> float:
     """
     settings = {
         catch_scale(SPREAD_SCALES[MODEL], FULL_POINT_SPREAD_SCALES[MODEL], scoring.catch_points(at))
-        for at in POSITIONS
+        for at in PLAYER_POSITIONS
     }
     if len(settings) != 1:
         raise SettingsDifferError(

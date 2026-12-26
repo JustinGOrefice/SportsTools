@@ -68,8 +68,8 @@ def _notes(places: Places) -> tuple[str, ...]:
         "Each league's own scoring, starting slots and number of teams go in. A week on a bye, "
         "or ruled out this week as out or doubtful, counts nothing. Injured reserve counts "
         "nothing until the first week a player may play again, and nothing in any week where "
-        "the weekly rosters do not show when he went on it. Team defences and individual "
-        "defenders are not valued.",
+        "the weekly rosters do not show when he went on it. A team defence has no age, so in a "
+        "dynasty league it counts this season only. Individual defenders are not valued.",
         estimates_note(places),
     )
 
@@ -98,7 +98,8 @@ THIS_SEASON_NOTE = (
 ENDED_HOW = (
     "The replacement player is the best one the league leaves out of its lineups when every "
     "team fills every starting slot. Each league's own scoring, starting slots and number of "
-    "teams go in. Team defences and individual defenders are not valued."
+    "teams go in. A team defence has no age, so it has no later seasons to count. Individual "
+    "defenders are not valued."
 )
 
 # How a player with no NFL team counts between seasons, where one does.

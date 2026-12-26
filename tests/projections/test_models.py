@@ -1,4 +1,4 @@
-from sportstools.projections.models import Dataset, Schedule
+from sportstools.projections.models import PLAYER_POSITIONS, POSITIONS, Dataset, Schedule
 from tests.fakes import game, log
 
 
@@ -54,3 +54,15 @@ def test_a_season_s_statistics_are_due_once_a_game_of_it_has_been_played() -> No
     found = [(one.has_statistics(2026), one.statistics_due(2026)) for one in (before, waiting, out)]
     assert found == [(False, False), (False, True), (True, False)]
     assert before.has_statistics(2025)
+
+
+def test_team_defences_are_followed_in_a_season_their_games_are_here_for() -> None:
+    logs = {
+        "KC": [log(1, "KC", "DAL", season=2025, sack=2.0)],
+        "101": [log(1, "KC", "DAL", pass_yd=250.0)],
+    }
+    found = Dataset(logs, {"KC": "DEF", "101": "QB"}, Schedule([]))
+
+    assert found.followed(2025) == frozenset(POSITIONS)
+    # nflverse's team statistics for 2026 are not here, so nothing says how a defence did.
+    assert found.followed(2026) == frozenset(PLAYER_POSITIONS)

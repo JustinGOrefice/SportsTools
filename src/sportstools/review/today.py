@@ -58,7 +58,7 @@ class Today:
     """What a league's players and rookie picks are worth today."""
 
     # Each valued player's worth and position, by Sleeper id. A player who is not valued,
-    # such as a team defence or a player with no projection, is not here.
+    # such as an individual defender or a player with no projection, is not here.
     worths: Mapping[str, Worth]
     positions: Mapping[str, str]
     # Whether the seasons after this one count: in a dynasty league, with no cap on them.

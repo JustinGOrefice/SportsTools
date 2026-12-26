@@ -26,6 +26,7 @@ from sportstools.backtest.report import (
 )
 from sportstools.backtest.scores import Band, GapCheck, Link, SpreadFit
 from sportstools.projections.sources import BASELINE, MODEL, SPREAD_SETTINGS
+from sportstools.projections.spread import BASELINE_SPREAD_SCALE
 from sportstools.sleeper.models import RosterSlots, ScoringSettings
 from tests.backtest.builders import call, graded
 
@@ -180,6 +181,17 @@ def test_the_setup_names_the_players_a_bonus_for_their_catches_gives_another_set
     assert replace(setup, source=BASELINE).other_scales() == []
 
 
+def test_the_setup_names_the_setting_of_a_team_defence_it_starts() -> None:
+    setup = replace(SETUP, slots=RosterSlots(("QB", "RB", "DEF"), bench=2))
+
+    assert setup.applied_scale == BASELINE_SPREAD_SCALE
+    assert setup.other_scales() == [("team defences", 1.0, "DEFENCE_SPREAD_SCALE")]
+    assert (
+        "these projections (BASELINE_SPREAD_SCALE), and 1.00 for team defences "
+        "(DEFENCE_SPREAD_SCALE).\n"
+    ) in render_text(report(setup))
+
+
 def test_render_text() -> None:
     text = render_text(report())
 
@@ -234,7 +246,7 @@ def test_render_text() -> None:
         "      100%\n"
     ) in text
     assert text.endswith(
-        "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
+        "Player and team statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
         "Player ids: DynastyProcess."
     )
     assert "Your own rosters are not used" in text
@@ -661,7 +673,7 @@ def test_render_text_and_html_show_the_matchups() -> None:
     assert "<td>All games</td>" in page
     for line in matchup_lines(found):
         assert f"  {line}" in text
-    assert "Kickers count, team defences do not" in text
+    assert "Kickers count, and team defences in a lineup that starts one" in text
     # The matchups come between the calls and the projections.
     assert (
         text.index("Start/sit calls")

@@ -15,7 +15,7 @@ from datetime import datetime
 from typing import Self
 
 from sportstools.lineup.playoffs import league_weeks
-from sportstools.projections.models import POSITIONS, Dataset
+from sportstools.projections.models import PLAYER_POSITIONS, POSITIONS, Dataset
 from sportstools.review.draft import (
     DraftSummary,
     GradedPick,
@@ -244,31 +244,31 @@ def drafter_of(pick: DraftPick) -> str:
 def board_pick(
     pick: DraftPick,
     teams: int,
-    players: Mapping[str, Player],
-    outcomes: Mapping[str, Outcome],
+    scored: LeagueResults,
     first_owner: int | None = None,
 ) -> Pick:
     """A pick as the grading reads it, with what the player went on to score.
 
     `first_owner` is the roster the pick's column of the draft board began with. Sleeper
     leaves a traded pick in that column, so a pick made there by another roster was
-    traded.
+    traded. A pick has what he scored only at a position whose statistics are here
+    (`LeagueResults.followed`).
     """
     traded = None not in (first_owner, pick.roster_id) and first_owner != pick.roster_id
-    listed = players.get(pick.player_id)
+    listed = scored.players.get(pick.player_id)
     name = listed.name if listed else pick.metadata.name or f"Unknown player {pick.player_id}"
     # His position when he was picked, which Sleeper keeps with the pick.
     position = pick.metadata.position or (listed.position if listed else None)
     outcome = None
-    if position in POSITIONS:
-        scored = outcomes.get(pick.player_id)
+    if position is not None and position in scored.followed:
+        found = scored.outcomes.get(pick.player_id)
         # A player the statistics follow who has none for these weeks did not play.
         outcome = Outcome(
             player_id=pick.player_id,
             name=name,
             position=position,
-            points=scored.points if scored else 0.0,
-            games=scored.games if scored else 0,
+            points=found.points if found else 0.0,
+            games=found.games if found else 0,
         )
     return Pick(
         pick_no=pick.pick_no,
@@ -306,6 +306,8 @@ class LeagueResults:
     # The players taken in any of the league's finished drafts. A player another draft
     # took was on a roster, or was kept for that draft, so he was on no other board.
     taken: Collection[str] = ()
+    # The positions whose statistics are here (`Dataset.followed`).
+    followed: Collection[str] = PLAYER_POSITIONS
 
 
 def held_players(roster: Roster) -> set[str]:
@@ -411,10 +413,7 @@ def review_draft(  # noqa: PLR0913 - the worth today is optional and named
     """
     carried_over = carries_rosters_over(league)
     teams = _teams(draft, league, picks)
-    board = [
-        board_pick(pick, teams, scored.players, scored.outcomes, draft.first_owner(pick.draft_slot))
-        for pick in picks
-    ]
+    board = [board_pick(pick, teams, scored, draft.first_owner(pick.draft_slot)) for pick in picks]
     drafted = {pick.player_id for pick in picks}
 
     def available(player_id: str) -> bool:
@@ -495,6 +494,7 @@ def review_team(  # noqa: PLR0913 - the worth today is optional and named
                 season_outcomes(since, league.scoring, players),
                 results.rookie_years,
                 taken,
+                results.dataset.followed(results.season),
             )
             # Only the call for one draft says which roster each column began with.
             board = client.draft(draft.draft_id)

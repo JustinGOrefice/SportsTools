@@ -25,7 +25,12 @@ from datetime import UTC, datetime
 
 from sportstools.backtest.models import GradedPlayer
 from sportstools.lineup.advice import Advice, advise
-from sportstools.lineup.confidence import SAME_GAME_LINK, chance_to_outscore, is_coin_flip
+from sportstools.lineup.confidence import (
+    SAME_GAME_LINK,
+    chance_to_outscore,
+    is_coin_flip,
+    same_game_link,
+)
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import build_lineup
 from sportstools.sleeper.models import EMPTY_SLOT, League, Matchup, Player, Roster
@@ -258,7 +263,11 @@ def _stated(start: PlayerOutlook, sit: PlayerOutlook) -> float | None:
     first, second = start.projection, sit.projection
     if first is None or second is None:
         return None
-    link = SAME_GAME_LINK if start.same_game(sit) else 0.0
+    link = (
+        same_game_link((start.position, start.team), (sit.position, sit.team), SAME_GAME_LINK)
+        if start.same_game(sit)
+        else 0.0
+    )
     return chance_to_outscore(first.mean, first.sd, second.mean, second.sd, link)
 
 

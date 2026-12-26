@@ -211,7 +211,8 @@ Every start/sit call carries a percentage, so it needs a definition that can be 
   The usage model has a second setting, 1.03, for a player whose catch scores a full point.
 - Two players in the same game are linked by a second setting, the correlation between
   their scores. The Phase 7 backtest measures it, and it is 0: their scores are
-  independent.
+  independent. A team defence has links of its own to the players in its game, measured
+  in Phase 7 (Team defences).
 - Both settings were checked under no points, half a point and a full point for each
   reception. One value of the link fits all three, as does the baseline's spread setting.
   The usage model's spread setting fits no points and half a point, but a full point fitted
@@ -336,7 +337,8 @@ What the baseline leaves out:
   player's role. The usage model of Phase 7 takes in snap counts, the opposing defence and,
   since 2026-12-17, the injury report
   ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)).
-- Team defences and individual defenders. None of the owner's leagues uses them.
+- Individual defenders. None of the owner's leagues uses them. Team defences have a model
+  of their own since 2026-12-26, which both sources use (Phase 7, Team defences).
 - Week 1, beyond what last season says of a player. nflverse has no statistics of a season
   until games are played, and before 2026-12-23 the missing file would have stopped every
   command that reads them. Now a 404 for the newest season's file means there are none yet,
@@ -476,8 +478,8 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   as out, doubtful, on injured reserve or suspended, is not started. A questionable
   player stays eligible at his projection cut by 11%, with a warning and the player to
   start if he sits.
-- A starter without a projection, such as a team defence, is left where the owner has
-  him. A bench player without one only fills a slot that would otherwise be empty.
+- A starter without a projection, such as an individual defender, is left where the owner
+  has him. A bench player without one only fills a slot that would otherwise be empty.
 
 What the lineup engine leaves out:
 
@@ -5657,6 +5659,84 @@ Left out of the injuries:
 - Who takes over in practice. The share goes by the chances each teammate already
   expects, so a backup who has not played yet gets none of it.
 
+#### Team defences
+
+Team defences were projected from 2026-12-26 (part of
+[#1](https://github.com/JustinGOrefice/SportsTools/issues/1), whose values needed them), by a
+model of their own in `projections/defence.py` that both sources hand them to. None of the
+owner's leagues for 2026 starts one; the leagues of 2021 to 2024 did.
+
+- **Data.** A defence's past games are built from nflverse's team statistics, read with
+  `load_team_stats` under the same CC BY 4.0 licence as its player statistics, and the
+  final scores in its schedules (`nflverse.defence_logs`). Sacks and punts forced are the
+  other team's sacks taken and punts. Points allowed leave out what the other team's
+  defence scored, on returns, safeties and two-point returns, but not its kick and punt
+  returns. A fumble counts as the defence's when the offence lost it on a play from
+  scrimmage and as its special teams' otherwise. nflverse counts a fumble recovered for a
+  touchdown the same whichever team recovered it, so no more of those count as the
+  defence's than it recovered of the other team's fumbles.
+- **Checked against Sleeper.** Over the owner's leagues of 2021 to 2024, read through the
+  documented matchups, the stat lines gave the points Sleeper scored a defence exactly in
+  1,319 of 1,368 games (96.4%), and 94% to 98% in each league. Of the rest, 25 were a point
+  out one way and 14 the other, 3 were 6 out, where the defence recovered fumbles of both
+  teams, and a few were 2 or 3 out. Yards allowed, the offence's passing and rushing yards
+  less what it lost to sacks, were not checked against a figure of Sleeper's own.
+- **Model.** Points allowed follow the betting line: the chance of each of Sleeper's ranges
+  is the share of past games, this season and last, in which an offence expected to score
+  about as many points left the defence in it, weighted by a normal kernel 2 points wide.
+  On 2013 to 2019 the defence's own record made that worse. Yards allowed follow the line
+  the same way, 3 points wide, moved by how many more yards than the league the defence
+  allowed and the offence gained, each pulled towards none by 32 games. Without a line
+  the points expected are the league's, moved by what the defence allowed and the offence
+  scored, pulled towards the league's by 8 and 4 games. Every other statistic is the
+  league's average times the defence's rate and the offence's rate of giving it up, each
+  pulled towards 1 by its group's games (8 and 4 for the frequent ones such as tackles, 64
+  and 16 for the pass rush, 128 and 64 for takeaways, 64 and 64 for special teams), with
+  all but the frequent ones times the points expected of the offence against the league's
+  average, to the power -0.5. Each game
+  counts 0.95 of the one after it, and last season's half.
+- **Fitted on 2013 to 2019** (119 weeks, 3,584 defences, Sleeper's default scoring for a
+  defence at half a point a catch): a typical miss of 6.39 points, against 6.61 for the
+  league's average and 6.70 for the defence's own recent average, as the baseline weighs a
+  player's games. The log loss of the points ranges was 1.634 against 1.695 for their
+  past share, and of the yards ranges 1.752 against 1.806.
+- **Checked once on 2020 to 2026** (122 weeks, 3,678 defences): a typical miss of 5.79,
+  against 6.04 and 6.12, and an average miss of 4.55 against 4.74 and 4.80. The points
+  ranges scored 1.623 against 1.695 and the yards ranges 1.713 against 1.776. 71.3% of
+  results were within one spread and 95.7% within two, and the spreads fitted best at
+  0.987 times their size (0.959 to 1.017 over a bootstrap of the weeks; 0.980 from week 4),
+  with a bias of -0.21. On 2013 to 2019 the fit was 0.997 (0.966 to 1.029). Both ranges
+  hold 1, so `DEFENCE_SPREAD_SCALE` is 1 for both sources. `scripts/defence_check.py`
+  reruns the check.
+- **Links in a game.** A defence's miss runs against the offence it faces. Over 2013 to
+  2019, with each team's likely starters, its link was -0.38 with the quarterback it faced,
+  -0.31 with that team's kicker, -0.21 with the other defence, -0.16 with its backs and
+  -0.10 with its receivers and tight end, and +0.19 with its own kicker; with its own
+  quarterback, backs, receivers and tight end it was between -0.08 and +0.05, each within
+  about 0.03 over a bootstrap of the weeks. On 2020 to 2026 every one came out within 0.03
+  of that. `DEFENCE_LINKS` holds them, and the chance to win, the playoff odds and a call
+  between two defences of one game use them. Two players are still linked by
+  `SAME_GAME_LINK`, 0, as Other features, item 2, records.
+- **Unchanged.** No quarterback, back, receiver, tight end or kicker projection, spread or
+  average moved, checked on weeks 1 and 9 of 2025 and weeks 3 and 16 of 2026 with both
+  sources. A week takes 0.1 to 0.5 seconds longer to project.
+- **Elsewhere.** A defence in a lineup counts in the start/sit calls, the chance to win,
+  the waiver targets, the values and the trade analyzer, and the reviews grade one on its
+  team's games once nflverse's team statistics are read; without them none is projected
+  or graded. A defence whose game is on counts at its points so far and its projection, by
+  the time gone and the time left, since what its points allowed so far score only falls.
+  The backtest grades defences only for a lineup that starts one. A defence has no age, so
+  in a dynasty league its value counts this season only.
+
+Left out of team defences:
+
+- Three-and-outs, fourth-down stops and special-teams tackles, which nflverse's team
+  statistics do not count, and return touchdowns of 50 yards or more, which they do not
+  split out. Kick and punt return touchdowns count together as `def_st_td`.
+- The links between teams in a league that cuts the lowest score, and in best-ball
+  leagues' draws, as for two players.
+- Individual defenders, which come next.
+
 ### Performance review
 
 The owner asked on 2026-12-10 for a look back at their own decisions, which
@@ -5687,9 +5767,9 @@ for the first kind:
   from the calls. The replay only knows afterwards that he did not play.
 - A starter on a bye is sat as well, and counted on a line of his own, because the
   schedule says so before the week and the tool never starts a player on a bye. His team
-  that week is the one he last played for. A team defence, and anyone else the
-  statistics do not follow, is placed by the team Sleeper lists, as the weekly commands
-  place him.
+  that week is the one he last played for. An individual defender, and anyone else the
+  statistics do not follow, such as a team defence when nflverse's team statistics could not
+  be read, is placed by the team Sleeper lists, as the weekly commands place him.
 - The record is given as played, and with the tool's lineups and the best lineups
   against the same opponents' scores.
 - A week of the league's playoffs without a game is left out, and so is a best-ball
@@ -5764,7 +5844,8 @@ Left out of the review of the draft:
   that changed hands against each other.
 - Who was managing a team. A pick counts for the team it was made for, whoever entered
   it, so the picks of a manager the owner took over from count as the owner's.
-- Team defences and individual defenders, which the statistics do not follow.
+- Individual defenders, which the statistics do not follow. Team defences are graded on
+  their team's games since 2026-12-26.
 
 It was run against the owner's leagues on 2026-12-11: two snake drafts and a dynasty
 league's rookie draft. No result of that run is recorded here either.
@@ -5807,8 +5888,8 @@ Left out of the review of the trades:
 - A value for a player beyond this season in a keeper league, which the values leave out
   too. A dynasty league's later seasons and picks still to be used count in the worth today
   since 2026-12-24.
-- Team defences and individual defenders, which have no statistics here and so count
-  only in the lineup.
+- Individual defenders, which have no statistics here and so count only in the lineup.
+  Team defences count their team's games since 2026-12-26.
 
 It was run against the owner's leagues later the same day, with the review of the waiver
 moves. What that showed is below.
@@ -5945,8 +6026,8 @@ Worth today in the reviews was built on 2026-12-24
 - **What a player is worth today** is his value from `values/`: over a replacement player for
   the rest of this season, and in a dynasty league for the seasons after it too. Once a dynasty
   league's season is over, only the seasons after it count, as in the values. A player with no
-  value, such as one with no projection or a team defence, is shown without one and counts for
-  nothing.
+  value, such as one with no projection or at a position the league does not start, is shown
+  without one and counts for nothing.
 - **Draft day.** In a dynasty league's rookie draft, a draft its rosters carried into with ten
   rounds or fewer, a pick is worth what `values/rookies.py` says rookies taken with its number
   go on to add. In any other draft the draft order gives it: the Nth player taken at a position
@@ -6337,7 +6418,8 @@ Still to do:
   some regression to the mean. Fitting each season ahead from now instead overshot the top
   half of the starters on 2016-2020 (134.5 projected against 114.0), so the step is carried
   from season to season.
-- Team defences and individual defenders, which have no projections.
+- Individual defenders, which have no projections. Team defences are valued since
+  2026-12-26, this season only, since they have no age.
 
 ## Suggested order against the calendar
 
@@ -6385,8 +6467,9 @@ is built:
   the projections is left: the closing-price watch went to the server on 2026-12-21, and
   the lineup alerts, the weekly digest and the player list's daily fetch were built for it
   the same day. What is left of the player values of
-  [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) includes values for team
-  defences and individual defenders, which need projections first. Week 1 of 2027
+  [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) includes values for individual
+  defenders, which need projections first. Team defences were projected and valued on
+  2026-12-26 (Phase 7, Team defences). Week 1 of 2027
   ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) has been tried only on a
   made-up schedule, so it is to be tried again once the NFL's is out. Its betting lines, which
   the owner chose on 2026-12-21, are shelved: on 2026-12-24 the owner chose no paid plan of
@@ -6483,7 +6566,8 @@ rough order of value for the effort:
      clock, taking a game to last three and a half hours and to score at an even rate,
      with the variance cut by the same share. That is rough, and the report says so.
    - A starter on a bye, without a team, ruled out or without a projection counts as 0.
-     Team defences have no projection, on either team, so the report names them.
+     Team defences had no projection until 2026-12-26, so the report named them; now it
+     names a starter without one, such as an individual defender.
    - For each bench player, starting him in place of the starter `start-sit` would take
      out is checked, and a swap that raises the chance to win by half a percentage point
      or more (`MIN_GAIN`) is listed as a riskier or a steadier choice. With spreads that
@@ -7003,7 +7087,7 @@ No source found is free, documented and at the statistic level all at once.
 
 | Source | Free | Documented | Weekly projections at the statistic level | Terms |
 |--------|------|------------|-------------------------------------------|-------|
-| nflverse player statistics, snap counts, schedules, weekly rosters and injuries, through `nflreadpy` | Yes | Yes | No. These are results, not projections | CC BY 4.0, which asks for attribution |
+| nflverse player and team statistics, snap counts, schedules, weekly rosters and injuries, through `nflreadpy` | Yes | Yes | No. These are results, not projections | CC BY 4.0, which asks for attribution |
 | nflverse `load_ff_rankings` (FantasyPros consensus rankings) | Yes | Partly | No. A rank and one points figure whose scoring is not documented | Unclear. The data is collected from FantasyPros, whose site terms allow "a single copy made for personal use only" |
 | nflverse `load_ff_opportunity` | Yes | Yes | No. Expected points for games already played | CC BY-SA 4.0 |
 | Sleeper's projections endpoint | Yes | No | Yes | Ruled out above |

@@ -29,6 +29,7 @@ from tests.new_season import (
     SEASON,
     SNAPS,
     STATS,
+    TEAM_STATS,
     Failure,
     NflverseServer,
     frame,
@@ -37,13 +38,14 @@ from tests.new_season import (
     opener_stats,
     opening_night_rows,
     schedule_rows,
+    team_rows,
 )
 
 LOADERS = ("load_snap_counts", "load_injuries", "load_rosters_weekly")
 NO_NETWORK = requests.exceptions.ConnectionError("Failed to resolve 'github.com'")
 UNREADABLE = b"not a parquet file"
 NEW_FILES = tuple(name.format(SEASON) for name in (SNAPS, INJURIES, ROSTERS))
-KEY = f"nflverse-dataset:5:{LAST},{SEASON}"
+KEY = f"nflverse-dataset:6:{LAST},{SEASON}"
 # What is said, to the log alone, of a season with nothing to read yet.
 NONE_YET = [
     ("INFO", f"nflverse has no {name} for {SEASON} yet")
@@ -92,15 +94,42 @@ def test_a_season_with_no_statistics_yet_has_its_schedule_and_the_season_before(
     assert {log.season for log in logs} == {LAST}
     assert len(dataset.logs["101"]) == 14
     # Last season's snap counts and injury reports are kept, though the new season has none.
-    assert {log.snap_share for log in logs} == {0.8}
+    # A team defence's games have no snap share.
+    played = [
+        log
+        for player, games in dataset.logs.items()
+        if dataset.positions[player] != "DEF"
+        for log in games
+    ]
+    assert {log.snap_share for log in played} == {0.8}
     assert dataset.absences == {(LAST, 15): frozenset({"102"})}
     # The rosters are read for the new season alone, and it has none.
     assert dataset.reserve == {}
     games = [game for game in dataset.schedule.games if game.season == SEASON]
     assert len(games) == 17 * 4
     assert not any(game.played for game in games)
+    # The team defences have last season's games too, and the new season's team statistics
+    # are not asked for while its players have none.
+    assert len(dataset.logs["KC"]) == 17
+    assert TEAM_STATS.format(SEASON) not in nflverse.asked
     # Nothing has failed, so nothing is warned about.
     assert [(record.levelname, record.message) for record in caplog.records] == NONE_YET
+
+
+def test_team_statistics_out_before_the_players_do_not_start_the_season(
+    nflverse: NflverseServer, tmp_path: Path
+) -> None:
+    nflverse.files[SCHEDULE] = frame(opening_night_rows())
+    nflverse.files[TEAM_STATS.format(SEASON)] = frame(team_rows(SEASON))
+    cache = MemoryCache()
+
+    dataset = load(tmp_path, cache)
+
+    # Its defences would have had games before any player, and the season would have seemed
+    # to start, so the dataset would have been kept without the players' statistics.
+    assert not dataset.has_statistics(SEASON)
+    assert dataset_max_age(dataset, SEASON) == DUE_MAX_AGE
+    assert cache.get(KEY, 60) is None
 
 
 @pytest.mark.parametrize("played", [1, 4], ids=["one game", "every game"])
@@ -175,7 +204,7 @@ def test_the_season_s_other_files_are_warned_about_once_its_statistics_are_out(
 
     assert [record.message.split(", so ")[0] for record in caplog.records] == [
         f"Could not load nflverse's {name} for {SEASON}"
-        for name in ("snap counts", "injury reports", "weekly rosters")
+        for name in ("snap counts", "injury reports", "weekly rosters", "team statistics")
     ]
 
 

@@ -10,11 +10,11 @@ played for. The betting lines are the ones nflverse holds now, which are closing
 """
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 
 from sportstools.backtest.models import GradedPlayer, WeekReplay
 from sportstools.projections.base import ProjectionSource
-from sportstools.projections.models import Dataset, GameLog, Schedule
+from sportstools.projections.models import PLAYER_POSITIONS, Dataset, GameLog, Schedule
 from sportstools.projections.outlook import Projector
 from sportstools.projections.scoring import score
 from sportstools.sleeper.models import ScoringSettings
@@ -65,15 +65,18 @@ def _results(dataset: Dataset, season: int) -> dict[int, dict[str, GameLog]]:
     return results
 
 
-def replay_season(
+def replay_season(  # noqa: PLR0913 - every option after `scoring` is named
     dataset: Dataset,
     season: int,
     scoring: ScoringSettings,
     *,
     first_week: int = 1,
     source: SourceFactory | None = None,
+    positions: Collection[str] = PLAYER_POSITIONS,
 ) -> list[WeekReplay]:
-    """Each finished week of a season as the tool would have projected it under `scoring`."""
+    """Each finished week of a season as the tool would have projected it under `scoring`,
+    for the players at `positions`: unless others are named, every player's but no team
+    defence's."""
     window = season_window(dataset, season)
     projector = Projector(window, source=source(window) if source else None)
     results = _results(window, season)
@@ -86,7 +89,7 @@ def replay_season(
         players = []
         for player_id, log in sorted(played.items()):
             projection = projections.get(player_id)
-            if projection is None:
+            if projection is None or projection.position not in positions:
                 continue  # nothing to go on, such as a player's first game in two seasons
             scored = score(projection, scoring, spreads)
             players.append(
@@ -107,17 +110,20 @@ def replay_season(
     return weeks
 
 
-def replay(
+def replay(  # noqa: PLR0913 - every option after `scoring` is named
     dataset: Dataset,
     seasons: Iterable[int],
     scoring: ScoringSettings,
     *,
     first_week: int = 1,
     source: SourceFactory | None = None,
+    positions: Collection[str] = PLAYER_POSITIONS,
 ) -> list[WeekReplay]:
-    """The finished weeks of each season, oldest first."""
+    """The finished weeks of each season, oldest first, for the players at `positions`."""
     return [
         week
         for season in sorted(set(seasons))
-        for week in replay_season(dataset, season, scoring, first_week=first_week, source=source)
+        for week in replay_season(
+            dataset, season, scoring, first_week=first_week, source=source, positions=positions
+        )
     ]

@@ -22,11 +22,14 @@ from sportstools.projections.nflverse import (
     SCHEDULE_FALLBACK_MAX_AGE,
     SNAP_COLUMNS,
     STAT_FRAME_COLUMNS,
+    TEAM_COLUMNS,
     NflverseError,
     absences,
     build_dataset,
     dataset_from_json,
     dataset_to_json,
+    defence_line,
+    defence_logs,
     game,
     kickoff,
     load_dataset,
@@ -97,8 +100,21 @@ def schedule_row(week: int, **fields: Any) -> dict[str, Any]:
         "home_team": "KC",
         "away_team": "DAL",
         "home_score": 27,
+        "away_score": 20,
         "spread_line": 3.0,
         "total_line": 45.0,
+    }
+    return row | fields
+
+
+def team_row(team: str, opponent: str, week: int, **fields: Any) -> dict[str, Any]:
+    """A team's row of nflverse's team statistics, with every column the loader reads."""
+    row = dict.fromkeys(TEAM_COLUMNS, 0) | {
+        "season": 2026,
+        "week": week,
+        "season_type": "REG",
+        "team": team,
+        "opponent_team": opponent,
     }
     return row | fields
 
@@ -255,6 +271,115 @@ def test_a_game_without_betting_lines() -> None:
 
     assert (match.home_implied, match.away_implied) == (None, None)
     assert match.played
+
+
+def test_a_defence_s_line_counts_what_it_did_and_what_it_held_the_other_team_to() -> None:
+    row = team_row(
+        "KC",
+        "DAL",
+        1,
+        def_interceptions=2,
+        def_interception_yards=35,
+        def_tackles_solo=40,
+        def_tackle_assists=12,
+        def_punt_blocks=1,
+        def_tds=1,
+        fumble_recovery_opp=1,
+    )
+    faced = team_row(
+        "DAL",
+        "KC",
+        1,
+        sacks_suffered=3,
+        sack_yards_lost=21,
+        pt_att=5,
+        passing_yards=230,
+        rushing_yards=90,
+        rushing_fumbles=1,
+        rushing_fumbles_lost=1,
+        fumbles_forced_by_opp=1,
+    )
+
+    assert defence_line(row, faced, 20.0) == {
+        "int": 2.0,
+        "int_ret_yd": 35.0,
+        "tkl_solo": 40.0,
+        "tkl_ast": 12.0,
+        "tkl": 52.0,
+        "blk_kick": 1.0,
+        "def_td": 1.0,
+        # The sacks and punts are the other team's.
+        "sack": 3.0,
+        "sack_yd": 21.0,
+        "def_forced_punts": 5.0,
+        "fum_rec": 1.0,
+        "ff": 1.0,
+        "pts_allow": 20.0,
+        "pts_allow_14_20": 1.0,
+        # Its passing and rushing yards, less what it lost to sacks.
+        "yds_allow": 299.0,
+        "yds_allow_200_299": 1.0,
+    }
+
+
+def test_fumbles_beyond_the_offence_s_own_are_the_special_teams() -> None:
+    # Two fumbles forced and recovered, and the other team lost one on a play from scrimmage:
+    # the other came on a kick or a punt.
+    row = team_row("KC", "DAL", 1, fumble_recovery_opp=2)
+    faced = team_row(
+        "DAL", "KC", 1, rushing_fumbles=1, rushing_fumbles_lost=1, fumbles_forced_by_opp=2
+    )
+
+    line = defence_line(row, faced, 20.0)
+
+    assert (line["fum_rec"], line["def_st_fum_rec"]) == (1.0, 1.0)
+    assert (line["ff"], line["def_st_ff"]) == (1.0, 1.0)
+
+
+def test_a_fumble_its_offence_recovered_for_a_touchdown_is_no_return() -> None:
+    own = team_row("KC", "DAL", 1, fumble_recovery_tds=1)
+    returned = team_row("KC", "DAL", 1, fumble_recovery_tds=1, fumble_recovery_opp=1)
+    faced = team_row("DAL", "KC", 1)
+
+    assert "def_td" not in defence_line(own, faced, 20.0)
+    assert defence_line(returned, faced, 20.0)["def_td"] == 1.0
+
+
+def test_points_allowed_leave_out_what_the_other_team_s_defence_scored() -> None:
+    # Of the other team's 30 points, a return touchdown and a safety were its defence's. Its
+    # kick return touchdown counts against this defence.
+    faced = team_row("DAL", "KC", 1, def_tds=1, def_safeties=1, special_teams_tds=1)
+
+    line = defence_line(team_row("KC", "DAL", 1), faced, 30.0)
+
+    assert (line["pts_allow"], line["pts_allow_21_27"]) == (22.0, 1.0)
+
+
+def test_each_defence_s_games_need_a_final_score_and_the_other_team_s_row() -> None:
+    schedule = [
+        schedule_row(1, home_team="LA", away_team="DAL", home_score=27, away_score=20),
+        schedule_row(2, home_team="DAL", away_team="LA", home_score=None, away_score=None),
+        schedule_row(3, home_team="LA", away_team="DAL"),
+        schedule_row(4, game_type="WC", home_team="LA", away_team="DAL"),
+    ]
+    teams = [
+        team_row("LA", "DAL", 1),
+        team_row("DAL", "LA", 1),
+        team_row("LA", "DAL", 2),
+        team_row("DAL", "LA", 2),
+        # Week 3 has only one team's row.
+        team_row("LA", "DAL", 3),
+        team_row("LA", "DAL", 4, season_type="POST"),
+        team_row("DAL", "LA", 4, season_type="POST"),
+    ]
+
+    logs = defence_logs(teams, schedule)
+
+    assert set(logs) == {"LAR", "DAL"}
+    (rams,) = logs["LAR"]
+    assert (rams.week, rams.team, rams.opponent) == (1, "LAR", "DAL")
+    assert rams.stats["pts_allow"] == 20.0
+    assert [log.stats["pts_allow"] for log in logs["DAL"]] == [27.0]
 
 
 def test_build_dataset_keys_game_logs_by_sleeper_id() -> None:
@@ -452,6 +577,7 @@ class FakeNflverse:
         self.snap_failure: Exception | None = None
         self.injury_failure: Exception | None = None
         self.roster_failure: Exception | None = None
+        self.team_failure: Exception | None = None
         # The injury report's lines, as nflverse publishes them up to 2024, with a date.
         self.injuries: list[dict[str, Any]] = [
             injury_row("00-0000002", 2, "Out", report_primary_injury="Knee")
@@ -465,6 +591,7 @@ class FakeNflverse:
             load_players=self.load_players,
             load_injuries=self.load_injuries,
             load_rosters_weekly=self.load_rosters_weekly,
+            load_team_stats=self.load_team_stats,
         )
         config.__dict__.update(update_config=self.config.update)
         monkeypatch.setitem(sys.modules, "nflreadpy", package)
@@ -519,6 +646,17 @@ class FakeNflverse:
             raise failure
         return FakeFrame([roster_row("00-0000003", 1, jersey_number=88)])
 
+    def load_team_stats(self, seasons: list[int]) -> FakeFrame:
+        self.calls.append(("teams", seasons))
+        failure = self.failure or self.team_failure
+        if failure:
+            raise failure
+        rows = [
+            team_row("KC", "DAL", 1, def_sacks=9, sacks_suffered=2, ignored_column=1),
+            team_row("DAL", "KC", 1, def_sacks=2, sacks_suffered=3, def_interceptions=1),
+        ]
+        return FakeFrame([row for row in rows if row["season"] in seasons])
+
 
 def test_load_dataset_downloads_and_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     nflverse = FakeNflverse(monkeypatch)
@@ -537,6 +675,8 @@ def test_load_dataset_downloads_and_caches(tmp_path: Path, monkeypatch: pytest.M
         ("injuries", [2025]),
         ("injuries", [2026]),
         ("rosters", [2026]),
+        ("teams", [2025]),
+        ("teams", [2026]),
     ]
     # nflreadpy keeps its downloads in the user's cache directory, not in memory.
     assert nflverse.config == {"cache_mode": "filesystem", "cache_dir": tmp_path / "nflverse"}
@@ -547,11 +687,21 @@ def test_load_dataset_downloads_and_caches(tmp_path: Path, monkeypatch: pytest.M
     assert dataset.logs["102"][0].snap_share is None
     assert dataset.absences == {(2026, 2): frozenset({"102"})}
     assert dataset.reserve == {"103": Placement(2026, 1)}
+    # Each team defence has its game, with what it allowed and what the other team gave up.
+    assert dataset.positions["KC"] == dataset.positions["DAL"] == "DEF"
+    assert dataset.logs["KC"][0].stats == {
+        "sack": 3.0,
+        "pts_allow": 20.0,
+        "pts_allow_14_20": 1.0,
+        "yds_allow_0_100": 1.0,
+    }
+    assert dataset.logs["DAL"][0].stats["int"] == 1.0
+    assert dataset.logs["DAL"][0].stats["pts_allow_21_27"] == 1.0
 
     again = load_dataset([2025, 2026], tmp_path / "nflverse", cache)
 
     assert same(again, dataset)
-    assert len(nflverse.calls) == 9
+    assert len(nflverse.calls) == 11
 
 
 @pytest.mark.parametrize("failure", FAILURES)
@@ -612,14 +762,14 @@ def test_a_download_that_fails_is_reported_and_not_cached(
     with pytest.raises(NflverseError, match=f"Could not load the nflverse data: {failure}"):
         load_dataset([2025, 2026], tmp_path, cache)
 
-    assert cache.get("nflverse-dataset:5:2025,2026", 60) is None
+    assert cache.get("nflverse-dataset:6:2025,2026", 60) is None
 
 
 def test_a_cached_dataset_is_read_without_loading_nflreadpy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cache = MemoryCache()
-    cache.set("nflverse-dataset:5:2025,2026", dataset_to_json(standard_dataset()))
+    cache.set("nflverse-dataset:6:2025,2026", dataset_to_json(standard_dataset()))
     # Importing a module whose entry is None fails, so this proves it is not imported.
     monkeypatch.setitem(sys.modules, "nflreadpy", None)
 
@@ -664,7 +814,7 @@ def test_a_dataset_cached_before_snap_shares_is_not_read(
 
     dataset = load_dataset([2025, 2026], tmp_path, cache)
 
-    assert len(nflverse.calls) == 9
+    assert len(nflverse.calls) == 11
     assert dataset.logs["101"][0].snap_share == 1.0
 
 
@@ -679,7 +829,7 @@ def test_a_dataset_cached_before_absences_is_not_read(
 
     dataset = load_dataset([2025, 2026], tmp_path, cache)
 
-    assert len(nflverse.calls) == 9
+    assert len(nflverse.calls) == 11
     assert dataset.absences == {(2026, 2): frozenset({"102"})}
     assert dataset_from_json(older) is None
 
@@ -801,7 +951,7 @@ def test_a_dataset_cached_before_injured_reserve_is_not_read(
 
     dataset = load_dataset([2025, 2026], tmp_path, cache)
 
-    assert len(nflverse.calls) == 9
+    assert len(nflverse.calls) == 11
     assert dataset.reserve == {"103": Placement(2026, 1)}
     assert dataset_from_json(older) is None
 
@@ -816,7 +966,41 @@ def test_a_dataset_cached_before_the_moved_teams_were_renamed_is_not_read(
 
     load_dataset([2025, 2026], tmp_path, cache)
 
-    assert len(nflverse.calls) == 9
+    assert len(nflverse.calls) == 11
+
+
+def test_a_dataset_cached_before_the_team_defences_is_not_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    cache = MemoryCache()
+    # The same shape, but without a game for any team defence.
+    cache.set("nflverse-dataset:5:2025,2026", dataset_to_json(standard_dataset()))
+
+    dataset = load_dataset([2025, 2026], tmp_path, cache)
+
+    assert len(nflverse.calls) == 11
+    assert dataset.positions["KC"] == "DEF"
+
+
+@pytest.mark.parametrize("failure", FAILURES)
+def test_the_projections_load_without_team_statistics_when_those_fail(
+    failure: Exception,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    nflverse.team_failure = failure
+
+    dataset = load_dataset([2025, 2026], tmp_path, MemoryCache())
+
+    assert dataset.logs["101"][0].stats == {"pass_yd": 240.0}
+    assert "KC" not in dataset.logs
+    assert (
+        f"Could not load nflverse's team statistics for 2026, so they are left out: {failure}"
+        in caplog.text
+    )
 
 
 @pytest.mark.parametrize("failure", FAILURES)

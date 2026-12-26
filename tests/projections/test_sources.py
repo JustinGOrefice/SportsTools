@@ -1,6 +1,7 @@
 import pytest
 
 from sportstools.projections.baseline import Baseline
+from sportstools.projections.defence import DefenceModel
 from sportstools.projections.model import UsageModel
 from sportstools.projections.sources import (
     BASELINE,
@@ -16,7 +17,24 @@ from sportstools.projections.sources import (
     build_source,
     source_factory,
 )
-from tests.fakes import standard_dataset
+from tests.fakes import standard_dataset, with_defences
+
+
+@pytest.mark.parametrize("name", SOURCES)
+def test_each_source_hands_team_defences_to_the_defence_model(name: str) -> None:
+    plain = standard_dataset()
+    dataset = with_defences(plain)
+
+    projections = build_source(name, dataset).project_week(2026, 15)
+
+    defences = {key: found for key, found in projections.items() if found.position == "DEF"}
+    assert defences
+    assert defences == DefenceModel(dataset).project_week(2026, 15)
+    # The players are projected as they were without the defences.
+    players = {key: found for key, found in projections.items() if found.position != "DEF"}
+    assert players == build_source(name, plain).project_week(2026, 15)
+    averages = build_source(name, dataset).project_average(2026, 15)
+    assert {found.position for found in averages.values()} >= {"DEF", "WR"}
 
 
 def test_the_usage_model_is_the_default() -> None:

@@ -2,7 +2,8 @@
 
 Each starter's score is treated as the start/sit calls treat it: normal around his
 projected points, with the projection's spread as the standard deviation, and linked to a
-player in the same game, on either team, by `SAME_GAME_LINK`. A team's score is the sum of
+player in the same game, on either team, by `SAME_GAME_LINK`, or for a team defence by its
+own links (`confidence.same_game_link`). A team's score is the sum of
 its starters' scores, so the gap between the two teams' scores is normal as well, and the
 chance to win is the chance that the gap is above zero. Under these assumptions the figure
 is exact, so nothing is simulated.
@@ -13,10 +14,14 @@ What each starter counts for:
 - A starter whose game is on counts at his points so far, plus the share of his projection
   for the time left on the clock, with the spread shrunk to match: a game is taken to last
   `GAME_LENGTH`, and to score at an even rate. That is rough, and the report says so.
+- A team defence whose game is on counts at its points so far and its projection, each
+  weighted by its share of the game, the time gone and the time left. Its points so far
+  hold what the points allowed so far score, which only fall as the game goes on, so
+  adding its projection to them would count those twice.
 - A starter on a bye, without an NFL team, or listed as out, doubtful, on injured reserve
   or suspended counts for nothing, as in the start/sit calls.
-- A starter without a projection, such as a team defence, counts for nothing, and the
-  report says so.
+- A starter without a projection, such as an individual defender, counts for nothing, and
+  the report says so.
 - A questionable starter counts at his projection less the cut for being listed
   questionable, as in the start/sit calls.
 
@@ -42,7 +47,8 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 
 from sportstools.lineup.advice import Advice, Change, is_ruled_out
-from sportstools.lineup.confidence import SAME_GAME_LINK, chance_to_outscore
+from sportstools.lineup.confidence import SAME_GAME_LINK, chance_to_outscore, same_game_link
+from sportstools.projections.models import TEAM_DEFENCE
 from sportstools.projections.outlook import PlayerOutlook
 
 # A swap from the recommended lineup is listed when it raises the chance to win by at least
@@ -260,7 +266,10 @@ def _kicked_off(slot: str, player: PlayerOutlook, elapsed: timedelta, so_far: fl
         return Entry(slot, player, Basis.LIVE, so_far, so_far=so_far)
     # Scoring at an even rate, the share still to come has that share of the projection and,
     # as a sum of independent parts, that share of its variance.
-    points = so_far + left * projection.mean
+    if player.position == TEAM_DEFENCE:
+        points = (1.0 - left) * so_far + left * projection.mean
+    else:
+        points = so_far + left * projection.mean
     return Entry(slot, player, Basis.LIVE, points, math.sqrt(left) * projection.sd, so_far)
 
 
@@ -286,12 +295,15 @@ def side(
 
 
 def _covariance(first: Entry, second: Entry, link: float) -> float:
-    """How far two starters' scores move together. Each must be a different player."""
-    if not first.spread or not second.spread or first.player is None or second.player is None:
+    """How far two starters' scores move together, with `link` for two players in one game.
+    Each must be a different player."""
+    one, other = first.player, second.player
+    if not first.spread or not second.spread or one is None or other is None:
         return 0.0
-    if not first.player.same_game(second.player):
+    if not one.same_game(other):
         return 0.0
-    return link * first.spread * second.spread
+    linked = same_game_link((one.position, one.team), (other.position, other.team), link)
+    return linked * first.spread * second.spread
 
 
 def _variance(entries: Sequence[Entry], link: float = SAME_GAME_LINK) -> float:

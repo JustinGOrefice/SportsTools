@@ -30,9 +30,9 @@ from sportstools.backtest.models import (
     WeekReplay,
 )
 from sportstools.lineup.advice import Advice, advise
-from sportstools.lineup.confidence import EVEN, SAME_GAME_LINK, combined_spread
+from sportstools.lineup.confidence import EVEN, SAME_GAME_LINK, combined_spread, same_game_link
 from sportstools.lineup.matchup import Basis, Entry, Side, gap, win_chance
-from sportstools.projections.models import POSITIONS
+from sportstools.projections.models import PLAYER_POSITIONS, POSITIONS, TEAM_DEFENCE
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.sleeper.models import RosterSlots
@@ -55,10 +55,20 @@ _NOW = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 def playable_slots(slots: RosterSlots) -> tuple[str, ...]:
-    """The starting slots a projected position can fill, which leaves out team defences."""
+    """The starting slots a projected position can fill, which leaves out individual
+    defenders."""
     return tuple(
         slot for slot in slots.starting if RosterSlots.eligible_positions(slot) & set(POSITIONS)
     )
+
+
+def graded_positions(slots: RosterSlots) -> frozenset[str]:
+    """The positions a backtest grades for a lineup: every player's, and team defences when
+    the lineup starts one. A league that starts none has no use for their projections."""
+    started = {
+        position for slot in slots.starting for position in RosterSlots.eligible_positions(slot)
+    }
+    return frozenset(PLAYER_POSITIONS) | (started & {TEAM_DEFENCE})
 
 
 def _flex_position(eligible: frozenset[str], counts: dict[str, int]) -> str:
@@ -176,7 +186,15 @@ def _calls(roster: Sequence[GradedPlayer], advice: Advice) -> list[GradedCall]:
                 confidence=call.confidence,
                 gap=starter.projected - other.projected,
                 spread=combined_spread(
-                    starter.spread, other.spread, SAME_GAME_LINK if same_game else 0.0
+                    starter.spread,
+                    other.spread,
+                    same_game_link(
+                        (starter.position, starter.team),
+                        (other.position, other.team),
+                        SAME_GAME_LINK,
+                    )
+                    if same_game
+                    else 0.0,
                 ),
                 outcome=_outcome(starter.actual, other.actual),
                 same_game=same_game,

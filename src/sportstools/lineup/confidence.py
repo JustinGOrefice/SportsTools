@@ -3,12 +3,16 @@
 Each player's score is treated as a normal distribution around his projected points, with
 the projection's spread as its standard deviation. The scores of two players in different
 games are independent, and those of two players in the same game are linked by
-`SAME_GAME_LINK`, which is zero. This is version 1 of the definition in ROADMAP.md. The
+`SAME_GAME_LINK`, which is zero, or by one of `DEFENCE_LINKS` when one of them is a team
+defence (`same_game_link`). This is version 1 of the definition in ROADMAP.md. The
 backtest of Phase 7 measures the figures' calibration on past seasons, with made-up leagues
 and only the players who went on to play.
 """
 
 import math
+from collections.abc import Mapping
+
+from sportstools.projections.models import TEAM_DEFENCE
 
 # A call this close to 50% either way is a coin flip.
 COIN_FLIP_MARGIN = 0.05
@@ -27,6 +31,47 @@ EVEN = 0.5
 # `sportstools backtest` measures the link and reports the setting that fits best, so a
 # later run can update this figure.
 SAME_GAME_LINK = 0.0
+
+# Whether a player in a team defence's game is on its own team or on the team it faces.
+OWN, FACING = "own", "facing"
+
+# How far a team defence's score and another starter's in its game rise and fall together,
+# by his team and position; the other team's defence faces it. A defence's miss runs against
+# the offence it faces, most of all its quarterback and kicker, and with its own kicker.
+# Measured on the 2013 to 2019 seasons under half a point a catch on 2026-12-26, with each
+# team's likely starters: its best-projected quarterback, two backs, three receivers, tight
+# end and kicker. Each is within about 0.03 of the figure over a bootstrap of the weeks.
+# ROADMAP.md has the check on 2020 to 2026. A position not here counts `SAME_GAME_LINK`.
+DEFENCE_LINKS: Mapping[tuple[str, str], float] = {
+    (FACING, "QB"): -0.38,
+    (FACING, "RB"): -0.16,
+    (FACING, "WR"): -0.10,
+    (FACING, "TE"): -0.10,
+    (FACING, "K"): -0.31,
+    (FACING, TEAM_DEFENCE): -0.21,
+    (OWN, "QB"): -0.08,
+    (OWN, "RB"): 0.05,
+    (OWN, "WR"): -0.06,
+    (OWN, "TE"): -0.07,
+    (OWN, "K"): 0.19,
+}
+
+
+def same_game_link(
+    first: tuple[str | None, str | None],
+    second: tuple[str | None, str | None],
+    players: float = SAME_GAME_LINK,
+) -> float:
+    """The link between the scores of two players in the same game, each given as his
+    position and his team: `players` for two players, and one of `DEFENCE_LINKS` when one
+    is a team defence."""
+    (position, team), (other_position, other_team) = first, second
+    if other_position == TEAM_DEFENCE and position != TEAM_DEFENCE:
+        return same_game_link(second, first, players)
+    if position != TEAM_DEFENCE:
+        return players
+    side = OWN if team is not None and team == other_team else FACING
+    return DEFENCE_LINKS.get((side, other_position or ""), players)
 
 
 def combined_spread(spread: float, other_spread: float, link: float = 0.0) -> float:

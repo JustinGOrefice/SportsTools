@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from sportstools.backtest.replay import finished_weeks
-from sportstools.projections.models import Dataset, Schedule
+from sportstools.projections.models import PLAYER_POSITIONS, POSITIONS, Dataset, Schedule
 from sportstools.review.draft import Alternative, Outcome
 from sportstools.review.draft_review import (
     AUCTION,
@@ -16,6 +16,7 @@ from sportstools.review.draft_review import (
     NO_WEEKS_SINCE,
     UNFINISHED,
     DraftsReview,
+    LeagueResults,
     Results,
     board_pick,
     carries_rosters_over,
@@ -583,7 +584,7 @@ def test_a_team_that_traded_every_pick_away_still_has_them_listed(sleeper: FakeS
 def test_a_pick_is_traded_when_its_column_began_with_another_roster() -> None:
     def traded_from(first_owner: int | None, **fields: Any) -> str | None:
         pick = DraftPick.model_validate(pick_json(2, "204", "WR", **fields))
-        return board_pick(pick, 2, {}, {}, first_owner).traded_from
+        return board_pick(pick, 2, LeagueResults({}, {}), first_owner).traded_from
 
     # The pick is the rival's, roster 2.
     assert traded_from(2) is None
@@ -643,7 +644,7 @@ def test_a_pick_keeps_the_position_he_was_drafted_at() -> None:
     scored = {"103": Outcome("103", "Wade Receiver", "WR", 245.0, 14)}
     drafted_as_te = DraftPick.model_validate(pick_json(4, "103", "TE"))
 
-    pick = board_pick(drafted_as_te, 2, players(), scored)
+    pick = board_pick(drafted_as_te, 2, LeagueResults(players(), scored))
 
     assert (pick.pick_no, pick.round, pick.slot, pick.drafter) == (4, 2, 2, "roster 1")
     assert pick.position == "TE"
@@ -653,7 +654,7 @@ def test_a_pick_keeps_the_position_he_was_drafted_at() -> None:
 def test_a_pick_without_a_recorded_position_takes_the_player_list_s() -> None:
     bare = DraftPick.model_validate(pick_json(1, "103", "WR", metadata=None))
 
-    pick = board_pick(bare, 2, players(), {})
+    pick = board_pick(bare, 2, LeagueResults(players(), {}))
 
     assert pick.position == "WR"
     # The statistics follow receivers and have nothing for him, so he did not play.
@@ -664,20 +665,39 @@ def test_a_pick_sleeper_no_longer_lists_is_named_from_the_pick() -> None:
     named = pick_json(1, "777", "RB", metadata={"first_name": "Gone", "last_name": "Away"})
     unnamed = pick_json(1, "777", "RB", metadata={})
 
-    with_name = board_pick(DraftPick.model_validate(named), 2, {}, {})
-    without = board_pick(DraftPick.model_validate(unnamed), 2, {}, {})
+    with_name = board_pick(DraftPick.model_validate(named), 2, LeagueResults({}, {}))
+    without = board_pick(DraftPick.model_validate(unnamed), 2, LeagueResults({}, {}))
 
     assert (with_name.name, with_name.position, with_name.outcome) == ("Gone Away", None, None)
     assert without.name == "Unknown player 777"
 
 
 def test_a_position_the_statistics_do_not_follow_has_no_outcome() -> None:
-    defence = DraftPick.model_validate(pick_json(10, "DET", "DEF"))
+    defender = DraftPick.model_validate(pick_json(10, "908", "LB"))
 
-    pick = board_pick(defence, 2, {}, {})
+    pick = board_pick(defender, 2, LeagueResults({}, {}, followed=POSITIONS))
 
     assert pick.outcome is None
     assert not pick.graded
+
+
+def test_a_team_defence_is_graded_once_its_statistics_are_here() -> None:
+    defence = DraftPick.model_validate(pick_json(10, "DET", "DEF"))
+    scored = {"DET": Outcome("DET", "Detroit Lions", "DEF", 96.0, 14)}
+
+    graded = board_pick(defence, 2, LeagueResults({}, scored, followed=POSITIONS))
+    # Without nflverse's team statistics a defence is not followed: it is not taken to have
+    # scored nothing.
+    ungraded = board_pick(defence, 2, LeagueResults({}, {}, followed=PLAYER_POSITIONS))
+
+    assert graded.outcome is not None
+    assert (graded.outcome.position, graded.outcome.points, graded.outcome.games) == (
+        "DEF",
+        96.0,
+        14,
+    )
+    assert graded.graded
+    assert ungraded.outcome is None
 
 
 def test_what_each_player_scored_in_the_weeks_graded() -> None:

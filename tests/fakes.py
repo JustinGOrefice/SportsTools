@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 
+from sportstools.projections.defence import allowed
 from sportstools.projections.models import Dataset, Game, GameLog, Schedule
 from sportstools.sleeper.client import BASE_URL, SleeperClient
 
@@ -248,6 +249,22 @@ def game(week: int, home: str, away: str, *, season: int = 2026, **fields: Any) 
 
 def log(week: int, team: str, opponent: str, *, season: int = 2026, **stats: float) -> GameLog:
     return GameLog(season, week, team, opponent, stats)
+
+
+def with_defences(dataset: Dataset) -> Dataset:
+    """The dataset with a team defence for each team in a game played, which makes 2 sacks
+    and allows 20 points and 300 yards in every game."""
+    logs = dict(dataset.logs)
+    teams = set()
+    for found in dataset.schedule.games:
+        if not found.played:
+            continue
+        for team in (found.home, found.away):
+            teams.add(team)
+            line = {**allowed(20.0, 300.0), "sack": 2.0}
+            played = GameLog(found.season, found.week, team, found.opponent_of(team), line)
+            logs[team] = [*logs.get(team, ()), played]
+    return Dataset(logs, {**dataset.positions, **dict.fromkeys(teams, "DEF")}, dataset.schedule)
 
 
 def standard_dataset() -> Dataset:

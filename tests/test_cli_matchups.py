@@ -45,7 +45,7 @@ SOURCE_NOTE = (
     "defence."
 )
 ATTRIBUTION = (
-    "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
+    "Player and team statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
     "Player ids: DynastyProcess."
 )
 FOOT = "\n".join([*NOTES, SOURCE_NOTE, ATTRIBUTION]) + "\n"
