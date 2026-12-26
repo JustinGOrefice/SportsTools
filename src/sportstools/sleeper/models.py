@@ -79,6 +79,10 @@ TRADE = "trade"
 WAIVER = "waiver"
 FREE_AGENT = "free_agent"
 TRANSACTION_COMPLETE = "complete"
+# The type of the transaction in which a league that cuts a team each week drops the whole
+# roster of the team it cut. Sleeper's documentation does not describe it: it was seen in the
+# Sleeper answers kept in the tool's cache.
+CHOPPED = "chopped"
 
 # The positions each starting slot accepts. A slot that is not listed accepts only the
 # position of the same name.
@@ -482,10 +486,10 @@ class BudgetMove(SleeperModel):
 
 
 class Transaction(SleeperModel):
-    """A trade, a waiver claim or a free-agent move."""
+    """A trade, a waiver claim or a free-agent move, or a team's cut."""
 
     transaction_id: str
-    # "trade", "waiver" or "free_agent".
+    # "trade", "waiver" or "free_agent", or "chopped" for a team's cut (`CHOPPED`).
     type: str
     # "complete" once it went through, and "failed" for a waiver claim that did not.
     status: str | None = None

@@ -44,6 +44,7 @@ from tests.review.waiver_builders import (
     failed_json,
     move_json,
     rival_claim_json,
+    side_json,
     waiver_moves_dataset,
     waiver_moves_sleeper,
 )
@@ -463,10 +464,11 @@ def test_a_player_a_rival_added_later_in_the_week_was_free(sleeper: FakeSleeper)
     assert back.best_available.name == "Hot Hand"
 
 
-def list_hot_hand(sleeper: FakeSleeper, weeks: Iterable[int]) -> None:
-    """Sleeper's matchups list Hot Hand on the rival's roster in `weeks`."""
+def list_hot_hand(sleeper: FakeSleeper, weeks: Iterable[int], roster: int = 2) -> None:
+    """Sleeper's matchups list Hot Hand on a roster in `weeks`, the rival's unless another is
+    given."""
     for week in weeks:
-        side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"][1]
+        side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"][roster - 1]
         side["players"].append("207")
         side["players_points"]["207"] = 14.0
 
@@ -597,15 +599,25 @@ def test_a_rival_s_signing_with_no_time_comes_just_before_its_week_s_games(
 SUNDAY_EVENING_OF_WEEK_7 = kickoff(7) + timedelta(hours=4)
 
 
-def with_monday_game(dataset: Dataset, week: int) -> Dataset:
-    """The dataset with SEA and NYJ's game of `week` moved to the Monday night after the
-    week's other games."""
-    monday = kickoff(week) + timedelta(days=1, hours=7, minutes=15)
+def moved_game(dataset: Dataset, week: int, moment: datetime) -> Dataset:
+    """The dataset with SEA and NYJ's game of `week` kicking off at `moment`."""
     games = [
-        replace(game, kickoff=monday) if (game.week, game.home) == (week, "SEA") else game
+        replace(game, kickoff=moment) if (game.week, game.home) == (week, "SEA") else game
         for game in dataset.schedule.games
     ]
     return replace(dataset, schedule=Schedule(games))
+
+
+def with_monday_game(dataset: Dataset, week: int) -> Dataset:
+    """The dataset with SEA and NYJ's game of `week` moved to the Monday night after the
+    week's other games."""
+    return moved_game(dataset, week, kickoff(week) + timedelta(days=1, hours=7, minutes=15))
+
+
+def with_thursday_game(dataset: Dataset, week: int) -> Dataset:
+    """The dataset with SEA and NYJ's game of `week` moved to the Thursday night before the
+    week's other games."""
+    return moved_game(dataset, week, kickoff(week) - timedelta(days=2, hours=17, minutes=45))
 
 
 def test_a_player_a_rival_signed_during_the_next_week_s_games_was_free_before_them(
@@ -690,6 +702,150 @@ def test_who_was_free_is_read_from_the_week_listed_where_the_next_week_s_matchup
     found = against(sleeper)
 
     assert found == ((1, "Hot Hand", 112.0) if rival == "drops" else (0, None, None))
+
+
+# Four hours after week 6's last game kicked off, when the league cuts the rival.
+CUT_AFTER_WEEK_6 = kickoff(6) + timedelta(hours=4)
+
+
+def cut_rival(sleeper: FakeSleeper) -> None:
+    """The league cuts a team each week, and cuts the rival, which had Hot Hand through week 6,
+    four hours after week 6's last game kicked off. Sleeper drops the rival's whole roster in a
+    transaction of type "chopped" listed under week 6, and lists no players on its side from
+    week 7."""
+    list_hot_hand(sleeper, range(1, 7))
+    sleeper.routes[transactions_path(6)].append(
+        transaction_json(
+            "610000000000000060",
+            6,
+            type="chopped",
+            status_updated=millis(CUT_AFTER_WEEK_6),
+            roster_ids=[2],
+            consenter_ids=[2],
+            drops={"109": 2, "201": 2, "207": 2},
+        )
+    )
+    for week in range(7, 15):
+        sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"][1] = side_json(2, [], [])
+
+
+def third_team_claims_hot_hand(sleeper: FakeSleeper, week: int, moment: datetime) -> None:
+    """A third team's claim for Hot Hand, with no bid, made at `moment` and listed under
+    `week`. Sleeper's matchups list no side of the third team's."""
+    sleeper.routes[transactions_path(week)].append(
+        claim_json(
+            transaction_id="610000000000000061",
+            leg=week,
+            status_updated=millis(moment),
+            roster_ids=[3],
+            consenter_ids=[3],
+            settings=None,
+            adds={"207": 3},
+            drops=None,
+        )
+    )
+
+
+@pytest.mark.parametrize("claimed", [False, True], ids=["unclaimed", "claimed later"])
+@pytest.mark.parametrize(
+    ("picked_up", "free"),
+    [
+        # Week 6's games begin with Thursday night's.
+        pytest.param(kickoff(6) - timedelta(days=1), False, id="on the Saturday of the games"),
+        pytest.param(kickoff(6) + timedelta(hours=2), False, id="before the cut"),
+        pytest.param(AFTER_WEEK_6, True, id="after the cut"),
+    ],
+)
+def test_a_team_s_players_were_on_its_roster_until_the_league_cut_it(
+    sleeper: FakeSleeper, picked_up: datetime, free: bool, claimed: bool
+) -> None:
+    """The owner picks up Spare Back on the Saturday of week 6's games, which began on the
+    Thursday night, or between the last kickoff and the cut of the rival, or on the Tuesday
+    after the cut. Hot Hand was on the rival's roster until the cut, whether or not a third
+    team claims him on the Wednesday after it, in a claim listed under week 7."""
+    sleeper.routes[transactions_path(6)][0] = move_json(status_updated=millis(picked_up))
+    cut_rival(sleeper)
+    if claimed:
+        third_team_claims_hot_hand(sleeper, 7, kickoff(6) + timedelta(days=3))
+
+    found = against(sleeper, with_thursday_game(waiver_moves_dataset(), 6))
+
+    assert found == ((1, "Hot Hand", 112.0) if free else (0, None, None))
+
+
+def test_a_team_s_players_were_free_once_it_was_cut_where_the_next_week_s_matchups_are_missing(
+    sleeper: FakeSleeper,
+) -> None:
+    """Sleeper's answer for week 7's matchups is empty, so who was free for the owner's pickup
+    on the Tuesday after the cut is read from week 6's, which list Hot Hand on the rival's
+    roster, with the cut made before the pickup."""
+    pick_up_after_week_6(sleeper)
+    cut_rival(sleeper)
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/7"] = []
+
+    found = against(sleeper)
+
+    assert found == (1, "Hot Hand", 112.0)
+
+
+def trade_with_a_third_team(
+    sleeper: FakeSleeper, week: int, moment: datetime, **fields: Any
+) -> None:
+    """A trade between the rival and a third team, made at `moment` and listed under `week`.
+    Sleeper's matchups list no side of the third team's."""
+    trade = transaction_json(
+        "610000000000000070",
+        week,
+        status_updated=millis(moment),
+        roster_ids=[2, 3],
+        consenter_ids=[2, 3],
+    )
+    sleeper.routes[transactions_path(week)].append(trade | fields)
+
+
+@pytest.mark.parametrize("week", [6, 7])
+@pytest.mark.parametrize(
+    ("adds", "drops"),
+    [
+        # The rival gets player 301 and releases Hot Hand to make room.
+        pytest.param({"301": 2}, {"301": 3, "207": 2}, id="released"),
+        pytest.param({"207": 3}, {"207": 2}, id="traded away"),
+        pytest.param({"207": 3}, None, id="listed only among the adds"),
+    ],
+)
+def test_a_player_a_rival_let_go_in_a_trade_after_a_pickup_was_not_free(
+    sleeper: FakeSleeper, adds: dict[str, int], drops: dict[str, int] | None, week: int
+) -> None:
+    """The owner picks up Spare Back on the Tuesday after week 6's games. On the Thursday
+    before week 7's games the rival, which had Hot Hand through week 6, trades with a third
+    team, in a trade Sleeper lists under week 6 or week 7. It releases Hot Hand to make room,
+    or trades him away, so no week's matchups list him after week 6. He was on a roster when
+    the pickup was made."""
+    pick_up_after_week_6(sleeper)
+    list_hot_hand(sleeper, range(1, 7))
+    thursday = kickoff(7) - timedelta(days=3)
+    trade_with_a_third_team(sleeper, week, thursday, adds=adds, drops=drops)
+
+    found = against(sleeper)
+
+    assert found == (0, None, None)
+
+
+def test_a_player_released_in_a_trade_before_a_pickup_was_free(sleeper: FakeSleeper) -> None:
+    """On the Monday after week 6's games the rival releases Hot Hand in a trade with a third
+    team, and Sleeper's answer for week 7's matchups is empty. Who was free for the owner's
+    pickup on the Tuesday is read from week 6's, which list Hot Hand on the rival's roster,
+    with the trade made before the pickup."""
+    pick_up_after_week_6(sleeper)
+    list_hot_hand(sleeper, range(1, 7))
+    trade_with_a_third_team(
+        sleeper, 6, MONDAY_AFTER_WEEK_6, adds={"301": 2}, drops={"301": 3, "207": 2}
+    )
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/7"] = []
+
+    found = against(sleeper)
+
+    assert found == (1, "Hot Hand", 112.0)
 
 
 def league_context(sleeper: FakeSleeper) -> LeagueContext:
