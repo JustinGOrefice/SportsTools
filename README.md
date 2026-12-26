@@ -387,14 +387,15 @@ Sleeper scores a defence on, so your league's own scoring applies:
   yards, interceptions, fumbles forced and recovered, return touchdowns and yards, safeties,
   two-point returns, blocked kicks, kick and punt return yards, special-teams touchdowns,
   fumbles and recoveries, tackles (solo, assisted and the two together), tackles for a loss,
-  quarterback hits, passes defended and punts forced. The rarer ones lean towards a defence that faces an offence
-  expected to score little. A fumble counts as the defence's when the offence lost it on a
-  play from scrimmage, and as its special teams' when it came on a kick or a punt.
+  quarterback hits, passes defended and punts forced. As the NFL counts them, a tackle made
+  with a teammate's help is solo for the one who made it and assisted for the teammate. The
+  rarer ones lean towards a defence that faces an offence expected to score little. A fumble
+  counts as the defence's when the offence lost it on a play from scrimmage, and as its
+  special teams' when it came on a kick or a punt.
 - **Not projected**: three-and-outs, fourth-down stops and special-teams tackles, which
   nflverse's team statistics do not count, and return touchdowns of 50 yards or more, which
-  they do not split out. Kick
-  and punt return touchdowns count together as special-teams touchdowns. A league that pays
-  for any of these gets nothing for it here.
+  they do not split out. Kick and punt return touchdowns count together as special-teams
+  touchdowns. A league that pays for any of these gets nothing for it here.
 
 Rebuilt this way, a defence's stat line gave the points Sleeper scored it exactly in 1,319
 of 1,368 games from four past seasons of real leagues (96.4%). Its settings were fitted on

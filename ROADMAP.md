@@ -5674,7 +5674,9 @@ owner's leagues for 2026 starts one; the leagues of 2021 to 2024 did.
   returns. A fumble counts as the defence's when the offence lost it on a play from
   scrimmage and as its special teams' otherwise. nflverse counts a fumble recovered for a
   touchdown the same whichever team recovered it, so no more of those count as the
-  defence's than it recovered of the other team's fumbles.
+  defence's than it recovered of the other team's fumbles. A tackle made with a teammate's
+  help is solo for the one who made it and assisted for the teammate, as the NFL counts
+  them; nflverse keeps the first apart from its solo tackles.
 - **Checked against Sleeper.** Over the owner's leagues of 2021 to 2024, read through the
   documented matchups, the stat lines gave the points Sleeper scored a defence exactly in
   1,319 of 1,368 games (96.4%), and 94% to 98% in each league. Of the rest, 25 were a point
@@ -5693,8 +5695,8 @@ owner's leagues for 2026 starts one; the leagues of 2021 to 2024 did.
   pulled towards 1 by its group's games (8 and 4 for the frequent ones such as tackles, 64
   and 16 for the pass rush, 128 and 64 for takeaways, 64 and 64 for special teams), with
   all but the frequent ones times the points expected of the offence against the league's
-  average, to the power -0.5. Each game
-  counts 0.95 of the one after it, and last season's half.
+  average, to the power -0.5. Each game counts 0.95 of the one after it, and last season's
+  half.
 - **Fitted on 2013 to 2019** (119 weeks, 3,584 defences, Sleeper's default scoring for a
   defence at half a point a catch): a typical miss of 6.39 points, against 6.61 for the
   league's average and 6.70 for the defence's own recent average, as the baseline weighs a
