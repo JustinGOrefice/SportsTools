@@ -1,8 +1,9 @@
 """Reading a league's transactions week by week, from a stand-in for Sleeper."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sportstools.review.transactions import (
+    first_week_after,
     involving,
     later,
     league_transactions,
@@ -14,15 +15,39 @@ from tests.fakes import FakeSleeper, league_json
 from tests.review.trade_builders import (
     SWAP_ID,
     TRADE_ID,
+    kickoff,
     millis,
     trade_sleeper,
     transaction_json,
     transactions_path,
 )
 
+# When each week's first game kicks off, for the weeks read: weeks 1 to 17, as in a league
+# whose last week is week 17. Week 18 is never read.
+STARTS: dict[int, datetime | None] = {week: kickoff(week) for week in range(1, 18)}
+
 
 def league() -> League:
     return League.model_validate(league_json())
+
+
+def drop(week: int, moment: datetime | None) -> Transaction:
+    """A free-agent move of the test manager's dropping Flex Option, listed under `week`."""
+    return Transaction.model_validate(
+        transaction_json(
+            str(week),
+            week,
+            type="free_agent",
+            status_updated=millis(moment) if moment else None,
+            roster_ids=[1],
+            drops={"108": 1},
+        )
+    )
+
+
+def after_week(week: int, **since: float) -> datetime:
+    """Some time after the first game of a week kicked off."""
+    return kickoff(week) + timedelta(**since)
 
 
 def test_every_week_up_to_the_last_given_is_read_once() -> None:
@@ -116,9 +141,47 @@ def test_let_go_finds_the_week_the_roster_next_dropped_the_player() -> None:
         ],
     }
 
-    assert let_go(listed, "108", 1, got) == 8
-    assert let_go(listed, "109", 1, got) is None
-    assert let_go({}, "108", 1, got) is None
+    assert let_go(listed, "108", 1, got, STARTS) == 8
+    assert let_go(listed, "109", 1, got, STARTS) is None
+    assert let_go({}, "108", 1, got, STARTS) is None
+    # Made after week 8's game, and listed under it, the drop leaves him week 8.
+    listed[8] = [drop(8, after_week(8, days=2))]
+    assert let_go(listed, "108", 1, got, STARTS) == 9
+
+
+def test_a_move_takes_effect_from_the_first_week_that_kicked_off_after_it() -> None:
+    tuesday = after_week(6, days=2)
+    # Sleeper lists a move made on the Tuesday after a week's games under that week or the next.
+    assert first_week_after(drop(6, tuesday), STARTS) == 7
+    assert first_week_after(drop(7, tuesday), STARTS) == 7
+    # Made at the week's first kickoff, or during its games, the week had begun.
+    assert first_week_after(drop(6, after_week(6)), STARTS) == 7
+    assert first_week_after(drop(6, after_week(6, hours=3)), STARTS) == 7
+    assert first_week_after(drop(6, after_week(6, seconds=-1)), STARTS) == 6
+    # After the last week read had kicked off: no week, though week 18 is still to come.
+    assert first_week_after(drop(17, after_week(17, days=2)), STARTS) is None
+    # Without a time, the week Sleeper lists it under.
+    assert first_week_after(drop(6, None), STARTS) == 6
+    assert first_week_after(drop(6, None), {}) == 6
+    assert first_week_after(drop(6, tuesday), {}) is None
+
+
+def test_a_week_without_a_time_leaves_the_week_to_sleeper_where_it_cannot_tell() -> None:
+    starts = STARTS | {7: None}
+    tuesday = after_week(6, days=2)
+    # Week 7 may have kicked off before the move or after it, and week 8 kicked off after it.
+    assert first_week_after(drop(7, tuesday), starts) == 7
+    assert first_week_after(drop(8, tuesday), starts) == 8
+    # Week 6 kicked off before it, so the week is week 7 at the earliest and week 8 at the
+    # latest, whatever week Sleeper lists it under.
+    assert first_week_after(drop(6, tuesday), starts) == 7
+    assert first_week_after(drop(9, tuesday), starts) == 8
+    # Once week 8 had kicked off, week 7 had too.
+    assert first_week_after(drop(8, after_week(8, days=2)), starts) == 9
+    # With no time for the last weeks read, after every week with one.
+    trailing = STARTS | {16: None, 17: None}
+    assert first_week_after(drop(17, after_week(15, days=2)), trailing) == 17
+    assert first_week_after(drop(15, after_week(15, days=2)), trailing) == 16
 
 
 def test_later_goes_by_the_date_and_then_the_week() -> None:

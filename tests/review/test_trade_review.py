@@ -1,5 +1,6 @@
 """A league's trades, read from a stand-in for Sleeper and graded on made-up results."""
 
+from collections.abc import Callable, Iterable
 from datetime import timedelta
 from typing import Any
 
@@ -28,7 +29,9 @@ from tests.review.trade_builders import (
     SWAP_ID,
     TRADE_ID,
     TRADE_MADE,
+    kickoff,
     millis,
+    owner_move,
     swap_json,
     trade_json,
     trade_sleeper,
@@ -483,25 +486,32 @@ def test_owner_trades_keeps_the_completed_trades_of_the_roster(sleeper: FakeSlee
     ]
 
 
+def off_the_roster(sleeper: FakeSleeper, player_id: str, weeks: Iterable[int]) -> None:
+    """Take a player off the test manager's side of each of `weeks`."""
+    for week in weeks:
+        side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"][0]
+        if player_id in side["starters"]:
+            side["starters"].remove(player_id)
+        side["players"].remove(player_id)
+        del side["players_points"][player_id]
+
+
+# The Thursday before a week's games, and the Tuesday after them.
+BEFORE = timedelta(days=-3)
+AFTER = timedelta(days=2)
+
+
 def test_credit_stops_where_the_team_let_the_player_go(sleeper: FakeSleeper) -> None:
-    """The test manager drops Flex Option in week 13 and gets him back in week 14, so the
-    trade is credited with weeks 11 and 12 only, although week 14 lists him again."""
-    for week, change in ((13, {"drops": {"108": 1}}), (14, {"adds": {"108": 1}})):
-        sleeper.routes[transactions_path(week)] = [
-            transaction_json(
-                str(week),
-                week,
-                type="free_agent",
-                status_updated=millis(TRADE_MADE + timedelta(weeks=week - 10)),
-                roster_ids=[1],
-                consenter_ids=[1],
-                **change,
-            )
-        ]
-    week = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/13"][0]
-    week["starters"].remove("108")
-    week["players"].remove("108")
-    del week["players_points"]["108"]
+    """The test manager drops Flex Option on the Thursday before week 13's games and picks him
+    up again on the Thursday before week 14's, so the trade is credited with weeks 11 and 12
+    only, although week 14 lists him again."""
+    sleeper.routes[transactions_path(13)] = [
+        owner_move("13", 13, kickoff(13) + BEFORE, drops={"108": 1})
+    ]
+    sleeper.routes[transactions_path(14)] = [
+        owner_move("14", 14, kickoff(14) + BEFORE, adds={"108": 1})
+    ]
+    off_the_roster(sleeper, "108", [13])
 
     _, trade = my_team(sleeper).trades
 
@@ -511,6 +521,136 @@ def test_credit_stops_where_the_team_let_the_player_go(sleeper: FakeSleeper) -> 
     # Wherever he played, he still scored every week.
     assert got.since is not None
     assert got.since.points == 42.0
+
+
+def test_a_player_dropped_after_a_week_s_games_keeps_that_week(sleeper: FakeSleeper) -> None:
+    """The test manager drops Flex Option the day after week 12's games, and Sleeper lists the
+    drop under week 12, whose matchups still show him in the lineup."""
+    sleeper.routes[transactions_path(12)] = [
+        owner_move("12", 12, kickoff(12) + timedelta(days=1), drops={"108": 1})
+    ]
+    off_the_roster(sleeper, "108", [13, 14])
+
+    _, trade = my_team(sleeper).trades
+
+    (got,) = trade.got(1)
+    assert (got.started, got.rostered) == (20.0, 20.0)
+    assert (got.weeks_started, got.weeks_rostered) == (2, 2)
+
+
+def end_in_week_13(sleeper: FakeSleeper) -> None:
+    """Four teams play the test manager's league's playoffs, of weeks 12 and 13, so its last
+    week is week 13. The other league counts every finished week."""
+    ends = {"playoff_week_start": 12, "playoff_teams": 4}
+    league = league_json(settings=league_json()["settings"] | ends)
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0] = league
+    sleeper.routes[f"/league/{LEAGUE_ID}"] = league
+
+
+def cut_down_by_week_13(sleeper: FakeSleeper) -> None:
+    """The test manager's league cuts a team each week, and its matchups show that it was over
+    after week 13."""
+    cut_each_week(sleeper, range(1, 15), keep=(1, 2), back=True)
+
+
+@pytest.mark.parametrize(
+    "end", [end_in_week_13, cut_down_by_week_13], ids=["playoffs", "cut each week"]
+)
+def test_a_player_dropped_after_the_league_s_last_game_keeps_its_last_week(
+    sleeper: FakeSleeper, end: Callable[[FakeSleeper], None]
+) -> None:
+    """The test manager drops Flex Option two days after week 13's games, the league's last,
+    and Sleeper lists the drop under week 13."""
+    end(sleeper)
+    sleeper.routes[transactions_path(13)] = [
+        owner_move("13", 13, kickoff(13) + AFTER, drops={"108": 1})
+    ]
+
+    team = review(sleeper).teams[0]
+
+    assert team.last_week == 13
+    _, trade = team.trades
+    (got,) = trade.got(1)
+    assert (got.started, got.rostered) == (30.0, 30.0)
+    assert (got.weeks_started, got.weeks_rostered) == (3, 3)
+
+
+def test_a_player_traded_away_after_a_week_s_games_keeps_that_week(sleeper: FakeSleeper) -> None:
+    """The test manager trades Flex Option on to the rival on the Tuesday after week 12's
+    games, and Sleeper lists the trade under week 12."""
+    sleeper.routes[transactions_path(12)] = [
+        transaction_json(
+            "600000000000000012",
+            12,
+            status_updated=millis(kickoff(12) + AFTER),
+            adds={"108": 2},
+            drops={"108": 1},
+        )
+    ]
+    off_the_roster(sleeper, "108", [13, 14])
+
+    _, trade, away = my_team(sleeper).trades
+
+    assert away.transaction_id == "600000000000000012"
+    (got,) = trade.got(1)
+    assert (got.started, got.rostered) == (20.0, 20.0)
+    assert (got.weeks_started, got.weeks_rostered) == (2, 2)
+
+
+def test_a_player_taken_with_a_pick_and_dropped_after_a_week_s_games_keeps_that_week(
+    sleeper: FakeSleeper,
+) -> None:
+    """The test manager drops Wire Wonder, taken with the pick the swap got him, on the Tuesday
+    after week 2's games, and Sleeper lists the drop under week 2."""
+    sleeper.routes[transactions_path(2)] = [
+        owner_move("2", 2, kickoff(2) + AFTER, drops={"201": 1})
+    ]
+    off_the_roster(sleeper, "201", range(3, 15))
+
+    swap, _ = my_team(sleeper).trades
+
+    (got,) = swap.got(1)
+    assert got.name == "Wire Wonder"
+    assert (got.started, got.rostered) == (24.0, 24.0)
+    assert (got.weeks_started, got.weeks_rostered) == (2, 2)
+
+
+def test_a_drop_without_a_time_is_read_by_the_week_sleeper_lists_it_under(
+    sleeper: FakeSleeper,
+) -> None:
+    """Neither the week 10 trade nor the test manager's drop of Flex Option listed under week
+    12 has a time, so the drop is read as made before week 12's games, although week 12's
+    matchups still show him."""
+    sleeper.routes[transactions_path(10)] = [trade_json(status_updated=None, created=None)]
+    sleeper.routes[transactions_path(11)] = []
+    sleeper.routes[transactions_path(12)] = [owner_move("12", 12, None, drops={"108": 1})]
+    off_the_roster(sleeper, "108", [13, 14])
+
+    trade, _ = my_team(sleeper).trades
+
+    assert trade.transaction_id == TRADE_ID
+    (got,) = trade.got(1)
+    assert (got.started, got.weeks_started, got.weeks_rostered) == (10.0, 1, 1)
+
+
+def test_a_player_dropped_and_got_back_between_two_weeks_games_counts_once(
+    sleeper: FakeSleeper,
+) -> None:
+    """The test manager drops Flex Option on the Tuesday after week 12's games, listed under
+    week 12, and picks him up again the next day, listed under week 13. Every week's matchups
+    show him, but the trade is credited with weeks 11 and 12 only."""
+    sleeper.routes[transactions_path(12)] = [
+        owner_move("12", 12, kickoff(12) + AFTER, drops={"108": 1})
+    ]
+    sleeper.routes[transactions_path(13)] = [
+        owner_move("13", 13, kickoff(12) + AFTER + timedelta(days=1), adds={"108": 1})
+    ]
+
+    _, trade = my_team(sleeper).trades
+
+    (got,) = trade.got(1)
+    assert (got.started, got.rostered) == (20.0, 20.0)
+    assert (got.weeks_started, got.weeks_rostered) == (2, 2)
 
 
 def test_team_names_fall_back_to_the_roster_number() -> None:

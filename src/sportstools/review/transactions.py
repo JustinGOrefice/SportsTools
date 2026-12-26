@@ -68,16 +68,47 @@ def later(transaction: Transaction, than: Transaction) -> bool:
     return _order(transaction) > _order(than)
 
 
+def first_week_after(transaction: Transaction, starts: Mapping[int, datetime | None]) -> int | None:
+    """The first of the weeks read whose first game kicked off after a transaction went
+    through, by `starts`, which gives when each week's first game kicked off. None when every
+    one of them had kicked off by then.
+
+    Sleeper lists many moves made after a week's games under that week, so the week it lists
+    one under is not taken alone. It decides for a transaction Sleeper gives no time. Where a
+    week's games have no time, so that the week may have kicked off before the transaction or
+    after it, it decides among the weeks that can be the first after it.
+    """
+    made = transaction.made
+    if made is None:
+        return transaction.leg
+    leg = transaction.leg or 0
+    # The first of the weeks with no time since the last that kicked off before the move.
+    unsure: int | None = None
+    for week in sorted(starts):
+        start = starts[week]
+        if start is None:
+            unsure = week if unsure is None else unsure
+        elif start > made:
+            return week if unsure is None else min(max(leg, unsure), week)
+        else:
+            unsure = None
+    return None if unsure is None else max(leg, unsure)
+
+
 def let_go(
     listed: Mapping[int, Sequence[Transaction]],
     player_id: str,
     roster_id: int,
     after: Transaction,
+    starts: Mapping[int, datetime | None],
 ) -> int | None:
-    """The week a roster next dropped or traded a player away, after a transaction.
+    """The first week a roster no longer had a player, once it next dropped him or traded him
+    away after a transaction: the first of the weeks read whose first game kicked off after
+    that move went through (`first_week_after`).
 
-    None when it kept him through the weeks read. A team's lineup credit for a player it
-    acquired stops there, so that getting him back later does not count the weeks twice.
+    None when it kept him through the weeks read, or let him go once the last of them had
+    kicked off. A team's lineup credit for a player it acquired stops there, so that getting
+    him back later does not count the weeks twice.
     """
     for transaction in involving(listed, roster_id):
         if (
@@ -86,7 +117,7 @@ def let_go(
             and transaction.leg is not None
             and transaction.drops.get(player_id) == roster_id
         ):
-            return transaction.leg
+            return first_week_after(transaction, starts)
     return None
 
 

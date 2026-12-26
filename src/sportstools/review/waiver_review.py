@@ -19,6 +19,10 @@ Sleeper's documentation does not say under which week it lists a claim. Its answ
 seen to list a claim under the week it was made in, so the run of claims settled after a
 league's last game is listed in part under the league's last week.
 
+A pickup stops counting for the owner's team from the first week whose first game kicked off
+after it dropped him or traded him away, whatever week Sleeper lists that move under
+(`let_go`), as in the review of the trades.
+
 The command line calls this, and the web service can call the same function.
 """
 
@@ -28,7 +32,7 @@ from datetime import datetime
 
 from sportstools.review.claims import WonClaim, winning_claim, won_claims
 from sportstools.review.draft import Outcome
-from sportstools.review.draft_review import Results, season_outcomes
+from sportstools.review.draft_review import Results, season_outcomes, week_starts
 from sportstools.review.season import NO_TEAM, ended_before
 from sportstools.review.trade_review import (
     LeagueWeeks,
@@ -221,6 +225,7 @@ def grade_move(transaction: Transaction, context: LeagueContext) -> Move:
     league, players, results = context.league, context.players, context.results
     out_after = context.out_after
     weeks = weeks_in_play(transaction.made, results, out_after)
+    starts = week_starts(results)
     outcomes = season_outcomes(replace(results, weeks=weeks), league.scoring, players)
     failed = transaction.is_failed_claim
     week = transaction.leg or 0
@@ -230,7 +235,7 @@ def grade_move(transaction: Transaction, context: LeagueContext) -> Move:
         name, position = describe(player_id, players)
         pickup = Pickup(player_id, name, position, outcome_of(player_id, name, position, outcomes))
         if not failed:
-            until = let_go(context.listed, player_id, context.roster_id, transaction)
+            until = let_go(context.listed, player_id, context.roster_id, transaction, starts)
             given = lineup_credit(player_id, context.roster_id, weeks, context.lineups, until)
             pickup = replace(
                 pickup,
