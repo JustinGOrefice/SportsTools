@@ -159,7 +159,8 @@ def test_the_baseline_has_one_setting_whatever_a_catch_scores() -> None:
 
     for weights in ({"rec": 0.5}, {"rec": 1.0}, {"rec": 0.5, "bonus_rec_te": 0.5}):
         found = spread_settings(baseline, ScoringSettings(weights))
-        assert found.pop("DEF") == DEFENCE_SPREAD_SCALE
+        defence = found.pop("DEF")
+        assert defence == DEFENCE_SPREAD_SCALE
         assert set(found.values()) == {1.06}
 
 
