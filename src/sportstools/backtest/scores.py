@@ -23,6 +23,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Protocol
 
 from sportstools.backtest.models import GradedCall, GradedPair, GradedPlayer
 from sportstools.lineup.confidence import chance_to_outscore
@@ -60,6 +61,29 @@ _GOLDEN = (math.sqrt(5.0) - 1.0) / 2.0
 _SEARCH_STEPS = 40
 
 
+class Stated(Protocol):
+    """A stated chance and how it turned out: a start/sit call, or a matchup's chance to win.
+
+    `gap` and `spread` are the projected difference the chance rests on and one standard
+    deviation around it, so the chance is the normal chance that the difference is above 0.
+    """
+
+    @property
+    def confidence(self) -> float: ...
+
+    @property
+    def outcome(self) -> float: ...
+
+    @property
+    def gap(self) -> float: ...
+
+    @property
+    def spread(self) -> float: ...
+
+    @property
+    def when(self) -> tuple[int, int]: ...
+
+
 class Verdict(StrEnum):
     IN_LINE = "in line"
     TOO_CONFIDENT = "too confident"
@@ -95,7 +119,7 @@ class Band:
         return Verdict.TOO_CONFIDENT if self.difference < 0 else Verdict.TOO_CAUTIOUS
 
 
-def summarize(calls: Sequence[GradedCall], low: float = 0.0, high: float = 1.0) -> Band | None:
+def summarize(calls: Sequence[Stated], low: float = 0.0, high: float = 1.0) -> Band | None:
     """The calls as one band. None when there are none."""
     if not calls:
         return None
@@ -105,7 +129,7 @@ def summarize(calls: Sequence[GradedCall], low: float = 0.0, high: float = 1.0) 
     return Band(low, high, count, stated, right, _margin(calls, right - stated))
 
 
-def _margin(calls: Sequence[GradedCall], difference: float) -> float | None:
+def _margin(calls: Sequence[Stated], difference: float) -> float | None:
     """The 95% margin of error on a band's difference, with each week as one unit."""
     return _weekly_margin(
         ((call.when, call.outcome - call.confidence - difference) for call in calls), len(calls)
@@ -130,13 +154,13 @@ def _weekly_margin(
     return _MARGIN_ERRORS * math.sqrt(variance) / count
 
 
-def bands(calls: Iterable[GradedCall], edges: Sequence[float] = BAND_EDGES) -> list[Band]:
+def bands(calls: Iterable[Stated], edges: Sequence[float] = BAND_EDGES) -> list[Band]:
     """The calls grouped by stated confidence, lowest band first. Empty bands are left out.
 
     A confidence below the first edge counts in the first band and one at the last edge in
     the last.
     """
-    grouped: dict[int, list[GradedCall]] = defaultdict(list)
+    grouped: dict[int, list[Stated]] = defaultdict(list)
     inner = edges[1:-1]
     for call in calls:
         grouped[bisect.bisect_right(inner, call.confidence)].append(call)
@@ -144,7 +168,7 @@ def bands(calls: Iterable[GradedCall], edges: Sequence[float] = BAND_EDGES) -> l
     return [band for band in found if band is not None]
 
 
-def brier_score(calls: Sequence[GradedCall]) -> float | None:
+def brier_score(calls: Sequence[Stated]) -> float | None:
     """The average squared distance between the confidence and the result. 0 is perfect."""
     if not calls:
         return None
@@ -156,7 +180,7 @@ def _loss(chance: float, outcome: float) -> float:
     return -(outcome * math.log(chance) + (1.0 - outcome) * math.log(1.0 - chance))
 
 
-def log_loss(calls: Sequence[GradedCall]) -> float | None:
+def log_loss(calls: Sequence[Stated]) -> float | None:
     """The average surprise at the results, which punishes a confident miss hardest."""
     if not calls:
         return None
@@ -171,7 +195,7 @@ def calibration_gap(found: Sequence[Band]) -> float | None:
     return sum(band.calls * abs(band.difference) for band in found) / total
 
 
-def best_spread_scale(calls: Sequence[GradedCall]) -> float | None:
+def best_spread_scale(calls: Sequence[Stated]) -> float | None:
     """The multiple of every spread at which the calls would have fitted the results best.
 
     Above 1 the calls were too confident and wider spreads would have served better; below
@@ -205,7 +229,7 @@ def best_spread_scale(calls: Sequence[GradedCall]) -> float | None:
     return math.exp((low + high) / 2.0)
 
 
-def _scale_loss(call: GradedCall, scale: float) -> float:
+def _scale_loss(call: Stated, scale: float) -> float:
     """How surprising a call's result is with its spread at `scale` times what it was."""
     return _loss(chance_to_outscore(call.gap, call.spread * scale, 0.0, 0.0), call.outcome)
 
@@ -236,7 +260,7 @@ class SpreadFit:
         return self.scale / self.margin <= scale <= self.scale * self.margin
 
 
-def fit_spread_scale(calls: Sequence[GradedCall]) -> SpreadFit | None:
+def fit_spread_scale(calls: Sequence[Stated]) -> SpreadFit | None:
     """The best-fitting multiple of every spread, with the range that chance allows it.
 
     The multiple is `best_spread_scale`. Its margin treats a week as one unit, as the
