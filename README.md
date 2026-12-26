@@ -2340,12 +2340,13 @@ Synthetic League (2026): Synthetic Squad
   the team had him then, and got first if it did not. Once the team has let him go, it has
   him again only after a move that gets him back. Before that it may have had him from
   before, such as from the draft, and Sleeper's matchups decide: it had him if they list him
-  on its roster in an earlier week, or, with no earlier week read, in a later week before
-  his next move counts. Where no such week was read, the two are read in the order they are
-  placed in. Where neither has a time, that week counts for the move that got him. Where the
-  schedule gives a week's games no time, so that the week may have kicked off before a move
-  or after it, the week Sleeper lists the move under decides among the weeks that can be the
-  first after it, for the week a player starts counting as for the week he stops.
+  on its roster in an earlier week, or in a later week before his next move counts, since a
+  team that drops a player and gets him back has him on both sides. Where no such week was
+  read, the two are read in the order they are placed in. Where neither has a time, that
+  week counts for the move that got him. Where the schedule gives a week's games no time, so
+  that the week may have kicked off before a move or after it, the week Sleeper lists the
+  move under decides among the weeks that can be the first after it, for the week a player
+  starts counting as for the week he stops.
 - **Weeks started** is out of the weeks he was on the active roster, as Sleeper lists it
   for each week. That list leaves out the reserve and taxi lists, so a week a player spent
   on IR counts as a week he was not on the roster.

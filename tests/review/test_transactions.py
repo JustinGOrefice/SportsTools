@@ -378,7 +378,7 @@ def test_a_player_got_back_counts_for_one_stint_each_week(
         # On the roster from before, such as from the draft, he was let go and got back.
         pytest.param((6, None), (6, THURSDAY), True, Stint(6), id="the drop without a time"),
         pytest.param((6, TUESDAY), (6, None), True, Stint(7), id="the claim without a time"),
-        # Not on it before, he was got and let go.
+        # Not on it before or after, he was got and let go.
         pytest.param((6, None), (6, THURSDAY), False, Stint(6, 7), id="not on, drop without"),
         pytest.param((6, TUESDAY), (6, None), False, Stint(6, 7), id="not on, claim without"),
         # With a time each, the times decide.
@@ -392,13 +392,26 @@ def test_where_the_order_cannot_be_told_the_matchups_decide(
     expected: Stint,
 ) -> None:
     """A drop and a pickup of Flex Option listed under week 6, one of them without a time, and
-    no other move of his. The matchups list him on the roster before week 6 or not."""
+    no other move of his. The matchups list him on the roster in every week, or in week 6
+    only."""
     claim = gets("3", *claimed)
-    rostered = range(1, 15) if on_before else range(6, 15)
+    rostered = range(1, 15) if on_before else range(6, 7)
     for listed in listed_as(lets_go("2", *dropped), claim):
         found = stint(listed, "108", 1, claim, STARTS, rostered=rostered)
 
         assert found == expected
+
+
+def test_the_weeks_after_decide_where_those_before_do_not_list_him() -> None:
+    """Flex Option, on the roster from the draft but on IR until week 5, which the matchups
+    leave out, is dropped with no time and picked up again on the Thursday before week 6's
+    games, both listed under week 6. The matchups list him from week 6 on, so the roster had
+    him before the drop."""
+    claim = gets("3", 6, THURSDAY)
+    for listed in listed_as(lets_go("2", 6, None), claim):
+        found = stint(listed, "108", 1, claim, STARTS, rostered=range(6, 15))
+
+        assert found == Stint(6)
 
 
 def test_the_matchups_decide_only_where_the_order_cannot_be_told() -> None:
@@ -463,7 +476,7 @@ def test_in_the_first_week_read_the_weeks_after_it_decide(
     """A pickup of Flex Option with no time and a drop on the Monday after week 1's games are
     both listed under week 1, and no earlier week was read to say whether the roster had him
     before. The weeks after it, up to his next move, say: a roster that had him before a drop
-    and a pickup again has him after them."""
+    and a pickup again had him after them."""
     claim = gets("1", 1, None)
     listed = {1: [claim, lets_go("2", 1, after_week(1, days=1))], then.leg or 0: [then]}
 

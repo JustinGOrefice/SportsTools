@@ -202,14 +202,16 @@ def _held_before(
     for two moves of his listed under week `leg` that could have gone either way round. None
     when no week read can tell.
 
-    The weeks read before `leg` tell: it had him if the matchups list him on the roster in
-    one of them. With none, the weeks read after it and before `next_from`, the week the next
-    of his moves counts from, tell the same way, since a roster that had him before a drop
-    and a pickup again had him after them.
+    It had him if the matchups list him on the roster in a week read before `leg`, or in one
+    after it and before `next_from`, the week the next of his moves counts from: a roster that
+    had him before a drop and a pickup again had him after them, and one that got him and let
+    him go had him in neither.
     """
     week = leg or 0
-    telling = [read for read in starts if read < week] or [
-        read for read in starts if week < read and (next_from is None or read < next_from)
+    telling = [
+        read
+        for read in starts
+        if read < week or (week < read and (next_from is None or read < next_from))
     ]
     return any(read in rostered for read in telling) if telling else None
 
