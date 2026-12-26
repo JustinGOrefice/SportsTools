@@ -165,20 +165,29 @@ class Fitted:
     tried: tuple[tuple[float, float], ...]
 
 
-def fit_setting(
+def fit_setting(  # noqa: PLR0913 - the misses kept between calls are named
     name: str,
     config: ModelConfig,
     replay: Replay,
     seasons: Sequence[int],
     keys: frozenset[Key],
+    *,
+    misses: dict[ModelConfig, float] | None = None,
 ) -> Fitted:
-    """The step of one setting with the smallest typical miss, the others held."""
+    """The step of one setting with the smallest typical miss, the others held.
+
+    `misses` holds the typical miss of each set of settings already replayed, and gains
+    those replayed here, so that no set is replayed twice.
+    """
+    misses = {} if misses is None else misses
     tried: dict[float, float] = {}
 
     def grade(value: float) -> None:
-        if value not in tried:
-            miss = typical_miss(replay(seasons, replace(config, **{name: value})), keys)
-            tried[value] = math.inf if miss is None else miss
+        candidate = replace(config, **{name: value})
+        if candidate not in misses:
+            miss = typical_miss(replay(seasons, candidate), keys)
+            misses[candidate] = math.inf if miss is None else miss
+        tried[value] = misses[candidate]
 
     held = getattr(config, name)
 
@@ -209,14 +218,20 @@ def fit(  # noqa: PLR0913 - each is a choice on the command line
     *,
     passes: int = PASSES,
     log: Callable[[str], None] = print,
+    known: Mapping[ModelConfig, float] | None = None,
 ) -> tuple[ModelConfig, list[Fitted]]:
-    """The settings fitted one at a time, going round `passes` times at most."""
+    """The settings fitted one at a time, going round `passes` times at most.
+
+    `known` gives the typical miss of any set of settings already replayed, such as today's,
+    so that it is not replayed again.
+    """
     config = ModelConfig()
+    misses = dict(known or {})
     found: dict[str, Fitted] = {}
     for number in range(1, passes + 1):
         changed = False
         for name in names:
-            fitted = fit_setting(name, config, replay, seasons, keys)
+            fitted = fit_setting(name, config, replay, seasons, keys, misses=misses)
             found[name] = fitted
             if fitted.value != getattr(config, name):
                 config = replace(config, **{name: fitted.value})
@@ -363,7 +378,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     def replay(seasons: Sequence[int], config: ModelConfig) -> Points:
         return replay_points(dataset, seasons, config, scoring)
 
-    keys = graded_keys(replay(fitted_seasons, ModelConfig()), args.min_points)
+    today = replay(fitted_seasons, ModelConfig())
+    keys = graded_keys(today, args.min_points)
     print(f"Fitting on {_range(fitted_seasons)}:", flush=True)
     config, found = fit(
         names,
@@ -372,6 +388,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         keys,
         passes=args.passes,
         log=lambda line: print(line, flush=True),
+        known={ModelConfig(): typical_miss(today, keys) or math.inf},
     )
     results = test(found, config, replay, tested_seasons, args.min_points)
     print("\n".join(report(found, results, fitted_seasons, tested_seasons, args.ppr)))

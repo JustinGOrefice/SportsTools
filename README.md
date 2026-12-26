@@ -3550,7 +3550,7 @@ Projections against results, for players projected for 5 points or more
   uv run python scripts/refit_usage_model.py --settings snap_weight,yards_prior --passes 2
   ```
 
-  A pass took about 35 minutes. The run is best after week 18, once the season is whole.
+  A pass takes about half an hour. The run is best after week 18, once the season is whole.
   A trial on 2026-12-26 found `snap_weight` at 0.8 and `yards_prior` at 1.5 doing better on
   2020 to 2026 than today's 0.5 and 3 by more than the margin, cutting the typical miss by
   0.010 and 0.001 points. No setting changes until the real run (ROADMAP.md, Phase 7).

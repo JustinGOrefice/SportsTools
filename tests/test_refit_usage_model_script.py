@@ -136,6 +136,26 @@ def test_a_fit_goes_round_until_a_pass_changes_nothing(script: ModuleType) -> No
     ]
 
 
+def test_a_fit_replays_no_set_of_settings_twice(script: ModuleType) -> None:
+    replay = following("snap_weight", 20.0, 12.0)
+    known = {ModelConfig(): 2.0}
+    script.fit(
+        ["snap_weight", "limit"],
+        replay,
+        [2014],
+        frozenset(KEYS),
+        passes=2,
+        log=lambda _: None,
+        known=known,
+    )
+    # Each step tried once, less the ones already known: today's snap_weight, given, and
+    # limit's 0.2 with snap_weight at 0.6, snap_weight's winning step. The second pass
+    # replays nothing.
+    steps = len(script.STEPS["snap_weight"]) + len(script.STEPS["limit"])
+    assert replay.calls == steps - 2
+    assert known == {ModelConfig(): 2.0}
+
+
 def test_a_change_that_cuts_every_miss_does_better(script: ModuleType) -> None:
     today = {key: (10.0, 12.0 + index % 3) for index, key in enumerate(KEYS)}
     changed = {key: (12.0, 12.0 + index % 3) for index, key in enumerate(KEYS)}
