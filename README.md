@@ -3509,6 +3509,21 @@ Projections against results, for players projected for 5 points or more
   kept to two places, less the log loss at 0.99 was -0.000001 ± 0.000203, and at 1.03 it
   was -0.000018 ± 0.000164. So neither did better than 0.99 by more than the margin. The
   owner chose on 2026-12-25 to keep 1.03 (ROADMAP.md, Phase 7).
+- **Fitting the usage model's settings again.** The usage model's settings were fitted on
+  2013 to 2019, and a script fits them again: each setting in turn on those seasons, to the
+  smallest typical miss, then each that moved, alone and all together, tested against
+  today's settings on 2020 to the last season. It changes no setting, reads nflverse's
+  statistics and no league of yours, and prints only totals:
+
+  ```bash
+  uv run python scripts/refit_usage_model.py                     # every setting, one pass
+  uv run python scripts/refit_usage_model.py --settings snap_weight,yards_prior --passes 2
+  ```
+
+  A pass took about 35 minutes. The run is best after week 18, once the season is whole.
+  A trial on 2026-12-26 found `snap_weight` at 0.8 and `yards_prior` at 1.5 doing better on
+  2020 to 2026 than today's 0.5 and 3 by more than the margin, cutting the typical miss by
+  0.010 and 0.001 points. No setting changes until the real run (ROADMAP.md, Phase 7).
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads

@@ -5216,8 +5216,8 @@ with today's code with the old names and the new:
   repository, fitting on 2013 to 2019 and testing on 2020 to 2026, and change a setting only
   if it does better on the seasons it was not fitted on. Later that day the owner chose no
   paid plan for #75, so its betting lines are shelved, and Claude took the refit as no longer
-  waiting for #75. The refit is left: no script for it is in the repository yet, and #75
-  tracks it.
+  waiting for #75. The script is now kept, and its run waits for the 2026 regular season to
+  end ("Fitting the usage model's settings again", below).
 - The figures above from replays of 2013 to 2019, and of 2020 with 2019's games as history,
   were run without those players. The backtest's own figures behind the two spread settings
   were run again under both names, each source with its own setting in place, the default
@@ -5313,6 +5313,52 @@ with today's code with the old names and the new:
   was. With the usage model under half-point scoring, week 1 has 3,043 players in place of
   2,943, at 1.026 (0.982 to 1.075) in place of 1.024 (0.981 to 1.073). Its start/sit calls
   were not graded again, so Phase 2's table is left as it was run from 2014.
+
+#### Fitting the usage model's settings again
+
+`scripts/refit_usage_model.py` is the script the owner chose on 2026-12-24 to keep in the
+repository ([#319](https://github.com/JustinGOrefice/SportsTools/issues/319)). It changes no
+setting: it prints what it finds. Each week of each season is projected from the season and
+the one before, as the backtest cuts the data, with each player on the team he played for.
+Every candidate is graded on the same players, those today's settings project for 5 points or
+more, by the typical miss under half a point for each reception.
+
+- **Fit.** Each setting in `ModelConfig`'s order is tried at each of its steps with the others
+  held, and keeps the step with the smallest typical miss on 2013 to 2019, the one nearest the
+  value held when steps tie. When the best is the first or last step tried, the next one
+  beyond is tried too, up to four times, so a best value past the steps is found: a weight or
+  share stays from 0 to 1, and the rest no lower than 0. `--passes` goes round again. Fitting
+  one at a time in that order, and the steps, are Claude's choices.
+- **Test.** On 2020 on, each setting that moved is graded alone against today's settings, and
+  then all of them together: the average squared miss with the change less without it, with a
+  95% margin counting each week as one unit. Claude reads the owner's rule as making a change
+  only when it is lower by more than that margin, as for the full-point spread setting.
+- **When.** The run is best once the 2026 regular season is over, after week 18, so that 2026
+  is whole. A change to a setting then goes in a pull request of its own, with the spread
+  settings fitted again on the changed model, since they rest on its misses.
+
+A trial run on 2026-12-26 is a guide only, since 2026 had not finished: nflverse's public
+results for 2013 to 2026 through 2026's week 15, one pass, with nflverse's own ids standing in for
+DynastyProcess's table and none of the owner's leagues. It took about 35 minutes.
+
+- Fitted on 2013 to 2019, 11 of the 16 settings moved: `usage_decay` 0.6 to 0.7,
+  `share_prior` 0.1 to 0.2, `snap_prior` 0.25 to 0.1, `snap_weight` 0.5 to 0.8, `count_prior`
+  4 to 6, `yards_prior` 3 to 1.5, `team_decay` 0.95 to 1, `team_prior` 4 to 8,
+  `defence_prior` 8 to 16, `score_total` 1 to 0.5 and `limit` 0.2 to 0.3. The typical miss on
+  those seasons went from 6.5015 to 6.4952, and most of that came from `snap_weight` (6.5009
+  to 6.4963). `last_season`, `score_prior`, `yards_total`, `baseline_weight` and `handoff`
+  stayed. `snap_weight` and `yards_prior` land where the 2026-12-24 check above put them,
+  about 0.85 and 1.4.
+- On 2020 to 2026, 25,794 players in 122 weeks, today's settings missed by 6.5291. Alone,
+  `snap_weight` at 0.8 did better by more than its margin, with a squared miss lower by
+  0.131 ± 0.053 (typical miss 6.5191), and `yards_prior` at 1.5 by 0.016 ± 0.015 (6.5279).
+  `limit` at 0.3 did worse by more than its margin, +0.019 ± 0.014. The other eight changes
+  were inside their margins either way. All 11 together did better, by 0.180 ± 0.083
+  (6.5153).
+- Read that way, the rule would move `snap_weight` to 0.8 and `yards_prior` to 1.5, and leave
+  the rest. Whether a change is judged alone or with the others is the owner's call when the
+  real run is in. Every change found is small: all 11 together cut the typical miss by 0.014
+  points, about 0.2%.
 
 #### A spread setting for a full point a catch
 
