@@ -2326,8 +2326,9 @@ Synthetic League (2026): Synthetic Squad
   nflverse's schedule, whatever week Sleeper lists that move under. A player dropped on the
   Tuesday after a week's games keeps that week, and one dropped after the league's last game
   keeps its last week. If the team gets him back, the weeks after it let him go still do not
-  count for the trade, so no week counts twice. Sleeper's documentation does not say under
-  which week it lists a move. This rests on how it was seen to list them: many moves made
+  count for the trade, so where Sleeper gives both moves a time no week counts twice.
+  Sleeper's documentation does not say under which week it lists a move. This rests on how
+  it was seen to list them: many moves made
   after a week's games are listed under that week, whose matchups still show the player on
   the roster. A move Sleeper gives no time is taken as made before every move it gives a
   time, and moves without one in the order of the weeks they are listed under. So a drop or
@@ -2449,8 +2450,9 @@ Synthetic League (2026): Synthetic Squad
   lists that move under, as in the [review of the trades](#trades). One dropped on the
   Tuesday after a week's games keeps that week, and one dropped after the league's last game
   keeps its last week. A player you picked up again counts for the second move only from the
-  weeks after it, so no week counts twice. This too rests on how Sleeper was seen to list
-  moves, since its documentation does not say. A move Sleeper gives no time is read as in the
+  weeks after it, so where Sleeper gives both moves a time no week counts twice. This too
+  rests on how Sleeper was seen to list moves, since its documentation does not say. A move
+  Sleeper gives no time is read as in the
   review of the trades, as made before every move it gives a time. So a drop or trade away
   with no time stops the count from the week it is listed under only when the move that got
   him has no time either and is listed under an earlier week, and after one with a time it
