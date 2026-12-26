@@ -6331,9 +6331,19 @@ rough order of value for the effort:
      ([#290](https://github.com/JustinGOrefice/SportsTools/issues/290), with guillotine
      leagues above).
 
-   Left out so far: any check of the figure against past seasons, because the backtest
-   replays made-up leagues without opponents
-   ([#76](https://github.com/JustinGOrefice/SportsTools/issues/76)).
+   The check against past seasons followed on 2026-12-26
+   ([#76](https://github.com/JustinGOrefice/SportsTools/issues/76)): `sportstools backtest`
+   pairs the teams of each made-up league, each starting the lineup `start-sit` sets, and
+   grades the chance to win the favourite is given against which lineup scored more. Over
+   the 2013 to 2026 seasons, 241 weeks and 28,920 games with 20 leagues a week, the
+   favourites were given 62.3% and won 61.5% (-0.8 ± 0.7), and the spread of each game's
+   gap fitted best at 1.07 times its size (1.01 to 1.14); seed 2 gave -0.6 ± 0.65 and 1.06.
+   A quarterback's miss and his own receivers' and tight ends' had a link of +0.35 ± 0.02
+   over 6,158 pairs, and the two quarterbacks of one game +0.29 ± 0.10, where the chance to
+   win uses `SAME_GAME_LINK`, 0, which was measured only on pairs who can meet in a
+   start/sit call. That is the likely reason the chance runs a little high. No setting was
+   changed: that is the owner's call. The check leaves out team defences, injuries and late
+   scratches, the median game, best-ball leagues, two-week rounds and games under way.
 
    The game against the median and best-ball leagues followed on 2026-12-24
    ([#251](https://github.com/JustinGOrefice/SportsTools/issues/251), under #76). None of

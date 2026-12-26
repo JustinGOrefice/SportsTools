@@ -8,6 +8,7 @@ from sportstools.backtest.leagues import (
     call_groups,
     deal,
     grade,
+    grade_all,
     playable_slots,
     roster_counts,
     rostered,
@@ -217,6 +218,108 @@ def test_the_seed_settles_the_leagues_whatever_else_is_replayed() -> None:
 
 def test_a_week_with_nobody_to_grade_gives_no_calls() -> None:
     assert grade([WeekReplay(2026, 1, ())]) == []
+
+
+def test_grade_all_gives_the_same_calls_as_grade() -> None:
+    weeks = [week_of_backs(5), week_of_backs(6)]
+    slots = RosterSlots(("RB",), bench=1)
+
+    graded_leagues = grade_all(weeks, slots, teams=4, leagues=3, seed=4)
+
+    assert graded_leagues.calls == grade(weeks, slots, teams=4, leagues=3, seed=4)
+
+
+def test_each_league_pairs_its_teams_into_matchups() -> None:
+    weeks = [week_of_backs(5), week_of_backs(6)]
+
+    matchups = grade_all(weeks, RosterSlots(("RB",), bench=1), teams=4, leagues=3).matchups
+
+    # Two games among 4 teams, in each of 3 leagues, in each of 2 weeks.
+    assert len(matchups) == 12
+    assert {matchup.when for matchup in matchups} == {(2026, 5), (2026, 6)}
+    assert all(matchup.confidence >= 0.5 for matchup in matchups)
+
+
+def test_with_an_odd_number_of_teams_the_last_has_no_game() -> None:
+    matchups = grade_all(
+        [week_of_backs()], RosterSlots(("RB",), bench=0), teams=3, leagues=1
+    ).matchups
+
+    assert len(matchups) == 1
+
+
+def test_a_matchup_is_graded_from_the_favourite_with_the_chance_matchups_gives() -> None:
+    # Each team rosters one back: rb0 is projected for 20 and scores 0, rb1 for 19 and 4.
+    week = WeekReplay(
+        2026,
+        5,
+        (
+            graded("rb0", projected=20.0, spread=6.0, actual=0.0),
+            graded("rb1", projected=17.0, spread=8.0, actual=4.0, team="MIA", opponent="BUF"),
+        ),
+    )
+
+    (matchup,) = grade_all([week], RosterSlots(("RB",), bench=0), teams=2, leagues=1).matchups
+
+    assert matchup.gap == pytest.approx(3.0)
+    assert matchup.spread == pytest.approx(10.0)
+    assert matchup.confidence == pytest.approx(chance_to_outscore(20.0, 6.0, 17.0, 8.0))
+    # The favourite, rb0's team, scored less.
+    assert matchup.outcome == 0.0
+
+
+def test_a_tied_matchup_counts_as_half() -> None:
+    week = WeekReplay(
+        2026,
+        5,
+        (
+            graded("rb0", projected=12.0, actual=9.0),
+            graded("rb1", projected=10.0, actual=9.0, team="MIA", opponent="BUF"),
+        ),
+    )
+
+    (matchup,) = grade_all([week], RosterSlots(("RB",), bench=0), teams=2, leagues=1).matchups
+
+    assert matchup.outcome == 0.5
+
+
+def test_a_team_sums_its_starters_and_leaves_its_bench_out() -> None:
+    # Each team holds two backs and starts the one projected higher. However the four are
+    # dealt, the favourite's starter scores 10 and the other starter 0, while rb3 scores 30
+    # from a bench, which would change the result in some deals if the bench counted.
+    week = WeekReplay(
+        2026,
+        5,
+        (
+            graded("rb0", projected=20.0, actual=10.0),
+            graded("rb1", projected=19.0, actual=0.0, team="MIA", opponent="BUF"),
+            graded("rb2", projected=5.0, actual=0.0),
+            graded("rb3", projected=4.0, actual=30.0, team="MIA", opponent="BUF"),
+        ),
+    )
+
+    for seed in range(8):
+        (matchup,) = grade_all(
+            [week], RosterSlots(("RB",), bench=1), teams=2, leagues=1, seed=seed
+        ).matchups
+        assert matchup.outcome == 1.0
+
+
+def test_an_empty_slot_counts_for_nothing() -> None:
+    # Two teams start a back and a receiver, but only the backs are there to start.
+    week = WeekReplay(
+        2026,
+        5,
+        (
+            graded("rb0", projected=10.0, actual=8.0),
+            graded("rb1", projected=9.0, actual=12.0, team="MIA", opponent="BUF"),
+        ),
+    )
+
+    (matchup,) = grade_all([week], RosterSlots(("RB", "WR"), bench=0), teams=2, leagues=1).matchups
+
+    assert matchup.gap == pytest.approx(1.0)
+    assert matchup.outcome == 0.0
 
 
 @pytest.mark.parametrize(

@@ -105,3 +105,36 @@ def test_a_kept_run_an_older_version_wrote_is_left_unshown(
         assert latest_run(settings) is None
 
     assert "could not be read (ValidationError)" in caplog.text
+
+
+def test_the_page_carries_the_matchups_as_the_command_line_prints_them(run: BacktestRun) -> None:
+    settings = Settings(sleeper_username=None, cache_dir=Path("unused"))
+    report = backtest(
+        standard_rules(teams=2),
+        Choices(seasons=[2025, 2026]),
+        settings,
+        season_dataset((2024, 2025, 2026)),
+        NOW,
+    )
+    printed = render_text(report)
+
+    assert run.matchups_title is not None
+    assert run.matchups_title.startswith("Chance to win a matchup: ")
+    assert run.matchups is not None
+    assert run.matchups.rows[-1][0] == "All games"
+    assert run.matchups_note is not None
+    for line in [run.matchups_title, *run.matchup_scores, run.matchups_note]:
+        assert line in printed
+
+
+def test_a_run_kept_before_matchups_were_graded_still_reads(run: BacktestRun) -> None:
+    kept = run.model_dump()
+    for field in ("matchups_title", "matchups", "matchup_scores", "matchups_note"):
+        del kept[field]
+
+    old = BacktestRun.model_validate(kept)
+
+    assert old.matchups_title is None
+    assert old.matchups is None
+    assert old.matchup_scores == []
+    assert old.matchups_note is None

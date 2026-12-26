@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from sportstools.backtest.models import WeekReplay
+from sportstools.backtest.models import GradedMatchup, WeekReplay
 from sportstools.backtest.report import (
     BacktestReport,
     Setup,
@@ -14,6 +14,10 @@ from sportstools.backtest.report import (
     headline,
     join,
     link_line,
+    matchup_headline,
+    matchup_lines,
+    matchup_spread_line,
+    matchups_title,
     render_html,
     render_text,
     score_lines,
@@ -608,3 +612,94 @@ def test_render_html_without_calls_or_projections() -> None:
     assert "<p>No start/sit call could be graded.</p>" in page
     assert "<svg" not in page
     assert "Projections against results" not in page
+
+
+def game(confidence: float, outcome: float, week: int = 5) -> GradedMatchup:
+    """A made-up game in 2026, with a gap of 4 points and a spread of 12."""
+    return GradedMatchup(2026, week, confidence, 4.0, 12.0, outcome)
+
+
+def with_matchups() -> BacktestReport:
+    games = [game(0.52, 1.0, 5), game(0.58, 0.0, 6), game(0.72, 1.0, 5), game(0.75, 1.0, 6)]
+    return build_report([week(5), week(6)], [call(0.6, 1.0)], SETUP, GENERATED, games)
+
+
+def test_build_report_scores_the_matchups() -> None:
+    found = with_matchups()
+
+    assert found.matchups is not None
+    assert found.matchups.calls == 4
+    assert found.matchups.stated == pytest.approx((0.52 + 0.58 + 0.72 + 0.75) / 4)
+    assert found.matchups.right == pytest.approx(0.75)
+    assert [band.calls for band in found.matchup_bands] == [1, 1, 2]
+    assert found.matchup_brier == pytest.approx(
+        ((0.52 - 1) ** 2 + 0.58**2 + (0.72 - 1) ** 2 + (0.75 - 1) ** 2) / 4
+    )
+    assert found.matchup_log_loss is not None
+    assert found.matchup_spread_fit is not None
+
+
+def test_a_report_without_matchups_has_no_matchups_section() -> None:
+    found = report()
+
+    assert found.matchups is None
+    assert matchups_title(found) is None
+    assert matchup_lines(found) == []
+    assert "Chance to win a matchup" not in render_text(found)
+    assert "Chance to win a matchup" not in render_html(found)
+
+
+def test_render_text_and_html_show_the_matchups() -> None:
+    found = with_matchups()
+    text = render_text(found)
+    page = render_html(found)
+
+    assert matchups_title(found) == "Chance to win a matchup: 4 games graded"
+    assert "\nChance to win a matchup: 4 games graded\n" in text
+    assert "  All games" in text
+    assert "<h2>Chance to win a matchup: 4 games graded</h2>" in page
+    assert "<td>All games</td>" in page
+    for line in matchup_lines(found):
+        assert f"  {line}" in text
+    assert "Kickers count, team defences do not" in text
+    # The matchups come between the calls and the projections.
+    assert (
+        text.index("Start/sit calls")
+        < text.index("Chance to win")
+        < text.index("Projections against")
+    )
+
+
+@pytest.mark.parametrize(
+    ("right", "margin", "ending"),
+    [
+        (0.6, 0.05, "which is in line with each other."),
+        (0.5, 0.05, "so the chance to win ran too high for them."),
+        (0.7, 0.05, "so the chance to win ran too low for them."),
+        (0.7, None, "over too few weeks to say whether that gap is chance."),
+    ],
+)
+def test_matchup_headline(right: float, margin: float | None, ending: str) -> None:
+    band = Band(0.5, 1.0, 100, 0.6, right, margin)
+
+    line = matchup_headline(band)
+
+    assert line.startswith("The favourites were given 60.0% on average and won ")
+    assert line.endswith(ending)
+
+
+@pytest.mark.parametrize(
+    ("fit", "ending"),
+    [
+        (SpreadFit(1.0, None, 1), "These games cannot say how steady that figure is."),
+        (SpreadFit(1.0, 2.0, 3), "spreads far narrower and far wider fit them about as well."),
+        (SpreadFit(1.05, 1.1, 30), "are the right size as far as these weeks can tell."),
+        (SpreadFit(1.4, 1.1, 30), "so the games were less certain than the chance to win said."),
+        (SpreadFit(0.7, 1.1, 30), "so the games were more certain than the chance to win said."),
+    ],
+)
+def test_matchup_spread_line(fit: SpreadFit, ending: str) -> None:
+    line = matchup_spread_line(fit)
+
+    assert line.startswith(f"Best-fitting team spread: {fit.scale:.2f} times")
+    assert line.endswith(ending)

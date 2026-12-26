@@ -7,13 +7,15 @@ terminal says. The chart's points are the one thing kept as numbers, for the pag
 import logging
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from sportstools.backtest.report import (
     ACCURACY_HEADER,
     ACCURACY_NOTE,
     CALLS_HEADER,
     CHART_NOTE,
+    MATCHUPS_HEADER,
+    MATCHUPS_NOTE,
     NO_CALLS,
     NOTES,
     TITLE,
@@ -23,6 +25,9 @@ from sportstools.backtest.report import (
     band_label,
     calls_rows,
     calls_title,
+    matchup_lines,
+    matchup_rows,
+    matchups_title,
     score_lines,
     setup_lines,
 )
@@ -72,6 +77,12 @@ class BacktestRun(_Model):
     accuracy: Table | None
     accuracy_note: str
     notes: list[str]
+    # The chance to win the made-up teams' matchups. A run kept before the backtest graded
+    # matchups has none, so each has a default and the page leaves the section out.
+    matchups_title: str | None = None
+    matchups: Table | None = None
+    matchup_scores: list[str] = Field(default_factory=list)
+    matchups_note: str | None = None
 
 
 def run_page(report: BacktestReport, source: str) -> BacktestRun:
@@ -100,6 +111,14 @@ def run_page(report: BacktestReport, source: str) -> BacktestRun:
         ),
         accuracy_note=ACCURACY_NOTE,
         notes=[*NOTES, ATTRIBUTION],
+        matchups_title=matchups_title(report),
+        matchups=(
+            Table(header=list(MATCHUPS_HEADER), rows=matchup_rows(report))
+            if report.matchups is not None
+            else None
+        ),
+        matchup_scores=matchup_lines(report),
+        matchups_note=MATCHUPS_NOTE if report.matchups is not None else None,
     )
 
 
