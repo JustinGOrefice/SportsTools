@@ -6,7 +6,7 @@ belongs outside the repository.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from sportstools.lineup.guillotine import BEST_BALL_LATER
 from sportstools.lineup.report import describe
@@ -66,8 +66,10 @@ def _notes(places: Places) -> tuple[str, ...]:
         "is the best one the league leaves out of its lineups when every team fills every "
         "starting slot.",
         "Each league's own scoring, starting slots and number of teams go in. A week on a bye, "
-        "or ruled out this week as out or doubtful, counts nothing; injured reserve counts "
-        "nothing in any week. Team defences and individual defenders are not valued.",
+        "or ruled out this week as out or doubtful, counts nothing. Injured reserve counts "
+        "nothing until the first week a player may play again, and nothing in any week where "
+        "the weekly rosters do not show when he went on it. Team defences and individual "
+        "defenders are not valued.",
         estimates_note(places),
     )
 
@@ -113,6 +115,16 @@ DRAFTED_NOTE = (
     "yet to play an NFL game. He has no points a game to carry forward, so his Later is what "
     "the pick is worth, as a rookie pick's Later is, and Seasons is not counted. Once he plays "
     "a game he is valued from his points a game, as any other player is."
+)
+
+# How a player on injured reserve counts, where one does from the week he may return.
+BACK_NOTE = (
+    "[IR, week 15: 38%] marks a player on injured reserve who may play again from week 15. "
+    "Since 2022 a player on injured reserve has to miss four of his team's games. No "
+    "documented source says when he will be back, so each week from then counts his "
+    "projection times the chance that he has come back by it, from how often players on "
+    "injured reserve came back in 2022 to 2024: 38% is his chance to be back by the last "
+    "week shown. His later seasons go by his projection in full."
 )
 
 # How a player's points a game are carried through the seasons after this one.
@@ -226,8 +238,14 @@ def header(first: str, values: LeagueValues) -> list[str]:
 
 def valued_name(value: PlayerValue) -> str:
     """A player as the values name him: marked with his rookie pick where its worth is his
-    later value."""
-    name = named(value.outlook)
+    later value, and with the week he may play again and his chance to be back by the last
+    week where he is on injured reserve."""
+    outlook = value.outlook
+    if value.back is not None:
+        # In place of his status alone: "[IR, week 15: 38%]".
+        back = f"week {value.back.earliest}: {value.back.chance:.0%}"
+        outlook = replace(outlook, injury_status=f"{outlook.injury_status or 'IR'}, {back}")
+    name = named(outlook)
     return f"{name} [pick {value.drafted}]" if value.drafted is not None else name
 
 
@@ -424,6 +442,8 @@ def notes_for(report: ValuesReport, places: Places) -> list[str]:
         notes.append(UNSIGNED_NOTE)
     if any(value.drafted is not None for values in found for value in values.values):
         notes.append(DRAFTED_NOTE)
+    if any(value.back is not None for values in found for value in values.values):
+        notes.append(BACK_NOTE)
     if any(team.picks is not None and team.picks.values for team in report.teams):
         notes += TABLE_NOTES
     elif over:

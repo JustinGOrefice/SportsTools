@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -6,8 +7,10 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.projections.models import Placement
 from sportstools.projections.sources import BASELINE
-from sportstools.trades.report import KEEPER_NOTE, NOTES, dynasty_note
+from sportstools.trades.report import BACK_LINEUPS_NOTE, KEEPER_NOTE, NOTES, dynasty_note
+from sportstools.values.report import BACK_NOTE
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, roster_json
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
@@ -287,3 +290,26 @@ def test_each_side_of_the_trade_is_required(
 
     assert exc.value.code == 2
     assert "the following arguments are required: --get" in capsys.readouterr().err
+
+
+def test_a_player_on_injured_reserve_who_may_return_says_how_the_verdict_counts_him(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sleeper = trading_sleeper()
+    sleeper.routes["/players/nfl"]["204"]["injury_status"] = "IR"
+    rival = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][1]
+    rival["players"] = [*rival["players"], "204"]
+    dataset = replace(waiver_dataset(), reserve={"204": Placement(2026, 11)})
+
+    code = main(
+        ["trade", "--league", "Synthetic", "--give", "Rush", "--get", "Sore Catcher"],
+        settings=settings,
+        client=sleeper.client(),
+        dataset=dataset,
+    )
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Sore Catcher (WR, BUF) [IR, week 15: 38%]" in out
+    assert BACK_NOTE in out
+    assert BACK_LINEUPS_NOTE in out

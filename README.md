@@ -341,9 +341,9 @@ nflverse players to Sleeper's comes from
 [DynastyProcess](https://github.com/dynastyprocess/data). The usage model also reads
 nflverse's snap counts, which start in 2013, and nflverse's table of players to match
 them, and nflverse's injury reports, which start in 2009. A past week counts the players
-its report listed as out or doubtful before kickoff. The waiver targets read nflverse's
-weekly rosters for this season, to know which week each player on injured reserve went on
-it. If a season's snap counts, injury reports or weekly rosters cannot be loaded, the
+its report listed as out or doubtful before kickoff. The values and the waiver targets read
+nflverse's weekly rosters for this season, to know which week each player on injured reserve
+went on it. If a season's snap counts, injury reports or weekly rosters cannot be loaded, the
 commands carry on without them. The downloads are kept for up to a day in your user cache
 directory, outside the repository, and what is built from them for six hours, so the
 first run after that is slower than the rest.
@@ -1696,7 +1696,15 @@ Synthetic League (2026): Synthetic Squad
   player and the replacement player alike, so a value is what a player is worth to you.
 - **Plays** is how many of the weeks he is expected to play. A week on a bye, or ruled out
   this week as out or doubtful, counts nothing, and he counts in full in the later weeks.
-  Injured reserve and the other statuses that rule a player out count nothing in any week.
+- **A player on injured reserve**, rostered or a free agent, counts as the waiver wire counts
+  a free agent on it: from the first week he may play, each week at his projection times the
+  chance that he has come back by then, as [`waivers`](#waivers) says. He is shown as
+  `Sore Catcher (WR, BUF) [IR, week 15: 38%]`: he may play from week 15, with a 38% chance
+  to be back by the last week shown, and Plays counts the weeks he may play. His later
+  seasons go by his projection in full. One whom the weekly rosters do not show going on
+  injured reserve this season, and the other statuses that rule a player out, count nothing
+  in any week. The trade analyzer shows his value the same way, but its lineups still count a
+  player on injured reserve on either team as out.
 - Team defences and individual defenders have no projections, so they are not valued and
   their slots are left out of the count.
 - Outside a dynasty league the values cover this season only, so in a keeper league a
