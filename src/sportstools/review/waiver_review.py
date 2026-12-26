@@ -6,7 +6,7 @@ give what every player on a team scored each week and who was in its lineup, and
 players were on a roster as the week was played, so who was free when a move went through is
 read from them and the moves around it (`free_agents_when`). Those lists leave out the
 reserve and taxi lists, so a player stashed there is found from a later week that lists him,
-with no claim or free-agent move made after the move putting him there.
+or a later move that drops him, before any claim or free-agent move adds him.
 nflverse's statistics give what a player scored wherever he played, under the league's
 own rules. The transactions list the other teams' claims too, so a league with a waiver
 budget also shows what each of its claims went for. No week after a league's last counts in
@@ -152,9 +152,11 @@ def seen_after(
 def compare_to_free_agents(
     pickup: Pickup, free: frozenset[str] | None, outcomes: Mapping[str, Outcome]
 ) -> Pickup:
-    """Set a pickup against the free agents of his position that week, by what they scored.
+    """Set a pickup against the free agents of his position as the move went through, by what
+    they scored.
 
-    `free` holds the players on nobody's roster that week, or None when that is not known.
+    `free` holds the players on nobody's roster then, or None when that is not known
+    (`free_agents_when`).
     """
     if free is None or pickup.since is None:
         return pickup

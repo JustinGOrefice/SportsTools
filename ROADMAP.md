@@ -2174,36 +2174,29 @@ was Claude's choice:
 In the waiver review, who was free when a move was made was read from the rosters before the
 moves made after a week's games, until that was fixed on 2026-12-25 too
 ([#314](https://github.com/JustinGOrefice/SportsTools/issues/314)). The review read them from
-the matchups of the week Sleeper listed the move under, as the rosters once that week's moves
-were made, and undid the moves listed under that week that were made after this one. Those
-matchups show the rosters the week was played with. In the Sleeper answers kept in the tool's
-cache, read on 2026-12-25 with only counts kept, the matchups of the week a completed move is
-listed under showed 219 of 229 adds and 266 of 268 drops made before that week's games, 105 of
-110 adds and 79 of 98 drops made during them, and none of 125 adds and 1 of 119 drops made
-after them. The next week's matchups showed 122 of those 125 adds, and all 119 drops. Of the
-130 completed waiver claims and free-agent moves made after their week's games, 64 came after
-another move made after those games, which had dropped 84 players, read as rostered, and
-added 22, read as free. How it was fixed was Claude's choice:
+the matchups of the week Sleeper listed the move under, taken as the rosters once that week's
+moves were made. Those matchups show the rosters the week was played with. In the Sleeper
+answers kept in the tool's cache, read on 2026-12-25 with only counts kept, they showed 219 of
+229 adds and 266 of 268 drops made before the week's games, 105 of 110 adds and 79 of 98 drops
+made during them, and none of 125 adds and 1 of 119 drops made after them. The next week's
+matchups showed 122 of those 125 adds and all 119 drops. For 64 of the 130 completed claims
+and free-agent moves made after their week's games, another move had been made between those
+games and them. How it was fixed was Claude's choice:
 
-- Who was free is read from what was seen of each player after the move (`free_agents_when`
-  and `seen_after` in `review/waiver_review.py`): the matchups of each week from the first
-  whose first game kicked off after the move, and the claims and free-agent moves made after
-  it, whatever week Sleeper lists them under. A week's matchups come after the moves made
-  before its last game kicked off, so a move made during its games, which they mostly show, is
-  read before them, and one made after its games is read after them. The first thing seen of
-  a player decides: a move that added him found him free, and a move that dropped him, or a
-  week's matchups listing him, found him on a roster.
-- The reserve and taxi lists, which the matchups leave out, are read the same way, by when the
-  moves went through and not by the week Sleeper lists them under. A player a later week
-  lists, or a later move drops, before any move adds him was on a roster all along. This
-  replaces `stashed_in`, which read only the claims and moves listed under the weeks after.
-- Where Sleeper's matchups of that first week were not read, as for a move made once the last
-  week read had kicked off, the matchups of the week the move is listed under are read, and
-  the moves made from that week's first game on and before this one are made, in order.
+- Who was free is read from what was seen of each player after the move: the matchups of each
+  week from the first whose first game kicked off after it, and the claims and free-agent
+  moves made after it, whatever week Sleeper lists them under (`free_agents_when` and
+  `seen_after` in `review/waiver_review.py`). A week's matchups come after the moves made
+  before its last game kicked off. The first thing seen of a player decides: a move that added
+  him found him free, and a move that dropped him, or a week's matchups listing him, found him
+  on a roster. This covers the reserve and taxi lists too, by when the moves went through,
+  where `stashed_in` went by the week Sleeper listed them under.
+- Where Sleeper's matchups of that first week were not read, those of the week the move is
+  listed under are read, with the moves made from that week's first game on and before it.
 - A move with no time is placed as #312 places it. The moves settled after the league's last
-  game (#296, above) are still read. The reason given there, that the last week's rosters can
-  show what they added, does not hold, since no week's rosters show a move made after its
-  games. What such a move dropped still says the player was on a roster before it.
+  game (#296, above) are still read, but not for the reason given there: no week's rosters
+  show a move made after its games. What such a move dropped still says the player was on a
+  roster before it.
 - This rests on what Sleeper's matchups were seen to show, since its documentation does not
   say.
 
