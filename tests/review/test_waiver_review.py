@@ -718,6 +718,20 @@ def test_a_player_dropped_before_a_pickup_and_still_listed_was_free(sleeper: Fak
     assert found == (1, "Hot Hand", 126.0)
 
 
+def test_the_moves_are_read_in_the_order_they_went_through(sleeper: FakeSleeper) -> None:
+    """The rival signs Hot Hand on the Wednesday before week 6's games and drops him on the
+    Monday after them, and Sleeper lists the drop first, newest first, under week 6. He was
+    free when the owner picked up Spare Back on the Tuesday."""
+    pick_up_after_week_6(sleeper)
+    list_hot_hand(sleeper, [6])
+    rival_move(sleeper, "610000000000000008", 6, MONDAY_AFTER_WEEK_6, drops={"207": 2})
+    rival_move(sleeper, "610000000000000009", 6, MOVE_MADE, adds={"207": 2})
+
+    found = against(sleeper)
+
+    assert found == (1, "Hot Hand", 112.0)
+
+
 @pytest.mark.parametrize("rival", ["drops", "signs"])
 def test_who_was_free_is_read_from_the_week_listed_where_the_next_week_s_matchups_are_missing(
     sleeper: FakeSleeper, rival: str
@@ -1108,7 +1122,7 @@ def test_who_was_free_after_the_last_week_read_is_read_with_the_moves_since_its_
         transaction_id="610000000000000050",
         leg=14,
         status_updated=millis(kickoff(14) + timedelta(days=2)),
-        adds={"205": 1},
+        adds={"110": 1},
         drops={"108": 1},
     )
     sleeper.routes[transactions_path(14)].append(move)
@@ -1122,7 +1136,8 @@ def test_who_was_free_after_the_last_week_read_is_read_with_the_moves_since_its_
     )
     context = league_context(sleeper)
     outcomes = season_outcomes(context.results, context.league.scoring, context.players)
-    outcomes["205"] = Outcome("205", "Free Agent", "WR", 0.0, 0)
+    # Nothing else names the player signed, whom no week lists.
+    outcomes["110"] = Outcome("110", "Free Agent", "WR", 0.0, 0)
 
     free = free_agents_when(Transaction.model_validate(move), outcomes, context)
 
@@ -1131,7 +1146,7 @@ def test_who_was_free_after_the_last_week_read_is_read_with_the_moves_since_its_
     assert "207" not in free
     # The move's own drop is free, and its own pickup is not.
     assert "108" in free
-    assert "205" not in free
+    assert "110" not in free
     assert not free & {"101", "202", "109"}
 
 
