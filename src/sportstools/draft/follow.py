@@ -202,8 +202,13 @@ def read_again(client: SleeperClient, report: DraftReport) -> DraftReport:
 
 
 def moved(before: Board, after: Board) -> bool:
-    """Whether a draft has changed between two reads: a pick made, or its status."""
-    return len(before.picks) != len(after.picks) or before.draft.status != after.draft.status
+    """Whether a draft has changed between two reads: a pick made, its status, or a pick traded,
+    which changes whose turn each pick is."""
+    return (
+        len(before.picks) != len(after.picks)
+        or before.draft.status != after.draft.status
+        or before.order != after.order
+    )
 
 
 def changed_drafts(before: DraftReport, after: DraftReport) -> set[str]:

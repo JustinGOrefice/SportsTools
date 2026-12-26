@@ -362,3 +362,30 @@ def test_each_run_reads_the_picks_afresh(
     fake.routes[f"/draft/{DRAFT_ID}/picks"].append(pick_json(1, "204", 2))
     assert main(["draft"], settings=settings, client=client, dataset=waiver_dataset()) == 0
     assert "  On the clock: pick 1.02 (2 overall), Synthetic Squad.\n" in capsys.readouterr().out
+
+
+def test_watch_shows_a_draft_again_when_a_pick_is_traded_during_it(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = waiver_sleeper()
+    with_draft(fake)
+    waits: list[float] = []
+
+    def wait(seconds: float) -> None:
+        waits.append(seconds)
+        if len(waits) == 1:
+            # The owner trades away his first pick, and nobody picks.
+            fake.routes[f"/draft/{DRAFT_ID}/traded_picks"] = [
+                {"season": "2026", "round": 1, "roster_id": 1, "owner_id": 2}
+            ]
+            return
+        fake.routes[f"/draft/{DRAFT_ID}"]["status"] = "complete"
+
+    monkeypatch.setattr(cli, "pause", wait)
+
+    assert run(fake, settings, "--watch") == 0
+
+    out = capsys.readouterr().out
+    assert waits == [30.0, 30.0]
+    assert "  Your next pick: 1.02 (2 overall), 1 pick away.\n" in out
+    assert "  Your next pick: 2.01 (3 overall), 2 picks away.\n" in out
