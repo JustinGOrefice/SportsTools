@@ -6,16 +6,16 @@ confidence figure. It also works out the best use of FanDuel and DraftKings prom
 finds bets priced better than the market. It runs from the command line and as one web app
 that installs on a phone.
 
-**Status on 2026-12-26:** Phases 0 and 1 are done. Phases 2 to 7 each have a first version
-built and merged: the projections and the start/sit engine, the waiver targets, the web
+**Status on 2026-12-26:** Phases 0 to 3, 6 and 7 are done, and 4 and 5 are in progress.
+Phases 2 to 7 each have a first version built and merged: the projections and the start/sit engine, the waiver targets, the web
 app, installed on a phone over https, the odds client
 and the promotion maximizer, the smart bets and the bet log, and the backtest with a second
 projection source beside the baseline. The performance review, which is outside the
 numbered phases, grades the owner's lineups, draft picks, trades and waiver moves, on the
-command line, on the web app's Review page and, with `review --html`, as one page. Since
-2026-12-26 the Phases table marks Phases 2, 3, 6 and 7 done, as their issues closed as
-complete, and Phases 4 and 5 in progress, as their issues are open. What each section below
-still lists as left is mostly running what is built. The Sleeper commands, the backtest and
+command line, on the web app's Review page and, with `review --html`, as one page. Phases
+2, 3, 6 and 7 are marked done as their issues closed as complete, and 4 and 5 are in
+progress as theirs are open. What each section below still lists as left is mostly running
+what is built. The Sleeper commands, the backtest and
 the performance review have been run on real data. On 2026-12-11 so were `start-sit`,
 `waivers`, `alerts`, `matchups`, `playoffs`, `exposure` and `smart-bets`; the bet log,
 with the owner's bankroll
