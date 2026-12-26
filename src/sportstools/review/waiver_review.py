@@ -395,9 +395,9 @@ def review_team(
     graded on the weeks of `results` to the league's last.
 
     No claim or free-agent move that went through or failed once the last game of the
-    league's last week had kicked off counts (`season_close`), though who was free in a week
-    is still read with it. A league whose teams made claims with a bid is reviewed without a
-    move of the owner's.
+    league's last week had kicked off counts (`season_close`), though who was free when a move
+    went through is still read with it. A league whose teams made claims with a bid is reviewed
+    without a move of the owner's.
     """
     league = entry.league
     ended = ended_before(results.last(league), results.weeks)
