@@ -695,6 +695,49 @@ def test_a_defence_started_on_its_bye_is_replaced_in_the_tool_s_lineup(
     assert swap.start.player_id == "KC"
 
 
+def test_the_tool_s_lineup_starts_the_defence_it_projects_higher(sleeper: FakeSleeper) -> None:
+    """The review projects team defences as the weekly start/sit calls do."""
+    slots = ["QB", "RB", "WR", "FLEX", "SUPER_FLEX", "DEF", "BN", "BN", "BN"]
+    scoring = league_json()["scoring_settings"] | {"sack": 1.0}
+    league = league_json(roster_positions=slots, scoring_settings=scoring)
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0] = league
+    sleeper.routes["/players/nfl"] |= {
+        "DET": {"player_id": "DET", "position": "DEF", "team": "DET"},
+        "KC": {"player_id": "KC", "position": "DEF", "team": "KC"},
+    }
+    sleeper.routes[matchups_path(10)] = [
+        week_json(
+            ["101", "102", "103", "107", "105", "DET"],
+            {"101": 18.2, "102": 5.0, "103": 17.0, "105": 14.8, "107": 9.1, "DET": 1.0, "KC": 3.0},
+        )
+    ]
+    standard = review_dataset()
+    weeks = range(1, 15)
+    # KC's defence makes three sacks a game and DET's one in every other game.
+    defences = {
+        "KC": [log(w, "KC", "DAL", sack=3.0) for w in weeks],
+        "DET": [log(w, "DET", "GB", sack=float(w % 2)) for w in weeks],
+    }
+    dataset = Dataset(
+        {**standard.logs, **defences},
+        {**standard.positions, "KC": "DEF", "DET": "DEF"},
+        standard.schedule,
+    )
+
+    week = review(sleeper, dataset, week=10).teams[0].weeks[0]
+
+    (swap,) = week.tool_swaps
+    assert swap.is_call
+    assert not swap.bye
+    assert swap.slot == "DEF"
+    assert swap.sit is not None
+    assert swap.sit.player_id == "DET"
+    assert swap.start is not None
+    assert swap.start.player_id == "KC"
+    assert swap.confidence is not None
+    assert swap.confidence > 0.5
+
+
 def test_a_bye_in_a_player_s_first_week_is_read_from_his_next_game() -> None:
     matchup = side(["106"], {"106": 0.0})
 
