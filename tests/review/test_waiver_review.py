@@ -364,6 +364,54 @@ def test_a_drop_without_a_time_and_a_pickup_the_same_week_go_by_the_matchups(
     assert (flex.rostered, flex.weeks_rostered) == (10.0 * weeks, weeks)
 
 
+def test_a_drop_without_a_time_after_a_pickup_the_same_week_ends_that_pickup(
+    sleeper: FakeSleeper,
+) -> None:
+    """The owner picks up Hot Hand on the Monday after week 4's games and drops him in a move
+    with no time, both listed under week 4, and claims him again on the Wednesday, listed
+    under week 5. The drop is placed just before week 4's games, ahead of the pickup, but the
+    matchups list Hot Hand on the owner's roster from week 5 only, so the drop ended the
+    pickup. Weeks 5 to 14 count for the claim again."""
+    owners = sleeper.routes[transactions_path(4)]
+    owners.append(
+        move_json(
+            transaction_id="610000000000000044",
+            leg=4,
+            status_updated=millis(kickoff(4) + timedelta(days=1)),
+            adds={"207": 1},
+        )
+    )
+    owners.append(
+        move_json(
+            transaction_id="610000000000000045",
+            leg=4,
+            status_updated=None,
+            adds=None,
+            drops={"207": 1},
+        )
+    )
+    sleeper.routes[transactions_path(5)].append(
+        claim_json(
+            transaction_id=AGAIN_ID,
+            leg=5,
+            status_updated=millis(kickoff(4) + timedelta(days=3)),
+            adds={"207": 1},
+            drops=None,
+        )
+    )
+    for week in range(5, 15):
+        side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"][0]
+        side["players"].append("207")
+        side["players_points"]["207"] = 14.0
+
+    moves = {move.transaction_id: move for move in my_team(sleeper).moves}
+
+    (first,) = moves["610000000000000044"].adds
+    assert (first.rostered, first.weeks_rostered) == (0.0, 0)
+    (again,) = moves[AGAIN_ID].adds
+    assert (again.rostered, again.weeks_rostered) == (140.0, 10)
+
+
 def test_a_player_a_rival_dropped_later_in_the_week_was_not_free(sleeper: FakeSleeper) -> None:
     """Hot Hand is on the rival's roster until the rival drops him the day after the week 6
     pickup. Week 6's list leaves him out, but he was not free when the pickup was made."""

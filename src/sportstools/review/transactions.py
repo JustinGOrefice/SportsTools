@@ -14,7 +14,7 @@ transaction let go still counts for that week wherever its matchups show him on 
 
 import math
 from collections import deque
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from itertools import chain
@@ -186,16 +186,32 @@ def _lets_go(transaction: Transaction, player_id: str, roster_id: int) -> bool:
     )
 
 
-def _unsure(got: Transaction, let_go: Transaction) -> bool:
+def _unsure(first: Transaction, second: Transaction) -> bool:
     """Whether two transactions could have gone through either way round: Sleeper lists them
     under the same week, and one of them has no time."""
-    return got.leg == let_go.leg and None in (got.made, let_go.made)
+    return first.leg == second.leg and None in (first.made, second.made)
 
 
-def _on_before(rostered: Collection[int], since: int, got: Transaction) -> bool:
-    """Whether the matchups list the player on the roster in a week from `since` and before
-    the week Sleeper lists the transaction that got him under."""
-    return any(since <= week < (got.leg or 0) for week in rostered)
+def _held_before(
+    rostered: Collection[int],
+    starts: Mapping[int, datetime | None],
+    leg: int | None,
+    next_from: int | None,
+) -> bool | None:
+    """Whether the roster had the player from before its first move of his, by the matchups,
+    for two moves of his listed under week `leg` that could have gone either way round. None
+    when no week read can tell.
+
+    The weeks read before `leg` tell: it had him if the matchups list him on the roster in
+    one of them. With none, the weeks read after it and before `next_from`, the week the next
+    of his moves counts from, tell the same way, since a roster that had him before a drop
+    and a pickup again had him after them.
+    """
+    week = leg or 0
+    telling = [read for read in starts if read < week] or [
+        read for read in starts if week < read and (next_from is None or read < next_from)
+    ]
+    return any(read in rostered for read in telling) if telling else None
 
 
 def _stops(
@@ -212,6 +228,27 @@ def _stops(
         return until
     first = counts_from(after, starts)
     return until if first is None else min(until, first)
+
+
+def _settle(
+    moves: list[Transaction],
+    index: int,
+    gets: Callable[[Transaction], bool],
+    had: Callable[[int | None, Sequence[Transaction]], bool | None],
+) -> None:
+    """Put the two moves of a player's at `index` in the order they went through, where the
+    times cannot tell: one that let him go and one that got him, listed under the same week
+    with one of them without a time (`_unsure`). The one that let him go went first where the
+    roster had him then (`had`), and the one that got him where it did not. Where nothing
+    tells, they stay in the order they are placed in."""
+    if index + 1 >= len(moves):
+        return
+    first, second = moves[index], moves[index + 1]
+    if gets(first) == gets(second) or not _unsure(first, second):
+        return
+    went = had(first.leg, moves[index + 2 :])
+    if went is not None and gets(first) == went:
+        moves[index], moves[index + 1] = second, first
 
 
 def _since(
@@ -241,11 +278,15 @@ def stint(  # noqa: PLR0913 - the weeks on the roster are optional and named
     earliest of his stints still open, or, with none open, the one he was on the roster for
     before, such as from the draft. A stint counts no week before the ones ahead of it ended,
     and one that let him go without a time ends a stint no later than the next one begins, so
-    no week counts for two of them. Where the one that let him go could have gone through
-    before the one that got him that it would end (`_unsure`), the matchups decide: if they
-    list him on the roster in an earlier week since he was last let go, it ended the stint he
-    was on the roster for before. A stint still open after the last of them counts through
+    no week counts for two of them. A stint still open after the last of them counts through
     the weeks read, and one behind it counts for no week.
+
+    Where the next two are one that let him go and one that got him, listed under the same
+    week with one of them without a time (`_unsure`), the times cannot tell which went first.
+    With a stint of his still open it makes no difference, since the one that let him go ends
+    that stint either way. Otherwise the one that let him go went first where the roster had
+    him from before (`_held_before`), as it cannot once it has let him go, and the one that got
+    him went first where it did not. Where nothing tells, they stay in the order placed.
 
     A team's lineup credit for a player it acquired runs over these weeks, so that getting
     him back later does not count a week twice.
@@ -259,22 +300,32 @@ def stint(  # noqa: PLR0913 - the weeks on the roster are optional and named
             transaction, player_id, roster_id
         )
 
+    def had(leg: int | None, after: Sequence[Transaction]) -> bool | None:
+        """Whether the roster had him from before two moves of his listed under week `leg`,
+        with `after` holding his moves that follow them. Not once it had let him go."""
+        if ended != 0:
+            return False
+        then = next(
+            ((counts_from if gets(move) else stops_from)(move, starts) for move in after), None
+        )
+        return _held_before(rostered, starts, leg, then)
+
+    moves = [move for move in found if gets(move) or _lets_go(move, player_id, roster_id)]
     # The week the stints ahead had ended by: 0 before any ended, and None once one never did.
     ended: int | None = 0
     waiting: deque[Transaction] = deque()
-    for index, transaction in enumerate(found):
+    index = 0
+    while index < len(moves):
+        _settle(moves, index, gets, had)
+        transaction = moves[index]
+        index += 1
         if gets(transaction):
             waiting.append(transaction)
             continue
-        if ended is None or not _lets_go(transaction, player_id, roster_id):
+        if ended is None:
             continue
-        before = (
-            bool(waiting)
-            and _unsure(waiting[0], transaction)
-            and _on_before(rostered, ended, waiting[0])
-        )
-        held = waiting.popleft() if waiting and not before else None
-        following = chain(waiting, filter(gets, found[index + 1 :]))
+        held = waiting.popleft() if waiting else None
+        following = chain(waiting, filter(gets, moves[index:]))
         until = _stops(transaction, following, starts)
         if held is not None and held.transaction_id == got.transaction_id:
             return Stint(_since(got, ended, starts), until)

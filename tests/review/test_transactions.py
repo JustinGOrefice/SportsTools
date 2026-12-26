@@ -1,5 +1,7 @@
 """Reading a league's transactions week by week, from a stand-in for Sleeper."""
 
+import random
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -410,10 +412,10 @@ def test_the_matchups_decide_only_where_the_order_cannot_be_told() -> None:
     assert found == Stint(3, 7)
 
 
-def test_the_matchups_are_read_since_the_player_was_last_let_go() -> None:
+def test_once_the_player_was_let_go_the_pickup_came_first() -> None:
     """Flex Option is dropped after week 3's games, and in week 6 picked up on the Thursday
-    before the games and dropped with no time. The matchups list him only up to week 3, so
-    the pickup came first."""
+    before the games and dropped with no time. The roster had let him go and had no stint of
+    his open, so the pickup came first."""
     claim = gets("2", 6, THURSDAY)
     listed = {
         3: [lets_go("1", 3, after_week(3, days=2))],
@@ -423,6 +425,180 @@ def test_the_matchups_are_read_since_the_player_was_last_let_go() -> None:
     found = stint(listed, "108", 1, claim, STARTS, rostered=range(1, 4))
 
     assert found == Stint(6, 7)
+
+
+def test_a_drop_placed_before_a_pickup_ends_it_where_the_roster_did_not_have_him() -> None:
+    """Flex Option is picked up on the Monday after week 4's games and dropped with no time,
+    both listed under week 4, and claimed again on the Wednesday, listed under week 5. Placed
+    just before week 4's games, the drop sits before the pickup, but the matchups list him on
+    the roster from week 5 only, so the roster did not have him then: the drop ended the
+    pickup, which counts for no week, and the claim again counts from week 5."""
+    first, again = gets("1", 4, after_week(4, days=1)), gets("3", 5, after_week(4, days=3))
+    rostered = range(5, 15)
+    for listed in listed_as(lets_go("2", 4, None), first, again):
+        found = [
+            stint(listed, "108", 1, first, STARTS, rostered=rostered),
+            stint(listed, "108", 1, again, STARTS, rostered=rostered),
+        ]
+
+        assert found == [Stint(5, 5), Stint(5)]
+
+
+@pytest.mark.parametrize(
+    ("then", "rostered", "expected"),
+    [
+        # On the roster from the draft, he was dropped after week 1's games and got back, and
+        # dropped again after week 6's.
+        pytest.param(lets_go("3", 6, after_week(6, days=2)), range(1, 7), Stint(2, 7), id="on"),
+        # Picked up before week 1's games, he was dropped after them, and claimed again for
+        # week 5.
+        pytest.param(
+            gets("3", 5, after_week(4, days=3)), (1, *range(5, 15)), Stint(1, 2), id="off"
+        ),
+    ],
+)
+def test_in_the_first_week_read_the_weeks_after_it_decide(
+    then: Transaction, rostered: tuple[int, ...] | range, expected: Stint
+) -> None:
+    """A pickup of Flex Option with no time and a drop on the Monday after week 1's games are
+    both listed under week 1, and no earlier week was read to say whether the roster had him
+    before. The weeks after it, up to his next move, say: a roster that had him before a drop
+    and a pickup again has him after them."""
+    claim = gets("1", 1, None)
+    listed = {1: [claim, lets_go("2", 1, after_week(1, days=1))], then.leg or 0: [then]}
+
+    found = stint(listed, "108", 1, claim, STARTS, rostered=rostered)
+
+    assert found == expected
+
+
+THURSDAY_BEFORE_WEEK_1 = after_week(1, days=-3)
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "then", "expected"),
+    [
+        # Dropped on the Thursday before week 1's games, picked up with no time, and dropped
+        # again on the Thursday before week 2's.
+        pytest.param(
+            lets_go("1", 1, THURSDAY_BEFORE_WEEK_1),
+            gets("2", 1, None),
+            lets_go("3", 2, after_week(2, days=-3)),
+            [Stint(1, 2)],
+            id="the drop placed first",
+        ),
+        # Picked up on the Thursday before week 1's games, dropped with no time, and picked
+        # up again on the Thursday before week 2's.
+        pytest.param(
+            gets("1", 1, THURSDAY_BEFORE_WEEK_1),
+            lets_go("2", 1, None),
+            gets("3", 2, after_week(2, days=-3)),
+            [Stint(1, 2), Stint(2)],
+            id="the pickup placed first",
+        ),
+    ],
+)
+def test_where_no_week_tells_two_moves_stay_in_the_order_placed(
+    first: Transaction, second: Transaction, then: Transaction, expected: list[Stint]
+) -> None:
+    """Two moves of Flex Option's listed under week 1, one without a time, and his next move
+    counts from week 2: no week read comes before them or between them and it, so the
+    matchups cannot tell whether the roster had him from before."""
+    listed = {1: [first, second], 2: [then]}
+    pickups = [move for move in (first, second, then) if move.adds]
+
+    found = [stint(listed, "108", 1, move, STARTS, rostered=range(1, 15)) for move in pickups]
+
+    assert found == expected
+
+
+def made_up_moves(seed: int) -> list[Transaction]:
+    """Flex Option picked up and dropped in turn by the test manager, at made-up times in weeks
+    1 to 17, each listed under the week of its time, from Wednesday to Tuesday."""
+    rng = random.Random(seed)  # noqa: S311 - made-up moves, not security
+    held = rng.random() < 0.5
+    moments = {
+        kickoff(rng.randint(1, 17)) + timedelta(hours=rng.randint(-100, 60))
+        for _ in range(rng.randint(1, 6))
+    }
+    moves = []
+    for number, moment in enumerate(sorted(moments), start=1):
+        leg = next((week for week in range(1, 17) if moment < after_week(week, days=3)), 17)
+        moves.append((lets_go if held else gets)(str(number), leg, moment))
+        held = not held
+    return moves
+
+
+def on_the_roster(moves: list[Transaction]) -> set[int]:
+    """The weeks whose first game the moves leave Flex Option on the roster for."""
+    weeks = set()
+    for week, start in STARTS.items():
+        before = [move for move in moves if move.made and start and move.made < start]
+        if before[-1].adds if before else moves[0].drops:
+            weeks.add(week)
+    return weeks
+
+
+SEEDS = range(300)
+
+
+def test_with_every_time_given_a_pickup_counts_until_the_next_drop() -> None:
+    """For made-up moves with a time, each pickup counts from the first week that kicked off
+    after it up to the first that kicked off after the next drop, as when every move was
+    read by its time alone."""
+    wrong = []
+    for seed in SEEDS:
+        moves = made_up_moves(seed)
+        listed: dict[int, list[Transaction]] = {}
+        for move in moves:
+            listed.setdefault(move.leg or 0, []).append(move)
+        for index, move in enumerate(moves):
+            if not move.adds:
+                continue
+            dropped = next((after for after in moves[index + 1 :] if after.drops), None)
+            until = first_week_after(dropped, STARTS) if dropped else None
+            expected = Stint(first_week_after(move, STARTS), until)
+            found = stint(listed, "108", 1, move, STARTS)
+            if found != expected:
+                wrong.append((seed, move.transaction_id, found, expected))
+
+    assert wrong == []
+
+
+def test_no_week_counts_for_two_pickups_whatever_has_no_time() -> None:
+    """The same made-up moves, with some of their times taken away, and the matchups listing
+    Flex Option on the roster in the weeks he was on it. No week counts for two pickups. Where
+    no week has more than two of his moves, each week he was on the roster since the first
+    pickup or the first drop counts for one."""
+    twice, lost = [], []
+    for seed in SEEDS:
+        moves = made_up_moves(seed)
+        rostered = on_the_roster(moves)
+        rng = random.Random(seed + len(SEEDS))  # noqa: S311 - made-up moves, not security
+        shown = [
+            (gets if move.adds else lets_go)(move.transaction_id, move.leg or 0, None)
+            if rng.random() < 0.5
+            else move
+            for move in moves
+        ]
+        listed: dict[int, list[Transaction]] = {}
+        for move in shown:
+            listed.setdefault(move.leg or 0, []).append(move)
+        counted = Counter(
+            week
+            for move in shown
+            if move.adds
+            for week in stint(listed, "108", 1, move, STARTS, rostered=rostered).weeks(STARTS)
+        )
+        twice += [(seed, week) for week, times in counted.items() if times > 1]
+        # The weeks he was on the roster from before the first drop count for no pickup.
+        since = first_week_after(moves[0], STARTS) if moves[0].drops else min(STARTS)
+        if since is not None and max(Counter(move.leg for move in moves).values()) <= 2:
+            lost += [
+                (seed, week) for week in sorted(rostered) if week >= since and not counted[week]
+            ]
+
+    assert (twice, lost) == ([], [])
 
 
 def test_a_stint_behind_one_still_open_counts_from_where_that_one_ended() -> None:
