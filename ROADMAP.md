@@ -2155,16 +2155,16 @@ was Claude's choice:
 - A player the team got back still counts once, where Sleeper gives the moves a time and the
   schedule gives the weeks' games one. The move that got him back counts from the weeks after
   it, and none of those weeks counts for the earlier one.
-- Kept as before: a move Sleeper gives no time is taken as made before every move with one,
-  and moves without one in the order of their weeks (`later`). A drop or trade away with no
-  time stops the count from the week it is listed under when the move that got the player has
-  no time either and is listed under an earlier week. After a move with a time it stops
-  nothing, and a move with no time that gets a player back counts from the first week read, so
-  there a week can count twice. Where the schedule gives a week's games no time, so that the
-  week may have kicked off before the move or after it, the week Sleeper lists the move under
-  decides among the weeks that can be the first after it. Such a week counts after every move
-  that gets a player, so it can count twice too. Leaving these as they were was Claude's
-  choice.
+- Kept as before then: a move Sleeper gives no time was taken as made before every move with
+  one (`later`), and a week whose games the schedule gives no time counted after every move
+  that got a player, so a week could count twice for a player got back, or for neither move.
+  Leaving these was Claude's choice. They were fixed the same day
+  ([#312](https://github.com/JustinGOrefice/SportsTools/issues/312)): a move with no time is
+  placed just before the first game of the week Sleeper lists it under, a drop with no time
+  keeps that week where its matchups still list the player, and no week counts for two of a
+  team's stints with a player (`stint`, which replaced `let_go`). The 754 transactions in the
+  Sleeper answers kept in the tool's cache on 2026-12-25 all had a time, so this guards
+  against a case not yet seen. How it was fixed was Claude's choice.
 - The waiver review's cut after the league's last game (#296, above) is kept for everything it
   counts. For when a pickup stops counting it now changes nothing, since no week read kicked off
   after a move it leaves out.

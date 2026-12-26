@@ -10,9 +10,11 @@ week is read from its matchups (`review_last`).
 
 A player stops counting for the team that got him from the first week whose first game
 kicked off after it dropped him or traded him away, by nflverse's schedule, whatever week
-Sleeper lists that move under (`let_go`). Sleeper's documentation does not say under which
+Sleeper lists that move under (`stint`). Sleeper's documentation does not say under which
 week it lists a move. Its answers were seen to list many made after a week's games under that
-week, whose matchups still show the player on the roster.
+week, whose matchups still show the player on the roster. A move Sleeper gives no time is
+placed just before the first game of the week it lists it under, and no week counts for two
+of a team's stints with a player.
 
 The command line calls this, and the web service can call the same function.
 """
@@ -27,7 +29,7 @@ from sportstools.review.draft_review import Results, season_outcomes, week_start
 from sportstools.review.season import NO_TEAM, counts, ended_before
 from sportstools.review.today import LeagueWorths, Today
 from sportstools.review.trades import Moved, Released, Trade, TradesSummary, summarize
-from sportstools.review.transactions import involving, league_transactions, let_go
+from sportstools.review.transactions import counts_from, involving, league_transactions, stint
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import LeagueLineup, find_roster
 from sportstools.sleeper.models import (
@@ -98,9 +100,14 @@ def member_names(client: SleeperClient, league: League) -> dict[str, str]:
     }
 
 
-def owner_trades(listed: Mapping[int, Sequence[Transaction]], roster_id: int) -> list[Transaction]:
-    """The completed trades the owner's roster was in, in the order they went through."""
-    found = involving(listed, roster_id)
+def owner_trades(
+    listed: Mapping[int, Sequence[Transaction]],
+    roster_id: int,
+    starts: Mapping[int, datetime | None],
+) -> list[Transaction]:
+    """The completed trades the owner's roster was in, in the order they went through, by
+    `starts`, which gives when each week read kicked off (`involving`)."""
+    found = involving(listed, roster_id, starts)
     return [transaction for transaction in found if transaction.is_completed_trade]
 
 
@@ -135,6 +142,16 @@ class LeagueWeeks:
                 return mine
         return None
 
+    def rostered(self, roster_id: int, player_id: str) -> frozenset[int]:
+        """The weeks whose matchups list a player on a roster. They leave out the reserve and
+        taxi lists."""
+        return frozenset(
+            week
+            for week, sides in self.matchups.items()
+            for side in sides
+            if side.roster_id == roster_id and player_id in side.players
+        )
+
     def last_week(self, roster_id: int) -> int | None:
         """The last week a team was in, when Sleeper then shows it without players.
 
@@ -154,13 +171,18 @@ class LeagueWeeks:
         return None
 
 
-def weeks_in_play(moment: datetime | None, results: Results, out_after: int | None) -> list[int]:
-    """The finished weeks after `moment` in which the owner's team was still in the league.
+def weeks_in_play(transaction: Transaction, results: Results, out_after: int | None) -> list[int]:
+    """The finished weeks a transaction is graded on: from the first it counts from
+    (`counts_from`), while the owner's team was still in the league.
 
     Once a team is out, nothing that follows counts for it on any measure.
     """
-    weeks = weeks_after(moment, results)
-    return weeks if out_after is None else [week for week in weeks if week <= out_after]
+    first = counts_from(transaction, week_starts(results))
+    return [
+        week
+        for week in results.weeks
+        if first is not None and week >= first and (out_after is None or week <= out_after)
+    ]
 
 
 @dataclass(frozen=True)
@@ -178,24 +200,17 @@ class Credit:
 
 
 def lineup_credit(
-    player_id: str,
-    roster_id: int,
-    weeks: Sequence[int],
-    lineups: LeagueWeeks,
-    until: int | None = None,
+    player_id: str, roster_id: int, weeks: Sequence[int], lineups: LeagueWeeks
 ) -> Credit:
     """A player's points in a team's lineup and on its roster, in the weeks given.
 
-    `until` is the first week the team no longer had him, from which nothing counts: the
-    first week whose first game kicked off after it dropped him or traded him away
-    (`let_go`). A week he is not listed on the roster before it, such as one on IR, does not
-    end the count.
+    The weeks are those of the team's stint with him (`stint`): none from the first week
+    whose first game kicked off after it dropped him or traded him away. A week he is not
+    listed on the roster, such as one on IR, counts for nothing.
     """
     started = rostered = 0.0
     weeks_started = weeks_rostered = 0
     for week in weeks:
-        if until is not None and week >= until:
-            break
         side = lineups.side(roster_id, week)
         if side is None or player_id not in side.players:
             continue
@@ -208,11 +223,10 @@ def lineup_credit(
     return Credit(round(started, 2), round(rostered, 2), weeks_started, weeks_rostered)
 
 
-def credit(
-    moved: Moved, weeks: Sequence[int], lineups: LeagueWeeks, until: int | None = None
-) -> Moved:
-    """What a player gave the team that got him, in the weeks given, until it let him go."""
-    given = lineup_credit(moved.player_id, moved.receiver, weeks, lineups, until)
+def credit(moved: Moved, weeks: Sequence[int], lineups: LeagueWeeks) -> Moved:
+    """What a player gave the team that got him, in the weeks given: those of its stint with
+    him (`stint`)."""
+    given = lineup_credit(moved.player_id, moved.receiver, weeks, lineups)
     return replace(
         moved,
         started=given.started,
@@ -297,16 +311,11 @@ class LeagueContext:
         return self.lineups.last_week(self.roster_id)
 
 
-def _later(first: datetime | None, second: datetime | None) -> datetime | None:
-    moments = [moment for moment in (first, second) if moment is not None]
-    return max(moments, default=None)
-
-
 def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
     """One trade, with what each player in it gave the team that got him."""
     league, players, results = context.league, context.players, context.results
     out_after = context.out_after
-    weeks = weeks_in_play(transaction.made, results, out_after)
+    weeks = weeks_in_play(transaction, results, out_after)
     starts = week_starts(results)
     outcomes = season_outcomes(replace(results, weeks=weeks), league.scoring, players)
     others = set(transaction.roster_ids)
@@ -323,8 +332,9 @@ def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
         name, position = describe(player_id, players)
         since = outcome_of(player_id, name, position, outcomes)
         played = Moved(player_id, name, position, sender, receiver, since)
-        until = let_go(context.listed, player_id, receiver, transaction, starts)
-        moved.append(credit(played, weeks, context.lineups, until))
+        on = context.lineups.rostered(receiver, player_id)
+        kept = stint(context.listed, player_id, receiver, transaction, starts, rostered=on)
+        moved.append(credit(played, kept.weeks(weeks), context.lineups))
     released = []
     for player_id, roster in transaction.drops.items():
         if player_id in transaction.adds:
@@ -340,7 +350,8 @@ def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
             unused.append(pick)
             continue
         # The player taken with the pick counts from the later of the trade and the draft.
-        after = weeks_in_play(_later(transaction.made, drafted.draft.ended), results, out_after)
+        since_draft = weeks_after(drafted.draft.ended, results)
+        after = [week for week in weeks if week in since_draft]
         scored = season_outcomes(replace(results, weeks=after), league.scoring, players)
         name, listed = describe(made.player_id, players)
         name = made.metadata.name or name
@@ -354,8 +365,9 @@ def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
             outcome_of(made.player_id, name, position, scored),
             pick=pick,
         )
-        until = let_go(context.listed, made.player_id, player.receiver, transaction, starts)
-        moved.append(credit(player, after, context.lineups, until))
+        # He came onto the roster with the draft, so no stint of his there came before this.
+        kept = stint(context.listed, made.player_id, player.receiver, transaction, starts)
+        moved.append(credit(player, kept.weeks(after), context.lineups))
     return Trade(
         transaction_id=transaction.transaction_id,
         week=transaction.leg,
@@ -389,7 +401,7 @@ def review_team(  # noqa: PLR0913 - the worth today is optional and named
     if entry.lineup is None or roster is None:
         return TeamTrades(entry, skipped=NO_TEAM)
     listed = league_transactions(client, league, results.weeks)
-    found = owner_trades(listed, roster.roster_id)
+    found = owner_trades(listed, roster.roster_id, week_starts(results))
     if not found:
         return TeamTrades(entry, roster.roster_id, skipped=NO_TRADES)
     lineups = LeagueWeeks(

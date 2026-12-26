@@ -21,7 +21,8 @@ league's last game is listed in part under the league's last week.
 
 A pickup stops counting for the owner's team from the first week whose first game kicked off
 after it dropped him or traded him away, whatever week Sleeper lists that move under
-(`let_go`), as in the review of the trades.
+(`stint`), as in the review of the trades. A move Sleeper gives no time is placed just before
+the first game of the week it lists it under, for this and for who was free.
 
 The command line calls this, and the web service can call the same function.
 """
@@ -47,8 +48,8 @@ from sportstools.review.transactions import (
     involving,
     later,
     league_transactions,
-    let_go,
     settled_before,
+    stint,
 )
 from sportstools.review.waivers import Dropped, Move, Pickup, WaiversSummary, summarize
 from sportstools.sleeper import SleeperClient
@@ -207,15 +208,17 @@ def free_agents_when(
     week's moves were made, so the players this move dropped count as free and the ones it
     added do not, and the moves that went through later in the week are undone: what they
     added was still free, and what they dropped was still on a roster. Those moves include the
-    ones settled after the league's last game, which the review does not count.
+    ones settled after the league's last game, which the review does not count. A move Sleeper
+    gives no time is placed just before the first game of the week it lists it under (`later`).
     """
     on_rosters = rostered_in(context.lineups, week)
     if on_rosters is None:
         return None
     stashed = stashed_in(context.lineups, context.shown, week)
     free = (frozenset(outcomes) - on_rosters - stashed) | frozenset(transaction.drops)
+    starts = week_starts(context.results)
     for other in context.shown.get(week, ()):
-        if other.is_completed_move and later(other, transaction):
+        if other.is_completed_move and later(other, transaction, starts):
             free = (free | frozenset(other.adds)) - frozenset(other.drops)
     return free
 
@@ -224,7 +227,7 @@ def grade_move(transaction: Transaction, context: LeagueContext) -> Move:
     """One move, with what the players added and dropped did next."""
     league, players, results = context.league, context.players, context.results
     out_after = context.out_after
-    weeks = weeks_in_play(transaction.made, results, out_after)
+    weeks = weeks_in_play(transaction, results, out_after)
     starts = week_starts(results)
     outcomes = season_outcomes(replace(results, weeks=weeks), league.scoring, players)
     failed = transaction.is_failed_claim
@@ -235,8 +238,11 @@ def grade_move(transaction: Transaction, context: LeagueContext) -> Move:
         name, position = describe(player_id, players)
         pickup = Pickup(player_id, name, position, outcome_of(player_id, name, position, outcomes))
         if not failed:
-            until = let_go(context.listed, player_id, context.roster_id, transaction, starts)
-            given = lineup_credit(player_id, context.roster_id, weeks, context.lineups, until)
+            on = context.lineups.rostered(context.roster_id, player_id)
+            kept = stint(
+                context.listed, player_id, context.roster_id, transaction, starts, rostered=on
+            )
+            given = lineup_credit(player_id, context.roster_id, kept.weeks(weeks), context.lineups)
             pickup = replace(
                 pickup,
                 started=given.started,
@@ -297,7 +303,7 @@ def review_team(
     listed = settled_before(shown, season_close(results, league))
     found = [
         transaction
-        for transaction in involving(listed, roster.roster_id)
+        for transaction in involving(listed, roster.roster_id, week_starts(results))
         if transaction.is_completed_move or transaction.is_failed_claim
     ]
     claims = won_claims(listed, players)

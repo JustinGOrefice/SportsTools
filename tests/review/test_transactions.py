@@ -5,12 +5,15 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from sportstools.review.transactions import (
+    Stint,
+    counts_from,
     first_week_after,
     involving,
     later,
     league_transactions,
-    let_go,
     settled_before,
+    stint,
+    stops_from,
 )
 from sportstools.sleeper.models import League, Transaction
 from tests.fakes import FakeSleeper, league_json
@@ -19,6 +22,7 @@ from tests.review.trade_builders import (
     TRADE_ID,
     kickoff,
     millis,
+    owner_move,
     trade_sleeper,
     transaction_json,
     transactions_path,
@@ -95,21 +99,21 @@ def test_the_owners_transactions_are_ordered_by_when_they_went_through() -> None
         transaction_json("8", 2, roster_ids=[1]),
     ]
 
-    found = involving(league_transactions(sleeper.client(), league(), [14]), 1)
+    found = involving(league_transactions(sleeper.client(), league(), [14]), 1, STARTS)
 
-    # Transactions without a date come first, in the order of their weeks: the week 1
-    # waiver claim, "8" and the failed week 10 trade. The dated ones follow in order.
+    # Each transaction without a time sits just before the first game of the week it is
+    # listed under: the week 1 waiver claim, "8" and the failed week 10 trade.
     assert [transaction.transaction_id for transaction in found] == [
+        SWAP_ID,
         "600000000000000003",
         "8",
-        "600000000000000004",
-        SWAP_ID,
         "9",
+        "600000000000000004",
         TRADE_ID,
     ]
 
 
-def test_let_go_finds_the_week_the_roster_next_dropped_the_player() -> None:
+def test_a_stint_runs_to_the_week_the_roster_next_dropped_the_player() -> None:
     october = millis(datetime(2026, 10, 1, tzinfo=UTC))
     november = millis(datetime(2026, 11, 1, tzinfo=UTC))
     got = Transaction.model_validate(
@@ -144,15 +148,15 @@ def test_let_go_finds_the_week_the_roster_next_dropped_the_player() -> None:
     }
 
     found = [
-        let_go(listed, "108", 1, got, STARTS),
-        let_go(listed, "109", 1, got, STARTS),
-        let_go({}, "108", 1, got, STARTS),
+        stint(listed, "108", 1, got, STARTS),
+        stint(listed, "109", 1, got, STARTS),
+        stint({}, "108", 1, got, STARTS),
     ]
-    assert found == [8, None, None]
+    assert found == [Stint(4, 8), Stint(4), Stint(4)]
     # Made after week 8's game, and listed under it, the drop leaves him week 8.
     listed[8] = [drop(8, after_week(8, days=2))]
-    after_the_games = let_go(listed, "108", 1, got, STARTS)
-    assert after_the_games == 9
+    after_the_games = stint(listed, "108", 1, got, STARTS)
+    assert after_the_games == Stint(4, 9)
 
 
 @pytest.mark.parametrize(
@@ -219,20 +223,249 @@ def test_a_week_without_a_time_leaves_the_week_to_sleeper_where_it_cannot_tell(
     assert found == expected
 
 
-def test_later_goes_by_the_date_and_then_the_week() -> None:
+def test_later_goes_by_the_time() -> None:
     october = millis(datetime(2026, 10, 1, tzinfo=UTC))
     dated = Transaction.model_validate(transaction_json("1", 4, status_updated=october))
     next_day = Transaction.model_validate(
         transaction_json("2", 4, status_updated=october + 86_400_000)
     )
-    undated = Transaction.model_validate(transaction_json("3", 9))
 
-    assert later(next_day, dated)
-    assert not later(dated, next_day)
-    assert not later(dated, dated)
-    # Without a date a transaction counts as before every dated one, whatever its week.
-    assert later(dated, undated)
-    assert not later(undated, dated)
+    found = [
+        later(next_day, dated, STARTS),
+        later(dated, next_day, STARTS),
+        later(dated, dated, STARTS),
+    ]
+
+    assert found == [True, False, False]
+
+
+@pytest.mark.parametrize(
+    ("listed_under", "starts", "before", "after"),
+    [
+        # Just before week 6's first game: after a move made a second before it, and before
+        # one made at it or after the week's games, whatever week those are listed under.
+        pytest.param(6, STARTS, after_week(6, seconds=-1), after_week(6), id="its week's game"),
+        pytest.param(6, STARTS, after_week(5, days=2), after_week(6, days=2), id="its week"),
+        # Where week 7's games have no time, just before week 8's first game.
+        pytest.param(7, NO_WEEK_7, after_week(6, days=6), after_week(8), id="no time for it"),
+        # With no week from it on that has a time, after every move with one.
+        pytest.param(16, NO_LAST_WEEKS, after_week(17, days=2), None, id="no later time"),
+    ],
+)
+def test_a_transaction_without_a_time_sits_just_before_its_week_s_first_game(
+    listed_under: int,
+    starts: dict[int, datetime | None],
+    before: datetime,
+    after: datetime | None,
+) -> None:
+    undated, earlier = drop(listed_under, None), drop(listed_under, before)
+    # Each pair asks whether the second is later than the first, then the other way round.
+    pairs = [(earlier, undated)]
+    if after is not None:
+        pairs.append((undated, drop(listed_under, after)))
+
+    found = [
+        (later(second, first, starts), later(first, second, starts)) for first, second in pairs
+    ]
+
+    assert found == [(True, False)] * len(pairs)
+
+
+def test_transactions_without_a_time_go_by_their_weeks() -> None:
+    week_6, week_7, also_6 = drop(6, None), drop(7, None), drop(6, None)
+    unlisted = Transaction.model_validate(transaction_json("0", 1) | {"leg": None})
+    preseason = drop(1, kickoff(1) - timedelta(days=60))
+
+    by_week = [later(week_7, week_6, STARTS), later(week_6, week_7, STARTS)]
+    # Two listed under the same week went through together.
+    together = [later(week_6, also_6, STARTS), later(also_6, week_6, STARTS)]
+    # One listed under no week comes before every other.
+    first = [later(preseason, unlisted, STARTS), later(week_6, unlisted, STARTS)]
+
+    assert (by_week, together, first) == ([True, False], [False, False], [True, True])
+
+
+@pytest.mark.parametrize(
+    ("moment", "listed_under", "starts", "counts", "stops"),
+    [
+        # With a time, both are the first week that kicked off after it.
+        pytest.param(after_week(6, days=2), 6, STARTS, 7, 7, id="after week 6's games"),
+        pytest.param(after_week(6, days=-3), 6, STARTS, 6, 6, id="before week 6's games"),
+        pytest.param(after_week(17, days=2), 17, STARTS, None, None, id="after the last week"),
+        pytest.param(after_week(8, days=2), 8, NO_WEEK_7, 9, 9, id="after a week with no time"),
+        # Without one, placed just before the week's first game: a player got counts from that
+        # week, and one let go still counts for it where its matchups list him.
+        pytest.param(None, 6, STARTS, 6, 7, id="without a time"),
+        pytest.param(None, 17, STARTS, 17, 18, id="without a time in the last week"),
+        pytest.param(None, None, STARTS, 1, None, id="without a time or a week"),
+        pytest.param(None, None, {}, None, None, id="without a week read"),
+    ],
+)
+def test_the_week_a_transaction_starts_and_stops_a_stint_from(
+    moment: datetime | None,
+    listed_under: int | None,
+    starts: dict[int, datetime | None],
+    counts: int | None,
+    stops: int | None,
+) -> None:
+    transaction = drop(1, moment).model_copy(update={"leg": listed_under})
+
+    found = (counts_from(transaction, starts), stops_from(transaction, starts))
+
+    assert found == (counts, stops)
+
+
+def gets(transaction_id: str, week: int, moment: datetime | None) -> Transaction:
+    """A free-agent move of the test manager's picking up Flex Option, listed under `week`."""
+    return Transaction.model_validate(owner_move(transaction_id, week, moment, adds={"108": 1}))
+
+
+def lets_go(transaction_id: str, week: int, moment: datetime | None) -> Transaction:
+    """A free-agent move of the test manager's dropping Flex Option, listed under `week`."""
+    return Transaction.model_validate(owner_move(transaction_id, week, moment, drops={"108": 1}))
+
+
+# The Wednesday before week 3's games, when Flex Option is first picked up, and around week 6's.
+CLAIMED = after_week(3, days=-4)
+THURSDAY = after_week(6, days=-3)
+TUESDAY = after_week(6, days=2)
+WEDNESDAY = after_week(6, days=3)
+
+
+def listed_as(*moves: Transaction) -> list[dict[int, list[Transaction]]]:
+    """The moves by the week Sleeper lists them under, and again with each week's turned round."""
+    listed: dict[int, list[Transaction]] = {}
+    for move in moves:
+        listed.setdefault(move.leg or 0, []).append(move)
+    return [listed, {week: found[::-1] for week, found in listed.items()}]
+
+
+@pytest.mark.parametrize(
+    ("dropped", "claimed", "first", "second"),
+    [
+        pytest.param((6, TUESDAY), (7, WEDNESDAY), Stint(3, 7), Stint(7), id="both with a time"),
+        pytest.param((6, None), (7, WEDNESDAY), Stint(3, 7), Stint(7), id="the drop without"),
+        pytest.param((6, TUESDAY), (7, None), Stint(3, 7), Stint(7), id="the claim without"),
+        pytest.param((6, None), (7, None), Stint(3, 7), Stint(7), id="neither with a time"),
+        # Listed under the same week, with one of them or neither given a time.
+        pytest.param((6, TUESDAY), (6, None), Stint(3, 7), Stint(7), id="one week, claim without"),
+        pytest.param((6, None), (6, WEDNESDAY), Stint(3, 7), Stint(7), id="one week, drop without"),
+        pytest.param((6, None), (6, THURSDAY), Stint(3, 6), Stint(6), id="claim before the games"),
+        pytest.param((6, None), (6, None), Stint(3, 6), Stint(6), id="one week, neither"),
+    ],
+)
+def test_a_player_got_back_counts_for_one_stint_each_week(
+    dropped: tuple[int, datetime | None],
+    claimed: tuple[int, datetime | None],
+    first: Stint,
+    second: Stint,
+) -> None:
+    """Flex Option is picked up before week 3's games, dropped around week 6's and picked up
+    again. Each week counts for one of the two stints, and the weeks run on from one to the
+    other."""
+    claim, again = gets("1", 3, CLAIMED), gets("3", *claimed)
+    for listed in listed_as(claim, lets_go("2", *dropped), again):
+        found = [stint(listed, "108", 1, claim, STARTS), stint(listed, "108", 1, again, STARTS)]
+
+        assert found == [first, second]
+
+
+@pytest.mark.parametrize(
+    ("dropped", "claimed", "on_before", "expected"),
+    [
+        # On the roster from before, such as from the draft, he was let go and got back.
+        pytest.param((6, None), (6, THURSDAY), True, Stint(6), id="the drop without a time"),
+        pytest.param((6, TUESDAY), (6, None), True, Stint(7), id="the claim without a time"),
+        # Not on it before, he was got and let go.
+        pytest.param((6, None), (6, THURSDAY), False, Stint(6, 7), id="not on, drop without"),
+        pytest.param((6, TUESDAY), (6, None), False, Stint(6, 7), id="not on, claim without"),
+        # With a time each, the times decide.
+        pytest.param((6, TUESDAY), (6, THURSDAY), True, Stint(6, 7), id="both with a time"),
+    ],
+)
+def test_where_the_order_cannot_be_told_the_matchups_decide(
+    dropped: tuple[int, datetime | None],
+    claimed: tuple[int, datetime | None],
+    on_before: bool,
+    expected: Stint,
+) -> None:
+    """A drop and a pickup of Flex Option listed under week 6, one of them without a time, and
+    no other move of his. The matchups list him on the roster before week 6 or not."""
+    claim = gets("3", *claimed)
+    rostered = range(1, 15) if on_before else range(6, 15)
+    for listed in listed_as(lets_go("2", *dropped), claim):
+        found = stint(listed, "108", 1, claim, STARTS, rostered=rostered)
+
+        assert found == expected
+
+
+def test_the_matchups_decide_only_where_the_order_cannot_be_told() -> None:
+    """Listed under different weeks, a pickup and a drop without a time go in the order of their
+    weeks, although the matchups list Flex Option on the roster before either."""
+    claim = gets("1", 3, CLAIMED)
+    listed = {3: [claim], 6: [lets_go("2", 6, None)]}
+
+    found = stint(listed, "108", 1, claim, STARTS, rostered=range(1, 15))
+
+    assert found == Stint(3, 7)
+
+
+def test_the_matchups_are_read_since_the_player_was_last_let_go() -> None:
+    """Flex Option is dropped after week 3's games, and in week 6 picked up on the Thursday
+    before the games and dropped with no time. The matchups list him only up to week 3, so
+    the pickup came first."""
+    claim = gets("2", 6, THURSDAY)
+    listed = {
+        3: [lets_go("1", 3, after_week(3, days=2))],
+        6: [claim, lets_go("3", 6, None)],
+    }
+
+    found = stint(listed, "108", 1, claim, STARTS, rostered=range(1, 4))
+
+    assert found == Stint(6, 7)
+
+
+def test_a_stint_behind_one_still_open_counts_from_where_that_one_ended() -> None:
+    """Flex Option is picked up before week 3's games and again before week 8's, with no drop
+    between, and dropped after week 10's: no week counts for both pickups."""
+    first, second = gets("1", 3, CLAIMED), gets("2", 8, after_week(8, days=-3))
+    dropped = lets_go("3", 10, after_week(10, days=2))
+    listed = {3: [first], 8: [second], 10: [dropped]}
+    held = {3: [first], 8: [second]}
+
+    found = [stint(listed, "108", 1, first, STARTS), stint(listed, "108", 1, second, STARTS)]
+    # Never dropped, the first holds every week after it.
+    kept = [stint(held, "108", 1, first, STARTS), stint(held, "108", 1, second, STARTS)]
+
+    assert found == [Stint(3, 11), Stint(11)]
+    assert kept == [Stint(3), Stint(None)]
+
+
+def test_a_stint_ended_once_the_last_week_read_kicked_off_leaves_no_week_after_it() -> None:
+    first, again = gets("1", 3, CLAIMED), gets("2", 17, None)
+    listed = {3: [first], 17: [again, lets_go("3", 17, after_week(17, days=2))]}
+
+    found = [stint(listed, "108", 1, first, STARTS), stint(listed, "108", 1, again, STARTS)]
+
+    assert found == [Stint(3), Stint(None)]
+
+
+def test_a_drop_before_a_pickup_ends_the_stint_he_was_on_the_roster_for_before() -> None:
+    claim = gets("2", 6, THURSDAY)
+    listed = {4: [lets_go("1", 4, after_week(4, days=2))], 6: [claim]}
+
+    found = stint(listed, "108", 1, claim, STARTS)
+
+    assert found == Stint(6)
+
+
+def test_a_stint_gives_the_weeks_it_counts_for() -> None:
+    weeks = range(1, 15)
+    stints = [Stint(3, 7), Stint(12), Stint(None), Stint(None, 7), Stint(7, 7)]
+
+    found = [held.weeks(weeks) for held in stints]
+
+    assert found == [[3, 4, 5, 6], [12, 13, 14], [], [], []]
 
 
 def test_involving_keeps_the_transactions_of_one_roster() -> None:
@@ -240,9 +473,13 @@ def test_involving_keeps_the_transactions_of_one_roster() -> None:
     theirs = Transaction.model_validate(transaction_json("2", 1, roster_ids=[2, 3]))
     sleeper = FakeSleeper()
 
-    assert involving({1: [mine, theirs]}, 1) == [mine]
-    assert involving({1: [mine, theirs]}, 3) == [theirs]
-    assert involving({}, 1) == []
+    found = [
+        involving({1: [mine, theirs]}, 1, STARTS),
+        involving({1: [mine, theirs]}, 3, STARTS),
+        involving({}, 1, STARTS),
+    ]
+
+    assert found == [[mine], [theirs], []]
     assert sleeper.requests == []
 
 
