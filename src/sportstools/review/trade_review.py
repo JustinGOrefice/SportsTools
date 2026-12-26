@@ -8,6 +8,12 @@ scored wherever he played, under the league's own rules. No week after a league'
 in it, and no trade Sleeper lists under one. In a league Sleeper lists as complete its last
 week is read from its matchups (`review_last`).
 
+A player stops counting for the team that got him from the first week whose first game
+kicked off after it dropped him or traded him away, by nflverse's schedule, whatever week
+Sleeper lists that move under (`let_go`). Sleeper's documentation does not say under which
+week it lists a move. Its answers were seen to list many made after a week's games under that
+week, whose matchups still show the player on the roster.
+
 The command line calls this, and the web service can call the same function.
 """
 
@@ -17,7 +23,7 @@ from datetime import datetime
 
 from sportstools.projections.models import POSITIONS
 from sportstools.review.draft import Outcome
-from sportstools.review.draft_review import Results, season_outcomes, weeks_after
+from sportstools.review.draft_review import Results, season_outcomes, week_starts, weeks_after
 from sportstools.review.season import NO_TEAM, counts, ended_before
 from sportstools.review.today import LeagueWorths, Today
 from sportstools.review.trades import Moved, Released, Trade, TradesSummary, summarize
@@ -180,8 +186,10 @@ def lineup_credit(
 ) -> Credit:
     """A player's points in a team's lineup and on its roster, in the weeks given.
 
-    `until` is the week the team let him go, from which nothing counts: a week he is not
-    listed on the roster before it, such as one on IR, does not end the count.
+    `until` is the first week the team no longer had him, from which nothing counts: the
+    first week whose first game kicked off after it dropped him or traded him away
+    (`let_go`). A week he is not listed on the roster before it, such as one on IR, does not
+    end the count.
     """
     started = rostered = 0.0
     weeks_started = weeks_rostered = 0
@@ -299,6 +307,7 @@ def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
     league, players, results = context.league, context.players, context.results
     out_after = context.out_after
     weeks = weeks_in_play(transaction.made, results, out_after)
+    starts = week_starts(results)
     outcomes = season_outcomes(replace(results, weeks=weeks), league.scoring, players)
     others = set(transaction.roster_ids)
     moved: list[Moved] = []
@@ -314,7 +323,7 @@ def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
         name, position = describe(player_id, players)
         since = outcome_of(player_id, name, position, outcomes)
         played = Moved(player_id, name, position, sender, receiver, since)
-        until = let_go(context.listed, player_id, receiver, transaction)
+        until = let_go(context.listed, player_id, receiver, transaction, starts)
         moved.append(credit(played, weeks, context.lineups, until))
     released = []
     for player_id, roster in transaction.drops.items():
@@ -345,7 +354,7 @@ def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
             outcome_of(made.player_id, name, position, scored),
             pick=pick,
         )
-        until = let_go(context.listed, made.player_id, player.receiver, transaction)
+        until = let_go(context.listed, made.player_id, player.receiver, transaction, starts)
         moved.append(credit(player, after, context.lineups, until))
     return Trade(
         transaction_id=transaction.transaction_id,

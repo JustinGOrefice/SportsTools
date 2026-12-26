@@ -28,7 +28,7 @@ from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import League, Matchup, Transaction
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json, log
 from tests.review.builders import CUT_END, cut_each_week
-from tests.review.trade_builders import millis, transaction_json, transactions_path
+from tests.review.trade_builders import kickoff, millis, transaction_json, transactions_path
 from tests.review.waiver_builders import (
     CLAIM_ID,
     CLAIM_MADE,
@@ -156,6 +156,67 @@ def test_credit_stops_where_the_team_let_the_player_go(sleeper: FakeSleeper) -> 
     (back,) = again.adds
     assert (back.started, back.rostered) == (0.0, 17.5)
     assert (back.weeks_started, back.weeks_rostered) == (0, 5)
+
+
+def drop_deep_reserve(sleeper: FakeSleeper, week: int, moment: datetime) -> None:
+    """A free-agent move of the owner's dropping Deep Reserve, listed under `week`."""
+    sleeper.routes[transactions_path(week)].append(
+        move_json(
+            transaction_id="610000000000000040",
+            leg=week,
+            status_updated=millis(moment),
+            adds=None,
+            drops={"203": 1},
+        )
+    )
+
+
+# The Tuesday after week 6's games.
+AFTER_WEEK_6 = kickoff(6) + timedelta(days=2)
+
+
+def test_a_pickup_dropped_after_a_week_s_games_keeps_that_week(sleeper: FakeSleeper) -> None:
+    """Deep Reserve, claimed in week 3, is dropped on the Tuesday after week 6's games, and
+    Sleeper lists the drop under week 6, whose matchups still show him in the lineup."""
+    drop_deep_reserve(sleeper, 6, AFTER_WEEK_6)
+    for week in range(7, 15):
+        side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"][0]
+        side["players"].remove("203")
+        del side["players_points"]["203"]
+
+    claim, *_ = my_team(sleeper).moves
+
+    (reserve,) = claim.adds
+    assert (reserve.started, reserve.rostered) == (14.0, 14.0)
+    assert (reserve.weeks_started, reserve.weeks_rostered) == (4, 4)
+
+
+@pytest.mark.parametrize("listed_under", [6, 7])
+def test_a_pickup_dropped_and_claimed_again_between_two_weeks_games_counts_once(
+    sleeper: FakeSleeper, listed_under: int
+) -> None:
+    """Deep Reserve is dropped on the Tuesday after week 6's games, listed under week 6, and
+    claimed again the next day, listed under week 6 or week 7. Every week's matchups show him.
+    Week 6 goes to the first claim, and weeks 7 to 14 to the second."""
+    drop_deep_reserve(sleeper, 6, AFTER_WEEK_6)
+    sleeper.routes[transactions_path(listed_under)].append(
+        claim_json(
+            transaction_id="610000000000000041",
+            leg=listed_under,
+            status_updated=millis(AFTER_WEEK_6 + timedelta(days=1)),
+            adds={"203": 1},
+            drops=None,
+        )
+    )
+
+    moves = {move.transaction_id: move for move in my_team(sleeper).moves}
+
+    (first,) = moves[CLAIM_ID].adds
+    assert (first.started, first.rostered) == (14.0, 14.0)
+    assert (first.weeks_started, first.weeks_rostered) == (4, 4)
+    (again,) = moves["610000000000000041"].adds
+    assert (again.started, again.rostered) == (0.0, 28.0)
+    assert (again.weeks_started, again.weeks_rostered) == (0, 8)
 
 
 def test_a_player_a_rival_dropped_later_in_the_week_was_not_free(sleeper: FakeSleeper) -> None:
@@ -687,6 +748,21 @@ def test_a_pickup_before_the_last_game_of_the_league_s_last_week_still_counts(
         "Week 13 free-agent move. This league had no week left after it, so there is nothing "
         "to grade."
     )
+
+
+def test_a_pickup_dropped_during_the_league_s_last_week_keeps_it(sleeper: FakeSleeper) -> None:
+    """Week 13's last game is on Monday night. Deep Reserve is dropped on the Sunday evening,
+    once the day's games have kicked off, and week 13's matchups still show him."""
+    end_in_week_13(sleeper)
+    drop_deep_reserve(sleeper, 13, SUNDAY_EVENING)
+
+    team = review(sleeper, with_monday_final(waiver_moves_dataset())).teams[0]
+
+    claim, *_, dropped = team.moves
+    # The drop came before the last game, so it is one of the owner's moves.
+    assert dropped.transaction_id == "610000000000000040"
+    (reserve,) = claim.adds
+    assert (reserve.weeks_started, reserve.weeks_rostered) == (4, 11)
 
 
 def test_a_claim_without_a_time_in_the_league_s_last_week_still_counts(

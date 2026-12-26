@@ -162,6 +162,23 @@ def weeks_since(draft: Draft, results: Results) -> list[int]:
     return weeks_after(draft.ended, results)
 
 
+def first_kickoffs(results: Results) -> dict[int, datetime]:
+    """When the first game of each week of the season kicked off, by the schedule, for the
+    weeks whose games it gives a time."""
+    first: dict[int, datetime] = {}
+    for game in results.dataset.schedule.games:
+        if game.season == results.season and game.kickoff is not None:
+            first[game.week] = min(first.get(game.week, game.kickoff), game.kickoff)
+    return first
+
+
+def week_starts(results: Results) -> dict[int, datetime | None]:
+    """When the first game of each finished week counted kicked off, in order. None for a
+    week whose games the schedule gives no time."""
+    first = first_kickoffs(results)
+    return {week: first.get(week) for week in results.weeks}
+
+
 def weeks_after(moment: datetime | None, results: Results) -> list[int]:
     """The finished weeks whose first game kicked off after `moment`.
 
@@ -170,10 +187,7 @@ def weeks_after(moment: datetime | None, results: Results) -> list[int]:
     """
     if moment is None:
         return list(results.weeks)
-    first: dict[int, datetime] = {}
-    for game in results.dataset.schedule.games:
-        if game.season == results.season and game.kickoff is not None:
-            first[game.week] = min(first.get(game.week, game.kickoff), game.kickoff)
+    first = first_kickoffs(results)
     return [week for week in results.weeks if week not in first or first[week] > moment]
 
 

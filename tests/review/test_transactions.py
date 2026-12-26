@@ -1,8 +1,11 @@
 """Reading a league's transactions week by week, from a stand-in for Sleeper."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+
+import pytest
 
 from sportstools.review.transactions import (
+    first_week_after,
     involving,
     later,
     league_transactions,
@@ -14,15 +17,39 @@ from tests.fakes import FakeSleeper, league_json
 from tests.review.trade_builders import (
     SWAP_ID,
     TRADE_ID,
+    kickoff,
     millis,
     trade_sleeper,
     transaction_json,
     transactions_path,
 )
 
+# When each week's first game kicks off, for the weeks read: weeks 1 to 17, as in a league
+# whose last week is week 17. Week 18 is never read.
+STARTS: dict[int, datetime | None] = {week: kickoff(week) for week in range(1, 18)}
+
 
 def league() -> League:
     return League.model_validate(league_json())
+
+
+def drop(week: int, moment: datetime | None) -> Transaction:
+    """A free-agent move of the test manager's dropping Flex Option, listed under `week`."""
+    return Transaction.model_validate(
+        transaction_json(
+            str(week),
+            week,
+            type="free_agent",
+            status_updated=millis(moment) if moment else None,
+            roster_ids=[1],
+            drops={"108": 1},
+        )
+    )
+
+
+def after_week(week: int, **since: float) -> datetime:
+    """Some time after the first game of a week kicked off."""
+    return kickoff(week) + timedelta(**since)
 
 
 def test_every_week_up_to_the_last_given_is_read_once() -> None:
@@ -116,9 +143,80 @@ def test_let_go_finds_the_week_the_roster_next_dropped_the_player() -> None:
         ],
     }
 
-    assert let_go(listed, "108", 1, got) == 8
-    assert let_go(listed, "109", 1, got) is None
-    assert let_go({}, "108", 1, got) is None
+    found = [
+        let_go(listed, "108", 1, got, STARTS),
+        let_go(listed, "109", 1, got, STARTS),
+        let_go({}, "108", 1, got, STARTS),
+    ]
+    assert found == [8, None, None]
+    # Made after week 8's game, and listed under it, the drop leaves him week 8.
+    listed[8] = [drop(8, after_week(8, days=2))]
+    after_the_games = let_go(listed, "108", 1, got, STARTS)
+    assert after_the_games == 9
+
+
+@pytest.mark.parametrize(
+    ("listed_under", "moment", "starts", "expected"),
+    [
+        # Sleeper lists a move made on the Tuesday after a week's games under that week or the
+        # next one.
+        pytest.param(6, after_week(6, days=2), STARTS, 7, id="after week 6, listed under it"),
+        pytest.param(7, after_week(6, days=2), STARTS, 7, id="after week 6, listed under 7"),
+        # Made at the week's first kickoff, or during its games, the week had begun.
+        pytest.param(6, after_week(6), STARTS, 7, id="at week 6's first kickoff"),
+        pytest.param(6, after_week(6, hours=3), STARTS, 7, id="during week 6's games"),
+        pytest.param(6, after_week(6, seconds=-1), STARTS, 6, id="just before week 6's games"),
+        # Once the last week read had kicked off there is no week, though week 18 is to come.
+        pytest.param(17, after_week(17, days=2), STARTS, None, id="after the last week read"),
+        pytest.param(6, after_week(6, days=2), {}, None, id="with no week read"),
+        # Without a time, the week Sleeper lists it under.
+        pytest.param(6, None, STARTS, 6, id="without a time"),
+        pytest.param(6, None, {}, 6, id="without a time or a week read"),
+    ],
+)
+def test_a_move_takes_effect_from_the_first_week_that_kicked_off_after_it(
+    listed_under: int,
+    moment: datetime | None,
+    starts: dict[int, datetime | None],
+    expected: int | None,
+) -> None:
+    found = first_week_after(drop(listed_under, moment), starts)
+
+    assert found == expected
+
+
+# The weeks read, with no time for week 7's games, or for weeks 16 and 17's.
+NO_WEEK_7 = STARTS | {7: None}
+NO_LAST_WEEKS = STARTS | {16: None, 17: None}
+
+
+@pytest.mark.parametrize(
+    ("listed_under", "moment", "starts", "expected"),
+    [
+        # After week 6's games, week 7 may have kicked off before the move or after it, and
+        # week 8 kicked off after it, so the week Sleeper lists it under decides.
+        pytest.param(7, after_week(6, days=2), NO_WEEK_7, 7, id="listed under week 7"),
+        pytest.param(8, after_week(6, days=2), NO_WEEK_7, 8, id="listed under week 8"),
+        # Week 6 kicked off before it, so the week is week 7 at the earliest and week 8 at the
+        # latest, whatever week Sleeper lists it under.
+        pytest.param(6, after_week(6, days=2), NO_WEEK_7, 7, id="listed under week 6"),
+        pytest.param(9, after_week(6, days=2), NO_WEEK_7, 8, id="listed under week 9"),
+        # Once week 8 had kicked off, week 7 had too.
+        pytest.param(8, after_week(8, days=2), NO_WEEK_7, 9, id="after week 8's games"),
+        # After the last week with a time, the weeks without one may all be after it.
+        pytest.param(17, after_week(15, days=2), NO_LAST_WEEKS, 17, id="listed under week 17"),
+        pytest.param(15, after_week(15, days=2), NO_LAST_WEEKS, 16, id="listed under week 15"),
+    ],
+)
+def test_a_week_without_a_time_leaves_the_week_to_sleeper_where_it_cannot_tell(
+    listed_under: int,
+    moment: datetime,
+    starts: dict[int, datetime | None],
+    expected: int,
+) -> None:
+    found = first_week_after(drop(listed_under, moment), starts)
+
+    assert found == expected
 
 
 def test_later_goes_by_the_date_and_then_the_week() -> None:

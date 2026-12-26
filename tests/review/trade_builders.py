@@ -1,7 +1,7 @@
 """Made-up trades for the review tests. Nothing here is real league data."""
 
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from tests.fakes import LEAGUE_ID, FakeSleeper
@@ -21,6 +21,11 @@ TRADE_ID = "600000000000000002"
 
 def millis(moment: datetime) -> int:
     return int(moment.timestamp() * 1000)
+
+
+def kickoff(week: int) -> datetime:
+    """When a week's games kick off in the standard dataset: on Sunday, at 18:00 UTC."""
+    return datetime(2026, 9, 13, 18, tzinfo=UTC) + timedelta(weeks=week - 1)
 
 
 def transactions_path(week: int) -> str:
@@ -47,6 +52,21 @@ def transaction_json(transaction_id: str, week: int, **fields: Any) -> dict[str,
         "waiver_budget": [],
     }
     return transaction | fields
+
+
+def owner_move(
+    transaction_id: str, week: int, moment: datetime | None, **fields: Any
+) -> dict[str, Any]:
+    """A free-agent move of the test manager's, listed under `week` and made at `moment`."""
+    move = transaction_json(
+        transaction_id,
+        week,
+        type="free_agent",
+        status_updated=millis(moment) if moment else None,
+        roster_ids=[1],
+        consenter_ids=[1],
+    )
+    return move | fields
 
 
 def traded_pick(

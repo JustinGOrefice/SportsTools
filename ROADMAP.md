@@ -2124,6 +2124,53 @@ claims from 2 to 4 and their median from $25 to $47.50. How it was fixed was Cla
   follow Sleeper's rules for the offseason in `waivers` once a dynasty league's championship is
   over ("Decisions"), which this does not change.
 
+In the trade and waiver reviews a player let go in the days after a week's games lost that
+week's points, until that was fixed on 2026-12-25 too
+([#308](https://github.com/JustinGOrefice/SportsTools/issues/308)). No week counted for the
+team that got a player from the week Sleeper listed the drop or trade that sent him away under,
+and Sleeper lists many moves made after a week's games under that week. In the Sleeper answers
+kept in the tool's cache on 2026-12-25, of the completed free-agent and waiver moves with a drop
+made between two weeks' games, 114 were listed under the week just played and 217 under the
+next. The 10 made on the Monday night or the Tuesday were all listed under the week just played,
+of the 275 made on the Wednesday 104 were and 171 were listed under the next, and the 46 made on
+the Thursday were all listed under the next. In 113 of the 114, that week's matchups still
+showed the dropped player on the roster that dropped him. In a made-up league, a player got in
+a trade and dropped the day after week 12's games was credited with 10 points in 1 week, not 20
+in 2. The waiver review already kept the last week for a pickup dropped after the final,
+since #296 left out the moves settled then, but the trade review did not. How it was fixed
+was Claude's choice:
+
+- A player stops counting for the team that got him from the first week whose first game
+  kicked off after it dropped him or traded him away (`let_go` and `first_week_after` in
+  `review/transactions.py`). The move's time is Sleeper's `status_updated`, or `created`
+  without one, and the kickoffs are those of nflverse's schedule, as for the week a player
+  starts counting. So a player dropped on the Tuesday after a week's games keeps that week
+  where Sleeper's matchups show him for it, and one dropped after a league's last game keeps
+  its last week in both reviews, whatever week Sleeper lists the move under. A move made
+  during a week, once its first game had kicked off, keeps that week for the team too. Week 18,
+  which counts in no league, is never read for it.
+- The same holds for a trade that sends a player away, for a player taken with a pick that
+  changed hands, who counts from the later of the trade and the draft, and in a league that
+  cuts a team each week, where nothing counts for a team after it was cut anyway.
+- A player the team got back still counts once, where Sleeper gives the moves a time and the
+  schedule gives the weeks' games one. The move that got him back counts from the weeks after
+  it, and none of those weeks counts for the earlier one.
+- Kept as before: a move Sleeper gives no time is taken as made before every move with one,
+  and moves without one in the order of their weeks (`later`). A drop or trade away with no
+  time stops the count from the week it is listed under when the move that got the player has
+  no time either and is listed under an earlier week. After a move with a time it stops
+  nothing, and a move with no time that gets a player back counts from the first week read, so
+  there a week can count twice. Where the schedule gives a week's games no time, so that the
+  week may have kicked off before the move or after it, the week Sleeper lists the move under
+  decides among the weeks that can be the first after it. Such a week counts after every move
+  that gets a player, so it can count twice too. Leaving these as they were was Claude's
+  choice.
+- The waiver review's cut after the league's last game (#296, above) is kept for everything it
+  counts. For when a pickup stops counting it now changes nothing, since no week read kicked off
+  after a move it leaves out.
+- This rests on how Sleeper was seen to list moves, since its documentation says only that
+  `leg` is, "in football, this is the week".
+
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
 What held it back that evening was not pinned down. Chrome's rule that held a page's offer
@@ -5677,7 +5724,11 @@ of a league's last week had kicked off is not among the league's claims or the o
 either, whatever week Sleeper lists it under
 ([#296](https://github.com/JustinGOrefice/SportsTools/issues/296)). That rests on Sleeper's
 answers having been seen to list a claim under the week it was made in, since its
-documentation does not say. Phase 4 records both under the end of the season.
+documentation does not say. From the same day a player stops counting for the team that got
+him from the first week whose first game kicked off after it let him go, whatever week Sleeper
+lists that move under ([#308](https://github.com/JustinGOrefice/SportsTools/issues/308)), which
+rests on how Sleeper was seen to list moves too. Phase 4 records all three under the end of the
+season.
 
 A further feature, asked for by the owner on 2026-12-11 and built on 2026-12-24, as the next
 part records:
