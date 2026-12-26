@@ -329,3 +329,36 @@ def test_the_owner_with_no_pick_left_and_nobody_valued_left(
     out = capsys.readouterr().out
     assert "  You have no pick left in this draft.\n" in out
     assert "      No valued player is left.\n" in out
+
+
+def test_a_paused_draft_and_one_with_a_keeper_listed_before_it_begins(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = waiver_sleeper()
+    with_draft(fake, pick_json(1, "204", 2), status="paused")
+
+    assert run(fake, settings) == 0
+    assert "  The 2026 draft (snake, 2 teams, 3 rounds): paused, 1 of 6 picks made.\n" in (
+        capsys.readouterr().out
+    )
+
+    with_draft(fake, pick_json(3, "204", 2, round_=2) | {"is_keeper": True}, status="pre_draft")
+    assert run(fake, settings) == 0
+    assert "  The 2026 draft (snake, 2 teams, 3 rounds): under way, 1 of 6 picks made.\n" in (
+        capsys.readouterr().out
+    )
+
+
+def test_each_run_reads_the_picks_afresh(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = waiver_sleeper()
+    with_draft(fake)
+    client = fake.client()
+
+    assert main(["draft"], settings=settings, client=client, dataset=waiver_dataset()) == 0
+    assert "  On the clock: pick 1.01 (1 overall), Rival Manager.\n" in capsys.readouterr().out
+
+    fake.routes[f"/draft/{DRAFT_ID}/picks"].append(pick_json(1, "204", 2))
+    assert main(["draft"], settings=settings, client=client, dataset=waiver_dataset()) == 0
+    assert "  On the clock: pick 1.02 (2 overall), Synthetic Squad.\n" in capsys.readouterr().out

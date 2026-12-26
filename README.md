@@ -127,8 +127,8 @@ only documented endpoints and stays far below Sleeper's limit of 1,000 calls a m
 
 Responses are cached in your user cache directory, outside the repository: rosters, traded
 picks, matchups and playoff brackets for five minutes, transactions for fifteen, leagues and
-drafts for up to an hour, and the player list for a day, as Sleeper asks. `draft --watch`
-reads the drafts it follows again every 30 seconds. `--refresh`
+drafts for up to an hour, and the player list for a day, as Sleeper asks. `draft` reads
+the drafts it follows afresh each time it runs, and `--watch` every 30 seconds. `--refresh`
 fetches everything again except the player list. If the player list is due to be fetched
 again and Sleeper cannot give it, a copy up to a week old is used instead, and `start-sit`
 says so. `sportstools refresh` fetches the player list again once the last fetch is a day
@@ -2110,7 +2110,8 @@ uv run sportstools draft --watch         # read each draft again every 30 second
 
 - **The order.** Each pick begins with the roster of its column on Sleeper's draft board, and
   goes to another roster when the draft's traded picks say so. In a snake draft the even rounds
-  go back the other way. A pick Sleeper already lists, a keeper's included, counts as made.
+  go back the other way. A pick Sleeper already lists, a keeper's included, counts as made, and
+  a draft with a pick made counts as under way, or paused where Sleeper says so.
   Sleeper does not document a third-round reversal, and the order does not read one.
 - **The values.** The same figures as `sportstools values`, so they rest on what the
   projections rest on at the time: before a season, last season's games, as week 1 does

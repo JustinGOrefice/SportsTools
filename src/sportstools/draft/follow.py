@@ -23,7 +23,7 @@ from sportstools.draft.board import (
     unvalued_rookies,
 )
 from sportstools.review.draft_review import is_rookie_draft
-from sportstools.sleeper.client import DRAFT_PICKS_MAX_AGE, LIVE_DRAFT_MAX_AGE, SleeperClient
+from sportstools.sleeper.client import LIVE_DRAFT_MAX_AGE, SleeperClient
 from sportstools.sleeper.lineup import LeagueLineup, find_roster
 from sportstools.sleeper.models import Draft, DraftPick, League, Player
 from sportstools.values.worth import LeagueValues
@@ -117,11 +117,11 @@ def _rookies(players: Mapping[str, Player], positions: Sequence[str]) -> frozens
     )
 
 
-def read_board(
-    client: SleeperClient, league: LeagueDrafts, draft_id: str, top: int, *, live: bool = False
-) -> Board:
-    """One of a league's drafts as it stands, read again from Sleeper when `live`."""
-    age = LIVE_DRAFT_MAX_AGE if live else DRAFT_PICKS_MAX_AGE
+def read_board(client: SleeperClient, league: LeagueDrafts, draft_id: str, top: int) -> Board:
+    """One of a league's drafts as it stands now: the draft, its picks and its traded picks
+    are read from Sleeper each time, never from a kept copy, since a draft under way moves on
+    from one minute to the next."""
+    age = LIVE_DRAFT_MAX_AGE
     draft = client.draft(draft_id, max_age=age)
     picks = client.draft_picks(draft_id, max_age=age)
     order = turns(draft, client.draft_traded_picks(draft_id, max_age=age))
@@ -194,9 +194,7 @@ def read_again(client: SleeperClient, report: DraftReport) -> DraftReport:
     leagues = []
     for league in report.leagues:
         boards = tuple(
-            board
-            if board.over
-            else read_board(client, league, board.draft.draft_id, report.top, live=True)
+            board if board.over else read_board(client, league, board.draft.draft_id, report.top)
             for board in league.boards
         )
         leagues.append(replace(league, boards=boards))

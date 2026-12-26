@@ -6,8 +6,8 @@ belongs outside the repository.
 
 from collections.abc import Collection, Mapping, Sequence
 
-from sportstools.draft.board import Turn
-from sportstools.draft.follow import Board, DraftReport, LeagueDrafts
+from sportstools.draft.board import Turn, latest, players_by_id
+from sportstools.draft.follow import LATEST, Board, DraftReport, LeagueDrafts
 from sportstools.lineup.report import describe
 from sportstools.places import COMMANDS
 from sportstools.projections.nflverse import ATTRIBUTION
@@ -24,9 +24,12 @@ from sportstools.values.report import (
     lead_lines,
 )
 from sportstools.values.report import NOTES as VALUES_NOTES
-from sportstools.values.worth import LeagueValues
+from sportstools.values.worth import LeagueValues, PlayerValue
 
 # The title of the column that says what a player adds to the owner's lineup, and its width.
+# The status read as a draft stopped part-way, which docs.sleeper.com does not list.
+PAUSED_DRAFT = "paused"
+
 ADDS_TITLE = "Adds"
 ADDS_WIDTH = 8
 
@@ -63,9 +66,11 @@ def _label(number: int, teams: int | None) -> str:
     return f"{round_ + 1}.{place + 1:02}"
 
 
-def _picked(pick: DraftPick, values: LeagueValues, players: Mapping[str, Player]) -> str:
+def _picked(
+    pick: DraftPick, valued: Mapping[str, PlayerValue], players: Mapping[str, Player]
+) -> str:
     """The player a pick took, as the reports name him."""
-    found = next((value for value in values.values if value.player_id == pick.player_id), None)
+    found = valued.get(pick.player_id)
     if found is not None:
         return describe(found.outlook)
     player = players.get(pick.player_id)
@@ -96,8 +101,18 @@ def _status(board: Board) -> str:
     of = f" of {total}" if total else ""
     if board.over:
         return f"{_kind(board)}: over, {made}{of} picks made."
-    begun = "under way" if board.draft.has_begun else "not begun yet"
-    return f"{_kind(board)}: {begun}, {made}{of} picks made."
+    return f"{_kind(board)}: {_stage(board)}, {made}{of} picks made."
+
+
+def _stage(board: Board) -> str:
+    """Where a draft that is not over stands: paused, under way or not begun yet.
+
+    docs.sleeper.com does not list a draft's statuses. A draft with a pick made has begun,
+    whatever its status says, and one Sleeper lists as paused is said to be paused.
+    """
+    if board.draft.status == PAUSED_DRAFT:
+        return "paused"
+    return "under way" if board.picks or board.draft.has_begun else "not begun yet"
 
 
 def _turn(turn: Turn, names: Mapping[int, str]) -> str:
@@ -160,17 +175,18 @@ def _board_text(board: Board, league: LeagueDrafts, players: Mapping[str, Player
     if values is None:
         return []
     teams = board.draft.settings.teams
+    valued = players_by_id(values)
     lines = [_status(board), *_clock_lines(board, league)]
     if board.yours:
         taken = "; ".join(
-            f"{_label(pick.pick_no, teams)} {_picked(pick, values, players)}"
+            f"{_label(pick.pick_no, teams)} {_picked(pick, valued, players)}"
             for pick in board.yours
         )
         lines.append(f"Your picks: {taken}.")
-    recent = sorted(board.picks, key=lambda pick: pick.pick_no, reverse=True)[:5]
+    recent = latest(board.picks, LATEST)
     if recent:
         made = "; ".join(
-            f"{_label(pick.pick_no, teams)} {_picked(pick, values, players)}, "
+            f"{_label(pick.pick_no, teams)} {_picked(pick, valued, players)}, "
             f"{league.names.get(pick.roster_id or 0, 'unknown')}"
             for pick in recent
         )
