@@ -6,7 +6,7 @@ confidence figure. It also works out the best use of FanDuel and DraftKings prom
 finds bets priced better than the market. It runs from the command line and as one web app
 that installs on a phone.
 
-**Status on 2026-12-23:** Phases 0 and 1 are done. Phases 2 to 7 each have a first version
+**Status on 2026-12-26:** Phases 0 and 1 are done. Phases 2 to 7 each have a first version
 built and merged: the projections and the start/sit engine, the waiver targets, the web
 app, installed on a phone over https, the odds client
 and the promotion maximizer, the smart bets and the bet log, and the backtest with a second
@@ -36,8 +36,9 @@ owner's computer since 2026-12-18
 ([#183](https://github.com/JustinGOrefice/SportsTools/issues/183)). The lineup alerts go
 by web push before each round of kickoffs to each device with notifications on, and that
 evening a test reached the owner's Android phone. The weekly digest goes the same way
-before each week's first game, and has so far been tried only with made-up leagues and a
-stand-in push service ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). Not
+before each week's first game. It was tried with made-up leagues and a stand-in push
+service, and on the server the digest watch recorded week 16's as sent on 2026-12-24
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6), Phase 4). Not
 built yet are a job that refreshes the projections, and the other extras; the player list's
 daily fetch, `refresh --watch`, was built on 2026-12-21 (#209). Merged on 2026-12-22 and
 2026-12-23: a bet logged by mistake can be removed, and a settled bet's result changed,
@@ -50,10 +51,11 @@ parlays of college basketball and college football games
 ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)); and CI runs the tests
 on Windows too. A bet's details can be corrected as well, from the Bets page and the command
 line, and matching a bet to its game or naming its player keeps the earlier row too. All but
-that CI job is on the server since 2026-12-23. Merged later that day, and not on the server
-yet: every weekly command, page and watch says when the regular season is over and points to
-its review, a new season loads before it has any statistics, on opening night too, and a
-dynasty league's values and trades go on between seasons
+that CI job is on the server since 2026-12-23, and the work listed below, merged from #231 to
+#315, since 2026-12-26 (Phase 4). Merged later on 2026-12-23: every weekly command, page
+and watch says when the regular season is over and points to its review, a new season loads
+before it has any statistics, on opening night too, and a dynasty league's values and trades
+go on between seasons
 ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)); a bonus bet's closing
 line gives its worth, and an open parlay counts toward the maximum stake of its legs' games
 ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)); a dynasty league's
@@ -85,6 +87,33 @@ while its push service asks to wait, and a main line's fix keeps its closing pri
 past -100,000 or +100,000
 ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)). "Open issues on 2026-12-25"
 has what is left on each open issue.
+
+Merged later on 2026-12-25 and early on 2026-12-26: the waiver targets' cover counts any number
+of players missing the same week
+([#270](https://github.com/JustinGOrefice/SportsTools/issues/270)); week 18 counts only where a
+league's playoffs reach it, and the reviews grade no week after a league's last
+([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)); a league Sleeper lists as
+complete early is over in every weekly command and watch
+([#291](https://github.com/JustinGOrefice/SportsTools/issues/291)); the check before a renewed
+league's draft covers keeper leagues
+([#292](https://github.com/JustinGOrefice/SportsTools/issues/292)), and a draft with no date
+leaves the moves listed ([#293](https://github.com/JustinGOrefice/SportsTools/issues/293));
+guillotine leagues count only the weeks they have left, with the chances to survive each week's
+cut and to be the last team left, best-ball ones too, and each later week at the chance the
+team is still in ([#290](https://github.com/JustinGOrefice/SportsTools/issues/290)); in the
+reviews a player let go after a week's games keeps that week
+([#308](https://github.com/JustinGOrefice/SportsTools/issues/308)), and a move or a week with
+no time counts each week once
+([#312](https://github.com/JustinGOrefice/SportsTools/issues/312)); the waiver review counts no
+claim settled after a league's last game
+([#296](https://github.com/JustinGOrefice/SportsTools/issues/296)), and reads who was free from
+what came after each move ([#314](https://github.com/JustinGOrefice/SportsTools/issues/314));
+the trade analyzer never hangs on a team that lists a player twice
+([#309](https://github.com/JustinGOrefice/SportsTools/issues/309)); the watches keep the end of
+a push service's wait, not their next try
+([#295](https://github.com/JustinGOrefice/SportsTools/issues/295)); and the full-point spread
+setting stays at 1.03, as the owner chose, after a test on seasons it was not fitted on
+([#294](https://github.com/JustinGOrefice/SportsTools/issues/294)).
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -3071,6 +3100,36 @@ in building it:
 Left out: a refund or a reward earned (a no-sweat bet's, parlay insurance's or a
 bet-and-get's), which the log has no place for. It was tested with made-up prices and a
 stand-in for The Odds API, and has not yet been used against the owner's promotions.
+
+What merged from #231 to #315, 59 pull requests, went to the server together on 2026-12-26
+at about 12:20 PM Eastern, after a backup of the bet log, the promotions and the bankroll
+rules, checked against the live files and found to match. It held the end of a season and
+the start of the next, week 18, the offseason's waivers, a dynasty league's values between
+seasons, the moved teams' old names, the full-point spread setting and its test, and how far
+week 1's projections miss ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)),
+the rookie picks ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), the median
+game and best-ball leagues ([#76](https://github.com/JustinGOrefice/SportsTools/issues/76)),
+guillotine leagues ([#290](https://github.com/JustinGOrefice/SportsTools/issues/290)), bonus
+bets at the close, open parlays in the stake limits and the odds limit
+([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)), the NBA and college
+parlays ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)), and Log this
+bet, a main line's fix keeping its closing price and the push services' waits
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), with the waiver targets'
+injury cover and bids, the trade analyzer's cover and a fix for a team that lists a player
+twice, new figures and fixes in the reviews, six changes to the docs and two updates of
+dependencies. No service, no setting on the server and no change to the store's schema came
+with it: the compose file changed only in its comments. It went with no open bet waiting for
+a closing price and three hours before the lineup check's next round, on the Saturday of
+week 16, so no closing price was missed. The week 16 digest, which the digest watch recorded
+as sent on 2026-12-24, was not sent again, and the alerts watch resent nothing. The web
+service was healthy within a minute, and every watch started as before.
+
+Once a parlay with a leg in another sport than its first is logged from the Promotions page,
+the server can't go back to a version from before #239. A page left open from before the
+deploy can't log a same-game parlay: its request is refused and nothing is written, so the
+app is to be reloaded on each device. A same-game parlay logged before #239 is still not
+known as logged, as Phase 5 says. Still to be seen on the server after it: week 17's digest
+with the new work, and Log this bet used against the owner's own promotions.
 
 ### Phase 5: Odds and promotion maximizer
 
@@ -6219,18 +6278,18 @@ is built:
   bets to replace the 70% assumption
   ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)), each on its game so it
   gets a closing price: `bets report` measures them since 2026-12-21, and Log this bet on the
-  Promotions page, merged on 2026-12-23, puts a recommended one on its game. Before the 70% is
-  replaced, the owner is to settle what counts as enough: how narrow a margin, at one
-  standard error or about two, and whether an open bonus bet with a closing price counts.
-  Deploying what was merged on 2026-12-23 for the end of the season
-  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) is the owner's call. Week 18
-  is the weekend of 2027-01-09 and 2027-01-10: nflverse's schedule, as fetched on 2026-12-21,
-  gives all 16 of its games the same time, 1 PM on the 10th, so their days and times are not
-  known yet. Sleeper should leave week 18 about 2027-01-12. Its public state is to be looked at
-  then, and again in the offseason, to record what week it gives, when its leagues move on to
-  2027 and whether a renewed dynasty league has its rosters at once, which its values and trades
-  take as given. From February the rookie picks'
-  figures, like the age curves, can be fitted again with the 2026 season
+  Promotions page, merged on 2026-12-23 and on the server since 2026-12-26, puts a
+  recommended one on its game. Before the 70% is replaced, the owner is to settle what counts
+  as enough: how narrow a margin, at one standard error or about two, and whether an open
+  bonus bet with a closing price counts. What was merged on 2026-12-23 for the end of the
+  season ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) went to the server
+  on 2026-12-26 (Phase 4). Week 18 is the weekend of 2027-01-09 and 2027-01-10: nflverse's
+  schedule, as fetched on 2026-12-21, gives all 16 of its games the same time, 1 PM on the
+  10th, so their days and times are not known yet. Sleeper should leave week 18 about
+  2027-01-12. Its public state is to be looked at then, and again in the offseason, to record
+  what week it gives, when its leagues move on to 2027 and whether a renewed dynasty league has
+  its rosters at once, which its values and trades take as given. From February the rookie
+  picks' figures, like the age curves, can be fitted again with the 2026 season
   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)).
 - **March to July 2027.** The offseason work. Of the scheduled jobs and notifications that
   waited for hosting, which came early, on 2026-12-20
