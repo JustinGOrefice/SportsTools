@@ -2179,15 +2179,15 @@ moves were made. Those matchups show the rosters the week was played with. In th
 answers kept in the tool's cache, read on 2026-12-25 with only counts kept, they showed 219 of
 229 adds and 266 of 268 drops made before the week's games, 105 of 110 adds and 79 of 98 drops
 made during them, and none of 125 adds and 1 of 119 drops made after them. The next week's
-matchups showed 122 of those 125 adds and all 119 drops. For 64 of the 130 completed claims
-and free-agent moves made after their week's games, another move had been made between those
-games and them. Counted in the same kept answers: 754 transactions, every one with a time, of
-four types. They are waiver claims, free-agent moves, trades, and 15 of type `chopped` in the
-leagues that cut a team each week. Each of the 15 went through, names one roster, adds nobody
-and drops the cut team's whole roster, 13 or 14 players. 14 of them went through about four
-hours after their week's last game kicked off, before the first run of claims after it. In the
-other, a free-agent move came between the games and the cut. The claims of one run carry the
-same time, to the second. How it was fixed was Claude's choice:
+matchups showed 122 of those 125 adds and all 119 drops. For 64 of the 130 completed claims and
+free-agent moves made after their week's games, another move had been made between those games
+and them. Counted in the same kept answers on the same day: 754 transactions, every one with a
+time, of four types. They are waiver claims, free-agent moves, trades, and 15 of type `chopped`
+in the leagues that cut a team each week. Each of the 15 went through, names one roster, adds
+nobody and drops the cut team's whole roster, 13 or 14 players. 14 of them went through about
+four hours after their week's last game kicked off, before the first run of claims after it. In
+the other, a free-agent move came between the games and the cut. The claims of one run carry
+the same time, to the second. How it was fixed was Claude's choice:
 
 - Who was free is read from the league's claims, free-agent moves, trades and cuts that went
   through, whatever week Sleeper lists them under, and from the matchups of each week from the

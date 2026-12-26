@@ -318,10 +318,16 @@ def free_agents_when(
         starts,
         last_kickoffs(context.results),
     )
-    free = frozenset(player for player in outcomes if seen.get(player, True))
+    # Where the earlier moves left each player they named: the last of them to name him decides,
+    # and a move that both dropped and added him left him on a roster.
+    stood: dict[str, bool] = {}
     for other in moves:
         if not after(other):
-            free = (free | frozenset(other.drops)) - frozenset(other.adds)
+            stood.update(dict.fromkeys(other.drops, True))
+            stood.update(dict.fromkeys(other.adds, False))
+    free = frozenset(
+        player for player in outcomes if stood.get(player, seen.get(player, True))
+    ) | frozenset(player for player, was_free in stood.items() if was_free)
     also_claimed = frozenset(
         player
         for other in moves
