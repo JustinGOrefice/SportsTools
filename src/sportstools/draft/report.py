@@ -26,10 +26,10 @@ from sportstools.values.report import (
 from sportstools.values.report import NOTES as VALUES_NOTES
 from sportstools.values.worth import LeagueValues, PlayerValue
 
-# The title of the column that says what a player adds to the owner's lineup, and its width.
 # The status read as a draft stopped part-way, which docs.sleeper.com does not list.
 PAUSED_DRAFT = "paused"
 
+# The title of the column that says what a player adds to the owner's lineup, and its width.
 ADDS_TITLE = "Adds"
 ADDS_WIDTH = 8
 
