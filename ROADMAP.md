@@ -12,11 +12,12 @@ app, installed on a phone over https, the odds client
 and the promotion maximizer, the smart bets and the bet log, and the backtest with a second
 projection source beside the baseline. The performance review, which is outside the
 numbered phases, grades the owner's lineups, draft picks, trades and waiver moves, on the
-command line, on the web app's Review page and, with `review --html`, as one page. None of
-Phases 2 to 7 is marked done, because each section below still lists what is left. Most of
-that is running what is built. The Sleeper commands, the backtest and the performance
-review have been run on real data. On 2026-12-11 so were `start-sit`, `waivers`, `alerts`,
-`matchups`, `playoffs`, `exposure` and `smart-bets`; the bet log, with the owner's bankroll
+command line, on the web app's Review page and, with `review --html`, as one page. Since
+2026-12-26 the Phases table marks Phases 2, 3, 6 and 7 done, as their issues closed as
+complete, and Phases 4 and 5 in progress, as their issues are open. What each section below
+still lists as left is mostly running what is built. The Sleeper commands, the backtest and
+the performance review have been run on real data. On 2026-12-11 so were `start-sit`,
+`waivers`, `alerts`, `matchups`, `playoffs`, `exposure` and `smart-bets`; the bet log, with the owner's bankroll
 rules and a first real bet, settled that night; the web app, in Chrome on a computer and
 installed on an Android phone; and `promos`, with the example promotions and then with the
 owner's own. Still to come are a look at the start/sit page and a league's own page on a
@@ -199,13 +200,18 @@ Sizes are rough, for part-time work: S is a few days, M is one to two weeks, L i
 |---|-------|------|-----------|-------|--------|
 | 0 | Foundations and decisions | S | Template initialized, projection source and odds provider chosen, unchecked facts confirmed | [#2](https://github.com/JustinGOrefice/SportsTools/issues/2) | Done |
 | 1 | Sleeper connection | S | One command lists every league and current lineup for a username | [#3](https://github.com/JustinGOrefice/SportsTools/issues/3) | Done |
-| 2 | Start/sit engine | M | A weekly report per league gives the recommended lineup with a confidence for each call | [#4](https://github.com/JustinGOrefice/SportsTools/issues/4) | In progress |
-| 3 | Waiver wire | S | Each league gets ranked pickups with a drop for each, or "no move this week" | [#5](https://github.com/JustinGOrefice/SportsTools/issues/5) | In progress |
+| 2 | Start/sit engine | M | A weekly report per league gives the recommended lineup with a confidence for each call | [#4](https://github.com/JustinGOrefice/SportsTools/issues/4) | Done |
+| 3 | Waiver wire | S | Each league gets ranked pickups with a drop for each, or "no move this week" | [#5](https://github.com/JustinGOrefice/SportsTools/issues/5) | Done |
 | 4 | Web app | L | The same reports are usable from a phone browser and install to the home screen | [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | In progress |
 | 5 | Odds and promotion maximizer | M | Each active promotion gets a recommended play and its expected value in dollars | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | In progress |
-| 6 | Smart bets and tracking | M | A list of bets priced better than fair value, with stakes, and a log that scores past bets | [#8](https://github.com/JustinGOrefice/SportsTools/issues/8) | In progress |
-| 7 | Model quality | L | Confidence figures are calibrated against past seasons and the results are published in the app | [#9](https://github.com/JustinGOrefice/SportsTools/issues/9) | In progress |
+| 6 | Smart bets and tracking | M | A list of bets priced better than fair value, with stakes, and a log that scores past bets | [#8](https://github.com/JustinGOrefice/SportsTools/issues/8) | Done |
+| 7 | Model quality | L | Confidence figures are calibrated against past seasons and the results are published in the app | [#9](https://github.com/JustinGOrefice/SportsTools/issues/9) | Done |
 | 8 | Extras | — | See "Other features worth building" | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | In progress |
+
+Phases 2, 3 and 6 are marked done since their issues closed as complete on 2026-12-12, and
+Phase 7 since #9 closed on 2026-12-17. What their sections below still list as left is
+tracked in the open issues ("Open issues on 2026-12-26") or has no issue yet. Phases 4, 5
+and 8 stay in progress while #6, #7 and #10 are open.
 
 Phases 1 to 3 build on each other. Phases 5 and 6 depend only on Phase 0, so they can start
 whenever betting is more useful than fantasy work.
