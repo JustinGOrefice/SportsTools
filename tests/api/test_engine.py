@@ -8,6 +8,7 @@ import pytest
 
 from sportstools.api import engine as engine_module
 from sportstools.api.engine import Engine, NotConfiguredError, NotFoundError, current_time
+from sportstools.projections.history import PastSeasons
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import DATASET_MAX_AGE, DUE_MAX_AGE
 from sportstools.sleeper import SleeperClient
@@ -220,6 +221,23 @@ def test_the_engine_reads_past_results_for_pushes_from_nflverse_itself(
 
     assert engine._load_pushes(date(2026, 12, 10)).spread(3.0) is None
     assert loaded == [(tmp_path / "cache" / "nflverse", date(2026, 12, 10))]
+
+
+def test_the_engine_reads_the_seasons_before_a_draft_from_nflverse_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loaded: list[tuple[int, Path]] = []
+
+    def load(season: int, cache_dir: Path, cache: object) -> PastSeasons:
+        loaded.append((season, cache_dir))
+        return PastSeasons(season)
+
+    monkeypatch.setattr(engine_module, "load_past_seasons", load)
+    engine = Engine(make_settings(tmp_path))
+
+    past = engine._load_past(2027)
+    assert past == PastSeasons(2027)
+    assert loaded == [(2027, tmp_path / "cache" / "nflverse")]
 
 
 def test_a_dataset_that_waits_for_a_game_s_statistics_is_read_again_in_five_minutes(

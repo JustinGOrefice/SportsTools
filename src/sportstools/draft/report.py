@@ -109,8 +109,8 @@ FORECAST_NOTE = (
 # What the check in `scripts/draft_forecast.py` found, on 2014 to 2025.
 SURE_NOTE = (
     "It was checked on 2014 to 2025, each season forecast from the ones before it. Players said "
-    "to score 8 to 12 points a game were out by 3.5 on average, and rookies taken in the first "
-    "12 picks by 4.3, so read close values as even. It has not been compared with where others "
+    "to score 8 to 12 points a game were out by 3.4 on average, and rookies taken in the first "
+    "12 picks by 4.2, so read close values as even. It has not been compared with where others "
     "draft players."
 )
 
@@ -138,8 +138,9 @@ def forecast_later_note(seasons: int) -> str:
         f"In a dynasty league, Later is what a player is expected to add over the replacement "
         f"player in the {counted} after this one, from what players with his forecast, age and "
         "position went on to add, rookies and veterans alike. In a given season it can be a third "
-        "too high or too low. Total is the two together, and the players are listed by "
-        "it. This season counts nothing for a player who would not start in it, not less."
+        "too high or too low, and in a league that can start two quarterbacks theirs has run "
+        "about half too high. Total is the two together, and the players are listed by it. This "
+        "season counts nothing for a player who would not start in it, not less."
     )
 
 

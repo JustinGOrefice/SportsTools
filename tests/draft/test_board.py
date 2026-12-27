@@ -14,7 +14,7 @@ from sportstools.draft.board import (
 )
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.models import Draft, DraftPick, TradedPick
-from sportstools.values.worth import Ended, LeagueValues, PlayerValue, Replacement
+from sportstools.values.worth import LeagueValues, PlayerValue, Replacement
 
 
 def draft(**overrides: object) -> Draft:
@@ -51,10 +51,10 @@ def value(player_id: str, position: str, points: float, replacement: float = 0.0
     return PlayerValue(outlook(player_id, position), points, 3, replacement)
 
 
-def league(*found: PlayerValue, ended: Ended | None = None) -> LeagueValues:
+def league(*found: PlayerValue) -> LeagueValues:
     ranked = tuple(sorted(found, key=lambda one: -one.total))
     levels = {"QB": Replacement("QB", 3, 0.0), "WR": Replacement("WR", 3, 0.0)}
-    return LeagueValues((15, 16, 17), 3, ranked, levels, ended=ended)
+    return LeagueValues((15, 16, 17), 3, ranked, levels)
 
 
 def test_a_snake_draft_turns_back_in_its_even_rounds() -> None:
@@ -162,12 +162,12 @@ def test_a_player_worth_less_than_a_replacement_adds_nothing() -> None:
     assert lineup_points(["WR", "WR"], [value("a", "WR", 9.0), value("b", "WR", 4.0)]) == 13.0
 
 
-def test_the_top_players_left_and_none_gained_once_the_season_is_over() -> None:
-    values = league(value("a", "WR", 9.0), value("b", "WR", 4.0), ended=Ended(2026, 18))
+def test_only_the_top_players_left_are_listed() -> None:
+    values = league(value("a", "WR", 9.0), value("b", "WR", 4.0))
 
     found = available(values, ["WR"], set(), set(), 1)
 
-    assert [(one.value.player_id, one.gain) for one in found] == [("a", None)]
+    assert [(one.value.player_id, one.gain) for one in found] == [("a", 9.0)]
 
 
 def test_rookies_with_no_value_still_there() -> None:
