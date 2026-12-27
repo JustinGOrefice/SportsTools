@@ -8,7 +8,7 @@ that installs on a phone.
 
 ## What's next
 
-The short answer to what to work on, checked against the open issues on 2026-12-26. "Open
+The short answer to what to work on, checked against the open issues on 2026-12-27. "Open
 issues" below has the detail. A pull request that finishes, adds or unblocks an item here
 changes this list too.
 
@@ -25,7 +25,7 @@ changes this list too.
 
 | Item | What is needed |
 |------|----------------|
-| Rookies who have yet to play, in the draft assistant ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)) | How to value them. Proposed: by NFL draft slot and position, fitted on past rookies' first seasons. `sportstools draft` and the web app's Draft page rank them once they have a value. For August 2027 |
+| Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
 | What a bonus bet is worth ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)) | How narrow the margin has to be before the owner's own results replace the 70%. The rest was settled on 2026-12-26: one standard error, on settled bets only |
 | SGP+ and SGPx ([#223](https://github.com/JustinGOrefice/SportsTools/issues/223)) | Each book's rules, which the owner may have to read in a browser, since the books' pages refused an automated reader |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
@@ -37,7 +37,7 @@ changes this list too.
 | When | What |
 |------|------|
 | After week 18, about 2027-01-12 | Fit the usage model's settings again with the script kept for it, and look at what Sleeper's public state gives ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) |
-| From February 2027 | Fit the rookie picks and the age curves again with the 2026 season ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)) |
+| From February 2027 | Fit the rookie picks, the age curves and the draft board's forecast (`scripts/draft_forecast.py`) again with the 2026 season ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)) |
 | When a dynasty league is renewed | Check whether adds are open before its draft has a date ([#293](https://github.com/JustinGOrefice/SportsTools/issues/293)) |
 | When the 2027 schedule is out | Try week 1 on it ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) |
 | August 2027 | "The yearly re-read" of terms, licences and rules |
@@ -169,8 +169,9 @@ individual defenders projected and valued
 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)); and the matchup win chance checked
 against past seasons ([#76](https://github.com/JustinGOrefice/SportsTools/issues/76)). The same
 evening they went to the server (Phase 4). The web app's Draft page
-([#332](https://github.com/JustinGOrefice/SportsTools/issues/332)) came after that and is not
-on it yet.
+([#332](https://github.com/JustinGOrefice/SportsTools/issues/332)) and the forecast its board
+ranks players by before a season ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331))
+came after that and are not on it yet.
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -6033,10 +6034,9 @@ the second kind:
 Left out of the review of the draft:
 
 - The decision as it stood on draft day. Both measures are results, so an injury counts
-  against a pick as much as a bad choice does. The tool gave no advice on the draft, and
-  has no rating of players before a season, so it has no pick of its own to compare.
-  `sportstools draft`, built on 2026-12-26, ranks the players still there during a draft,
-  and the review does not use it.
+  against a pick as much as a bad choice does. The tool gave no advice on the draft, so it
+  has no pick of its own to compare. `sportstools draft`, built on 2026-12-26, ranks the
+  players still there during a draft, and the review does not use it.
 - Auction drafts, which are named and not graded.
 - What a pick is worth beyond this season, in a keeper league. Points and going rates count
   this season only in a dynasty league too; draft day against today, below, counts the
@@ -6617,6 +6617,61 @@ Still to do:
   half of the starters on 2016-2020 (134.5 projected against 114.0), so the step is carried
   from season to season.
 
+What a player will score in a season yet to begin was fitted on 2026-12-27, in
+`draft/forecast.py`, with `scripts/draft_forecast.py` to fit and check it
+([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)). The draft board alone uses it,
+until the first game of the season drafted for kicks off.
+
+- The values rest on a player's last games, so before a season a rookie had none, and a player
+  back from a season out had little to go by. The forecast covers quarterbacks, running backs,
+  receivers and tight ends, in points a team game, so games missed are counted in it.
+- A player who has played goes by three seasons' points a game at weights of 1, 0.5 and 0.25,
+  with four games at a rookie's rate mixed in, the share of the games he played, his age past 27,
+  having no team, and a new team. One who has not goes by his NFL pick and whether it is his
+  first season. The place on the depth chart is added at quarterback, running back and tight end.
+- Each season from 2014 to 2025 was forecast from the seasons before it alone, at half a point a
+  catch. "Now" is the order the values give before a season, by last season's points a game with
+  four games of the season before mixed in. The figures in brackets are standard errors over the
+  seasons:
+
+  | Check | Now | Forecast | Gain |
+  | --- | --- | --- | --- |
+  | Rank correlation within a position, on a roster | 0.390 | 0.560 | +0.170 (0.027), 12 of 12 seasons |
+  | The same without the rookies | 0.449 | 0.578 | +0.128 (0.024), 12 of 12 |
+  | Points added by the first 60 names, 12 teams | 2,228 | 2,371 | +143 (39), 9 of 12 |
+  | Points added by the first 120 names | 2,847 | 3,011 | +163 (39), 11 of 12 |
+  | Points a pick over six seasons, first five rounds of a startup, 8 teams with two QB slots | 101 | 123 | +22 (6), 7 of 7 |
+  | The same with 12 teams and one QB slot | 123 | 147 | +25 (4), 7 of 7 |
+  | The same with 16 teams and SUPER_FLEX | 157 | 195 | +38 (4), 7 of 7 |
+
+- How far out it was, in points a game: 4.0 on average for those said to score 12 or more, 3.4
+  for 8 to 12, 2.8 for 4 to 8, 4.2 for rookies taken in the first 12 picks and 2.9 for those taken
+  from the 13th to the 64th, who scored 5.9 where it said 5.1.
+- In a redraft league the gain is the veterans'. No gain from the rookies alone was clear of its
+  margin there, and in a dynasty league's yearly draft the order of the rookies came out about
+  level with the order of the NFL draft. What the forecast adds is one scale for rookies and
+  veterans.
+- What a player adds in each of the next five seasons has a fit of its own, on his forecast, his
+  age, whether he is a rookie and how many players at his position the league starts. Five is as
+  far as it was checked. It leans high for quarterbacks where a league can start two: with 16
+  teams, three groups of veterans were said to add 148, 238 and 332 points from 2014 on and added
+  94, 176 and 203.
+- A square root of the NFL pick made the first few picks too good: a running back taken third was
+  forecast at 18.5 points a game, where those taken in the first five have averaged 12. With 32
+  added to the pick first he is at 14.7, and the later rounds were forecast better on seasons the
+  fit did not see.
+- Tried, and no better: a player's college statistics, his age when drafted, his tests at the
+  combine, the other players at his position on his team, and the depth chart at receiver.
+- Sleeper lists a player who is ruled out at the back of his team's depth chart, which halved the
+  forecast of a star who was hurt. Where a hurt player is listed behind one with a lower forecast,
+  that team's chart at the position is used for nobody.
+- A league's scoring goes in by what it would have paid each player for his last three seasons,
+  against half a point a catch, held towards what it paid his position by 50 points. A kicker
+  keeps a quarter of his difference from the average kicker. That, and listing kickers and
+  defences past the ones a league starts after everyone else, are Claude's choices and were not
+  checked on past seasons.
+- The NFL picks come from DynastyProcess's id table and nflverse's rosters.
+
 ## Suggested order against the calendar
 
 The first plan expected Phases 0 to 2 to be a tight target for this season, and left the
@@ -6655,7 +6710,8 @@ is built:
   2027-01-12. Its public state is to be looked at then, and again in the offseason, to record
   what week it gives, when its leagues move on to 2027 and whether a renewed dynasty league has
   its rosters at once, which its values and trades take as given. From February the rookie
-  picks' figures, like the age curves, can be fitted again with the 2026 season
+  picks' figures, like the age curves and the draft board's forecast, can be fitted again with
+  the 2026 season
   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)).
 - **March to July 2027.** The offseason work. What is left of the player values of
   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) is a spread for later values. Week 1 of 2027
@@ -6664,9 +6720,8 @@ is built:
   the owner chose on 2026-12-21, are shelved: on 2026-12-24 the owner chose no paid plan of
   The Odds API, and the free plan cannot give the data they need to work ("Decisions"). The
   other open items in the table below fit here too.
-- **August 2027.** The draft assistant's rookies
-  ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)), before the drafts, and the
-  yearly re-read ("Legal and compliance").
+- **August 2027.** The drafts, the first with the draft assistant, and the yearly re-read
+  ("Legal and compliance").
 - **September 2027.** The first full season on the complete tool.
 
 ### Open issues
@@ -6688,7 +6743,7 @@ performance review's issue, #33, is closed.
 |-------|--------|------|-----------------------------------|
 | [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238); a dynasty league's rookie picks in its values and in the trade analyzer (#243); worth today, and draft day against today, in the draft and trade reviews, with players already rostered left out of a carried-over draft's places (#253, #257); the next rookie draft's picks counted where the standings say they are likely to fall, until its order is set (#273); a rookie taken in a rookie draft who has yet to play counting his pick's worth (#275); snap counts taken from 2013 and the 2002-2007 supplemental picks left out of the rookie fit (#279); a pick found in a trade by the name it is listed under (#284); in a guillotine league, each later week weighted by the chance the team is still in the league then, in the values and the trade analyzer (#306); a player on injured reserve counted in the values and the trade analyzer from the week he may return, at the chance that he is back by each week, as the waiver wire counts him (#321); team defences projected and valued, this season only (#335); individual defenders projected and valued, with age curves of their own (#337) | A spread for later values that keeps the stash and drop calls as good as now | Nothing now. Tackles on kicks and punts stay in the tackles of team defences and individual defenders, and a week whose snap counts are not out counts the defenders with statistics, as the owner chose on 2026-12-26. Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
 | [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181), with the tests on Windows a required check (#225); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); removing a bet logged by mistake, which the command line asks about first, removing it only on `y` or `yes` then Enter, or with `--yes`, changing a settled bet's result, correcting a bet's details, matching it to its game and naming its player, each keeping the earlier row in the log's history (#213, #217, #218, #221, #228, #229); logging a bet the promotions recommend, or its hedge, from the Promotions page (#239); the pre-kickoff alert (#196, #208), whose alerts with no game last until the week's last kickoff, are kept as sent across restarts and reach a device turned on mid-week, and which sends a notification again to any device whose push service could not take it (#214, #215, #224); the weekly digest (#201), which follows the same rules for each device (#224); and the player list's daily fetch (#209); a device sent nothing while its push service asks it to wait, by the watches, `digest --send` and Send a test alike (#281); a main spread's or total's line corrected keeping its closing price, and `bets player` asking the reason on a settled bet (#283); Send a test and `digest --send` held back no longer than a push service's wait, since the watches keep the wait's end and not their next try (#301); the Matchup and Playoffs tabs' chances for a guillotine league (#304, #305) | A league's own page on a phone, and an iPhone | A look by the owner at both. A job that refreshes the projections is not needed, as the owner chose on 2026-12-26, since commands rebuild them once nflverse's data is 6 hours old. The owner settled two more on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
-| [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177), which counts injury cover since #263 and no longer hangs on a team that lists a player twice, which no Sleeper roster does (#310); in a guillotine league, told by Sleeper's league type, the weeks it has left and the chance to survive the week's cut and to be the last team left, in place of the matchup and playoff odds, best ball included (#303, #304, #305, #307); the draft assistant's command (#334) and its page in the web app (#343) | The draft assistant's rookies who have yet to play (#331), for August 2027; the daily fantasy optimizer; Yahoo leagues through its documented API, as ESPN's is undocumented | Prop lines as projection input need a paid plan of The Odds API, since checking them needs past props, which only paid plans have ("Decisions", 2026-12-24). The daily fantasy optimizer waits for the owner to accept the reading of the rules on #11, and Yahoo leagues for the owner's word on its terms, read in a comment on #10, both on 2026-12-26. The weekly brief is not needed, as the owner chose that day, since the weekly digest (#201) covers it |
+| [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177), which counts injury cover since #263 and no longer hangs on a team that lists a player twice, which no Sleeper roster does (#310); in a guillotine league, told by Sleeper's league type, the weeks it has left and the chance to survive the week's cut and to be the last team left, in place of the matchup and playoff odds, best ball included (#303, #304, #305, #307); the draft assistant's command (#334) and its page in the web app (#343), and the forecast its board ranks rookies and veterans by before a season (#331) | Where others draft players, on the draft board, if a provider permits it; the daily fantasy optimizer; Yahoo leagues through its documented API, as ESPN's is undocumented | Prop lines as projection input need a paid plan of The Odds API, since checking them needs past props, which only paid plans have ("Decisions", 2026-12-24). The daily fantasy optimizer waits for the owner to accept the reading of the rules on #11, and Yahoo leagues for the owner's word on its terms, read in a comment on #10, both on 2026-12-26. The weekly brief is not needed, as the owner chose that day, since the weekly digest (#201) covers it |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer: read on 2026-12-26 in a comment on the issue, all but DraftKings' help page on CSV files; the yearly re-read before each season | Whether the owner accepts that reading, and whether a lineup this tool suggests counts as a third-party tool under DraftKings' terms, which its text does not answer. The yearly re-read is tracked in "The yearly re-read" under "Legal and compliance", as the owner chose on 2026-12-26 |
 | [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241), which once a dynasty league's championship is over follow Sleeper's rules for the offseason instead, with stashes listed in the renewed league once it allows moves (#285); the moved teams' old names mapped, and a spread setting for a full point a catch (#280); week 18 counted in no league whose settings do not put its playoffs in it, a league without playoffs taking week 17 as its last, and no week after a league's last graded in the reviews (#289); a league Sleeper lists as complete early read as over in every command and tab (#297); the check before a renewed league's draft run in keeper leagues as well as dynasty ones (#299); the full-point spread setting tested on seasons it was not fitted on, where no setting did better than 0.99 by more than the margin, and kept at 1.03 as the owner chose on 2026-12-25 ([#294](https://github.com/JustinGOrefice/SportsTools/issues/294)); the week-1 lean of players on a new team, tight ends and running backs, measured as the owner chose on 2026-12-23, where no group's multiple did better on 2020 to 2026 by more than its margin, so week 1's projections are unchanged (#322); a script kept in the repository that fits the usage model's settings again, on 2013 to 2019, and tests them on 2020 on, changing no setting itself (#324); a finished week graded only once every game's statistics are in, or 3 days after a game's kickoff without it, naming the game (#342) | A try on the 2027 schedule and its game lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change; running that script, which Claude suggests doing once the 2026 regular season is over, after week 18, and changing a setting only if it does better on the seasons it was not fitted on, as the owner chose on 2026-12-24, which Claude reads as by more than its margin; Claude suggests a change goes in a pull request of its own, with the spread settings fitted again on the changed model (Phase 7, "Fitting the usage model's settings again") | Box 2, what week 1 rests on: the owner chose betting lines on 2026-12-21 and said yes to a plan for them on 2026-12-23, then chose no paid plan of The Odds API on 2026-12-24. The free plan cannot give the data they need to work, so they are shelved and none of them is merged. Week 1 rests on last season's games, with a note ("Decisions"). |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233); odds past -100,000 or +100,000 refused as a typo where a bet is entered, a bet at absurd odds read in every view, and no bet past those odds recommended, a boosted price included (#282, #288) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. The owner chose on 2026-12-26 that the margin is one standard error and that only settled bonus bets count. How narrow it has to be is not settled |
@@ -6697,7 +6752,6 @@ performance review's issue, #33, is closed.
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
 | [#223](https://github.com/JustinGOrefice/SportsTools/issues/223) | Nothing yet. The owner split SGP+ and SGPx from #188 on 2026-12-22 | First, each book's rules for SGP+ and SGPx, how many games and legs one holds, how a promotion's leg count reads them and how a void or pushed leg settles, and whether each promotion that names them counts one as a parlay. Then a way for a promotion to take them, beside `parlay_type`'s `any`, `same_game` and `across_games`; each game's same-game parlay priced as now, from its sport's links, multiplied across games, which are unlinked; a rule for which to list, with a cap on the games; the report, the price check, and a logged bet that keeps its legs by game | Nothing waits on a decision of the owner's: NBA games have their links since #236, for the moneyline, the spread and the total. But the books' Pennsylvania terms and house rules refused an automated reader on 2026-12-10, when the owner read them in a browser ("Sportsbook terms"), so reading their SGP+ and SGPx rules may need the owner too |
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
-| [#331](https://github.com/JustinGOrefice/SportsTools/issues/331) | Nothing yet. Filed on 2026-12-26 under #10, from the owner's "Value them somehow" | A value for each rookie who has yet to play, in a full draft and in a dynasty league's rookie draft, with what it rests on | How to value them is not decided: one proposal is his NFL draft slot and position, fitted on past rookies' first seasons |
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | Nothing yet. Filed on 2026-12-26 from what the check of #76 found (#323). The links between two players in one game are ruled out as the cause (#330) | What makes the chance to win run a little high: favourites were given 62.3% and won 61.5% | Changing a fitted setting is the owner's decision once the figures are in |
 
 ## Other features worth building
@@ -7205,9 +7259,10 @@ rough order of value for the effort:
    follow a draft as it happens. `sportstools draft` does that
    ([#333](https://github.com/JustinGOrefice/SportsTools/issues/333)), as README.md's "Draft
    assistant" describes, and the web app's Draft page shows the same and follows the draft
-   while it is open ([#332](https://github.com/JustinGOrefice/SportsTools/issues/332)). Left out
-   so far, with an issue of its own: rookies who have yet to play, who have no projection and so
-   no value ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)).
+   while it is open ([#332](https://github.com/JustinGOrefice/SportsTools/issues/332)). Since
+   2026-12-27 the board ranks players by a forecast of its own until the season begins, rookies
+   who have yet to play among them ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)), as
+   "Player values" records.
 7. **Weekly brief in plain language.** A short written summary of each league's calls,
    generated with the Claude API. The weekly digest
    ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) sends each league's week
@@ -7806,6 +7861,12 @@ Settled by the owner on 2026-12-26:
 | A weekly brief written with the Claude API ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Not needed: the weekly digest covers it |
 | The margin on what bonus bets are worth ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)) | One standard error, on settled bets only. How narrow it has to be is still open |
 | Where the yearly re-read is tracked ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | In this file, under "Legal and compliance" |
+
+Settled by the owner on 2026-12-27:
+
+| Decision | Choice |
+|----------|--------|
+| What ranks the players on the draft board before a season ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)) | The forecast in `draft/forecast.py`, for rookies and veterans, on the draft board only. The values and the trade analyzer keep their figures. "Player values" has what it rests on |
 
 Still open:
 
