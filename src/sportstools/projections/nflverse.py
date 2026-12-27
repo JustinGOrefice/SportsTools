@@ -40,9 +40,10 @@ ATTRIBUTION = (
 # nflverse publishes new results overnight, so the built dataset is reused for this long.
 DATASET_MAX_AGE = 6 * 60 * 60
 
-# The statistics of a season's first game are out some hours after it. Until they are, a
-# dataset without them is not kept for the next run, which asks for them again. The web
-# service holds one in memory for this long, so that pages opened together share it.
+# A game's statistics are out some hours after it. Until they are, a dataset without them is
+# not kept for the next run, which asks for them again. nflreadpy hands back its own copy of a
+# file until that is a day old, so only then is nflverse asked. The web service holds a dataset
+# in memory for this long, so that pages opened together share it.
 DUE_MAX_AGE = 5 * 60
 
 # When the schedule is due to be downloaded again and nflverse cannot be reached, a cached
@@ -675,6 +676,7 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
         unmatched=len(unmatched),
         absences=absences(injury_rows, id_rows, schedule),
         reserve=placements(roster_rows, id_rows),
+        published=frozenset((season, week, team) for team, season, week in published),
     )
 
 
@@ -731,6 +733,9 @@ def dataset_to_json(dataset: Dataset) -> dict[str, object]:
             [player_id, placed.season, placed.week]
             for player_id, placed in sorted(dataset.reserve.items())
         ],
+        "published": None
+        if dataset.published is None
+        else [list(played) for played in sorted(dataset.published)],
     }
 
 
@@ -758,6 +763,11 @@ def dataset_from_json(data: object) -> Dataset | None:
                 str(player_id): Placement(int(season), int(week))
                 for player_id, season, week in data["reserve"]
             },
+            published=None
+            if data["published"] is None
+            else frozenset(
+                (int(season), int(week), team) for season, week, team in data["published"]
+            ),
         )
     except KeyError, TypeError, ValueError, AttributeError:
         return None
@@ -949,7 +959,7 @@ def _load_team_stats(nflreadpy: ModuleType, seasons: list[int], awaited: int | N
 
 def dataset_max_age(dataset: Dataset, season: int) -> float:
     """How long a dataset built for `season` is used before nflverse is asked again, in
-    seconds: not for long while the statistics of the season's first game are due."""
+    seconds: not for long while the statistics of a game that has been played are due."""
     return DUE_MAX_AGE if dataset.statistics_due(season) else DATASET_MAX_AGE
 
 
@@ -963,10 +973,10 @@ def load_dataset(
     until some hours after its first game, and the dataset then holds its schedule and the
     seasons before. Raises NflverseError if a download fails otherwise or cannot be read.
     """
-    # The 7 marks the cached shape that holds snap shares, absences, injured reserve, the team
-    # defences and the individual defenders, with the teams that have moved since under
-    # today's names.
-    key = f"nflverse-dataset:7:{','.join(str(season) for season in seasons)}"
+    # The 8 marks the cached shape that holds snap shares, absences, injured reserve, the team
+    # defences, the individual defenders and the games with statistics, with the teams that
+    # have moved since under today's names.
+    key = f"nflverse-dataset:8:{','.join(str(season) for season in seasons)}"
     entry = cache.entry(key, DATASET_MAX_AGE)
     cached = dataset_from_json(entry[1]) if entry is not None else None
     if entry is not None and cached is not None:
@@ -999,10 +1009,11 @@ def load_dataset(
         team_rows=_load_team_stats(nflreadpy, seasons, awaited),
         defended=defended,
     )
+    dataset = replace(dataset, fetched_at=datetime.fromtimestamp(fetched_at, UTC))
     # Statistics that are due may be out by the next run, which then asks for them again.
     if not dataset.statistics_due(seasons[-1]):
         cache.set(key, dataset_to_json(dataset))
-    return replace(dataset, fetched_at=datetime.fromtimestamp(fetched_at, UTC))
+    return dataset
 
 
 def _kept_schedule(cache: Cache, key: str, max_age: float) -> tuple[float, Schedule] | None:

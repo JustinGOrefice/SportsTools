@@ -10,8 +10,8 @@ from collections.abc import Mapping
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.review import claim_report
 from sportstools.review.draft import Outcome
-from sportstools.review.report import amount, counted, ended_line, graded_line
-from sportstools.review.trade_report import joined, nothing_to_grade, out_line, possessive, team
+from sportstools.review.report import amount, counted, ended_line, graded_line, joined
+from sportstools.review.trade_report import nothing_to_grade, out_line, possessive, team
 from sportstools.review.waiver_review import NO_MOVES, TeamWaivers, WaiversReview
 from sportstools.review.waivers import Dropped, Move, Pickup, WaiversSummary
 from sportstools.waivers.report import KEEPER_TYPES, weeks_label
@@ -304,7 +304,7 @@ def _text_team(waivers: TeamWaivers) -> str:
 
 def render_text(report: WaiversReview) -> str:
     """The review for the terminal."""
-    header = f"{title(report)}\n{graded_line(report.weeks)}"
+    header = f"{title(report)}\n{graded_line(report.weeks, report.gaps)}"
     sections = [_text_team(team) for team in report.teams]
     notes = "\n".join((*NOTES, ATTRIBUTION))
     return "\n\n".join([header, *sections, notes])

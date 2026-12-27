@@ -1,5 +1,7 @@
 """The review page, run on made-up weeks. Nothing here reads nflverse or a real league."""
 
+from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +22,12 @@ from tests.api.builders import (
     make_settings,
 )
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, league_json, standard_dataset
-from tests.review.builders import cut_each_week, review_dataset, review_sleeper
+from tests.review.builders import (
+    cut_each_week,
+    review_dataset,
+    review_sleeper,
+    without_game,
+)
 
 REVIEW = "/api/review"
 LEAGUES = [
@@ -304,3 +311,39 @@ def test_a_season_that_is_over_links_to_its_review(
     # The review the link opens has that season's finished weeks.
     body = client.get(REVIEW, params={"season": review["season"]}).json()
     assert (body["season"], body["message"]) == (2026, None)
+
+
+def test_a_week_that_waits_for_its_last_game_is_not_there_to_choose_yet(
+    recorder: ReviewRecorder, client: TestClient
+) -> None:
+    recorder.dataset = without_game(review_dataset(), 14, "KC", after=timedelta(hours=8))
+
+    every = client.get(REVIEW).json()
+    asked = client.get(REVIEW, params={"week": 14}).json()
+
+    assert every["finished"] == list(range(1, 14))
+    assert every["message"] is None
+    assert every["source"] == (
+        f"{SOURCE} Week 14 is over and not graded yet: it waits for nflverse's statistics of DAL "
+        "at KC."
+    )
+    assert asked["message"] == "Week 14 of 2026 waits for nflverse's statistics of DAL at KC."
+    assert (asked["teams"], asked["title"]) == ([], "")
+
+
+def test_a_week_with_nothing_finished_before_it_says_what_the_season_waits_for(
+    recorder: ReviewRecorder, client: TestClient
+) -> None:
+    standard = review_dataset()
+    first = Schedule(
+        game if game.week == 1 else replace(game, played=False) for game in standard.schedule.games
+    )
+    waiting = replace(standard, schedule=first)
+    recorder.dataset = without_game(waiting, 1, "KC", after=timedelta(hours=8))
+
+    # Whichever week is asked for, week 1 is what the review waits for.
+    for week in ({}, {"week": 1}, {"week": 2}):
+        assert client.get(REVIEW, params=week).json()["message"] == (
+            "Week 1 of 2026 waits for nflverse's statistics of DAL at KC, so there is nothing to "
+            "review yet."
+        )

@@ -2313,10 +2313,19 @@ nothing from the internet and holds your real league data, so keep it under `rep
   the week and the tool never starts a player on a bye, so those points could have been
   known in full.
 - **Starters who did not play** are counted apart as well. The replay sits a starter
-  whose team played and who has no statistics for the week, and starts the next player,
-  as the tool does once Sleeper lists a player as out. It only knows afterwards that he
-  did not play, so treat that line as what a check of your lineup before kickoff could
-  have saved at most.
+  whose team played, who has no statistics for the week and to whom Sleeper gave no
+  points, and starts the next player, as the tool does once Sleeper lists a player as out.
+  It only knows afterwards that he did not play, so treat that line as what a check of your
+  lineup before kickoff could have saved at most.
+- **A week whose statistics are not all in.** nflverse publishes a game's statistics some
+  hours after it, so a week can be over before they are. The week is graded once both
+  teams of each of its games have statistics, and until then the review says which game it
+  waits for. Each command looks again, and the web app does when a page is opened, at most
+  every five minutes, though the download kept can hold them back by up to a day. Three days
+  after a game's kickoff the week is graded without it, and the review names the game:
+  points worked out from its statistics leave it out, and its players are never said not to
+  have played. The draft, trade and waiver reviews and the [backtest](#backtest) wait the
+  same way.
 - **Record.** Your results in the weeks with an opponent, and what they would have been
   with the tool's lineups and with the best lineups against the same opponents' scores.
 - **Which weeks.** Every finished week in which your team had players, up to the league's

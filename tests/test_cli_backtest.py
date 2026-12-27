@@ -461,7 +461,9 @@ def test_backtest_loads_each_season_and_the_one_before_from_nflverse(
 ) -> None:
     loaded: list[tuple[list[int], Path, object]] = []
 
-    def load(wanted: list[int], cache_dir: Path, cache: object) -> Dataset:
+    def load(
+        wanted: list[int], cache_dir: Path, cache: object, *, clock: Callable[[], float]
+    ) -> Dataset:
         loaded.append((wanted, cache_dir, cache))
         return seasons
 
@@ -488,7 +490,9 @@ def test_backtest_reports_a_failed_download(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def load(wanted: list[int], cache_dir: Path, cache: object) -> Dataset:
+    def load(
+        wanted: list[int], cache_dir: Path, cache: object, *, clock: Callable[[], float]
+    ) -> Dataset:
         raise NflverseError("Could not load the nflverse data: offline")
 
     monkeypatch.setattr(command, "load_dataset", load)

@@ -35,6 +35,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
+from sportstools.backtest.replay import Gaps
 from sportstools.review.claims import WonClaim, same_run, winning_claim, won_claims
 from sportstools.review.draft import Outcome
 from sportstools.review.draft_review import Results, last_kickoffs, season_outcomes, week_starts
@@ -112,6 +113,8 @@ class WaiversReview:
     # The finished weeks the moves are graded on, in order. Empty when there is none.
     weeks: Sequence[int]
     teams: Sequence[TeamWaivers]
+    # The games with no statistics, in those weeks and in those that wait for them.
+    gaps: Gaps = field(default_factory=Gaps)
 
 
 def rostered_in(lineups: LeagueWeeks, week: int) -> frozenset[str] | None:
@@ -471,4 +474,4 @@ def review_waivers(
         return WaiversReview(results.season, results.weeks, [])
     players = client.players()
     teams = [review_team(client, user, entry, players, results) for entry in lineups]
-    return WaiversReview(results.season, results.weeks, teams)
+    return WaiversReview(results.season, results.weeks, teams, results.gaps(leagues))

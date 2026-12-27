@@ -23,6 +23,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
+from sportstools.backtest.replay import Gaps
 from sportstools.review.draft import Outcome
 from sportstools.review.draft_review import Results, season_outcomes, week_starts, weeks_after
 from sportstools.review.season import NO_TEAM, counts, ended_before
@@ -75,6 +76,8 @@ class TradesReview:
     # The finished weeks the trades are graded on, in order. Empty when there is none.
     weeks: Sequence[int]
     teams: Sequence[TeamTrades]
+    # The games with no statistics, in those weeks and in those that wait for them.
+    gaps: Gaps = field(default_factory=Gaps)
 
 
 def team_names(
@@ -463,4 +466,4 @@ def review_trades(
         review_team(client, user, entry, players, results, today=found.get(entry.league.league_id))
         for entry in lineups
     ]
-    return TradesReview(results.season, results.weeks, teams)
+    return TradesReview(results.season, results.weeks, teams, results.gaps(leagues))

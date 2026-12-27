@@ -642,7 +642,7 @@ class Engine:
                 message = sentence(review_report.nothing_finished(past))
                 return LineupsReview(empty, seasons, finished, week, leagues, league, message)
             if week is not None and not past.weeks:
-                message = sentence(review_report.not_finished(year, week))
+                message = sentence(review_report.not_finished(past, week))
                 return LineupsReview(empty, seasons, finished, week, leagues, league, message)
             if week is not None and not own.weeks:
                 message = after_last(week, past.last(league))
@@ -1438,7 +1438,12 @@ class Engine:
 
     def _load_dataset(self, seasons: list[int]) -> Dataset:
         cache_dir = self.settings.cache_dir
-        return load_dataset(seasons, cache_dir / "nflverse", FileCache(cache_dir))
+        return load_dataset(
+            seasons,
+            cache_dir / "nflverse",
+            FileCache(cache_dir),
+            clock=lambda: self._clock().timestamp(),
+        )
 
     def _load_schedule(self, season: int) -> Schedule:
         cache_dir = self.settings.cache_dir

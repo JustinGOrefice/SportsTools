@@ -1,10 +1,13 @@
 from collections.abc import Collection, Mapping
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from sportstools.backtest.replay import (
+    Gaps,
     finished_weeks,
+    gaps_in,
     graded_weeks,
     replay,
     replay_season,
@@ -271,3 +274,66 @@ def test_replay_covers_each_season_once_and_oldest_first() -> None:
         (2026, 3),
     ]
     assert replay(dataset, [2019], SCORING) == []
+
+
+LAST_KICKOFF = datetime(2026, 10, 4, 17, tzinfo=UTC)
+
+
+def dataset_missing_a_game(after: timedelta) -> Dataset:
+    """Four finished weeks, built `after` the last week's games kicked off, with no statistics
+    of that week's second game, DAL against BUF."""
+    dataset = season_dataset(weeks=4)
+    games = [
+        replace(game, kickoff=LAST_KICKOFF - timedelta(weeks=4 - game.week))
+        for game in dataset.schedule.games
+    ]
+    published = {
+        (game.season, game.week, team)
+        for game in games
+        for team in (game.home, game.away)
+        if (game.season, game.week, game.home) != (2026, 4, "DAL")
+    }
+    logs = {
+        player_id: [log for log in found if (*log.when, log.team) in published]
+        for player_id, found in dataset.logs.items()
+    }
+    return replace(
+        dataset,
+        logs=logs,
+        schedule=Schedule(games),
+        fetched_at=LAST_KICKOFF + after,
+        published=frozenset(published),
+    )
+
+
+def test_a_week_waits_for_the_statistics_of_its_last_game() -> None:
+    dataset = dataset_missing_a_game(timedelta(hours=8))
+
+    assert finished_weeks(dataset.schedule, 2026) == [1, 2, 3, 4]
+    assert graded_weeks(dataset, 2026) == [1, 2, 3]
+    # The replay's own window of the data waits for it as well.
+    assert [week.week for week in replay_season(dataset, 2026, SCORING)] == [1, 2, 3]
+    gaps = gaps_in(dataset, 2026)
+    assert [(game.week, game.home, game.away) for game in gaps.waiting] == [(4, "DAL", "BUF")]
+    assert gaps.left_out == ()
+
+
+def test_a_week_is_graded_without_a_game_that_has_no_statistics_after_three_days() -> None:
+    dataset = dataset_missing_a_game(timedelta(days=3))
+
+    assert graded_weeks(dataset, 2026) == [1, 2, 3, 4]
+    last = replay_season(dataset, 2026, SCORING)[-1]
+    assert {player.team for player in last.players} == {"KC", "MIA"}
+    gaps = gaps_in(dataset, 2026)
+    assert gaps.waiting == ()
+    assert [(game.week, game.home, game.away) for game in gaps.left_out] == [(4, "DAL", "BUF")]
+
+
+def test_a_week_still_being_played_has_no_gap() -> None:
+    dataset = dataset_missing_a_game(timedelta(hours=8))
+    games = [
+        replace(game, played=False) if (game.week, game.home) == (4, "KC") else game
+        for game in dataset.schedule.games
+    ]
+
+    assert gaps_in(replace(dataset, schedule=Schedule(games)), 2026) == Gaps()

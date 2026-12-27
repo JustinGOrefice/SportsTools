@@ -353,7 +353,10 @@ def _run(
     seasons = sorted(set(choices.seasons or default_seasons(now.date())))
     if dataset is None:
         dataset = load_dataset(
-            seasons_to_load(seasons), settings.cache_dir / "nflverse", FileCache(settings.cache_dir)
+            seasons_to_load(seasons),
+            settings.cache_dir / "nflverse",
+            FileCache(settings.cache_dir),
+            clock=now.timestamp,
         )
     setup = Setup(
         seasons=seasons,

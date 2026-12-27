@@ -8,7 +8,7 @@ as the other reviews do.
 from collections.abc import Mapping, Sequence
 
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.review.report import amount, counted, ended_line, graded_line
+from sportstools.review.report import amount, counted, ended_line, graded_line, joined
 from sportstools.review.today import Today
 from sportstools.review.trade_review import TeamTrades, TradesReview
 from sportstools.review.trades import (
@@ -95,13 +95,6 @@ def title(report: TradesReview) -> str:
 
 def describe(player: Moved | Released) -> str:
     return f"{player.name} ({player.position})" if player.position else player.name
-
-
-def joined(names: Sequence[str]) -> str:
-    """Names in a sentence: "A", "A and B", "A, B and C"."""
-    if len(names) <= 1:
-        return "".join(names)
-    return f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def possessive(name: str) -> str:
@@ -483,7 +476,7 @@ def _text_team(trades: TeamTrades) -> str:
 
 def render_text(report: TradesReview) -> str:
     """The review for the terminal."""
-    header = f"{title(report)}\n{graded_line(report.weeks)}"
+    header = f"{title(report)}\n{graded_line(report.weeks, report.gaps)}"
     sections = [_text_team(team) for team in report.teams]
     notes = "\n".join((*NOTES, ATTRIBUTION))
     return "\n\n".join([header, *sections, notes])

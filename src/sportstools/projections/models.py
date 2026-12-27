@@ -6,7 +6,7 @@ league's scoring settings use, so a stat line can be scored under any league's r
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sportstools.sleeper import models as sleeper
 
@@ -29,6 +29,11 @@ POSITIONS = (*PLAYER_POSITIONS, TEAM_DEFENCE, *DEFENDER_POSITIONS)
 # The opponent in a game that stands for any other: no team, so none that has allowed more
 # or less than another.
 NO_OPPONENT = ""
+
+# How long after a game's kickoff its statistics are waited for. nflverse has mostly published
+# them by the next morning, and has them for every game finished since 2013, so a game still
+# without any by then is left out rather than hold its week back for good.
+STATISTICS_WAIT = timedelta(days=3)
 
 
 @dataclass(frozen=True)
@@ -118,6 +123,10 @@ class Dataset:
     # The players on injured reserve in the latest week of nflverse's weekly rosters, by
     # Sleeper id, with the week each went on it. Empty when not known.
     reserve: Mapping[str, Placement] = field(default_factory=dict)
+    # The teams' games nflverse's player statistics have a row of, by season, week and team.
+    # None when that is not known, as for a dataset made in a test: then no game is taken to
+    # be without its statistics.
+    published: frozenset[tuple[int, int, str]] | None = None
 
     def followed(self, season: int) -> frozenset[str]:
         """The positions whose statistics the dataset holds for a season: the players' on
@@ -136,7 +145,32 @@ class Dataset:
         first game, and for some hours after it."""
         return any(log.season == season for logs in self.logs.values() for log in logs)
 
+    def unpublished(self, season: int) -> tuple[Game, ...]:
+        """The season's games that have been played and whose statistics are not here, for one
+        of the two teams or both, in the schedule's order."""
+        published = self.published
+        if published is None:
+            return ()
+        return tuple(
+            game
+            for game in self.schedule.games
+            if game.season == season
+            and game.played
+            and not {(season, game.week, game.home), (season, game.week, game.away)} <= published
+        )
+
+    def awaits(self, game: Game) -> bool:
+        """Whether the statistics of a game that has none here are still waited for: until
+        `STATISTICS_WAIT` after its kickoff, counted to when the dataset was built. A game is
+        not waited for when either time is not known."""
+        if game.kickoff is None or self.fetched_at is None:
+            return False
+        return self.fetched_at < game.kickoff + STATISTICS_WAIT
+
     def statistics_due(self, season: int) -> bool:
-        """Whether a game of the season has been played and its statistics are not here yet."""
+        """Whether a game of the season has been played and its statistics are not here yet:
+        the season has none at all, or a game's are still waited for (`awaits`)."""
         played = any(game.season == season and game.played for game in self.schedule.games)
-        return played and not self.has_statistics(season)
+        if played and not self.has_statistics(season):
+            return True
+        return any(self.awaits(game) for game in self.unpublished(season))

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Self
 
+from sportstools.backtest.replay import Gaps, gaps_in
 from sportstools.lineup.playoffs import league_weeks
 from sportstools.projections.models import PLAYER_POSITIONS, POSITIONS, Dataset
 from sportstools.review.draft import (
@@ -107,6 +108,8 @@ class DraftsReview:
     # The finished weeks the picks are graded on, in order. Empty when there is none.
     weeks: Sequence[int]
     teams: Sequence[TeamDrafts]
+    # The games with no statistics, in those weeks and in those that wait for them.
+    gaps: Gaps = field(default_factory=Gaps)
 
 
 @dataclass(frozen=True)
@@ -142,6 +145,12 @@ class Results:
         return replace(
             self, weeks=counted_weeks((self.last(league) for league in leagues), self.weeks)
         )
+
+    def gaps(self, leagues: Iterable[League]) -> Gaps:
+        """The games with no statistics, in the weeks that count in at least one of these
+        leagues."""
+        last = max((self.last(league) for league in leagues), default=0)
+        return gaps_in(self.dataset, self.season).within(lambda week: week <= last)
 
 
 def rookie_years(client: SleeperClient, season: int) -> int:
@@ -546,4 +555,4 @@ def review_drafts(
         review_team(client, user, entry, players, results, today=found.get(entry.league.league_id))
         for entry in lineups
     ]
-    return DraftsReview(results.season, results.weeks, teams)
+    return DraftsReview(results.season, results.weeks, teams, results.gaps(leagues))
