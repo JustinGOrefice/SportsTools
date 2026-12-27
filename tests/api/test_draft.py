@@ -335,8 +335,20 @@ def test_a_draft_before_the_season_counts_from_week_1(tmp_path: Path) -> None:
         "Forecast for 2027, weeks 1 to 17, and the 5 seasons after it, with 2 teams."
     )
     # The schedule is out, so the bye of each player's team is known.
-    assert not [line for line in league["lead"] if "schedule" in line]
+    assert not [line for line in league["lead"] if "byes" in line]
     assert body["again"] == 30
+
+
+def test_a_redraft_league_before_its_season_has_no_later_seasons(tmp_path: Path) -> None:
+    client, fake = between_seasons(tmp_path, PRESEASON, dataset=with_2027(season_dataset()))
+    with_rookie_draft(fake)
+    listed = fake.routes[LEAGUES_2027][0]
+    listed["settings"] = listed["settings"] | {"type": 0}
+
+    best = the_draft(read(client))["best"]
+
+    assert best["header"] == ["", "Player", "Points", "Value", "Adds"]
+    assert {len(row) for row in best["rows"]} == {5}
 
 
 def test_next_season_s_leagues_come_before_one_not_renewed(tmp_path: Path) -> None:

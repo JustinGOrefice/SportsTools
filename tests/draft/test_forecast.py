@@ -48,6 +48,8 @@ def test_a_team_is_new_when_he_did_not_play_for_it_last() -> None:
     assert veteran(FULL, team="GB").is_new_here
     # His last season counts, and a season he missed says nothing of a team.
     assert veteran(None, replace(FULL, team="GB")).is_new_here
+    assert not veteran(FULL, replace(FULL, team="GB")).is_new_here
+    assert veteran(replace(FULL, team="GB"), FULL).is_new_here
     assert not veteran(FULL, team=None).is_new_here
     assert not rookie().is_new_here
 
@@ -79,9 +81,11 @@ def test_a_season_missed_counts_against_a_player_unless_he_was_not_in_the_nfl() 
     second_year = replace(veteran(FULL), years=1)
 
     assert played_terms(second_year, 6.0, placed=False)[share] == pytest.approx(math.log(1.15))
-    assert played_terms(veteran(FULL), 6.0, placed=False)[share] == pytest.approx(
-        math.log(1 / 1.5 + 0.15)
-    )
+    for years in (2, 5):
+        missed = replace(veteran(FULL), years=years)
+        assert played_terms(missed, 6.0, placed=False)[share] == pytest.approx(
+            math.log(1 / 1.5 + 0.15)
+        )
 
 
 def test_age_past_27_no_team_and_a_new_team_are_terms_of_their_own() -> None:
@@ -208,6 +212,44 @@ def test_there_are_rows_for_every_position_and_season() -> None:
         placed = (rows.played_placed, rows.new_placed)
         lengths = [None if row is None else len(row) for row in placed]
         assert lengths == ([8, 5] if position in CHARTED else [None, None])
+
+
+# What the script's own rows give a rookie taken tenth, and a player of 29 who scored 170 points
+# in 17 games last season and 60 in 8 the one before, now with another team: with no place on the
+# depth chart, first and second on it, and then in each later season where a league starts 24 at
+# his position, for a forecast of 10 points a game.
+PINNED = {
+    "QB": (
+        ((9.02, 13.06, 7.15), (33.8, 26.5, 28.2, 28.7, 32.3)),
+        ((4.77, 8.58, 2.49), (18.2, 16.4, 14.4, 12.4, 10.4)),
+    ),
+    "RB": (
+        ((12.63, 12.91, 10.84), (36.4, 36.3, 27.0, 21.3, 20.3)),
+        ((5.11, 7.62, 5.71), (13.0, 7.6, 3.9, 1.5, 0.6)),
+    ),
+    "WR": (
+        ((8.36, 8.36, 8.36), (20.6, 35.3, 27.2, 23.9, 13.3)),
+        ((5.46, 5.46, 5.46), (8.4, 5.3, 3.2, 1.7, 0.7)),
+    ),
+    "TE": (
+        ((7.63, 8.05, 5.96), (78.8, 73.9, 150.7, 108.2, 97.8)),
+        ((5.57, 6.39, 4.70), (44.5, 32.7, 25.5, 20.6, 13.6)),
+    ),
+}
+
+
+@pytest.mark.parametrize("position", POSITIONS)
+def test_the_rows_give_what_the_script_s_do(position: str) -> None:
+    before = PlayedSeason(60.0, 8, 17, "KC")
+    players = (
+        rookie(position, 10),
+        Candidate(position, (FULL, before, None), nfl_pick=40, years=5, age=29.0, team="GB"),
+    )
+
+    for candidate, (points, later) in zip(players, PINNED[position], strict=True):
+        said = [FITTED[position].points(replace(candidate, place=place)) for place in (None, 1, 2)]
+        assert said == pytest.approx(points, abs=0.006)
+        assert FITTED[position].added_later(10.0, candidate, 24) == pytest.approx(later, abs=0.06)
 
 
 @pytest.mark.parametrize("position", POSITIONS)

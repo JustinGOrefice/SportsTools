@@ -2,11 +2,11 @@
 """Fit the forecast the draft board ranks players by, and check it on past seasons (#331).
 
 It fits the rows that `src/sportstools/draft/forecast.py` holds, which says what each term
-means, and prints them. First it checks them: each season from --split on is forecast from the
-seasons before it alone, and the forecasts are set against what the players did. The same is
-done with the order the tool's values give before a season: a player's points a game last
-season, mixed with four games of the season before, and no rookie. Then it fits on every
-season.
+means, and prints them. First it checks them: each season from --split on is forecast with rows
+fitted on the seasons before it alone, and the forecasts are set against what the players did.
+The same is done with a plain order: a player's points a game last season, mixed with four games
+of the season before, and no rookie. The tool's own values go by last season's games too, and
+agreed a little less well with the season when they were tried here. Then it fits on every season.
 
     uv run python scripts/draft_forecast.py
     uv run python scripts/draft_forecast.py --split 2018
@@ -17,9 +17,13 @@ prints only totals, never a player.
 
 The players of a season are the quarterbacks, running backs, receivers and tight ends on a
 team's roster in its first week of the season, those drafted that year, and those who played
-the season before and are on no roster. Before 2016 the rosters do not say who had been let go
-by that week, so there everyone listed counts. The NFL picks come from DynastyProcess's ids,
-and from nflverse's rosters for the players it leaves out, most of them drafted before 2006.
+the season before and are on no roster. Their places are those of that week's depth chart, or
+from 2025 of the last one before the season opens, and only at a player's own position, as the
+board reads Sleeper's. A draft held in the summer has less to go by. Before 2017 the rosters
+hardly say who had been let go by that week, so there everyone listed counts. A fullback, whom
+the rosters call a running back from 2016 and Sleeper does not, is left out. The NFL picks come
+from DynastyProcess's ids, and from nflverse's rosters for the players it leaves out, most of
+them drafted before 2006.
 
 A player's points are those of the whole regular season at half a point a catch, over his
 team's games, and never below 0. What he adds is his points over the replacement player's a
@@ -28,7 +32,7 @@ the starters at his position that season, among those with at least 6 games.
 
 Every fit counts a season half as much as one eight seasons after it, and the fits of the
 later seasons as one four seasons after it, because the game changes. Whole seasons are left
-out as the check moves back, so nothing after a season is in its forecast.
+out as the check moves back, so nothing that happened after a season began is in its forecast.
 """
 
 import argparse
@@ -45,6 +49,7 @@ from sportstools.config import load_settings
 from sportstools.draft.forecast import (
     CHARTED,
     POSITIONS,
+    ROOKIE_AGE,
     SEASON_WEIGHTS,
     SEASONS_AHEAD,
     UNDRAFTED,
@@ -60,13 +65,23 @@ from sportstools.draft.forecast import (
     played_terms,
 )
 from sportstools.projections.nflverse import STAT_FRAME_COLUMNS, TEAM_NAMES, Row, stat_line
-from sportstools.values.ages import HALF_PPR, MIN_GAMES, SeasonLine, curves, fit, season_games
+from sportstools.values.ages import (
+    HALF_PPR,
+    MIN_GAMES,
+    AgeCurve,
+    SeasonLine,
+    age_on,
+    curves,
+    fit,
+    season_games,
+)
 from sportstools.values.fit import FIRST_SEASON, last_finished_season
 from sportstools.values.worth import Later, later_value
 
 # The first season with rosters, and so the first forecast.
 FIRST_ROSTERS = 2002
-# The first season whose rosters say who had been let go by the first week.
+# The first season whose rosters mark a player who had been let go by the first week. The first
+# of them marks few.
 STATUS_FIRST = 2016
 # What a roster says of a player who is not on the team.
 LET_GO = frozenset({"CUT", "RET", "UFA", "TRC", "TRT", "TRD", "NWT"})
@@ -82,6 +97,12 @@ ROSTER_COLUMNS = (
     *("entry_year", "draft_number", "birth_date"),
 )
 ROSTER_POSITIONS = {"HB": "RB"}
+FULLBACK = "FB"
+# What the depth charts call each position a place is used at, and a fullback's.
+CHART_POSITIONS = {
+    **{"QB": "QB", "RB": "RB", "HB": "RB", "TE": "TE", "LTE": "TE", "RTE": "TE"},
+    FULLBACK: FULLBACK,
+}
 # A season counts half as much as one this many seasons after it.
 HALF_LIFE = 8.0
 LATER_HALF_LIFE = 4.0
@@ -105,7 +126,7 @@ RANKED = {"QB": 32, "RB": 60, "WR": 75, "TE": 25}
 # How many names from the top the points added are checked over.
 NAMES = (60, 120)
 STARTUP_ROUNDS = 5
-# The season before counts as this many games in the order the tool's values give.
+# The season before counts as this many games in the plain order the forecast is set against.
 PRIOR_GAMES = 4.0
 
 
@@ -132,6 +153,8 @@ class Seasons:
     """Every player's regular seasons, by season and then by player."""
 
     played: Mapping[int, Mapping[str, tuple[str, PlayedSeason]]]
+    # The players the statistics have at fullback, by season.
+    fullbacks: Mapping[int, frozenset[str]] = field(default_factory=dict)
     _rates: dict[tuple[int, str], list[float]] = field(default_factory=dict)
 
     def of(self, player_id: str, season: int) -> PlayedSeason | None:
@@ -168,16 +191,22 @@ class Seasons:
 def played_seasons(rows: Iterable[Row]) -> Seasons:
     """Every season at the positions forecast, from nflverse's season totals."""
     found: defaultdict[int, dict[str, tuple[str, PlayedSeason]]] = defaultdict(dict)
+    fullbacks: defaultdict[int, set[str]] = defaultdict(set)
     for row in rows:
-        position, games = str(row.get("position")), row.get("games")
+        position, games, season = (
+            str(row.get("position")),
+            row.get("games"),
+            int(str(row["season"])),
+        )
+        if position == FULLBACK:
+            fullbacks[season].add(str(row["player_id"]))
         if position not in POSITIONS or not isinstance(games, int) or games < 1:
             continue
-        season = int(str(row["season"]))
         team = str(row.get("recent_team"))
         points = HALF_PPR.points(stat_line(row, position))
         did = PlayedSeason(points, games, season_games(season), OLD_NAMES.get(team, team))
         found[season][str(row["player_id"])] = (position, did)
-    return Seasons(dict(found))
+    return Seasons(dict(found), {season: frozenset(them) for season, them in fullbacks.items()})
 
 
 @dataclass(frozen=True)
@@ -264,24 +293,34 @@ def first_rosters(rows: Iterable[Row]) -> dict[int, dict[str, Spot]]:
     return dict(found)
 
 
-# Each player's team and the order its depth chart lists him in, before a season.
-Chart = Mapping[str, tuple[str, int]]
+# Each player's team and the order its depth chart lists him in before a season, by the player
+# and the position it lists him at.
+type Chart = Mapping[tuple[str, str], tuple[str, int]]
 
 
-def weekly_chart(rows: Iterable[Row]) -> dict[str, tuple[str, int]]:
-    """A season's depth chart for its first week, as nflverse published them to 2024."""
-    found: dict[str, tuple[str, int]] = {}
-    for row in rows:
-        player_id, order = row.get("gsis_id"), _whole(row.get("depth_team"))
-        if not isinstance(player_id, str) or order is None:
+def _charted(rows: Iterable[tuple[object, object, object, object]]) -> Chart:
+    """A chart from each row's player, position, team and order: his best place at each."""
+    found: dict[tuple[str, str], tuple[str, int]] = {}
+    for player_id, listed_at, team, number in rows:
+        position, order = CHART_POSITIONS.get(str(listed_at).strip()), _whole(number)
+        if not isinstance(player_id, str) or position is None or order is None:
             continue
-        team = str(row["club_code"])
-        if player_id not in found or order < found[player_id][1]:
-            found[player_id] = (OLD_NAMES.get(team, team), order)
+        key = (player_id, position)
+        if key not in found or order < found[key][1]:
+            found[key] = (OLD_NAMES.get(str(team), str(team)), order)
     return found
 
 
-def daily_chart(rows: Iterable[Row], opening: str) -> dict[str, tuple[str, int]]:
+def weekly_chart(rows: Iterable[Row]) -> Chart:
+    """A season's depth chart for its first week, as nflverse published them to 2024. A row
+    that names no position on the chart is left out."""
+    return _charted(
+        (row.get("gsis_id"), row.get("depth_position"), row["club_code"], row.get("depth_team"))
+        for row in rows
+    )
+
+
+def daily_chart(rows: Iterable[Row], opening: str) -> Chart:
     """The latest depth chart from before the day a season opens, from 2025."""
     rows = [row for row in rows if str(row["dt"])[:10] < opening]
     # Each team's chart is dated apart.
@@ -289,24 +328,37 @@ def daily_chart(rows: Iterable[Row], opening: str) -> dict[str, tuple[str, int]]
     for row in rows:
         team = str(row["team"])
         latest[team] = max(latest.get(team, ""), str(row["dt"]))
-    found: dict[str, tuple[str, int]] = {}
-    for row in rows:
-        player_id, order, team = row.get("gsis_id"), _whole(row.get("pos_rank")), str(row["team"])
-        if row["dt"] != latest[team] or not isinstance(player_id, str) or order is None:
-            continue
-        if player_id not in found or order < found[player_id][1]:
-            found[player_id] = (OLD_NAMES.get(team, team), order)
-    return found
+    return _charted(
+        (row.get("gsis_id"), row.get("pos_abb"), row["team"], row.get("pos_rank"))
+        for row in rows
+        if row["dt"] == latest[str(row["team"])]
+    )
 
 
-def _age(birth: date | None, season: int) -> float:
-    return USUAL_AGE if birth is None else (date(season, 9, 1) - birth).days / 365.25
+def _age(birth: date | None, season: int, *, rookie: bool) -> float:
+    if birth is None:
+        return ROOKIE_AGE if rookie else USUAL_AGE
+    return (date(season, 9, 1) - birth).days / 365.25
+
+
+def _is_fullback(player_id: str, season: int, seasons: Seasons, chart: Chart) -> bool:
+    """Whether a player the rosters call a running back is a fullback, by the seasons read
+    before this one and by the chart."""
+    listed = (player_id, FULLBACK) in chart and (player_id, "RB") not in chart
+    return listed or any(
+        player_id in seasons.fullbacks.get(season - back, ())
+        for back, _ in enumerate(SEASON_WEIGHTS, 1)
+    )
 
 
 def starts_of(
-    season: int, seasons: Seasons, known: Mapping[str, Known], roster: Mapping[str, Spot]
+    season: int,
+    seasons: Seasons,
+    known: Mapping[str, Known],
+    roster: Mapping[str, Spot],
+    chart: Chart,
 ) -> list[Start]:
-    """Every player there was to draft before a season, without his place on a depth chart."""
+    """Every player there was to draft before a season, without his place on its `chart`."""
     spots: dict[str, tuple[str, str | None]] = {
         player_id: (spot.position, spot.team) for player_id, spot in roster.items()
     }
@@ -319,13 +371,16 @@ def starts_of(
             spots.setdefault(player_id, (one.position, None))
     found = []
     for player_id, (position, team) in sorted(spots.items()):
+        if position == "RB" and _is_fullback(player_id, season, seasons, chart):
+            continue
         one = known.get(player_id, Known())
+        years = max(season - one.year, 0) if one.year is not None else len(SEASON_WEIGHTS)
         candidate = Candidate(
             position,
             tuple(seasons.of(player_id, season - back) for back, _ in enumerate(SEASON_WEIGHTS, 1)),
             min(one.nfl_pick or UNDRAFTED, UNDRAFTED),
-            max(season - one.year, 0) if one.year is not None else len(SEASON_WEIGHTS),
-            _age(one.birth, season),
+            years,
+            _age(one.birth, season, rookie=years == 0),
             team,
         )
         found.append(
@@ -342,6 +397,8 @@ class History:
     # Each season's players, by season.
     starts: Mapping[int, Sequence[Start]]
     charts: Mapping[int, Chart]
+    # Every player's birthday, where it is known.
+    births: Mapping[str, date] = field(default_factory=dict)
 
 
 def load(first: int, last: int, cache_dir: Path) -> History:
@@ -373,7 +430,7 @@ def load(first: int, last: int, cache_dir: Path) -> History:
         rosters += frame.iter_rows(named=True)
         chart = nflreadpy.load_depth_charts([season])
         if season >= DAILY_CHARTS:
-            chart = chart.filter(pl.col("pos_abb").is_in(CHARTED))
+            chart = chart.filter(pl.col("pos_abb").is_in(list(CHART_POSITIONS)))
             charts[season] = daily_chart(chart.iter_rows(named=True), opening[season])
         else:
             chart = chart.filter((pl.col("week") == 1) & (pl.col("formation") == "Offense"))
@@ -381,10 +438,11 @@ def load(first: int, last: int, cache_dir: Path) -> History:
     known = known_players(ids.iter_rows(named=True), rosters)
     on = first_rosters(rosters)
     starts = {
-        season: starts_of(season, seasons, known, on[season])
+        season: starts_of(season, seasons, known, on[season], charts[season])
         for season in range(FIRST_ROSTERS, last + 1)
     }
-    return History(seasons, starts, charts)
+    births = {key: one.birth for key, one in known.items() if one.birth is not None}
+    return History(seasons, starts, charts, births)
 
 
 # The columns of nflverse's weekly statistics that its season totals do not have.
@@ -530,10 +588,10 @@ def with_places(
     """A season's players with their places on its depth charts."""
     listed = {}
     for start in starts:
-        spot = chart.get(start.player_id)
+        position = start.candidate.position
+        spot = chart.get((start.player_id, position))
         # A chart that has him with another team is out of date.
         if spot is not None and spot[0] == start.candidate.team:
-            position = start.candidate.position
             listed[start.player_id] = Listed(
                 position, *spot, fits[position].points(start.candidate)
             )
@@ -562,18 +620,25 @@ def fit_season(history: History, last: int) -> dict[str, PositionFit]:
     return fits
 
 
-def fit_later(history: History, position: str, found: PositionFit, last: int) -> list[list[float]]:
+def fit_later(
+    history: History, position: str, fits: Mapping[str, PositionFit], last: int
+) -> list[list[float]]:
     """The rows for each of the seasons after this one at a position, from the seasons to
-    `last`."""
+    `last`: on the forecasts the board makes, places and all."""
+    said = {
+        season: [
+            (start, fits[position].points(start.candidate))
+            for start in with_places(history.starts[season], history.charts[season], fits)
+            if start.candidate.position == position
+        ]
+        for season in range(FIRST_ROSTERS, last)
+    }
     rows = []
     for ahead in range(1, SEASONS_AHEAD + 1):
         terms, targets, weights = [], [], []
         for season in range(FIRST_ROSTERS, last - ahead + 1):
             weight = _weight(season, last - ahead, LATER_HALF_LIFE)
-            for start in history.starts[season]:
-                if start.candidate.position != position:
-                    continue
-                points = found.points(start.candidate)
+            for start, points in said[season]:
                 for starters in GRID[position]:
                     terms.append(later_terms(points, start.candidate, starters))
                     targets.append(
@@ -588,7 +653,7 @@ def fit_all(history: History, last: int, *, later: bool = True) -> dict[str, Pos
     fits = fit_season(history, last)
     if later:
         fits = {
-            position: replace(found, later=fit_later(history, position, found, last))
+            position: replace(found, later=fit_later(history, position, fits, last))
             for position, found in fits.items()
         }
     return fits
@@ -598,8 +663,8 @@ def fit_all(history: History, last: int, *, later: bool = True) -> dict[str, Pos
 
 
 def rate_now(start: Start) -> float:
-    """What the tool's values go by before a season: his points a game last season, with the
-    season before's counting as `PRIOR_GAMES`. Nothing for a player with neither."""
+    """The plain order's figure: his points a game last season, with the season before's
+    counting as `PRIOR_GAMES`. Nothing for a player with neither."""
     last, before, _ = start.candidate.played
     points = games = 0.0
     if last is not None:
@@ -661,14 +726,29 @@ class Checked:
     # How well each order agrees with the season's, averaged over the positions, for everyone
     # on a roster and for those who had played.
     order: Mapping[str, tuple[float, float]]
-    # The points added by the first names, by how many.
+    # The points added by the first names, by how many, and the same set against the forecast
+    # with no rookie ranked.
     names: Mapping[int, tuple[float, float]]
+    rookies: Mapping[int, tuple[float, float]]
     # Each league's points a pick over the first rounds of a startup, this season and the
     # five after it, where they have been played.
-    startup: Mapping[str, tuple[float, float]]
+    startup: Mapping[str, Startup]
     # How many players are in each group, and the sums of what the forecast said they would
     # score, of what they did and of how far apart the two were.
     said: Mapping[str, tuple[int, float, float, float]]
+
+
+@dataclass(frozen=True)
+class Startup:
+    """One league's startup, by the forecast and by the plain order."""
+
+    # The points a pick over six seasons.
+    points: tuple[float, float]
+    # Each player's part in the difference between the two.
+    parts: Mapping[str, float]
+    # The players with the most later value, as many as are picked: by position, how many they
+    # are, what they were said to add in the later seasons and what they did.
+    later: Mapping[str, tuple[int, float, float]]
 
 
 def _order(
@@ -698,6 +778,12 @@ def _groups(
             s.candidate.is_rookie and 12 < s.candidate.nfl_pick <= 64  # noqa: PLR2004
         ),
         "rookies, picks 65 to 262": lambda s: s.candidate.is_rookie and s.candidate.nfl_pick > 64,  # noqa: PLR2004
+        "played, not on the depth chart": lambda s: (
+            s.candidate.has_played
+            and s.rostered
+            and s.candidate.position in CHARTED
+            and s.candidate.place is None
+        ),
         "no team": lambda s: s.candidate.has_played and s.candidate.team is None,
     }
     found = {}
@@ -712,56 +798,78 @@ def _groups(
     return found
 
 
+def _curves_before(history: History, season: int) -> dict[str, AgeCurve]:
+    """The tool's age curves, from every player's seasons before one."""
+    return curves(
+        fit(
+            [
+                SeasonLine(key, at, year, age_on(history.births[key], year), did.games, did.points)
+                for year, players in history.seasons.played.items()
+                if year < season
+                for key, (at, did) in players.items()
+                if key in history.births
+            ]
+        )
+    )
+
+
 def _startup(
     history: History,
     starts: Sequence[Start],
     fits: Mapping[str, PositionFit],
     new: Mapping[str, float],
     old: Mapping[str, float],
-) -> dict[str, tuple[float, float]]:
-    """The points a pick over six seasons of the first rounds of a startup, by each order."""
+) -> dict[str, Startup]:
+    """The points a pick over six seasons of the first rounds of a startup, by the forecast and
+    by the plain order with the tool's age curves, which ranks nobody without a team, as the
+    tool gives such a player no projection before a season."""
     season = starts[0].season
-    lines = [
-        SeasonLine(key, at, year, int(ages[key]), did.games, did.points)
-        for ages in [{start.player_id: start.candidate.age for start in starts}]
-        for year, players in history.seasons.played.items()
-        if year < season
-        for key, (at, did) in players.items()
-        if key in ages
-    ]
-    # Each line's age is that of its own season.
-    lines = [replace(line, age=line.age - (season - line.season)) for line in lines]
-    found = curves(fit(lines))
+    found, games = _curves_before(history, season), season_games(season)
+    horizon = Later(season, {}, found, SEASONS_AHEAD)
     results = {}
     for name, (teams, starters) in LEAGUES.items():
-        games = season_games(season)
         now, before = margins(starts, new, starters), margins(starts, old, starters)
-        totals: tuple[dict[str, float], dict[str, float]] = ({}, {})
+        later: dict[str, float] = {}
+        plain: dict[str, float] = {}
         for start in starts:
             key, at = start.player_id, start.candidate
-            later = fits[at.position].added_later(new[key], at, starters[at.position])
-            totals[0][key] = max(now[key], 0.0) * games + sum(later)
-            totals[1][key] = before[key] * games
+            later[key] = sum(fits[at.position].added_later(new[key], at, starters[at.position]))
+            plain[key] = before[key] * games if start.rostered else -math.inf
             if at.position in found:
                 level = old[key] - before[key]
-                totals[1][key] += later_value(
-                    old[key], int(at.age), found[at.position], level, Later(season, {}, found)
+                plain[key] += later_value(
+                    old[key], int(at.age), found[at.position], level, horizon
                 ).points
-        results[name] = tuple(
-            sum(
-                history.seasons.added(
-                    start.player_id,
-                    season + ahead,
-                    start.candidate.position,
-                    starters[start.candidate.position],
-                )
-                for start in _most(starts, by, STARTUP_ROUNDS * teams)
-                for ahead in range(SEASONS_AHEAD + 1)
+        total = {key: max(now[key], 0.0) * games + later[key] for key in later}
+        picks = STARTUP_ROUNDS * teams
+
+        def added(start: Start, first: int, starters: Mapping[str, int] = starters) -> float:
+            at = start.candidate.position
+            return sum(
+                history.seasons.added(start.player_id, season + ahead, at, starters[at])
+                for ahead in range(first, SEASONS_AHEAD + 1)
             )
-            / (STARTUP_ROUNDS * teams)
-            for by in totals
-        )
-    return results  # type: ignore[return-value]  # one figure for each of the two orders
+
+        parts: defaultdict[str, float] = defaultdict(float)
+        sums = []
+        for by, sign in ((total, 1), (plain, -1)):
+            chosen = {
+                start.player_id: added(start, 0) / picks for start in _most(starts, by, picks)
+            }
+            sums.append(sum(chosen.values()))
+            for key, amount in chosen.items():
+                parts[key] += sign * amount
+        said: dict[str, tuple[int, float, float]] = {}
+        for start in _most(starts, later, picks):
+            at_position = start.candidate.position
+            number, told, did = said.get(at_position, (0, 0.0, 0.0))
+            said[at_position] = (
+                number + 1,
+                told + later[start.player_id],
+                did + added(start, 1),
+            )
+        results[name] = Startup((sums[0], sums[1]), dict(parts), said)
+    return results
 
 
 def check_season(history: History, season: int, last: int) -> Checked:
@@ -788,6 +896,11 @@ def check_season(history: History, season: int, last: int) -> Checked:
             for start in _most(there, by, count)
         )
 
+    unranked = margins(
+        there,
+        {one.player_id: 0.0 if one.candidate.is_rookie else new[one.player_id] for one in there},
+        starters,
+    )
     return Checked(
         season,
         {
@@ -797,6 +910,7 @@ def check_season(history: History, season: int, last: int) -> Checked:
             ),
         },
         {count: (added(now, count), added(before, count)) for count in NAMES},
+        {count: (added(now, count), added(unranked, count)) for count in NAMES},
         _startup(history, starts, fits, new, old) if whole else {},
         _groups(starts, new),
     )
@@ -815,32 +929,65 @@ def error(values: Sequence[float]) -> float:
     return math.sqrt(spread / len(values))
 
 
+def spread_of(parts: Sequence[Mapping[str, float]]) -> float:
+    """The standard error of a startup's gain over several seasons. The six seasons each one
+    counts are mostly the same as the next one's, so it goes by the players and not by the
+    seasons: each player's parts in all of them together."""
+    whole: defaultdict[str, float] = defaultdict(float)
+    for one in parts:
+        for key, amount in one.items():
+            whole[key] += amount / len(parts)
+    middle = mean(list(whole.values()))
+    return math.sqrt(sum((value - middle) ** 2 for value in whole.values()))
+
+
+def _line(
+    name: str, pairs: Sequence[tuple[float, float]], digits: int = 0, spread: float | None = None
+) -> None:
+    """One check over the seasons: each figure averaged, and the gain with its standard error."""
+    gains = [new - old for new, old in pairs]
+    print(
+        f"  {name:41}  {mean([old for _, old in pairs]):8.{digits}f}"
+        f"  {mean([new for new, _ in pairs]):8.{digits}f}  {mean(gains):+7.{digits}f}"
+        f" (se {error(gains) if spread is None else spread:.{digits}f})"
+        f"  better in {sum(gain > 0 for gain in gains)} of {len(gains)}"
+    )
+
+
 def report_check(checked: Sequence[Checked]) -> None:
-    """The checks over the seasons, each figure averaged over them with its standard error."""
-
-    def line(name: str, pairs: Sequence[tuple[float, float]], digits: int) -> None:
-        gains = [new - old for new, old in pairs]
-        print(
-            f"  {name:34}  {mean([old for _, old in pairs]):8.{digits}f}"
-            f"  {mean([new for new, _ in pairs]):8.{digits}f}"
-            f"  {mean(gains):+7.{digits}f} (se {error(gains):.{digits}f})"
-            f"  better in {sum(gain > 0 for gain in gains)} of {len(gains)}"
-        )
-
-    print(f"  {'':34}  {'Now':>8}  {'Forecast':>8}  Gain")
+    """The checks over the seasons."""
+    print(f"  {'':41}  {'Plain':>8}  {'Forecast':>8}  Gain")
     for name in checked[0].order:
-        line(f"Order, {name}", [one.order[name] for one in checked], 3)
+        _line(f"Order, {name}", [one.order[name] for one in checked], 3)
     for count in NAMES:
-        line(f"Points added, first {count} names", [one.names[count] for one in checked], 0)
-    whole = [one for one in checked if one.startup]
+        _line(f"Points added, first {count} names", [one.names[count] for one in checked])
+    for count in NAMES:
+        pairs = [one.rookies[count] for one in checked]
+        _line(f"The same, against no rookie ranked, {count}", pairs)
+    whole = [one.startup for one in checked if one.startup]
     for name in LEAGUES if whole else ():
-        line(f"Startup, {name}", [one.startup[name] for one in whole], 0)
+        spread = spread_of([one[name].parts for one in whole])
+        _line(f"Startup, {name}", [one[name].points for one in whole], spread=spread)
     print("\n  Points a team game: said, did, and the average miss")
     for name in checked[0].said:
         number = sum(one.said[name][0] for one in checked)
         if number:
             sums = (sum(one.said[name][part] for one in checked) for part in (1, 2, 3))
             print(f"  {name:34}  {number:5}", *(f"{total / number:6.1f}" for total in sums))
+    if whole:
+        report_later(whole)
+
+
+def report_later(startups: Sequence[Mapping[str, Startup]]) -> None:
+    """What the players said to add the most in the later seasons were said to, and did."""
+    print("\n  Points added in the five later seasons by those with the most: said, and did")
+    for name in LEAGUES:
+        for position in POSITIONS:
+            groups = [one[name].later.get(position, (0, 0.0, 0.0)) for one in startups]
+            number = sum(one[0] for one in groups)
+            if number:
+                told, did = (sum(one[part] for one in groups) / number for part in (1, 2))
+                print(f"  {f'{name}, {position}':34}  {number:5} {told:6.0f} {did:6.0f}")
 
 
 def report_fit(fits: Mapping[str, PositionFit]) -> None:
@@ -889,8 +1036,9 @@ def main() -> None:
         )
         fits = whole.result()
     print(
-        f"Each season from {held_out[0]} to {held_out[-1]} forecast from the seasons before it. "
-        "Half a point a catch.\nNow: the order of a player's points a game last season.\n"
+        f"Each season from {held_out[0]} to {held_out[-1]} forecast by a fit on those before it. "
+        "Half a point a catch.\nPlain: the order of a player's points a game last season, and no "
+        "rookie.\n"
     )
     report_check(checked)
     print(f"\nFitted on the seasons from {FIRST_ROSTERS} to {last}:")

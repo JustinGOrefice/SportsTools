@@ -6629,33 +6629,53 @@ until the first game of the season drafted for kicks off.
   with four games at a rookie's rate mixed in, the share of the games he played, his age past 27,
   having no team, and a new team. One who has not goes by his NFL pick and whether it is his
   first season. The place on the depth chart is added at quarterback, running back and tight end.
-- Each season from 2014 to 2025 was forecast from the seasons before it alone, at half a point a
-  catch. "Now" is the order the values give before a season, by last season's points a game with
-  four games of the season before mixed in. The figures in brackets are standard errors over the
-  seasons:
+- Each season from 2014 to 2025 was forecast by a fit on the seasons before it alone, at half a
+  point a catch, with the rosters and depth charts of its opening week, which a draft held in the
+  summer does not have. "Plain" is an order by last season's points a game, with four games of the
+  season before mixed in and no rookie ranked. It stands in for the values' own order before a
+  season: the usage model's rates, run over the same seasons in scratch code that is not kept,
+  agreed a little less well with them than it did. The figures in brackets are standard errors, over
+  the seasons, or for the startups over the players, since the six seasons each one counts are
+  mostly the same as the next one's:
 
-  | Check | Now | Forecast | Gain |
+  | Check | Plain | Forecast | Gain |
   | --- | --- | --- | --- |
-  | Rank correlation within a position, on a roster | 0.390 | 0.560 | +0.170 (0.027), 12 of 12 seasons |
-  | The same without the rookies | 0.449 | 0.578 | +0.128 (0.024), 12 of 12 |
-  | Points added by the first 60 names, 12 teams | 2,228 | 2,371 | +143 (39), 9 of 12 |
-  | Points added by the first 120 names | 2,847 | 3,011 | +163 (39), 11 of 12 |
-  | Points a pick over six seasons, first five rounds of a startup, 8 teams with two QB slots | 101 | 123 | +22 (6), 7 of 7 |
-  | The same with 12 teams and one QB slot | 123 | 147 | +25 (4), 7 of 7 |
-  | The same with 16 teams and SUPER_FLEX | 157 | 195 | +38 (4), 7 of 7 |
+  | Rank correlation, averaged over the four positions, on a roster | 0.387 | 0.558 | +0.171 (0.026), 12 of 12 seasons |
+  | The same without the rookies | 0.446 | 0.577 | +0.131 (0.023), 12 of 12 |
+  | Points added by the first 60 names, 12 teams | 2,228 | 2,350 | +122 (47), 9 of 12 |
+  | Points added by the first 120 names | 2,847 | 3,018 | +171 (35), 12 of 12 |
+  | The first 60 names, set against the forecast with no rookie ranked | 2,305 | 2,350 | +45 (15), 8 of 12 |
+  | The first 120 names, set against the same | 2,914 | 3,018 | +104 (22), 12 of 12 |
+  | Points a pick over six seasons, first five rounds of a startup, 8 teams with two QB slots | 104 | 124 | +20 (10), 7 of 7 |
+  | The same with 12 teams and one QB slot | 122 | 146 | +24 (6), 7 of 7 |
+  | The same with 16 teams and SUPER_FLEX | 166 | 191 | +25 (6), 7 of 7 |
 
-- How far out it was, in points a game: 4.0 on average for those said to score 12 or more, 3.4
+- Checked from 2009 on, which leaves the first fits little to go by, every gain is still there and
+  smaller: +0.151 (0.022) in the rank correlation, +87 (42) and +138 (37) points for the first 60
+  and 120 names, and +7 (9), +16 (6) and +19 (5) points a pick for the three startups, so with 8
+  teams it is not clear of its margin.
+- How far out it was, in points a game: 4.0 on average for those said to score 12 or more, 3.5
   for 8 to 12, 2.8 for 4 to 8, 4.2 for rookies taken in the first 12 picks and 2.9 for those taken
-  from the 13th to the 64th, who scored 5.9 where it said 5.1.
-- In a redraft league the gain is the veterans'. No gain from the rookies alone was clear of its
-  margin there, and in a dynasty league's yearly draft the order of the rookies came out about
-  level with the order of the NFL draft. What the forecast adds is one scale for rookies and
-  veterans.
+  from the 13th to the 64th, who scored 5.9 where it said 5.1. Players on no depth chart scored
+  0.8 where it said 2.1: their fit is made on everyone, listed or not.
+- In a redraft league both the veterans and the rookies have a part in the gain, as the table
+  shows. In a dynasty league's yearly draft the order of the rookies came out about level with the
+  order of the NFL draft. What the forecast adds there is one scale for rookies and veterans.
 - What a player adds in each of the next five seasons has a fit of its own, on his forecast, his
   age, whether he is a rookie and how many players at his position the league starts. Five is as
-  far as it was checked. It leans high for quarterbacks where a league can start two: with 16
-  teams, three groups of veterans were said to add 148, 238 and 332 points from 2014 on and added
-  94, 176 and 203.
+  far as it was checked. It leans high. For the players it put highest in the drafts of 2014 to
+  2020, as many as five rounds pick, the points it said they would add and those they did were:
+
+  | League | Quarterbacks | Running backs | Receivers | Tight ends |
+  | --- | --- | --- | --- | --- |
+  | 8 teams, two QB slots | 106, did 71 | 123, did 109 | 103, did 89 | 79, did 68 |
+  | 12 teams, one QB slot | 90, did 66 | 131, did 110 | 126, did 108 | 89, did 83 |
+  | 16 teams, SUPER_FLEX | 186, did 135 | 176, did 158 | 155, did 148 | 123, did 88 |
+
+- The later seasons were fitted on leagues that start up to 32 quarterbacks, 48 running backs, 60
+  receivers and 24 tight ends. Past that the rows still came nearer to what players did than
+  holding them at those sizes, but the best rookies are said to add far too much, so the board says
+  not to rely on them there.
 - A square root of the NFL pick made the first few picks too good: a running back taken third was
   forecast at 18.5 points a game, where those taken in the first five have averaged 12. With 32
   added to the pick first he is at 14.7, and the later rounds were forecast better on seasons the
@@ -6665,11 +6685,19 @@ until the first game of the season drafted for kicks off.
 - Sleeper lists a player who is ruled out at the back of his team's depth chart, which halved the
   forecast of a star who was hurt. Where a hurt player is listed behind one with a lower forecast,
   that team's chart at the position is used for nobody.
+- Sleeper goes on naming an NFL team for some players years after they stopped playing. One who
+  came into the NFL three or more seasons ago, has not played in the last three and is on no depth
+  chart is left off the board. On 2026-12-27 the list still gave a team to 46 who came and had not
+  played so, 5 of them on a chart.
+- Fullbacks are left out of the fit. The rosters call them running backs from 2016 and Sleeper does
+  not, so on the charts the fit read they took places among the running backs that they never have
+  on the board.
 - A league's scoring goes in by what it would have paid each player for his last three seasons,
   against half a point a catch, held towards what it paid his position by 50 points. A kicker
-  keeps a quarter of his difference from the average kicker. That, and listing kickers and
-  defences past the ones a league starts after everyone else, are Claude's choices and were not
-  checked on past seasons.
+  keeps a quarter of his difference from the average kicker. That, listing kickers and defences
+  past the ones a league starts after everyone else, and setting them against the last of them
+  where a league starts every one there is, are Claude's choices and were not checked on past
+  seasons.
 - The NFL picks come from DynastyProcess's id table and nflverse's rosters.
 
 ## Suggested order against the calendar
@@ -6727,14 +6755,14 @@ is built:
 ### Open issues
 
 Each open issue, with what has merged, what is left and what is parked or waits for the
-owner, checked on 2026-12-26. "What's next" at the top has the short list. Merged is not
+owner, checked on 2026-12-27. "What's next" at the top has the short list. Merged is not
 deployed: Phase 4 records what went to the server.
 
 Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277), #290
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
-(#330) and #333 (#334), the last five filed and closed on 2026-12-26, and #332 (#343), filed that
-day. Two closed that day with no pull request: #7, since what is left of it is in #83, #188,
+(#330) and #333 (#334), the last five filed and closed on 2026-12-26, and #332 (#343) and #331
+(#344), filed that day. Two closed that day with no pull request: #7, since what is left of it is in #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
 performance review's issue, #33, is closed.

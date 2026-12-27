@@ -17,11 +17,14 @@ import pytest
 from sportstools.draft.forecast import (
     CHARTED,
     FITTED,
+    MOST_STARTERS,
     POSITIONS,
+    ROOKIE_AGE,
     UNDRAFTED,
     USUAL_AGE,
     Candidate,
     PlayedSeason,
+    pick_terms,
 )
 from sportstools.projections.nflverse import Row
 
@@ -66,6 +69,7 @@ def test_a_season_is_read_at_half_a_point_a_catch(script: ModuleType) -> None:
         total("a", "RB", 2021, games=9, rushing_yards=500),
         total("b", "LB", 2010),
         total("c", "WR", 2010, games=0),
+        total("d", "FB", 2010, rushing_yards=90),
     ]
 
     seasons = script.played_seasons(rows)
@@ -73,7 +77,8 @@ def test_a_season_is_read_at_half_a_point_a_catch(script: ModuleType) -> None:
     # Its old name for a team is Sleeper's, as the rosters give it too.
     assert seasons.of("a", 2010) == PlayedSeason(120.0, 16, 16, "LAC")
     assert seasons.of("a", 2021) == PlayedSeason(50.0, 9, 17, "KC")
-    assert [seasons.of(key, 2010) for key in ("b", "c", "nobody")] == [None] * 3
+    assert [seasons.of(key, 2010) for key in ("b", "c", "d", "nobody")] == [None] * 4
+    assert seasons.fullbacks == {2010: {"d"}}
 
 
 def test_a_season_adds_the_points_over_the_replacement_player_for_every_game(
@@ -140,20 +145,43 @@ def test_a_team_s_first_roster_holds_those_not_let_go(script: ModuleType) -> Non
 
 
 def test_a_chart_by_the_week_gives_each_player_his_best_place(script: ModuleType) -> None:
+    def row(player: str | None, position: str, team: str, place: str | None) -> Row:
+        return {
+            "gsis_id": player,
+            "depth_position": position,
+            "club_code": team,
+            "depth_team": place,
+        }
+
     rows = [
-        {"gsis_id": "a", "club_code": "ARZ", "depth_team": "2"},
-        {"gsis_id": "a", "club_code": "ARZ", "depth_team": "1"},
-        {"gsis_id": "b", "club_code": "KC", "depth_team": "3"},
-        {"gsis_id": None, "club_code": "KC", "depth_team": "1"},
-        {"gsis_id": "c", "club_code": "KC", "depth_team": None},
+        row("a", "HB", "ARZ", "2"),
+        row("a", "RB ", "ARZ", "1"),
+        row("b", "LTE", "KC", "3"),
+        row(None, "RB", "KC", "1"),
+        row("c", "RB", "KC", None),
+        # A fullback is first at a position of his own, and not among the running backs.
+        row("d", "FB", "KC", "1"),
+        # Neither a place that is not said nor one returning kicks says anything of his own.
+        row("e", "", "KC", "1"),
+        row("f", "KR", "KC", "1"),
     ]
 
-    assert script.weekly_chart(rows) == {"a": ("ARI", 1), "b": ("KC", 3)}
+    assert script.weekly_chart(rows) == {
+        ("a", "RB"): ("ARI", 1),
+        ("b", "TE"): ("KC", 3),
+        ("d", "FB"): ("KC", 1),
+    }
 
 
 def test_a_chart_by_the_day_is_each_team_s_last_before_the_season(script: ModuleType) -> None:
     def row(player: str | None, day: str, team: str, rank: int) -> Row:
-        return {"gsis_id": player, "dt": f"{day}T07:00:00Z", "team": team, "pos_rank": rank}
+        return {
+            "gsis_id": player,
+            "pos_abb": "RB",
+            "dt": f"{day}T07:00:00Z",
+            "team": team,
+            "pos_rank": rank,
+        }
 
     rows = [
         row("a", "2025-09-01", "KC", 1),
@@ -168,9 +196,9 @@ def test_a_chart_by_the_day_is_each_team_s_last_before_the_season(script: Module
     ]
 
     assert script.daily_chart(rows, "2025-09-04") == {
-        "a": ("KC", 2),
-        "b": ("KC", 1),
-        "c": ("GB", 1),
+        ("a", "RB"): ("KC", 2),
+        ("b", "RB"): ("KC", 1),
+        ("c", "RB"): ("GB", 1),
     }
 
 
@@ -191,7 +219,7 @@ def test_who_there_was_to_draft_before_a_season(script: ModuleType) -> None:
     }
     roster = {"back": script.Spot("RB", "KC"), "stranger": script.Spot("WR", "GB")}
 
-    found = {one.player_id: one for one in script.starts_of(2011, seasons, known, roster)}
+    found = {one.player_id: one for one in script.starts_of(2011, seasons, known, roster, {})}
 
     assert set(found) == {"back", "let-go", "hurt-rookie", "stranger"}
     back = found["back"]
@@ -203,9 +231,27 @@ def test_who_there_was_to_draft_before_a_season(script: ModuleType) -> None:
     assert (found["let-go"].rostered, found["let-go"].points) == (False, 0.0)
     assert found["hurt-rookie"].candidate.is_rookie
     assert found["hurt-rookie"].candidate.nfl_pick == UNDRAFTED
+    assert found["hurt-rookie"].candidate.age == ROOKIE_AGE
     # A player nothing is known of is no rookie.
     assert not found["stranger"].candidate.is_rookie
     assert found["stranger"].candidate.age == USUAL_AGE
+
+
+def test_a_fullback_the_rosters_call_a_running_back_is_left_out(script: ModuleType) -> None:
+    keys = ("charted", "was-one", "long-ago", "both", "back")
+    roster = {key: script.Spot("RB", "KC") for key in keys}
+    fullbacks = {2008: frozenset({"was-one"}), 2007: frozenset({"long-ago"})}
+    chart = {
+        ("charted", "FB"): ("KC", 1),
+        ("both", "FB"): ("KC", 1),
+        ("both", "RB"): ("KC", 3),
+        ("back", "RB"): ("KC", 1),
+    }
+
+    found = script.starts_of(2011, script.Seasons({}, fullbacks), {}, roster, chart)
+
+    # Those the chart has at fullback alone, and those who were one in the seasons read.
+    assert [one.player_id for one in found] == ["back", "both", "long-ago"]
 
 
 def test_the_regression_finds_the_row_the_points_were_made_with(script: ModuleType) -> None:
@@ -230,6 +276,11 @@ def test_a_heavier_season_counts_for_more(script: ModuleType) -> None:
     assert math.exp(level) == pytest.approx(3.5)
 
 
+def test_a_season_counts_half_as_much_as_one_a_half_life_after_it(script: ModuleType) -> None:
+    assert script._weight(2017, 2025, 8.0) == 0.5
+    assert script._weight(2025, 2025, 8.0) == 1.0
+
+
 def start(
     script: ModuleType,
     player: str,
@@ -243,7 +294,7 @@ def start(
     return script.Start(player, season, replace(candidate, **fields), did)
 
 
-def test_the_order_now_goes_by_last_season_with_four_games_of_the_one_before(
+def test_the_plain_order_goes_by_last_season_with_four_games_of_the_one_before(
     script: ModuleType,
 ) -> None:
     last, before = PlayedSeason(240.0, 16, 16), PlayedSeason(80.0, 8, 16)
@@ -274,11 +325,18 @@ def test_a_chart_that_has_a_player_with_another_team_gives_him_no_place(
     script: ModuleType,
 ) -> None:
     starts = [start(script, key, 0) for key in ("a", "b", "c")]
-    chart = {"a": ("KC", 1), "b": ("GB", 1)}
+    # The third has a place at another position.
+    chart = {("a", "RB"): ("KC", 1), ("b", "RB"): ("GB", 1), ("c", "TE"): ("KC", 1)}
 
     placed = script.with_places(starts, chart, FITTED)
 
     assert [one.candidate.place for one in placed] == [1, None, None]
+
+
+def test_the_later_seasons_are_fitted_on_as_many_starters_as_the_module_says(
+    script: ModuleType,
+) -> None:
+    assert {position: max(sizes) for position, sizes in script.GRID.items()} == MOST_STARTERS
 
 
 SEASONS = range(2002, 2013)
@@ -291,7 +349,7 @@ def history(script: ModuleType) -> Any:
     luck = random.Random(7)  # noqa: S311 - made-up seasons, not a secret
     played: dict[int, dict[str, tuple[str, PlayedSeason]]] = {}
     known, rosters = {}, {}
-    charts: dict[int, dict[str, tuple[str, int]]] = {}
+    charts: dict[int, dict[tuple[str, str], tuple[str, int]]] = {}
     for season in SEASONS:
         played[season], rosters[season], charts[season] = {}, {}, {}
         for position in POSITIONS:
@@ -304,16 +362,18 @@ def history(script: ModuleType) -> Any:
                 points = max(good * luck.uniform(0.7, 1.3), 0.1)
                 known[key] = script.Known(position, year, pick, date(year - 22, 9, 1))
                 rosters[season][key] = script.Spot(position, f"T{number // 5}")
-                charts[season][key] = (f"T{number // 5}", 1 + number % 5)
+                charts[season][key, position] = (f"T{number // 5}", 1 + number % 5)
                 played[season][key] = (
                     position,
                     PlayedSeason(points * 16, 16, 16, f"T{number // 5}"),
                 )
     seasons = script.Seasons(played)
     starts = {
-        season: script.starts_of(season, seasons, known, rosters[season]) for season in SEASONS
+        season: script.starts_of(season, seasons, known, rosters[season], charts[season])
+        for season in SEASONS
     }
-    return script.History(seasons, starts, charts)
+    births = {key: one.birth for key, one in known.items()}
+    return script.History(seasons, starts, charts, births)
 
 
 @pytest.fixture
@@ -333,30 +393,128 @@ def test_a_check_goes_by_the_seasons_before_the_one_checked_alone(
 ) -> None:
     checked = script.check_season(history, 2010, 2012)
 
-    # The forecast knows of rookies, whom the order now leaves at nothing.
+    # The forecast knows of rookies, whom the plain order leaves at nothing.
     new, old = checked.order["on a roster"]
     assert new > old > 0
     assert checked.names[60][0] > checked.names[60][1] > 0
+    assert checked.rookies[60][0] == checked.names[60][0] > checked.rookies[60][1] > 0
     assert set(checked.startup) == set(script.LEAGUES)
+    for one in checked.startup.values():
+        # The parts of the difference are its players', and as many are said to add as picked.
+        assert sum(one.parts.values()) == pytest.approx(one.points[0] - one.points[1])
+        assert sum(count for count, _, _ in one.later.values()) == 6 * script.STARTUP_ROUNDS
     number, said, did, _ = checked.said["rookies, picks 1 to 12"]
     assert number == len(POSITIONS)
     assert said == pytest.approx(did, rel=0.2)
-    # What happened in the season and after it has no part in its forecast.
-    later = {season: starts for season, starts in history.starts.items() if season < 2010}
-    earlier = replace(history, starts=later | {2010: history.starts[2010]})
-    assert script.fit_season(earlier, 2009) == script.fit_season(history, 2009)
-
     last = script.check_season(history, 2012, 2012)
     assert last.startup == {}
     script.report_check([checked, last])
     out = capsys.readouterr().out.splitlines()
-    assert out[0].split() == ["Now", "Forecast", "Gain"]
+    assert out[0].split() == ["Plain", "Forecast", "Gain"]
     assert out[1].startswith("  Order, on a roster ")
     assert out[1].endswith("better in 2 of 2")
     assert next(line for line in out if "Startup, 8 teams" in line).endswith("better in 1 of 1")
+    assert any(line.startswith("  The same, against no rookie ranked, 60 ") for line in out)
     assert any(line.startswith("  rookies, picks 1 to 12 ") for line in out)
+    assert any(line.startswith("  12 teams, one QB slot, TE ") for line in out)
     # Nobody here has changed teams, so there is no such group to show.
     assert not [line for line in out if "on a new team" in line]
+
+
+def changed_from(script: ModuleType, history: Any, season: int) -> Any:
+    """The history with every result of a season and of those after it another one."""
+
+    def other(did: PlayedSeason | None) -> PlayedSeason | None:
+        return None if did is None else replace(did, points=500 - did.points)
+
+    played = {
+        year: them if year < season else {key: (at, other(did)) for key, (at, did) in them.items()}
+        for year, them in history.seasons.played.items()
+    }
+    starts = {
+        year: them if year < season else [replace(one, did=other(one.did)) for one in them]
+        for year, them in history.starts.items()
+        if year <= season
+    }
+    return replace(history, seasons=script.Seasons(played), starts=starts)
+
+
+@pytest.mark.usefixtures("smaller")
+def test_nothing_from_a_season_or_after_it_is_in_its_forecast(
+    script: ModuleType, history: Any
+) -> None:
+    changed = changed_from(script, history, 2010)
+
+    known, blind = (script.check_season(one, 2010, 2012) for one in (history, changed))
+
+    # What was said is the same to the last digit, and what was done is not.
+    for name, (number, said, did, _) in known.said.items():
+        assert blind.said[name][:2] == (number, said)
+        assert (blind.said[name][2] == did) == (did == 0)
+    for name, one in known.startup.items():
+        assert blind.startup[name].points != one.points
+        assert {at: found[:2] for at, found in blind.startup[name].later.items()} == {
+            at: found[:2] for at, found in one.later.items()
+        }
+    assert script.fit_all(changed, 2009) == script.fit_all(history, 2009)
+    assert script._curves_before(changed, 2010) == script._curves_before(history, 2010)
+
+
+@pytest.mark.usefixtures("smaller")
+def test_the_fit_finds_what_the_players_were_made_with(script: ModuleType, history: Any) -> None:
+    fits = script.fit_all(history, 2012)
+
+    for position, found in fits.items():
+        for nfl_pick in (1, 51, 151):
+            made = 18 * math.exp(-0.5 * math.sqrt(nfl_pick) / 4)
+            rookie = Candidate(position, nfl_pick=nfl_pick, age=22.0)
+            # A rookie's points in a game he plays, and a team game: these played every one.
+            rate = math.exp(math.sumprod(pick_terms(rookie), found.rookie_rate))
+            assert rate == pytest.approx(made, rel=0.2)
+            assert found.points(rookie) == pytest.approx(made, rel=0.2)
+
+
+def test_those_who_have_played_and_those_who_have_not_are_fitted_apart(
+    script: ModuleType, history: Any
+) -> None:
+    starts = [one for them in history.starts.values() for one in them]
+    doubled = [
+        replace(one, did=replace(one.did, points=2 * one.did.points))
+        if one.candidate.has_played and one.did is not None
+        else one
+        for one in starts
+    ]
+
+    known, changed = (script.fit_position("WR", them, 2012) for them in (starts, doubled))
+
+    assert (changed.rookie_rate, changed.new) == (known.rookie_rate, known.new)
+    # Twice the points for everyone moves the level alone.
+    assert changed.played[0] == pytest.approx(known.played[0] + math.log(2), abs=1e-3)
+    assert changed.played[1:4] == pytest.approx(known.played[1:4], abs=1e-3)
+
+
+@pytest.mark.usefixtures("smaller")
+@pytest.mark.parametrize(
+    ("season", "same"), [(2002, [True, True]), (2003, [False, True]), (2009, [False, False])]
+)
+def test_what_is_added_later_is_fitted_on_the_first_and_the_second_season_after(
+    script: ModuleType, history: Any, season: int, same: list[bool]
+) -> None:
+    # The first season forecast is 2002, so nobody's season after it is that one, and nobody's
+    # second season after it is 2003. Every result of one season is another one here.
+    others = {
+        key: (at, replace(did, points=500 - did.points))
+        for key, (at, did) in history.seasons.played[season].items()
+    }
+    seasons = script.Seasons({**history.seasons.played, season: others})
+    fits = script.fit_season(history, 2012)
+
+    known, changed = (
+        script.fit_later(one, "RB", fits, 2012)
+        for one in (history, replace(history, seasons=seasons))
+    )
+
+    assert [a == b for a, b in zip(known, changed, strict=True)] == same
 
 
 @pytest.mark.usefixtures("smaller")
@@ -373,13 +531,26 @@ def test_the_rows_are_printed_as_the_module_holds_them(
         part = printed.split(f'"{position}": PositionFit(')[1].split("\n    ),\n")[0]
         intercept, by_pick = found.rookie_rate
         assert f"rookie_rate=({intercept:.4f}, {by_pick:.4f})," in part
-        # Two seasons after this one, each of six terms.
-        assert len(re.findall(r"^ {12}\((?:-?\d+\.\d{4}(?:, )?){6}\),$", part, re.MULTILINE)) == 2
+        # Two seasons after this one, each of six terms, the first season first.
+        assert re.findall(r"^ {12}\((.*)\),$", part, re.MULTILINE) == [
+            ", ".join(f"{term:.4f}" for term in row) for row in found.later
+        ]
+        assert [len(row) for row in found.later] == [6, 6]
         assert ("new_placed=" in part) == (position in CHARTED)
     # An earlier pick is worth more, as these players were made.
     rookies = [Candidate("WR", nfl_pick=nfl_pick) for nfl_pick in (1, 100, 220)]
     points = [fits["WR"].points(one) for one in rookies]
     assert points == sorted(points, reverse=True)
+
+
+def test_the_spread_of_seasons_that_overlap_goes_by_the_players(script: ModuleType) -> None:
+    # Both seasons rest on the same two players, so the second says nothing the first did not.
+    one = {"a": 3.0, "b": -1.0}
+
+    assert script.spread_of([one]) == pytest.approx(math.sqrt(8))
+    assert script.spread_of([one, one]) == pytest.approx(script.spread_of([one]))
+    # Two seasons with players of their own say more.
+    assert script.spread_of([one, {"c": 3.0, "d": -1.0}]) == pytest.approx(2)
 
 
 def test_one_season_says_nothing_of_the_spread(script: ModuleType) -> None:

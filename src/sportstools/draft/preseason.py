@@ -11,8 +11,8 @@ and number of teams, and differ in what each player is expected to score:
   put in the league's scoring by what the league paid for the player's last three seasons,
   against half a point a catch, held towards what it paid everyone at his position.
 - A kicker, a team defence and an individual defender score what the projections give them in an
-  average game. Kickers differ little from one season to the next, so each keeps a quarter of
-  his difference from the average kicker.
+  average game, one with no NFL team as if he had one. Kickers differ little from one season to
+  the next, so each keeps a quarter of his difference from the average kicker.
 
 In a redraft league that is all: a player's value is his points over the replacement player's.
 In a dynasty league, a startup and a yearly draft alike, what he adds in the five seasons after
@@ -22,8 +22,8 @@ start in it. A rookie and a veteran stand on one scale in both.
 A kicker or a defence past the ones the league starts goes after every other player: nobody
 drafts a second one while others are left, though he is close to the replacement player.
 
-An injury is shown beside a player and changes nothing here. The league's values, and the trade
-analyzer that goes by them, are as they were: only the board uses these.
+An injury is shown beside a player and nothing is taken off for it. The league's values, and the
+trade analyzer that goes by them, are as they were: only the board uses these.
 """
 
 import math
@@ -34,6 +34,7 @@ from datetime import date
 
 from sportstools.draft.forecast import (
     FITTED,
+    ROOKIE_AGE,
     SEASON_WEIGHTS,
     SEASONS_AHEAD,
     UNDRAFTED,
@@ -85,7 +86,8 @@ class Preseason:
     rookies: Mapping[str, int | None] = field(default_factory=dict)
     # Those of them whose NFL draft is not known yet, who count as not drafted.
     unknown: frozenset[str] = frozenset()
-    # Whether the season's schedule is out, so that each team's bye is known.
+    # Whether the season's schedule has been read, so that each team's bye is known. It has not
+    # been before it is out, or for a league still read with the season that is over.
     scheduled: bool = True
 
 
@@ -154,30 +156,43 @@ def _played(
     return tuple(found)
 
 
-def _age(player: Player, season: int) -> float:
+def _age(player: Player, season: int, *, rookie: bool) -> float:
     """A player's age as the season starts, in years."""
     if player.birth_date is not None:
         return (date(season, *SEASON_START) - player.birth_date).days / 365.25
-    return USUAL_AGE if player.age is None else float(player.age)
+    if player.age is not None:
+        return float(player.age)
+    return ROOKIE_AGE if rookie else USUAL_AGE
 
 
 def _candidate(
     player: Player, totals: Sequence[SeasonTotal], drafted: Drafted | None, season: int
 ) -> Candidate | None:
-    """A player as the forecast reads him. None for one with no NFL team who did not play last
-    season: he has most likely stopped playing, which Sleeper's list does not say."""
+    """A player as the forecast reads him. None for one who has most likely stopped playing,
+    which Sleeper's list does not say: he has no NFL team and did not play last season, or he
+    came into the NFL before the seasons read, played in none of them and has no place on a
+    depth chart. Sleeper goes on naming a team for some players years after they stopped."""
     position = str(player.position)
     played = _played(totals, position, season)
     if player.team is None and played[0] is None:
         return None
-    years = season - drafted.year if drafted is not None else player.years_exp or 0
+    came = player.years_exp if drafted is None else season - drafted.year
+    if (
+        came is not None
+        and came >= len(SEASON_WEIGHTS)
+        and not any(played)
+        and player.depth_chart_order is None
+    ):
+        return None
+    # One of whom nothing says when he came is not taken for a rookie, as in the fit.
+    years = len(SEASON_WEIGHTS) if came is None else max(came, 0)
     pick = drafted.pick if drafted is not None else None
     return Candidate(
         position,
         played,
         UNDRAFTED if pick is None else pick,
-        max(years, 0),
-        _age(player, season),
+        years,
+        _age(player, season, rookie=years == 0 and not any(played)),
         player.team,
     )
 
@@ -250,7 +265,7 @@ def _projected(values: LeagueValues) -> list[tuple[PlayerOutlook, float]]:
     others = [
         (value.outlook, value.rate)
         for value in values.values
-        if value.outlook.position not in FORECAST and value.outlook.team is not None
+        if value.outlook.position not in FORECAST
     ]
     kickers = [rate for outlook, rate in others if outlook.position == KICKER]
     usual = math.fsum(kickers) / len(kickers) if kickers else 0.0
@@ -323,6 +338,20 @@ def _board_order(found: PlayerValue) -> tuple[bool, float, str, str]:
     return spare, -found.total, found.outlook.name, found.player_id
 
 
+def _levels(
+    slots: Sequence[str], teams: int, scored: Mapping[str, Sequence[float]]
+) -> dict[str, Replacement]:
+    """The replacement player at each position. Where the league starts every kicker or defence
+    there is, he is as good as the last of them: with nothing to replace one by, each would be
+    worth his whole season and go in the first rounds."""
+    levels = replacement_levels(slots, teams, scored)
+    for position in ONE_ONLY:
+        level, there = levels.get(position), scored.get(position, ())
+        if level is not None and there and level.starters >= len(there):
+            levels[position] = replace(level, points=min(there))
+    return levels
+
+
 def _valued(
     points: Mapping[str, tuple[PlayerOutlook, float]],
     levels: Mapping[str, Replacement],
@@ -357,7 +386,7 @@ def preseason_values(
     scored: defaultdict[str, list[float]] = defaultdict(list)
     for outlook, rate in players.values():
         scored[str(outlook.position)].append(rate * calendar.games(outlook.team))
-    levels = replacement_levels(slots, values.teams, scored)
+    levels = _levels(slots, values.teams, scored)
     found = _valued(players, levels, calendar)
     ahead = 0
     if is_dynasty(league):
@@ -375,7 +404,7 @@ def preseason_values(
         weights=values.weights,
     )
     rookies = {
-        player_id: None if candidate.nfl_pick >= UNDRAFTED else candidate.nfl_pick
+        player_id: None if (drafted := past.drafted.get(player_id)) is None else drafted.pick
         for player_id, candidate in forecast.candidates.items()
         if candidate.is_rookie
     }

@@ -258,12 +258,12 @@ def test_a_dynasty_rookie_draft_between_seasons_ranks_rookies_and_veterans_toget
     assert part.splitlines()[:12] == [
         "  Forecast for 2027, weeks 1 to 17, and the 5 seasons after it, with 2 teams.",
         (
-            "  Replacement level: QB 0.0 (the 3rd best); RB 3.5 (the 3rd best); "
-            "TE 3.6 (the 2nd best); WR 5.8 (the 6th best)."
+            "  Replacement level: QB 0.0 (the 3rd best); RB 7.0 (the 4th best); "
+            "TE 0.0 (the 2nd best); WR 5.9 (the 5th best)."
         ),
         (
-            "  The 2027 schedule is not out, so one of the weeks is taken off every player for "
-            "his team's bye."
+            "  The byes of 2027 are not known here, so one of the weeks is taken off every player "
+            "for his team's."
         ),
         "",
         "  The 2027 rookie draft (linear, 2 teams, 2 rounds): not begun yet, 0 of 4 picks made.",
@@ -275,12 +275,12 @@ def test_a_dynasty_rookie_draft_between_seasons_ranks_rookies_and_veterans_toget
             "    Total    Adds"
         ),
         (
-            "   1. Sore Catcher (WR, BUF) [Out]                        217.2  +211.5     +6.0"
-            "   +217.4  +211.5"
+            "   1. Sore Catcher (WR, BUF) [Out]                        217.7  +211.8     +4.3"
+            "   +216.1  +160.5"
         ),
         (
-            "   2. New Face (WR, KC) [rookie, NFL pick 5]              182.2  +176.4     +5.1"
-            "   +181.5  +176.4"
+            "   2. New Face (WR, KC) [rookie, NFL pick 5]              184.9  +179.0     +7.5"
+            "   +186.5  +127.7"
         ),
         "",
     ]
@@ -304,15 +304,47 @@ def test_a_rookie_of_unknown_pick_and_a_player_with_no_team_are_marked(
 ) -> None:
     fake = between_seasons(monkeypatch, PRESEASON)
     let_go(fake, "204")
+    a_rookie(fake, "302", full_name="Un Listed")
+    a_rookie(fake, "303", full_name="Un Drafted")
 
     assert run(fake, settings, "--top", "9", data=with_2027(season_dataset())) == 0
 
     out = capsys.readouterr().out
-    assert "schedule is not out" not in out
-    assert " New Signing (RB, KC) [rookie, NFL pick not known] " in out
+    assert "are not known here" not in out
+    assert " Un Listed (WR, KC) [rookie, NFL pick not known] " in out
+    assert " Un Drafted (WR, KC) [rookie, undrafted] " in out
+    # Nothing says when he came into the NFL.
+    assert " New Signing (RB, KC)  " in out
     assert " Sore Catcher (WR) [Out] [Unsigned] " in out
     assert UNKNOWN_PICKS_NOTE in out
     assert UNSIGNED_NOTE in out
+
+
+@pytest.mark.parametrize(
+    ("asked", "counted", "lead"),
+    [
+        ("1", 1, "and the season after it"),
+        ("2", 2, "and the 2 seasons after it"),
+        ("8", 5, "and the 5 seasons after it"),
+    ],
+)
+def test_a_board_counts_as_many_later_seasons_as_asked_up_to_the_forecast_s_five(  # noqa: PLR0913, PLR0917 - the fixtures and the case
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    asked: str,
+    counted: int,
+    lead: str,
+) -> None:
+    fake = between_seasons(monkeypatch)
+
+    assert run(fake, settings, "--seasons", asked, data=season_dataset()) == 0
+
+    out = capsys.readouterr().out
+    assert f"  Forecast for 2027, weeks 1 to 17, {lead}, with 2 teams.\n" in out
+    assert forecast_later_note(counted) in out
+    for other in {1, 2, 5} - {counted}:
+        assert forecast_later_note(other) not in out
 
 
 def test_a_yearly_draft_says_who_can_be_drafted_in_it(
@@ -354,7 +386,12 @@ def test_a_rookie_kicker_has_no_forecast_and_a_redraft_league_no_later_seasons(
     assert "  Forecast for 2027, weeks 1 to 17, with 2 teams.\n" in out
     assert "      Not ranked: 1 rookie who has yet to play, with no value.\n" in out
     assert NO_FORECAST_NOTE in out
-    assert " Later " not in out
+    (heading,) = (line for line in out.splitlines() if "Best still there" in line)
+    assert heading.split() == ["Best", "still", "there", "Points", "Value", "Adds"]
+    (first,) = (line for line in out.splitlines() if line.startswith("   1. "))
+    assert first.startswith("   1. Sore Catcher (WR, BUF) [Out]  ")
+    # A figure under each of the three.
+    assert len(first.split("[Out]")[1].split()) == 3
 
 
 def test_picks_of_players_with_no_value_and_no_pick_left(

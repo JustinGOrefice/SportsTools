@@ -29,13 +29,16 @@ many players at his position the league starts. Later seasons are not discounted
 What they cannot say:
 
 - A forecast is an average over very different seasons. Nobody's injuries, suspensions or
-  holdouts to come are in it, and a player who is hurt now is forecast as if he were not.
+  holdouts to come are in it, and nothing is taken off for a player who is hurt now.
 - The best rookies are few: nine running backs were taken in the first five picks from 2002 to
   2025. Rookies taken from the 13th pick to the 64th scored about a point a game more than said.
 - A player's college statistics, his age when drafted, his tests at the combine and the other
   players at his position on his team were tried for rookies, and made no forecast better.
-- What a player adds in later seasons leans high at quarterback: in a league of 16 teams that
-  can start two, veterans were said to add about half as much again as they did from 2014 on.
+- What a player adds in later seasons leans high. In the drafts of 2014 to 2020 the quarterbacks
+  with the most were said to add 35% to 50% more than they did, with one slot or two, and the
+  running backs and receivers 5% to 20% more.
+- A player with no place on his team's chart is forecast by a fit on everyone, listed or not. From
+  2014 on such players scored 0.8 points a game where 2.1 was said.
 - It has not been compared with where players are drafted by others.
 
 The statistics, rosters and depth charts the rows were fitted on are nflverse's (CC BY 4.0),
@@ -71,8 +74,10 @@ PICK_SHIFT = 32
 # How many seasons after the one forecast are counted.
 SEASONS_AHEAD = 5
 
-# The age a player whose birthday is not known counts as, about the average.
+# The age a player whose birthday is not known counts as, about the average, and the same for a
+# rookie.
 USUAL_AGE = 26.0
+ROOKIE_AGE = 23.0
 
 # The age past which a year older counts against a player.
 AGEING = 27.0
@@ -81,8 +86,11 @@ AGEING = 27.0
 LEVEL_FLOOR = 0.3
 PLAY_FLOOR = 0.15
 
-# The number of starters the rows for the later seasons are centred on.
+# The number of starters the rows for the later seasons are centred on, and the most at each
+# position that they are fitted on. They go on past it, which came nearer to what players did
+# than stopping there, but the best rookies are then said to add far too much.
 USUAL_STARTERS = 20
+MOST_STARTERS = {"QB": 32, "RB": 48, "WR": 60, "TE": 24}
 
 # The second season since a player was drafted, from which the season before last counts in the
 # share of games he played.
@@ -309,28 +317,28 @@ FITTED: Mapping[str, PositionFit] = {
         rookie_rate=(3.1324, -0.6887),
         played=(-0.9461, 1.2662, 0.7740, -0.0199, -2.6766, -0.3841),
         new=(4.0950, -2.3393, -0.5758),
-        played_placed=(-1.1783, 0.6935, 0.2348, -0.0299, 0.0000, -0.1749, 1.9204, 0.6956),
-        new_placed=(1.8467, -1.0289, -0.6536, 1.5566, 0.9534),
+        played_placed=(-1.2073, 0.6950, 0.2281, -0.0309, 0.0000, -0.1723, 1.9455, 0.7074),
+        new_placed=(1.8889, -1.0313, -0.6525, 1.5163, 0.9138),
         later=(
-            (-1.8092, 1.9515, -0.1269, 0.5344, 3.0887, -0.5917),
-            (-1.4194, 1.7755, -0.2209, 0.1965, 2.7189, -0.4517),
-            (-1.5788, 1.8132, -0.3235, 0.1726, 2.5904, -0.4007),
-            (-1.2421, 1.6392, -0.3940, 0.1788, 2.1389, -0.2259),
-            (-1.2512, 1.5873, -0.4603, 0.3200, 2.1331, -0.2015),
+            (-1.9051, 1.9623, -0.1121, 0.4244, 3.0006, -0.5506),
+            (-1.7324, 1.8732, -0.2032, 0.1276, 3.0118, -0.5581),
+            (-1.5613, 1.7820, -0.3078, 0.1332, 2.5786, -0.3935),
+            (-1.5621, 1.7420, -0.3824, 0.1719, 2.5523, -0.3848),
+            (-1.3949, 1.6100, -0.4372, 0.3710, 2.2409, -0.2405),
         ),
     ),
     "RB": PositionFit(
-        rookie_rate=(3.3697, -1.0752),
-        played=(-0.3096, 1.0441, 0.6248, -0.2579, -1.9025, -0.2982),
-        new=(4.1844, -2.0249, -1.3519),
-        played_placed=(0.0323, 0.6958, 0.2312, -0.2209, 0.0000, -0.1050, 0.6097, 0.3683),
-        new_placed=(3.4965, -1.4333, -1.6584, 0.3272, 0.0363),
+        rookie_rate=(3.3513, -1.0580),
+        played=(-0.3308, 1.0523, 0.6000, -0.2407, -2.1373, -0.3026),
+        new=(4.1426, -1.9833, -0.6670),
+        played_placed=(0.0791, 0.5836, 0.1815, -0.1998, 0.0000, -0.1151, 0.8402, 0.5511),
+        new_placed=(2.8434, -1.0291, -0.4170, 0.5485, 0.3731),
         later=(
-            (-2.7814, 2.3384, -0.4443, 0.2817, 3.0100, -0.6812),
-            (-2.9478, 2.2620, -0.7260, 0.3340, 2.8448, -0.6058),
-            (-3.1348, 2.1618, -1.0729, 0.0914, 2.8958, -0.6161),
-            (-3.6233, 2.1518, -1.6177, -0.1576, 2.8918, -0.6076),
-            (-3.6132, 1.8944, -2.0534, -0.0673, 2.4304, -0.4455),
+            (-3.8951, 2.7969, -0.4348, 0.2705, 3.5851, -0.9224),
+            (-3.9421, 2.6753, -0.7026, 0.3303, 3.3403, -0.8160),
+            (-4.2204, 2.6218, -1.0582, 0.0755, 3.4744, -0.8615),
+            (-4.2231, 2.3992, -1.6090, -0.1936, 3.0367, -0.6665),
+            (-4.1884, 2.1356, -2.0325, -0.0727, 2.4650, -0.4526),
         ),
     ),
     "WR": PositionFit(
@@ -338,25 +346,25 @@ FITTED: Mapping[str, PositionFit] = {
         played=(-0.3387, 1.0814, 0.6701, -0.2097, -2.1980, -0.2584),
         new=(3.7944, -2.0620, -0.6010),
         later=(
-            (-5.5752, 3.3792, -0.5640, -0.0875, 3.8491, -1.0734),
-            (-3.6308, 2.4214, -0.7820, 0.5191, 1.9616, -0.2608),
-            (-4.2738, 2.5711, -1.0899, 0.2413, 2.3401, -0.4140),
-            (-3.2126, 1.8732, -1.2097, 0.5333, 1.5318, -0.0062),
-            (-3.4711, 1.7753, -1.6758, -0.0569, 1.6327, -0.0022),
+            (-5.5752, 3.3792, -0.5640, -0.0875, 3.8487, -1.0732),
+            (-3.6315, 2.4217, -0.7818, 0.5191, 1.9613, -0.2606),
+            (-4.2745, 2.5714, -1.0898, 0.2412, 2.3394, -0.4137),
+            (-3.2148, 1.8744, -1.2094, 0.5333, 1.5318, -0.0062),
+            (-3.4726, 1.7761, -1.6757, -0.0571, 1.6327, -0.0022),
         ),
     ),
     "TE": PositionFit(
         rookie_rate=(2.7832, -1.0614),
         played=(-0.3193, 1.0780, 0.7761, -0.1450, -2.2858, -0.2552),
         new=(4.0417, -2.4814, -0.4372),
-        played_placed=(-0.4793, 0.8490, 0.3741, -0.1297, 0.0000, -0.1497, 0.6861, 0.4031),
-        new_placed=(2.6393, -1.4923, -0.3194, 0.6822, 0.4078),
+        played_placed=(-0.4790, 0.8226, 0.3439, -0.1281, 0.0000, -0.1520, 0.7382, 0.4322),
+        new_placed=(2.4369, -1.3298, -0.4132, 0.7262, 0.4254),
         later=(
-            (-1.3290, 2.1386, -0.1335, 0.2733, 2.3293, -0.5418),
-            (-1.2562, 2.0812, -0.4382, 0.0027, 2.1663, -0.4813),
-            (-1.5601, 2.1206, -0.4796, 0.8671, 1.6856, -0.2535),
-            (-2.1495, 2.3578, -0.7113, 0.3138, 2.2412, -0.5191),
-            (-2.0072, 2.1867, -0.9477, 0.1324, 1.7588, -0.2699),
+            (-1.7019, 2.3215, -0.1232, 0.3558, 2.7419, -0.7637),
+            (-1.4794, 2.1825, -0.4224, 0.0754, 2.0740, -0.4311),
+            (-1.7517, 2.2038, -0.4784, 0.9408, 1.5315, -0.1666),
+            (-2.3714, 2.4602, -0.7093, 0.4191, 2.1411, -0.4722),
+            (-2.3474, 2.3567, -0.9785, 0.2611, 1.9275, -0.3680),
         ),
     ),
 }

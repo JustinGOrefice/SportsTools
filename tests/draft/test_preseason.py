@@ -8,13 +8,28 @@ from typing import Any
 
 import pytest
 
-from sportstools.draft.forecast import FITTED, SEASONS_AHEAD, Candidate
+from sportstools.draft.forecast import (
+    FITTED,
+    ROOKIE_AGE,
+    SEASONS_AHEAD,
+    USUAL_AGE,
+    Candidate,
+    PlayedSeason,
+)
 from sportstools.draft.preseason import Preseason, draft_season, preseason_values
 from sportstools.projections.history import Drafted, PastSeasons, SeasonTotal
 from sportstools.projections.models import Dataset, Game, Schedule
 from sportstools.projections.outlook import PlayerOutlook, Projector
 from sportstools.sleeper.models import League, Player, User
-from sportstools.values.worth import Ended, LeagueValues, PlayerValue, Replacement
+from sportstools.values.curves import fitted_curves
+from sportstools.values.worth import (
+    Ended,
+    Later,
+    LeagueValues,
+    PlayerValue,
+    Replacement,
+    later_value,
+)
 from sportstools.weekly import Week
 from tests.fakes import FakeSleeper, game, league_json, user_json
 
@@ -77,9 +92,11 @@ def league(*slots: str, dynasty: bool = False, **scoring: float) -> League:
     )
 
 
-def projected(player_id: str, position: str, rate: float) -> PlayerValue:
+def projected(player_id: str, position: str, rate: float, team: str | None = "GB") -> PlayerValue:
     """A player as the league's own values have him."""
-    outlook = PlayerOutlook(player_id, f"Player {player_id}", position=position, team="GB")
+    outlook = PlayerOutlook(
+        player_id, f"Player {player_id}", position=position, team=team, unsigned=team is None
+    )
     return PlayerValue(outlook, rate * 17, 17, 0.0, rate)
 
 
@@ -151,6 +168,19 @@ def test_a_rookie_is_ranked_among_the_veterans_by_his_nfl_pick() -> None:
     assert rookie.later is None
 
 
+def test_the_games_a_player_missed_go_into_his_forecast() -> None:
+    hurt = context([STAR], {"star": [rushing(800, games=8)]})
+
+    values, _ = board(hurt, league())
+
+    did = PlayedSeason(80.0, 8, 17, "GB")
+    candidate = Candidate("RB", (did, None, None), years=4, age=26.0, team="GB")
+    assert values["star"].rate == pytest.approx(forecast(candidate), rel=1e-3)
+    # As many points in every game of a season are worth more.
+    whole, _ = board(context([STAR], {"star": [rushing(1700)]}), league())
+    assert whole["star"].rate > values["star"].rate * 1.2
+
+
 def test_once_the_season_s_first_game_kicks_off_the_league_s_own_values_rank() -> None:
     found = league()
     values = own_values(found, projected("star", "RB", 9.0))
@@ -208,9 +238,12 @@ def test_the_weeks_count_what_the_league_s_own_values_count_them_for() -> None:
     found = league()
     values = own_values(found, weeks=(1, 2), weights={1: 1.0, 2: 0.5})
 
-    result, _ = board(context([STAR], TOTALS), found, values)
+    result, _ = preseason_values(context([STAR], TOTALS), found, values)
 
-    assert result["star"].points == pytest.approx(result["star"].rate * 1.5)
+    (star,) = result.values
+    assert star.points == pytest.approx(star.rate * 1.5)
+    # The board says so over its players.
+    assert result.weights == values.weights
 
 
 def test_the_league_s_scoring_goes_in_by_what_it_paid_each_player() -> None:
@@ -278,6 +311,25 @@ def test_who_is_not_forecast() -> None:
     assert values["unsigned"].rate < 3
 
 
+def test_a_player_sleeper_still_gives_a_team_years_after_he_stopped_is_left_out() -> None:
+    drafted = {"stopped": Drafted(2019, 1), "back": Drafted(2019, 1), "hurt": Drafted(2025, 9)}
+    players = [
+        player("stopped", "RB"),
+        # Nothing says when he came into the NFL, so he may still play, and is no rookie.
+        player("nameless", "RB", years_exp=None),
+        # A team's chart has him.
+        charted("back", 3),
+        # He has missed his first two seasons.
+        player("hurt", "RB"),
+        player("long-known", "RB", years_exp=3),
+    ]
+
+    values, preseason = board(context(players, {}, drafted), league())
+
+    assert set(values) == {"back", "hurt", "nameless"}
+    assert preseason.rookies == {}
+
+
 def test_a_rookie_nobody_drafted_and_one_whose_draft_is_not_known() -> None:
     unlisted = player("unlisted", "RB", years_exp=0)
     undrafted = player("undrafted", "RB", years_exp=0)
@@ -292,6 +344,14 @@ def test_a_rookie_nobody_drafted_and_one_whose_draft_is_not_known() -> None:
     assert preseason.unknown == {"unlisted"}
     assert values["unlisted"].rate == pytest.approx(values["undrafted"].rate)
     assert values["rookie"].rate > values["second-year"].rate
+
+
+def test_the_last_pick_of_an_nfl_draft_is_no_undrafted_player() -> None:
+    last = context([ROOKIE], {}, {"rookie": Drafted(SEASON, 262)})
+
+    _, preseason = board(last, league())
+
+    assert preseason.rookies == {"rookie": 262}
 
 
 def test_an_age_comes_from_the_birthday_then_from_sleeper_then_from_the_average() -> None:
@@ -309,6 +369,26 @@ def test_an_age_comes_from_the_birthday_then_from_sleeper_then_from_the_average(
 
     assert values["born"].rate == pytest.approx(values["said"].rate, rel=1e-3)
     assert values["unknown"].rate > values["said"].rate
+
+
+def test_a_rookie_of_unknown_age_is_as_old_as_rookies_are() -> None:
+    unknown: dict[str, Any] = {"birth_date": None, "age": None}
+    young = player("young", "RB", years_exp=0, **unknown)
+    veteran = player("veteran", "RB", **unknown)
+    found = league(dynasty=True)
+
+    result, _ = preseason_values(
+        context([young, veteran], {"veteran": THREE_SEASONS}, {"young": Drafted(SEASON, 40)}),
+        found,
+        own_values(found),
+    )
+
+    starters = result.replacements["RB"].starters
+    for value in result.values:
+        years, age = (0, ROOKIE_AGE) if value.player_id == "young" else (4, USUAL_AGE)
+        candidate = Candidate("RB", years=years, age=age, team="GB")
+        added = FITTED["RB"].added_later(value.rate, candidate, starters)
+        assert value.later == pytest.approx(sum(added))
 
 
 def charted(player_id: str, order: int, position: str = "RB", **fields: Any) -> Player:
@@ -366,6 +446,40 @@ def test_a_kicker_keeps_a_quarter_of_his_difference_and_a_spare_one_goes_last() 
     assert set(list(values)[:3]) == {"star", "d1", "k1"}
 
 
+def test_a_league_that_starts_every_kicker_values_them_against_the_last_of_them() -> None:
+    found = league("RB", "K", "DEF")
+    others = [
+        *(projected(f"k{number}", "K", 10.0 - number) for number in range(2)),
+        *(projected(f"d{number}", "DEF", 9.0 - number) for number in range(3)),
+    ]
+
+    values, _ = board(context([STAR], TOTALS), found, own_values(found, *others, teams=2))
+
+    # Two teams start both kickers, so the worse one is what the better is set against. One of
+    # the three defences is left over, as ever.
+    assert values["k0"].value == pytest.approx((values["k0"].rate - values["k1"].rate) * 17)
+    assert values["k1"].value == 0
+    assert values["d0"].value == pytest.approx(2 * 17)
+    assert list(values)[-1] == "k1"
+
+
+def test_kickers_and_defenders_with_no_nfl_team_stay_on_a_dynasty_board() -> None:
+    found = league("RB", "K", "LB", dynasty=True)
+    others = [
+        projected("signed", "LB", 9.0),
+        projected("free", "LB", 11.0, team=None),
+        projected("kicker", "K", 8.0, team=None),
+    ]
+
+    values, _ = board(context([STAR], TOTALS), found, own_values(found, *others))
+
+    assert set(values) == {"star", "signed", "free", "kicker"}
+    assert values["free"].outlook.unsigned
+    # As if he had a team, but for a week off, since nobody knows when his bye would be.
+    assert values["free"].points == pytest.approx(11 * 16)
+    assert values["free"].value > 0
+
+
 def test_a_league_with_no_kicker_valued_has_none_on_its_board() -> None:
     values, _ = board(context([STAR], TOTALS), league("RB", "K"))
 
@@ -388,6 +502,25 @@ def test_a_dynasty_league_counts_the_seasons_after_this_one_for_everyone() -> No
     # This season counts nothing, not less, for a player who would not start in it.
     assert redraft["spare"].value < 0 == dynasty["spare"].value
     assert dynasty["spare"].replacement == dynasty["spare"].points
+
+
+def test_a_dynasty_board_is_in_the_order_of_the_total() -> None:
+    young = player("young", "RB", birth_date="2004-09-01")
+    old = player("old", "RB", birth_date="1998-09-01")
+    others = [player(f"other-{number}", "RB") for number in range(30)]
+    totals = {
+        "young": [rushing(1450, season) for season in (2026, 2025, 2024)],
+        "old": THREE_SEASONS,
+        **{one.player_id: [rushing(300)] for one in others},
+    }
+    found = league("RB", "RB", dynasty=True)
+
+    values, _ = board(context([old, young, *others], totals), found, own_values(found, teams=12))
+
+    # The older one is worth more this season, and the younger one in all.
+    assert values["old"].value > values["young"].value > 0
+    assert values["young"].total > values["old"].total
+    assert list(values)[:2] == ["young", "old"]
 
 
 @pytest.mark.parametrize(("cap", "counted"), [(None, SEASONS_AHEAD), (2, 2), (9, SEASONS_AHEAD)])
@@ -414,7 +547,8 @@ def test_no_season_after_this_one_counts_when_none_is_asked_for() -> None:
     assert (result.counts_later, result.later_cap) == (False, None)
 
 
-def test_a_dynasty_league_s_defenders_go_by_the_age_curves() -> None:
+@pytest.mark.parametrize(("cap", "counted"), [(None, SEASONS_AHEAD), (2, 2)])
+def test_a_dynasty_league_s_defenders_go_by_the_age_curves(cap: int | None, counted: int) -> None:
     found = league("RB", "LB", dynasty=True)
     others = [projected(key, "LB", rate) for key, rate in (("young", 18.0), ("ageless", 11.0))]
     players = [
@@ -423,8 +557,12 @@ def test_a_dynasty_league_s_defenders_go_by_the_age_curves() -> None:
         player("ageless", "LB", birth_date=None, age=None),
     ]
 
-    values, _ = board(context(players, TOTALS), found, own_values(found, *others))
+    values, _ = board(context(players, TOTALS, later_cap=cap), found, own_values(found, *others))
 
-    assert values["young"].later > 0
+    # The other one is the replacement player, whose 17 weeks count 16 for a bye not known.
+    replacement = 11.0 * 17 / 16
+    later = Later(SEASON, {}, fitted_curves(), counted)
+    worth = later_value(18.0, 24, fitted_curves()["LB"], replacement, later)
+    assert values["young"].later == pytest.approx(worth.points)
     # With no age there is nothing to say how long he has left.
     assert values["ageless"].later is None

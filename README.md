@@ -2229,7 +2229,10 @@ uv run sportstools draft --watch         # read each draft again every 30 second
 - **Who is listed.** Every player not on a roster and not picked yet. In a redraft league and a
   dynasty startup that is everyone. In a dynasty league's yearly draft it is the rookies with
   the veterans nobody kept. Where Sleeper says that a draft is limited, such as to rookies, the
-  board says so, and the list may hold players your draft room does not have.
+  board says so, and the list may hold players your draft room does not have. Before the season
+  the list leaves out players who have most likely stopped playing, since Sleeper does not say
+  who has: one with no NFL team who did not play last season, and one who came into the NFL three
+  or more seasons ago, has not played in the last three and is on no depth chart.
 - **The values, once the season has begun.** The same figures as `sportstools values`. A rookie
   who has yet to play has none until he does, so he is counted and not ranked.
 - **Adds.** What your best lineup gains with a player over the weeks the values count, from the
@@ -2264,8 +2267,8 @@ two teams:
   Forecast for 2027, weeks 1 to 17, and the 5 seasons after it, with 2 teams.
 
       Best still there                                   Points   Value    Later    Total    Adds
-   1. Sore Catcher (WR, BUF) [Out]                        230.8  +224.7     +6.0   +230.6  +224.7
-   2. New Face (WR, KC) [rookie, NFL pick 5]              193.6  +187.5     +5.1   +192.6  +187.5
+   1. Sore Catcher (WR, BUF) [Out]                        231.3  +225.1     +4.3   +229.4  +170.6
+   2. New Face (WR, KC) [rookie, NFL pick 5]              196.5  +190.2     +7.5   +197.7  +135.7
 ```
 
 - **A player who has played** goes by his points a game over the last three seasons, the latest
@@ -2274,35 +2277,46 @@ two teams:
 - **A rookie** goes by the pick he was taken with in the NFL draft, and the same chart. The pick
   is shown beside his name. One the table of picks does not have yet is marked, and counts as
   undrafted until it does.
-- **Kickers, defences and individual defenders** go by the projections, as in `values`. Those
-  past the ones your league starts are listed after everyone else.
+- **Kickers, defences and individual defenders** go by the projections, as in `values`, but a
+  kicker keeps only a quarter of his difference from the average kicker, since little of it lasts
+  to the next season. A kicker or a defence past the ones your league starts is listed after
+  everyone else.
 - **Your league** goes in with its scoring, its starting slots and its number of teams: `Points`
   covers the weeks it plays, and `Value` is what that is over the replacement player.
 - **A redraft league** counts this season alone. **A dynasty league**, in its startup and its
   yearly draft alike, adds `Later`: what the player is expected to add over the replacement
-  player in the five seasons after this one. This season then counts nothing, not less, for a
-  player who would not start in it. Rookies and veterans stand on the same scale.
-- **An injury** is shown beside a player and changes nothing. Look into it yourself.
+  player in the five seasons after this one, or in fewer with `--seasons`. This season then counts
+  nothing, not less, for a player who would not start in it. Rookies and veterans stand on the
+  same scale. A kicker's and an individual defender's `Later` is worked out as `values` does it,
+  and a team defence has none. Where a league starts more players at a position than the later
+  seasons were fitted for (32 quarterbacks, 48 running backs, 60 receivers or 24 tight ends), the
+  board says not to rely on `Later` there.
+- **An injury** is shown beside a player and nothing is taken off for it, so look into it
+  yourself. Sleeper moves a player who is ruled out to the back of his team's depth chart, so
+  where a hurt player is listed behind one forecast to score less, that team's chart at the
+  position is not used.
 
 `values`, `trade` and the web app's Values and Trades still go by last season's games until the
 new one begins, so their figures differ from the board's.
 
-A script fits the forecast, and checks it by forecasting each season from 2014 to 2025 from the
-seasons before it alone:
+A script fits the forecast, and checks it by forecasting each season from 2014 to 2025 with rows
+fitted on the seasons before it alone. It reads the rosters and depth charts of the season's
+opening week, which a draft held in the summer does not have yet:
 
 ```bash
 uv run python scripts/draft_forecast.py
 ```
 
-Within each position its order agreed with the season better than the order of last season's
-points a game did, in all 12 seasons (a rank correlation of 0.56 against 0.39, and 0.58 against
-0.45 without the rookies). The first 60 names of a 12-team redraft league added 143 points more
-in all, give or take 39. It is still a forecast: players said to score 8 to 12 points a game were
-out by 3.4 on average, and rookies taken in the first 12 picks by 4.2, so read close values as
-even. `Later` runs about half too high for quarterbacks in a league that can start two. The
-forecast has not been compared with where others draft players. ROADMAP.md's "Player values" has
-the rest. The script takes less than a minute once the statistics are cached, and prints only
-totals.
+Averaged over the four positions, its order agreed with the season better than the order of last
+season's points a game did, in all 12 seasons (a rank correlation of 0.56 against 0.39, and 0.58
+against 0.45 without the rookies). In a 12-team redraft league the first 60 names added 122
+points more in all, with a standard error of 47, and the first 120 added 171 more, with one of
+35. It is still a forecast: players said to score 8 to 12 points a game were out by 3.5 on
+average, and rookies taken in the first 12 picks by 4.2, so read close values as even. In the
+drafts of 2014 to 2020 `Later` ran too high for the players it put highest: by about 40% for
+quarterbacks, and by 5% to 20% for running backs and receivers. The forecast has not been
+compared with where others draft players. ROADMAP.md's "Player values" has the rest. The script
+takes less than a minute once the statistics are cached, and prints only totals.
 
 ## Review
 
@@ -4808,7 +4822,8 @@ src/sportstools/   the package
   trades/           a trade's worth to both teams in it, from each team's lineups, and
                     its report
   draft/            a draft as it is held: the order of its picks, whose turn it is, and
-                    the players still there by the league's values, with its report
+                    the players still there, by a forecast until the season begins and by
+                    the league's values after that, with its report
   exposure/         what rides on each game across the leagues and the open bets
   review/           past weeks' lineups against the best there were and the tool's own,
                     the draft's picks against the going rate, the trades and the waiver

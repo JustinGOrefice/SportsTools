@@ -235,8 +235,8 @@ def test_the_engine_reads_the_seasons_before_a_draft_from_nflverse_itself(
     monkeypatch.setattr(engine_module, "load_past_seasons", load)
     engine = Engine(make_settings(tmp_path))
 
-    past = engine._load_past(2027)
-    assert past == PastSeasons(2027)
+    # What each week's `history` is, where nothing else is given.
+    assert engine._past(2027) == PastSeasons(2027)
     assert loaded == [(2027, tmp_path / "cache" / "nflverse")]
 
 

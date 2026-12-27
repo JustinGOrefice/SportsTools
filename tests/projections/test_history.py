@@ -69,6 +69,15 @@ def test_a_player_s_seasons_come_latest_first() -> None:
     assert not [name for one in found for name in one.stats if name.startswith("bonus_rec_")]
 
 
+@pytest.mark.parametrize("position", ["QB", "RB", "WR", "TE", "FB"])
+def test_every_position_forecast_has_its_seasons(position: str) -> None:
+    # Sleeper lists some of those the statistics have at fullback as running backs.
+    found = season_totals([total_row("00-1", position, receiving_yards=300)], IDS)
+
+    (one,) = found["101"]
+    assert (one.games, one.stats["rec_yd"]) == (17, 300)
+
+
 def test_who_is_left_out_of_the_seasons() -> None:
     rows = [
         total_row("00-1", "LB"),

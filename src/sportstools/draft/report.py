@@ -17,6 +17,8 @@ from sportstools.draft.follow import (
     DraftReport,
     LeagueDrafts,
 )
+from sportstools.draft.forecast import MOST_STARTERS
+from sportstools.draft.forecast import POSITIONS as FORECAST
 from sportstools.draft.preseason import Preseason
 from sportstools.lineup.report import describe
 from sportstools.places import COMMANDS, Places, capital
@@ -103,26 +105,30 @@ FORECAST_NOTE = (
     "game over the last three seasons, the latest counting most, with his share of the games, "
     "his age past 27, whether his team is new, and at QB, RB and TE his place on Sleeper's "
     "depth chart. A rookie goes by the pick he was taken with in the NFL draft, and the same "
-    "chart. Kickers, defences and individual defenders go by the projections."
+    "chart. Kickers, defences and individual defenders go by the projections, with each kicker "
+    "held near the average one."
 )
 
 # What the check in `scripts/draft_forecast.py` found, on 2014 to 2025.
 SURE_NOTE = (
-    "It was checked on 2014 to 2025, each season forecast from the ones before it. Players said "
-    "to score 8 to 12 points a game were out by 3.4 on average, and rookies taken in the first "
-    "12 picks by 4.2, so read close values as even. It has not been compared with where others "
-    "draft players."
+    "It was checked on 2014 to 2025, each season forecast from the ones before it and the "
+    "rosters and depth charts of its opening week. Players said to score 8 to 12 points a game "
+    "were out by 3.5 on average, and rookies taken in the first 12 picks by 4.2, so read close "
+    "values as even. It has not been compared with where others draft players."
 )
 
 INJURIES_NOTE = (
     "Each league's own scoring, starting slots and number of teams go in. An injury is shown "
-    "beside a player and is not counted, so look into it yourself. A kicker or a defence past "
-    "those the league starts is listed after everyone else."
+    "beside a player and nothing is taken off for it, so look into it yourself. Where a hurt "
+    "player is listed behind one forecast to score less, his team's depth chart at the position "
+    "is not used. A kicker or a defence past those the league starts is listed after everyone "
+    "else."
 )
 
 UNSIGNED_NOTE = (
-    f"[{UNSIGNED}] marks a player with no NFL team, who is forecast to score little: few such "
-    "players have."
+    f"[{UNSIGNED}] marks a player with no NFL team. A quarterback, running back, receiver or "
+    "tight end without one is forecast to score little, as few such players have. A kicker or "
+    "an individual defender goes by his projection, as if he had a team."
 )
 
 UNKNOWN_PICKS_NOTE = (
@@ -137,11 +143,20 @@ def forecast_later_note(seasons: int) -> str:
     return (
         f"In a dynasty league, Later is what a player is expected to add over the replacement "
         f"player in the {counted} after this one, from what players with his forecast, age and "
-        "position went on to add, rookies and veterans alike. In a given season it can be a third "
-        "too high or too low, and in a league that can start two quarterbacks theirs has run "
-        "about half too high. Total is the two together, and the players are listed by it. This "
-        "season counts nothing for a player who would not start in it, not less."
+        "position went on to add, rookies and veterans alike. In the drafts of 2014 to 2020 it "
+        "ran too high for the players it put highest: by about 40% for quarterbacks, and by 5% "
+        "to 20% for running backs and receivers. Total is the two together, and the players are "
+        "listed by it. This season counts nothing for a player who would not start in it, not "
+        "less."
     )
+
+
+# How those the forecast does not cover count after this season, in a dynasty league.
+OTHERS_LATER_NOTE = (
+    "A kicker's or an individual defender's Later is worked out as the league's values work it "
+    "out: his points a game now, carried forward by how long players at his position last and "
+    "how their scoring changes with age. A team defence has no age, so it counts this season only."
+)
 
 
 UNORDERED_NOTE = (
@@ -406,11 +421,29 @@ def lead(league: LeagueDrafts) -> list[str]:
     lines = [f"{covers}, with {values.teams} teams.", replacement_line(values)]
     if not preseason.scheduled:
         lines.append(
-            f"The {preseason.season} schedule is not out, so one of the weeks is taken off every "
-            "player for his team's bye."
+            f"The byes of {preseason.season} are not known here, so one of the weeks is taken "
+            "off every player for his team's."
+        )
+    beyond = _beyond(values)
+    if beyond:
+        lines.append(
+            f"This league starts {beyond}, more than the forecast of later seasons was made for, "
+            "so do not rely on Later there: the best rookies' is most likely far too high."
         )
     weighted = weights_line(values)
     return [*lines, weighted] if weighted else lines
+
+
+def _beyond(values: LeagueValues) -> str:
+    """The positions a dynasty league starts more players at than the later seasons were fitted
+    for, each with how many it starts."""
+    if not values.counts_later:
+        return ""
+    return " and ".join(
+        f"{level.starters} at {position}"
+        for position, most in MOST_STARTERS.items()
+        if (level := values.replacements.get(position)) is not None and level.starters > most
+    )
 
 
 def league_text(league: LeagueDrafts, players: Mapping[str, Player]) -> str:
@@ -436,6 +469,17 @@ def following_line(report: DraftReport) -> str:
     return ALL_OVER if any(league.boards for league in report.leagues) else NOTHING_TO_FOLLOW
 
 
+def _listed(leagues: Sequence[LeagueDrafts]) -> list[tuple[Preseason, PlayerValue]]:
+    """Every player shown on a board ranked by the forecast, with what that board rests on."""
+    return [
+        (preseason, found.value)
+        for league in leagues
+        if (preseason := league.preseason) is not None
+        for board in league.boards
+        for found in board.available
+    ]
+
+
 def _forecast_notes(leagues: Sequence[LeagueDrafts], places: Places) -> list[str]:
     """The notes for the leagues whose boards are ranked by the forecast."""
     shown = [(league.values, league.preseason) for league in leagues]
@@ -448,13 +492,9 @@ def _forecast_notes(leagues: Sequence[LeagueDrafts], places: Places) -> list[str
     found += [FORECAST_NOTE, SURE_NOTE, REPLACEMENT_NOTE, INJURIES_NOTE]
     caps = {values.later_cap for values, _ in shown if values is not None and values.later_cap}
     found += [forecast_later_note(cap) for cap in sorted(cap for cap in caps if cap is not None)]
-    listed = [
-        (one, value.value)
-        for league in leagues
-        if (one := league.preseason) is not None
-        for board in league.boards
-        for value in board.available
-    ]
+    listed = _listed(leagues)
+    if caps and any(value.outlook.position not in FORECAST for _, value in listed):
+        found.append(OTHERS_LATER_NOTE)
     if any(value.outlook.unsigned for _, value in listed):
         found.append(UNSIGNED_NOTE)
     if any(value.player_id in one.unknown for one, value in listed):
@@ -489,8 +529,12 @@ def notes(report: DraftReport, places: Places = COMMANDS) -> list[str]:
     found += [ADDS_NOTE, NO_GUESS_NOTE]
     if unordered:
         found.append(UNORDERED_NOTE)
-    # The forecast has said how sure it is, and does not wait for the season's statistics.
-    return [*found, estimates_note(places), *report.season_notes] if own else found
+    # The forecast has said how sure it is, and does not wait for the season's statistics. The
+    # projections do, which kickers and defenders go by on any board.
+    if own:
+        found.append(estimates_note(places))
+    projected = any(value.outlook.position not in FORECAST for _, value in _listed(forecast))
+    return [*found, *report.season_notes] if own or projected else found
 
 
 def render_text(report: DraftReport) -> str:
