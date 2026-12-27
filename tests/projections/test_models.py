@@ -129,7 +129,9 @@ def test_a_game_s_statistics_are_waited_for_until_three_days_after_its_kickoff(
     hours: float | None, waits: bool
 ) -> None:
     dataset = last_game(hours)
-    (missing,) = dataset.unpublished(2026)
+    unpublished = dataset.unpublished(2026)
+    assert len(unpublished) == 1
+    missing = unpublished[0]
 
     assert dataset.awaits(missing) is waits
     assert dataset.statistics_due(2026) is waits
