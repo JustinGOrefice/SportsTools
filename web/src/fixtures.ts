@@ -8,6 +8,8 @@ import type {
   BetChanged,
   BetDetails,
   BetsPage,
+  Draft,
+  DraftPage,
   ExposurePage,
   Item,
   KeptLeagues,
@@ -1327,6 +1329,91 @@ export const backtestPage: BacktestPage = {
 };
 
 export const noBacktestPage: BacktestPage = { run: null, running: false, how: backtestPage.how };
+
+/** The made-up league's draft with the user on the clock. */
+export const draft: Draft = {
+  draft_id: "900000000000000009",
+  status: "The 2026 draft (snake, 2 teams, 3 rounds): under way, 3 of 6 picks made.",
+  clock: [
+    "On the clock: pick 2.02 (4 overall), Synthetic Squad.",
+    "Your pick: 2.02 (4 overall). You are on the clock.",
+  ],
+  on_the_clock: true,
+  yours_title: "Your picks",
+  yours: ["1.02 Wire Wonder (WR, DET)"],
+  latest_title: "Latest picks",
+  latest: [
+    "2.01 Third Choice (RB, SEA), Rival Manager",
+    "1.02 Wire Wonder (WR, DET), Synthetic Squad",
+    "1.01 Sore Catcher (WR, BUF) [Out], Rival Manager",
+  ],
+  best_title: "Best still there",
+  best: {
+    header: ["", "Player", "Points", "Value", "Plays", "Adds"],
+    rows: [
+      ["1", "Spare Back (RB, GB)", "17.0", "+17.0", "2 wk", "+2.1"],
+      ["2", "Deep Reserve (TE, MIA)", "11.6", "+11.6", "3 wk", "+0.0"],
+    ],
+  },
+  left_out: ["Not ranked: 1 rookie who has yet to play, with no value until #331."],
+  valued: 7,
+};
+
+/** Every league's drafts: one under way, and a league with no team of the user's. */
+export const draftPage: DraftPage = {
+  top: 2,
+  read: "Read from Sleeper at Thu Dec 17, 7:00 AM EST.",
+  following:
+    "This page reads each draft again every 30 seconds while it is on your screen, until every " +
+    "draft is over.",
+  again: 30,
+  leagues: [
+    {
+      league,
+      reason: null,
+      lead: ["Values for weeks 15 to 17, with 2 teams."],
+      drafts: [draft],
+      unordered: ["Not followed: the 2026 auction draft, whose picks go in no set order."],
+    },
+    {
+      league: {
+        ...league,
+        league_id: "800000000000000002",
+        name: "Commissioner Only",
+        team_name: null,
+        record: null,
+      },
+      reason: "You have no team in this league.",
+      lead: [],
+      drafts: [],
+      unordered: [],
+    },
+  ],
+  notes: [
+    "The players still there are ranked by each league's values, as the league's Values tab " +
+      "gives them.",
+  ],
+};
+
+/** The same once the draft is over, when nothing is left to follow. */
+export const endedDraftPage: DraftPage = {
+  ...draftPage,
+  following: "Every draft followed is over.",
+  again: null,
+  leagues: draftPage.leagues.slice(0, 1).map((found) => ({
+    ...found,
+    drafts: [
+      {
+        ...draft,
+        status: "The 2026 draft (snake, 2 teams, 3 rounds): over, 6 of 6 picks made.",
+        clock: [],
+        on_the_clock: false,
+        best: null,
+        left_out: [],
+      },
+    ],
+  })),
+};
 
 /** What rides on each game in the made-up week: one game, one player twice, one bet apart. */
 export const exposurePage: ExposurePage = {

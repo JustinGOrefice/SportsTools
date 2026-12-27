@@ -270,6 +270,54 @@ export interface ValuesPage {
   notes: string[];
 }
 
+/** One draft as it stands, as `sportstools draft` shows it. */
+export interface Draft {
+  draft_id: string;
+  /** Which draft it is, where it stands and how many of its picks are made. */
+  status: string;
+  /** Whose pick it is and when your next one is. Empty once the draft is over. */
+  clock: string[];
+  /** Whether the pick being made now is yours. */
+  on_the_clock: boolean;
+  /** Your picks so far in order, and the picks made last, the latest first. */
+  yours_title: string;
+  yours: string[];
+  latest_title: string;
+  latest: string[];
+  best_title: string;
+  /** The best players still there. Null once the draft is over, or with nobody valued left. */
+  best: Table | null;
+  /** That nobody valued is left, and how many rookies have no value. */
+  left_out: string[];
+  /** How many players with a value are still there, of whom `best` lists the first. */
+  valued: number;
+}
+
+/** A league's drafts that are not over. */
+export interface LeagueDrafts {
+  league: League;
+  /** Why nothing is followed in the league. Null when a draft is, or `unordered` names one. */
+  reason: string | null;
+  /** What the values the players are ranked by cover. */
+  lead: string[];
+  drafts: Draft[];
+  /** The drafts whose picks go in no set order, which are not followed. */
+  unordered: string[];
+}
+
+export interface DraftPage {
+  /** How many of the players still there the address asks for, in each draft. */
+  top: number;
+  /** When the drafts were read from Sleeper, in words. */
+  read: string;
+  /** Whether the page goes on reading them, in words. */
+  following: string;
+  /** After how many seconds to read them again. Null once no draft is left to follow. */
+  again: number | null;
+  leagues: LeagueDrafts[];
+  notes: string[];
+}
+
 /** One starting slot in a matchup, and the points it counts for. */
 export interface Starter {
   slot: string;

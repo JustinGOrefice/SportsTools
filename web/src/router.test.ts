@@ -91,6 +91,13 @@ describe("parse", () => {
     expect(parse("#/exposure?week=19")).toEqual({ page: "exposure" });
   });
 
+  it("reads the draft page, with how many of the players still there it lists", () => {
+    expect(parse("#/draft")).toEqual({ page: "draft" });
+    expect(parse("#/draft?top=30")).toEqual({ page: "draft", top: 30 });
+    expect(parse("#/draft?top=0")).toEqual({ page: "draft" });
+    expect(parse("#/draft?week=16")).toEqual({ page: "draft" });
+  });
+
   it("reads the pages that stand alone", () => {
     expect(parse("#/settings")).toEqual({ page: "settings" });
     expect(parse("#/promos")).toEqual({ page: "promos" });
@@ -199,6 +206,7 @@ describe("parse", () => {
     "#/leagues/8001/values/40",
     "#/exposure/more",
     "#/alerts/more",
+    "#/draft/more",
     "#/settings/more",
     "#/trades",
     "#/promos/more",
@@ -276,6 +284,8 @@ describe("parse", () => {
     expect(parse(links.exposure(16))).toEqual({ page: "exposure", week: 16 });
     expect(parse(links.alerts())).toEqual({ page: "alerts" });
     expect(parse(links.alerts(16))).toEqual({ page: "alerts", week: 16 });
+    expect(parse(links.draft())).toEqual({ page: "draft" });
+    expect(parse(links.draft(30))).toEqual({ page: "draft", top: 30 });
     expect(parse(links.settings)).toEqual({ page: "settings" });
     expect(parse(links.promos)).toEqual({ page: "promos" });
     expect(parse(links.smartBets)).toEqual({ page: "smart-bets" });
@@ -322,6 +332,8 @@ describe("links", () => {
     expect(links.exposure(14)).toBe("#/exposure?week=14");
     expect(links.alerts()).toBe("#/alerts");
     expect(links.alerts(14)).toBe("#/alerts?week=14");
+    expect(links.draft()).toBe("#/draft");
+    expect(links.draft(30)).toBe("#/draft?top=30");
     expect(links.review()).toBe("#/review");
     expect(links.review(2025)).toBe("#/review?season=2025");
     expect(links.review(undefined, 8)).toBe("#/review?week=8");

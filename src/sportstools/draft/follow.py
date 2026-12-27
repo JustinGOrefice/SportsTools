@@ -21,6 +21,7 @@ from sportstools.draft.board import (
     taken,
     turns,
     unvalued_rookies,
+    valued_left,
 )
 from sportstools.review.draft_review import is_rookie_draft
 from sportstools.sleeper.client import LIVE_DRAFT_MAX_AGE, SleeperClient
@@ -55,6 +56,8 @@ class Board:
     # The owner's picks so far, in order.
     yours: Sequence[DraftPick]
     available: Sequence[Available]
+    # How many players with a value are still there, of whom `available` lists the first.
+    valued: int
     # How many players in their first season, at a position the league starts, are still
     # there with no value: they have yet to play, so they have no projection (#331).
     unvalued: int
@@ -140,6 +143,7 @@ def read_board(client: SleeperClient, league: LeagueDrafts, draft_id: str, top: 
         tuple(picks),
         tuple(yours),
         tuple(available(values, slots, gone, held, top)),
+        valued_left(values, gone),
         unvalued_rookies(league.rookies, values, gone),
     )
 
@@ -186,6 +190,21 @@ def draft_report(context: Week, lineups: Sequence[LeagueLineup], top: int) -> Dr
         top,
         context.players,
     )
+
+
+def draft_reports(parts: Sequence[tuple[Week, Sequence[LeagueLineup]]], top: int) -> DraftReport:
+    """The drafts of the leagues of every part, in one report. There is one part, but between
+    seasons, when the leagues of the next season come first, then those of the one that is over.
+    """
+    first, *others = [draft_report(context, lineups, top) for context, lineups in parts]
+    for other in others:
+        first = replace(
+            first,
+            leagues=[*first.leagues, *other.leagues],
+            # The leagues of the season that is over count from that season's own statistics.
+            season_notes=[f"For the {first.season} leagues: {note}" for note in first.season_notes],
+        )
+    return first
 
 
 def read_again(client: SleeperClient, report: DraftReport) -> DraftReport:

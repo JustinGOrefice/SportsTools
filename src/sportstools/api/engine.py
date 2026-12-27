@@ -74,6 +74,8 @@ from sportstools.betting import (
     stake_plan,
 )
 from sportstools.config import Settings
+from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
+from sportstools.draft.follow import DraftReport, draft_reports, read_again
 from sportstools.exposure.tally import Exposure
 from sportstools.lineup.alerts import AlertReport
 from sportstools.lineup.matchup_report import MatchupReport
@@ -225,6 +227,12 @@ NO_BET_LOG = (
 # Its form asks for both before it looks.
 ONE_SIDED = "A trade needs something on each side. Tick at least one box to give and one to get."
 
+# How long the values the drafts are read against are kept, in seconds. They take a few seconds
+# for each league with a draft, and a draft followed as it happens is read twice a minute, so
+# only the draft itself is read each time. A trade of players meanwhile shows once they are
+# worked out again.
+DRAFT_VALUES_MAX_AGE = 15 * MINUTE
+
 # The first season the review offers: Sleeper's fantasy football began in 2017.
 FIRST_SEASON = 2017
 
@@ -353,6 +361,17 @@ class ValuesWeek:
 
     report: ValuesReport
     weeks: Weeks
+
+
+@dataclass(frozen=True)
+class DraftsRead:
+    """The drafts of the user's leagues that are not over, as last read."""
+
+    report: DraftReport
+    # When the drafts were read from Sleeper, in Eastern time.
+    read_at: datetime
+    # When the values they are read against are to be worked out again.
+    due: datetime
 
 
 @dataclass(frozen=True)
@@ -503,6 +522,9 @@ class Engine:
         self._lock = threading.Lock()
         # Each season's projector, with the time its data is due to be read again.
         self._projectors: dict[int, tuple[datetime, Projector]] = {}
+        # The drafts as last read, with the values they are read against. Kept only while one is
+        # followed, since Sleeper's whole player list is kept with them.
+        self._drafts: DraftsRead | None = None
 
     def overview(self, week: int | None = None, *, refresh: bool = False) -> WeekReport:
         """The start/sit calls for every league the user is in, and the alerts on each.
@@ -603,6 +625,49 @@ class Engine:
         to play, as the command does without `--seasons`."""
         with self._week(week, refresh, league_id, later=True) as (context, lineups, weeks):
             return ValuesWeek(player_values(context, lineups, top), weeks)
+
+    def draft(self, top: int = DRAFT_TOP, *, refresh: bool = False) -> DraftsRead:
+        """Every league's drafts that are not over, each with the `top` best players still
+        there, as `sportstools draft` shows them.
+
+        Each draft is read from Sleeper every time, as `draft --watch` reads it. The values
+        behind it are worked out again only when `refresh` asks for it, or once they are
+        `DRAFT_VALUES_MAX_AGE` old.
+        """
+        username = self._username()
+        with self._lock, self._clients(refresh) as client:
+            kept = self._drafts
+            if refresh or kept is None or self._clock() >= kept.due:
+                report = draft_reports(self._draft_parts(client, username), top)
+                due = self._clock() + timedelta(seconds=DRAFT_VALUES_MAX_AGE)
+            else:
+                report, due = read_again(client, replace(kept.report, top=top)), kept.due
+            found = DraftsRead(report, self._now(), due)
+            self._drafts = found if report.following else None
+            return found
+
+    def _draft_parts(
+        self, client: SleeperClient, username: str
+    ) -> list[tuple[Week, list[LeagueLineup]]]:
+        """The leagues to look for drafts in, with the week their values count from.
+
+        They are this season's, but between seasons, as `sportstools draft` has it: those of
+        the next season once it has a week 1, then a dynasty league not renewed for it, whose
+        values count the seasons to come, with the other leagues of the season that is over
+        while the next one has no week to look at.
+        """
+        now = week_now(client.state(), self._schedules)
+        parts: list[tuple[Week, list[LeagueLineup]]] = []
+        found = None
+        if between(now):
+            user = client.user(username)
+            found = offseason(client, user, now)
+            if found.kept:
+                over = self._after(client, user, [*found.kept, *found.over], found.season)
+                parts.append(over[:2])
+        if found is None or not found.kept or found.ahead:
+            parts.insert(0, self._at_week(client, now, None, None, None)[:2])
+        return parts
 
     def exposure(self, week: int | None = None, *, refresh: bool = False) -> ExposureWeek:
         """What rides on each game across every league, and on the open bets."""
@@ -1321,7 +1386,7 @@ class Engine:
                 found = offseason(client, client.user(username), now)
             kept = _same_league(found.kept, league_id) if found is not None else None
             if found is not None and kept is not None:
-                yield self._after(client, client.user(username), kept, found.season)
+                yield self._after(client, client.user(username), [kept], found.season)
             else:
                 yield self._at_week(client, now, week, league_id, found, renewals=renewals)
 
@@ -1383,12 +1448,12 @@ class Engine:
         )
 
     def _after(
-        self, client: SleeperClient, user: User, league: League, season: int
+        self, client: SleeperClient, user: User, leagues: Sequence[League], season: int
     ) -> tuple[Week, list[LeagueLineup], Weeks]:
-        """What a request needs to look at a league with only the seasons after `season` to
-        count: it has no week to pick."""
+        """What a request needs to look at leagues with only the seasons after `season` to
+        count: they have no week to pick."""
         context = replace(self._context(client, user, season, LAST_WEEK), over=True)
-        return context, fetch_lineups(client, user, [league]), Weeks((), LAST_WEEK)
+        return context, fetch_lineups(client, user, leagues), Weeks((), LAST_WEEK)
 
     def _username(self) -> str:
         """The Sleeper user whose leagues the service reads."""

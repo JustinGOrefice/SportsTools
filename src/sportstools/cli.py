@@ -48,7 +48,7 @@ from sportstools.draft.follow import (
     NOTHING_TO_FOLLOW,
     WATCH_SECONDS,
     changed_drafts,
-    draft_report,
+    draft_reports,
     read_again,
 )
 from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
@@ -1530,17 +1530,7 @@ def show_draft(
 ) -> int:
     """`draft`: each league's drafts that are not over, and with `--watch` each again as picks
     are made, until every draft is over or the watch is stopped."""
-    report = draft_report(parts[0][0], parts[0][1], args.top)
-    for others, teams in parts[1:]:
-        more = draft_report(others, teams, args.top)
-        report = replace(
-            report,
-            leagues=[*report.leagues, *more.leagues],
-            # The leagues of the season that is over count from that season's own statistics.
-            season_notes=[
-                f"For the {report.season} leagues: {note}" for note in report.season_notes
-            ],
-        )
+    report = draft_reports(parts, args.top)
     print(render_draft(report), flush=True)
     if not args.watch:
         return 0

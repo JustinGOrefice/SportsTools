@@ -43,6 +43,7 @@ from sportstools.api.login import COOKIE, SESSION_LENGTH, Login, RefusedError
 from sportstools.api.notifications import Devices
 from sportstools.bets.checks import cannot_save
 from sportstools.bets.models import BetsError
+from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
 from sportstools.odds import OddsError, OddsKeyError, OddsQuotaError
 from sportstools.odds.pa_markets import MarketsListError
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError
@@ -133,6 +134,15 @@ Top = Annotated[
         le=MOST_LISTED,
         description=f"How many of the league's most valuable players to list. {DEFAULT_TOP} if "
         "left out.",
+    ),
+]
+StillThere = Annotated[
+    int,
+    Query(
+        ge=1,
+        le=MOST_LISTED,
+        description="How many of the players still there to list in each draft. "
+        f"{DRAFT_TOP} if left out.",
     ),
 ]
 Year = Annotated[
@@ -650,6 +660,13 @@ def _add_routes(app: FastAPI, engine: Engine, login: Login | None, devices: Devi
         """
         found = engine.alerts(week, refresh=refresh)
         return schemas.alerts_page(found.report, found.weeks)
+
+    @app.get("/api/draft")
+    def draft(top: StillThere = DRAFT_TOP, refresh: Refresh = False) -> schemas.DraftPage:
+        """Every league's drafts that are not over, each read from Sleeper as it stands now:
+        whose pick it is, and the best players still there, as `sportstools draft` shows them."""
+        found = engine.draft(top, refresh=refresh)
+        return schemas.draft_page(found.report, found.read_at)
 
     @app.get("/api/exposure")
     def exposure(week: Week = None, refresh: Refresh = False) -> reports.ExposurePage:

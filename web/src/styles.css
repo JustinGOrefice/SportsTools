@@ -664,7 +664,7 @@ th {
 }
 
 /* A league's player values: the player, then figures only, with who has him last in the
-   ranked list. Narrow gaps and a name that wraps; on a phone, each player becomes a block,
+   league's ranked list. Narrow gaps and a name that wraps; on a phone, each player becomes a block,
    below. */
 .values {
   font-size: 0.9rem;
@@ -695,7 +695,8 @@ th {
   text-align: right;
 }
 
-/* The ranked list has the rank first, the player second and who has him last. */
+/* A ranked list has the rank first and the player second, and the league's has who has him
+   last. The players still there in a draft end with a figure. */
 .values.ranked td:first-child {
   min-width: 0;
 }
@@ -707,14 +708,14 @@ th {
   white-space: normal;
 }
 
-.values.ranked th:last-child,
-.values.ranked td:last-child {
+.values.held th:last-child,
+.values.held td:last-child {
   text-align: left;
 }
 
 /* On a phone the figures do not fit beside the player, a dynasty league's least of all, so
    each player becomes a block with nothing to scroll sideways: the player on a line of his
-   own, with his rank before him and who has him after him in the ranked list, then his
+   own, with his rank before him and who has him after him in a ranked list, then his
    figures three to a line, each after its title. */
 @media (max-width: 40rem) {
   .values,
@@ -765,7 +766,7 @@ th {
   /* The player, his rank and who has him, without their titles. */
   .values td:first-child,
   .values.ranked td:nth-child(2),
-  .values.ranked td:last-child {
+  .values.held td:last-child {
     display: block;
     min-width: 0;
     order: 0;
@@ -775,7 +776,7 @@ th {
 
   .values td:first-child::before,
   .values.ranked td:nth-child(2)::before,
-  .values.ranked td:last-child::before {
+  .values.held td:last-child::before {
     content: none;
   }
 
@@ -794,7 +795,7 @@ th {
     flex-basis: 0;
   }
 
-  .values.ranked td:last-child {
+  .values.held td:last-child {
     color: var(--soft);
     flex: 0 0 auto;
     order: 1;
@@ -807,6 +808,12 @@ th {
 .picks td:last-child,
 .pickups td:last-child {
   min-width: 11rem;
+}
+
+/* A draft on the Draft page: a title over its picks and over the players still there. */
+.draft h3 {
+  font-size: 0.95rem;
+  margin: 0.75rem 0 0;
 }
 
 h4 {

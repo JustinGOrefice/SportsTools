@@ -129,7 +129,8 @@ only documented endpoints and stays far below Sleeper's limit of 1,000 calls a m
 Responses are cached in your user cache directory, outside the repository: rosters, traded
 picks, matchups and playoff brackets for five minutes, transactions for fifteen, leagues and
 drafts for up to an hour, and the player list for a day, as Sleeper asks. `draft` reads
-the drafts it follows afresh each time it runs, and `--watch` every 30 seconds. `--refresh`
+the drafts it follows afresh each time it runs, and `--watch` and the web app's Draft page
+every 30 seconds. `--refresh`
 fetches everything again except the player list. If the player list is due to be fetched
 again and Sleeper cannot give it, a copy up to a week old is used instead, and `start-sit`
 says so. `sportstools refresh` fetches the player list again once the last fetch is a day
@@ -2236,13 +2237,14 @@ uv run sportstools draft --watch         # read each draft again every 30 second
 - **`--watch`** prints a draft again each time a pick is made or traded, or its status
   changes, and stops once every draft it follows is over, or when you press Ctrl+C. A failed
   read is tried again at the next look.
+- **In the web app** the [Draft page](#web-app) shows the same for every league, and reads each
+  draft again as `--watch` does for as long as it is on your screen.
 
 Left out so far:
 
 - Rookies who have yet to play an NFL game have no projection, so they have no value and are
   only counted, not ranked ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)).
   In a dynasty league's rookie draft that leaves most of the board unranked.
-- A page in the web app ([#332](https://github.com/JustinGOrefice/SportsTools/issues/332)).
 - Auction drafts, and any other whose picks go in no set order, which are named and not
   followed.
 - A guess at who will still be there at your next pick: the tool has no figures on where
@@ -3977,6 +3979,17 @@ code the command line runs, so the two cannot disagree:
   or bet, and the bets on no one game. Its notes name a league's Lineup and Matchup tabs
   where the command line names `start-sit` and `matchups`, and the Bets page's forms for
   naming a prop's player, which are there until its game kicks off.
+- **Draft.** What `draft` prints: in each league, every snake or linear draft that is not over,
+  with whose pick it is, your next one, the latest picks, the best players still there and your
+  picks so far, or why none is followed. The card with whose pick it is is marked while you are
+  on the clock. The page reads each draft again every 30 seconds while it is on your screen,
+  and at once when you come back to it, until every draft is over. If a read fails, the drafts
+  stay as they were, with when they were read and what went wrong, and the next read tries
+  again. The values behind the ranking are worked out when the page is first opened and every
+  15 minutes from then, or when you press "Refresh from Sleeper", so a trade of players during
+  a draft may take that long to show. **Show 15 more** lists more of the players still there,
+  as `#/draft?top=30`. Each league's name leads to its Values tab. Between seasons it goes on
+  for a dynasty league's rookie draft, as `draft` does.
 - **League page.** Six tabs. Lineup has the recommended lineup with a confidence for
   each call and the reasons behind it, and the bench with the chance each player outscores
   a starter, or why there are no calls, in `start-sit`'s words. Matchup has what
@@ -4612,6 +4625,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/leagues/{league_id}/trade` | One league's other teams with their players and rookie picks, and what a trade (`?give=` and `?get=`, by Sleeper id or by a pick's `pick_id`, once for each) does for both teams |
 | `/api/leagues/{league_id}/values` | Each player's value in one league (`?top=` for how many of the most valuable, 20 if left out), and your rookie picks' in a dynasty league |
 | `/api/exposure` | What rides on each game, across leagues and open bets |
+| `/api/draft` | Each league's drafts that are not over, read from Sleeper each time (`?top=` for how many of the players still there, 15 if left out), with `again`, the seconds after which to read them again, `null` once none is left to follow |
 | `/api/review` | The lineups you set in one league of a season (`?league=`, the first if left out), against the best and the tool's own |
 | `/api/review/draft` | The picks your teams made in a season's drafts |
 | `/api/review/trades` | What each side of your teams' trades got afterwards |
