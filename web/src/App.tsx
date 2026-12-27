@@ -4,6 +4,7 @@ import { BacktestPage } from "./BacktestPage";
 import { Prose } from "./components";
 import { BetsPage } from "./BetsPage";
 import { Dashboard } from "./Dashboard";
+import { DraftPage } from "./DraftPage";
 import { ExposurePage } from "./ExposurePage";
 import { LeaguePage } from "./LeaguePage";
 import { useLogin } from "./login";
@@ -37,6 +38,8 @@ function Page({ route }: { route: Route }) {
       );
     case "exposure":
       return <ExposurePage week={route.week} />;
+    case "draft":
+      return <DraftPage top={route.top} />;
     case "review":
       return (
         <ReviewPage tab={route.tab} season={route.season} week={route.week} league={route.league} />
@@ -96,6 +99,7 @@ export function App() {
     ["dashboard", "Leagues", links.dashboard(week)],
     ["alerts", "Alerts", links.alerts(week)],
     ["exposure", "Exposure", links.exposure(week)],
+    ["draft", "Draft", links.draft()],
     ["promos", "Promotions", links.promos],
     ["smart-bets", "Smart bets", links.smartBets],
     ["bets", "Bets", links.bets],

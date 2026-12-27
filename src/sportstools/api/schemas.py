@@ -4,13 +4,15 @@ The wording comes from the report modules, so the web app says what the command 
 `web/src/types.ts` mirrors these models for the front end.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from sportstools.api.login import MOST_CHARACTERS
+from sportstools.draft import report as draft_report
+from sportstools.draft.follow import WATCH_SECONDS, Board, DraftReport, LeagueDrafts
 from sportstools.lineup import alerts as lineup_alerts
 from sportstools.lineup import freshness, matchup_report, playoffs_report
 from sportstools.lineup import report as lineup_report
@@ -24,7 +26,9 @@ from sportstools.lineup.survival import SurvivalOutlook
 from sportstools.places import WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import PlayerOutlook
+from sportstools.promos.report import when
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
+from sportstools.sleeper.models import Player
 from sportstools.trades import report as trade_report
 from sportstools.trades.analysis import members
 from sportstools.trades.report import TradeReport
@@ -507,6 +511,57 @@ class ValuesPage(Schema):
     notes: list[str]
 
 
+class DraftOut(Schema):
+    """One draft as it stands, as `sportstools draft` shows it."""
+
+    draft_id: str
+    # Which draft it is, where it stands and how many of its picks are made.
+    status: str
+    # Whose pick it is and when your next one is. Empty once the draft is over.
+    clock: list[str]
+    # Whether the pick being made now is yours.
+    on_the_clock: bool
+    # Your picks so far in order, and the picks made last, the latest first.
+    yours_title: str
+    yours: list[str]
+    latest_title: str
+    latest: list[str]
+    # The best players still there. None once the draft is over, or with nobody valued left.
+    best_title: str
+    best: TableOut | None
+    # That nobody valued is left, and how many rookies have no value.
+    left_out: list[str]
+    # How many players with a value are still there, of whom `best` lists the first.
+    valued: int
+
+
+class LeagueDraftsOut(Schema):
+    """A league's drafts that are not over."""
+
+    league: LeagueOut
+    # Why nothing is followed in the league. None when a draft is, or `unordered` names one.
+    reason: str | None
+    # What the values the players are ranked by cover, as the Values tab says it.
+    lead: list[str]
+    drafts: list[DraftOut]
+    # The drafts whose picks go in no set order, which are not followed.
+    unordered: list[str]
+
+
+class DraftPage(Schema):
+    # How many of the players still there the address asks for, in each draft.
+    top: int
+    # When the drafts were read from Sleeper, in words.
+    read: str
+    # Whether the page goes on reading them, in words, and after how many seconds it is to
+    # read them again: None once no draft is left to follow.
+    following: str
+    again: int | None
+    leagues: list[LeagueDraftsOut]
+    # The command line's notes for the drafts shown.
+    notes: list[str]
+
+
 class AlertOut(Schema):
     slot: str
     # Whether the slot will score nothing as it stands, rather than only perhaps, as with a
@@ -865,6 +920,50 @@ def values_page(report: ValuesReport, weeks: Weeks) -> ValuesPage:
         values=values,
         skipped=team.over,
         notes=[*values_report.notes_for(report, WEB_APP), ATTRIBUTION] if values else [],
+    )
+
+
+def _draft_out(board: Board, league: LeagueDrafts, players: Mapping[str, Player]) -> DraftOut:
+    best = None
+    if league.values is not None and board.available and not board.over:
+        header, rows = draft_report.best_table(board, league.values)
+        best = TableOut(header=header, rows=rows)
+    return DraftOut(
+        draft_id=board.draft.draft_id,
+        status=draft_report.status_line(board),
+        clock=draft_report.clock_lines(board, league),
+        on_the_clock=draft_report.on_the_clock(board),
+        yours_title=draft_report.YOURS_TITLE,
+        yours=draft_report.your_picks(board, league, players),
+        latest_title=draft_report.LATEST_TITLE,
+        latest=draft_report.latest_picks(board, league, players),
+        best_title=draft_report.BEST_TITLE,
+        best=best,
+        left_out=[] if board.over else draft_report.left_out_lines(board),
+        valued=board.valued,
+    )
+
+
+def _league_drafts_out(league: LeagueDrafts, players: Mapping[str, Player]) -> LeagueDraftsOut:
+    return LeagueDraftsOut(
+        league=league_out(league.entry),
+        reason=league.reason,
+        lead=[] if league.values is None else values_report.lead_lines(league.values),
+        drafts=[_draft_out(board, league, players) for board in league.boards],
+        unordered=draft_report.unordered_lines(league.unordered),
+    )
+
+
+def draft_page(report: DraftReport, read_at: datetime) -> DraftPage:
+    """Every league's drafts that are not over, as `sportstools draft` prints them."""
+    notes = draft_report.notes(report, WEB_APP)
+    return DraftPage(
+        top=report.top,
+        read=f"Read from Sleeper at {when(read_at, read_at.tzinfo)}.",
+        following=draft_report.following_line(report),
+        again=int(WATCH_SECONDS) if report.following else None,
+        leagues=[_league_drafts_out(league, report.players) for league in report.leagues],
+        notes=[*notes, ATTRIBUTION] if notes else [],
     )
 
 

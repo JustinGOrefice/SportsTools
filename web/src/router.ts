@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 // this one rides along as "?week=14", after the page: "#/leagues/8001/waivers?week=14".
 // A trade's players ride along by Sleeper id and its rookie picks by their own:
 // "#/leagues/8001/trade?give=101&get=pick-2027-1-5". How many of a league's most valuable
-// players to list rides along as a number: "?top=40".
+// players to list, or of the players still there in a draft, rides along as a number: "?top=40".
 
 export type BetsTab = "log" | "bankroll" | "year";
 
@@ -35,6 +35,7 @@ export type Route =
       top?: number;
     }
   | { page: "exposure"; week?: number }
+  | { page: "draft"; top?: number }
   | { page: "review"; tab: ReviewTab; season?: number; week?: number; league?: string }
   | { page: "promos" }
   | { page: "smart-bets" }
@@ -81,7 +82,8 @@ function playersIn(query: string, side: keyof Picks): string[] {
 // As many of a league's most valuable players as the service lists.
 const MOST_LISTED = 1000;
 
-/** How many of a league's most valuable players an address asks for: a whole number. */
+/** How many of a league's most valuable players, or of the players still there in a draft, an
+ * address asks for: a whole number. */
 function topIn(query: string): number | undefined {
   const text = new URLSearchParams(query).get("top");
   if (text === null || !/^\d{1,4}$/.test(text)) return undefined;
@@ -164,6 +166,9 @@ export function parse(hash: string): Route {
   if (first === "alerts" || first === "exposure") {
     return parts.length === 1 ? { page: first, week } : { page: "unknown" };
   }
+  if (first === "draft") {
+    return parts.length === 1 ? { page: "draft", top: topIn(query) } : { page: "unknown" };
+  }
   if (first === "bets") return bets(parts);
   if (first === "review") return review(parts, query, week);
   return (parts.length === 1 ? PLAIN.get(first) : undefined) ?? { page: "unknown" };
@@ -211,6 +216,9 @@ export const links = {
     return text === "" ? base : `${base}?${text}`;
   },
   exposure: (week?: number) => `#/exposure${withWeek(week)}`,
+  // How many of the players still there to list in each draft rides along, so a reload keeps
+  // the ones shown.
+  draft: (top?: number) => (top === undefined ? "#/draft" : `#/draft?top=${String(top)}`),
   // The latest season, every finished week of it and its first league, when none is given.
   review: (season?: number, week?: number, league?: string) => {
     const query = new URLSearchParams();

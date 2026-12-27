@@ -165,6 +165,11 @@ def available(
     return [Available(found, lineup_points(slots, [*held, found]) - now) for found in left]
 
 
+def valued_left(values: LeagueValues, gone: Collection[str]) -> int:
+    """How many players with a value are not in `gone`, of whom `available` lists the first."""
+    return sum(1 for found in values.values if found.player_id not in gone)
+
+
 def unvalued_rookies(rookies: Iterable[str], values: LeagueValues, gone: Collection[str]) -> int:
     """How many of `rookies`, the players in their first season at a position the league
     starts, are still there and have no value."""

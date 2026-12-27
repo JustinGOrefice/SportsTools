@@ -43,15 +43,22 @@ function errorReport<T>(error: unknown): Report<T> {
  * `act` sends a POST, which is the only way the app spends credits or starts a long run,
  * so nothing here calls it: a page does, when a button is pressed. Its answer takes the
  * report's place. When it fails the report stays, and `actionError` says why.
+ *
+ * `look` is `again` for a page that follows something as it happens: it is over once the answer
+ * is in. `missed` says why the last read of a report on screen failed, until one goes through.
+ * With `keep`, a `reload` that fails leaves the report on screen too, and `missed` says why.
  */
 export function useReport<T>(
   path: string,
   params: Params = NONE,
+  keep = false,
 ): {
   report: Report<T>;
   reloading: boolean;
   reload: () => void;
   again: () => void;
+  look: () => Promise<void>;
+  missed: string | null;
   acting: boolean;
   actionError: string | null;
   act: (to: string) => void;
@@ -61,6 +68,7 @@ export function useReport<T>(
   const [reloading, setReloading] = useState(false);
   const [acting, setActing] = useState(false);
   const [failed, setFailed] = useState<Failed | null>(null);
+  const [miss, setMiss] = useState<Failed | null>(null);
 
   const show = useCallback(
     (report: Report<T>) => {
@@ -91,26 +99,36 @@ export function useReport<T>(
       .then(
         (data) => {
           show({ status: "ready", data });
+          setMiss(null);
         },
         (error: unknown) => {
-          show(errorReport(error));
+          if (keep) setMiss({ path: key, message: failure(error) });
+          else show(errorReport(error));
         },
       )
       .finally(() => {
         setReloading(false);
       });
-  }, [key, show]);
+  }, [key, show, keep]);
+
+  const look = useCallback(
+    () =>
+      get<T>(key).then(
+        (data) => {
+          show({ status: "ready", data });
+          setMiss(null);
+        },
+        (error: unknown) => {
+          // The report on screen is still the newest there is.
+          setMiss({ path: key, message: failure(error) });
+        },
+      ),
+    [key, show],
+  );
 
   const again = useCallback(() => {
-    get<T>(key).then(
-      (data) => {
-        show({ status: "ready", data });
-      },
-      () => {
-        // The report on screen is still the newest there is.
-      },
-    );
-  }, [key, show]);
+    void look();
+  }, [look]);
 
   const act = useCallback(
     (to: string) => {
@@ -135,5 +153,41 @@ export function useReport<T>(
   // A report for another path is the last page's: this one is still loading.
   const report: Report<T> = held?.path === key ? held.report : { status: "loading" };
   const actionError = failed?.path === key ? failed.message : null;
-  return { report, reloading, reload, again, acting, actionError, act };
+  const missed = miss?.path === key ? miss.message : null;
+  return { report, reloading, reload, again, look, missed, acting, actionError, act };
+}
+
+/**
+ * Reads something again every `seconds` while the page is on screen, and at once when the page
+ * comes back to it, as when a phone is unlocked. Each wait starts once the last read is over, so
+ * a slow one is never asked for twice. Null stops it.
+ */
+export function useFollow(seconds: number | null, read: () => Promise<void>): void {
+  useEffect(() => {
+    if (seconds === null) return undefined;
+    let timer: number | undefined;
+    let reading = false;
+    let stopped = false;
+    const wait = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(look, seconds * 1000);
+    };
+    const look = () => {
+      // Out of sight nothing is read: coming back to the page reads at once.
+      if (stopped || reading || document.hidden) return;
+      reading = true;
+      window.clearTimeout(timer);
+      void read().finally(() => {
+        reading = false;
+        if (!stopped) wait();
+      });
+    };
+    wait();
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [seconds, read]);
 }

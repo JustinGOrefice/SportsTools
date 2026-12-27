@@ -23,6 +23,8 @@ class Places:
     start_sit: str
     # Ranks the free agents.
     waivers: str
+    # Lists each player's value in a league.
+    values: str
 
 
 # On the command line, each is a command.
@@ -30,6 +32,7 @@ COMMANDS = Places(
     backtest="`sportstools backtest`",
     start_sit="`sportstools start-sit`",
     waivers="`sportstools waivers`",
+    values="`sportstools values`",
 )
 
 # In the web app, each is a page or a league's tab. The Backtest page runs the backtest with
@@ -39,6 +42,7 @@ WEB_APP = Places(
     backtest="the Backtest page",
     start_sit="the league's Lineup tab",
     waivers="the league's Waivers tab",
+    values="the league's Values tab",
 )
 
 

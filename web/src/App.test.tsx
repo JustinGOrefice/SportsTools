@@ -1314,6 +1314,7 @@ describe("the main links", () => {
       ["Leagues", "#/"],
       ["Alerts", "#/alerts"],
       ["Exposure", "#/exposure"],
+      ["Draft", "#/draft"],
       ["Promotions", "#/promos"],
       ["Smart bets", "#/smart-bets"],
       ["Bets", "#/bets"],

@@ -1265,6 +1265,7 @@ def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:
         "/api/leagues/{league_id}/trade",
         "/api/leagues/{league_id}/values",
         "/api/exposure",
+        "/api/draft",
         "/api/promos",
         "/api/promos/remove",
         "/api/promos/prices",

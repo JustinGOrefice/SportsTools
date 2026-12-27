@@ -10,6 +10,7 @@ from sportstools.draft.board import (
     taken,
     turns,
     unvalued_rookies,
+    valued_left,
 )
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.models import Draft, DraftPick, TradedPick
@@ -173,6 +174,13 @@ def test_rookies_with_no_value_still_there() -> None:
     values = league(value("a", "WR", 9.0))
 
     assert unvalued_rookies({"a", "r1", "r2", "r3"}, values, {"r3"}) == 2
+
+
+def test_how_many_valued_players_are_still_there() -> None:
+    values = league(value("a", "WR", 9.0), value("b", "RB", 4.0), value("c", "TE", 1.0))
+
+    assert valued_left(values, set()) == 3
+    assert valued_left(values, {"b", "r1"}) == 2
 
 
 def test_picks_made_by_a_roster_and_the_latest() -> None:

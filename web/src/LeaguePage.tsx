@@ -772,7 +772,7 @@ function ValuesSection({ values, more }: { values: Values; more: (top: number) =
         </>
       )}
       <h2>{values.best_title}</h2>
-      <DataTable table={values.best} label={values.best_title} className="values ranked" />
+      <DataTable table={values.best} label={values.best_title} className="values ranked held" />
       {left > 0 && (
         <p>
           <a href={more(shown + left)}>Show {left} more</a>
