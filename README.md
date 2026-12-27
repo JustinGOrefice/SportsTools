@@ -22,7 +22,8 @@ chance to win each matchup and each league's title, the player values and trades
 rides on each game, the review of your season, the promotions, the smart bets, the bet log
 and the backtest. It can also send the lineup alerts to your phone before each round of
 kickoffs, and a weekly digest before each week's first game. [ROADMAP.md](ROADMAP.md) has
-the plan, the phases and the legal and compliance rules that all work here follows.
+what's next, the plan, the phases and the legal and compliance rules that all work here
+follows.
 
 This is a personal project. It is not affiliated with Sleeper, FanDuel, DraftKings, the NFL,
 nflverse, CollegeFootballData or CollegeBasketballData, and nothing in it is betting advice.
