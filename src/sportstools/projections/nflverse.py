@@ -773,7 +773,7 @@ def dataset_from_json(data: object) -> Dataset | None:
         return None
 
 
-def _download_errors() -> tuple[type[Exception], ...]:
+def download_errors() -> tuple[type[Exception], ...]:
     """What reading nflverse's data can fail with.
 
     nflreadpy raises ConnectionError for a failed download and ValueError for a file it
@@ -860,7 +860,7 @@ def _load_each_season(
     for season in seasons:
         try:
             frames.append(load([season]))
-        except _download_errors() as error:
+        except download_errors() as error:
             if season == awaited and _none_yet(error):
                 logger.info("nflverse has no %s for %d yet", name, season)
                 continue
@@ -896,7 +896,7 @@ def _load_snap_counts(
         return {}, {}
     try:
         players = nflreadpy.load_players().select(PLAYER_COLUMNS)
-    except _download_errors() as error:
+    except download_errors() as error:
         logger.warning(
             "Could not load nflverse's table of players, so no snap counts are used: %s", error
         )
@@ -994,7 +994,7 @@ def load_dataset(
         stats, awaited = _load_stats(nflreadpy, seasons, first_week=first_week)
         stats = stats.select(STAT_FRAME_COLUMNS)
         ids = nflreadpy.load_ff_playerids().select("gsis_id", "sleeper_id")
-    except _download_errors() as error:
+    except download_errors() as error:
         # The page or command says why in words, where an error of polars' own would
         # have stopped the service with no reason given.
         raise NflverseError(f"Could not load the nflverse data: {error}") from error
@@ -1046,7 +1046,7 @@ def load_schedule(season: int, cache_dir: Path, cache: Cache) -> Schedule:
     update_config(cache_mode="filesystem", cache_dir=cache_dir)
     try:
         rows = nflreadpy.load_schedules([season]).select(SCHEDULE_COLUMNS)
-    except _download_errors() as error:
+    except download_errors() as error:
         older = _kept_schedule(cache, key, SCHEDULE_FALLBACK_MAX_AGE)
         if older is None:
             raise NflverseError(f"Could not load nflverse's schedule: {error}") from error

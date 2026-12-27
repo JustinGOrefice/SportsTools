@@ -926,7 +926,7 @@ def values_page(report: ValuesReport, weeks: Weeks) -> ValuesPage:
 def _draft_out(board: Board, league: LeagueDrafts, players: Mapping[str, Player]) -> DraftOut:
     best = None
     if league.values is not None and board.available and not board.over:
-        header, rows = draft_report.best_table(board, league.values)
+        header, rows = draft_report.best_table(board, league)
         best = TableOut(header=header, rows=rows)
     return DraftOut(
         draft_id=board.draft.draft_id,
@@ -948,7 +948,7 @@ def _league_drafts_out(league: LeagueDrafts, players: Mapping[str, Player]) -> L
     return LeagueDraftsOut(
         league=league_out(league.entry),
         reason=league.reason,
-        lead=[] if league.values is None else values_report.lead_lines(league.values),
+        lead=draft_report.lead(league),
         drafts=[_draft_out(board, league, players) for board in league.boards],
         unordered=draft_report.unordered_lines(league.unordered),
     )

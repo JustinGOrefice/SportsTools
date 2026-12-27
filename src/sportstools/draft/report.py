@@ -7,7 +7,7 @@ belongs outside the repository.
 
 from collections.abc import Collection, Mapping, Sequence
 
-from sportstools.draft.board import Turn, latest, players_by_id
+from sportstools.draft.board import Available, Turn, latest, players_by_id
 from sportstools.draft.follow import (
     ALL_OVER,
     LATEST,
@@ -17,23 +17,30 @@ from sportstools.draft.follow import (
     DraftReport,
     LeagueDrafts,
 )
+from sportstools.draft.preseason import Preseason
 from sportstools.lineup.report import describe
-from sportstools.places import COMMANDS, Places
+from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.models import Draft, DraftPick, Player
 from sportstools.values.report import (
-    ENDED_HOW,
-    ENDED_WIDTHS,
     FIGURE_WIDTHS,
     NAME_WIDTH,
+    REPLACEMENT_NOTE,
+    UNSIGNED,
     cells,
     estimates_note,
     header,
     later_note,
     lead_lines,
+    replacement_line,
+    weights_line,
 )
 from sportstools.values.report import NOTES as VALUES_NOTES
 from sportstools.values.worth import LeagueValues, PlayerValue
+from sportstools.waivers.report import weeks_label
+
+# Sleeper's number for a draft open to every player not on a roster.
+EVERYONE = 0
 
 # The status read as a draft stopped part-way, which docs.sleeper.com does not list.
 PAUSED_DRAFT = "paused"
@@ -42,6 +49,11 @@ PAUSED_DRAFT = "paused"
 ADDS_TITLE = "Adds"
 ADDS_WIDTH = 8
 
+# The width of the name and of each figure after it on a board ranked by the forecast, whose
+# names say more: points and value, then in a dynasty league later value and total.
+FORECAST_NAME_WIDTH = 50
+FORECAST_WIDTHS = (7, 8, 9, 9)
+
 BEST_TITLE = "Best still there"
 
 # The titles of the owner's picks so far, and of the picks made last.
@@ -49,6 +61,11 @@ YOURS_TITLE = "Your picks"
 LATEST_TITLE = "Latest picks"
 
 NOBODY_LEFT = "No valued player is left."
+
+LIMITED = (
+    "Sleeper limits who can be drafted here, such as to rookies. The list is of every player "
+    "not on a roster, so skip those your draft room does not have."
+)
 
 
 def rank_note(places: Places) -> str:
@@ -71,13 +88,73 @@ ADDS_NOTE = (
 NO_GUESS_NOTE = "Nothing here guesses who will still be there at your next pick."
 
 ROOKIES_NOTE = (
-    "A rookie who has yet to play an NFL game has no projection, so he has no value and is "
-    "not ranked. Issue #331 is to value him."
+    "A rookie who has yet to play an NFL game has no projection, so once the season has begun "
+    "he has no value and is not ranked until he plays."
 )
+
+# The same before the season, when only kickers and defenders are without one.
+NO_FORECAST_NOTE = (
+    "The forecast covers quarterbacks, running backs, receivers and tight ends, so a rookie "
+    "kicker or defender has no value and is not ranked."
+)
+
+FORECAST_NOTE = (
+    "The forecast is of this tool's own making. A player who has played goes by his points a "
+    "game over the last three seasons, the latest counting most, with his share of the games, "
+    "his age past 27, whether his team is new, and at QB, RB and TE his place on Sleeper's "
+    "depth chart. A rookie goes by the pick he was taken with in the NFL draft, and the same "
+    "chart. Kickers, defences and individual defenders go by the projections."
+)
+
+# What the check in `scripts/draft_forecast.py` found, on 2014 to 2025.
+SURE_NOTE = (
+    "It was checked on 2014 to 2025, each season forecast from the ones before it. Players said "
+    "to score 8 to 12 points a game were out by 3.5 on average, and rookies taken in the first "
+    "12 picks by 4.3, so read close values as even. It has not been compared with where others "
+    "draft players."
+)
+
+INJURIES_NOTE = (
+    "Each league's own scoring, starting slots and number of teams go in. An injury is shown "
+    "beside a player and is not counted, so look into it yourself. A kicker or a defence past "
+    "those the league starts is listed after everyone else."
+)
+
+UNSIGNED_NOTE = (
+    f"[{UNSIGNED}] marks a player with no NFL team, who is forecast to score little: few such "
+    "players have."
+)
+
+UNKNOWN_PICKS_NOTE = (
+    "[rookie, NFL pick not known] marks a rookie the table of NFL picks does not have yet. He "
+    "counts as one nobody drafted, so if he was drafted he is worth more than he shows."
+)
+
+
+def forecast_later_note(seasons: int) -> str:
+    """How a dynasty league's board counts the seasons after the one drafted for."""
+    counted = "season" if seasons == 1 else f"{seasons} seasons"
+    return (
+        f"In a dynasty league, Later is what a player is expected to add over the replacement "
+        f"player in the {counted} after this one, from what players with his forecast, age and "
+        "position went on to add, rookies and veterans alike. In a given season it can be a third "
+        "too high or too low. Total is the two together, and the players are listed by "
+        "it. This season counts nothing for a player who would not start in it, not less."
+    )
+
 
 UNORDERED_NOTE = (
     "An auction draft, or any other whose picks go in no set order, is named and not followed."
 )
+
+
+def forecast_rank_note(season: int, places: Places) -> str:
+    """What ranks the players still there before a season, and that the values differ."""
+    return (
+        f"Until the {season} season begins, the players still there are ranked by a forecast of "
+        f"it. {capital(places.values)} and the trade analyzer still go by "
+        "last season's games, so they give other figures."
+    )
 
 
 def _label(number: int, teams: int | None) -> str:
@@ -106,13 +183,17 @@ def _picked(
 
 def _kind(board: Board) -> str:
     draft = board.draft
-    kind = "rookie draft" if board.rookie else "draft"
     teams, rounds = draft.settings.teams, draft.settings.rounds
+    # A dynasty league's yearly draft can be open to every player not on a roster.
+    rookies = board.rookie and draft.settings.player_type != EVERYONE
+    kind = "rookie draft" if rookies else "draft"
     shape = [draft.type or "unknown type"]
     if teams:
         shape.append(f"{teams} teams")
     if rounds:
         shape.append(f"{rounds} round{'' if rounds == 1 else 's'}")
+    if board.rookie and not rookies:
+        shape.append("every player not on a roster")
     name = f"The {draft.season} {kind}" if draft.season else f"The {kind}"
     return f"{name} ({', '.join(shape)})"
 
@@ -173,54 +254,88 @@ def clock_lines(board: Board, league: LeagueDrafts) -> list[str]:
     return lines
 
 
-def _figure_line(row: Sequence[str], widths: Sequence[int]) -> str:
+def _figure_line(row: Sequence[str], name_width: int, widths: Sequence[int]) -> str:
     name, *figures = row
     aligned = "".join(f"{figure:>{width}}" for figure, width in zip(figures, widths, strict=False))
-    return f"{name:<{NAME_WIDTH}}{aligned}"
+    return f"{name:<{name_width}}{aligned}"
 
 
-def _widths(values: LeagueValues) -> list[int]:
-    if values.ended is not None:
-        return list(ENDED_WIDTHS)
+def _widths(values: LeagueValues, *, forecast: bool) -> tuple[int, list[int]]:
+    """The width of the name, and of each figure after it."""
+    if forecast:
+        shown = 4 if values.counts_later else 2
+        return FORECAST_NAME_WIDTH, [*FORECAST_WIDTHS[:shown], ADDS_WIDTH]
     shown = 6 if values.counts_later else 3
-    return [*FIGURE_WIDTHS[:shown], ADDS_WIDTH]
+    return NAME_WIDTH, [*FIGURE_WIDTHS[:shown], ADDS_WIDTH]
+
+
+def _forecast_name(found: PlayerValue, preseason: Preseason) -> str:
+    """A player on a board ranked by the forecast: a rookie is marked with his NFL pick, which
+    his value rests on, and a player with no NFL team as that."""
+    name = describe(found.outlook)
+    if found.player_id in preseason.unknown:
+        return f"{name} [rookie, NFL pick not known]"
+    if found.player_id in preseason.rookies:
+        pick = preseason.rookies[found.player_id]
+        return f"{name} [rookie, {'undrafted' if pick is None else f'NFL pick {pick}'}]"
+    return f"{name} [{UNSIGNED}]" if found.outlook.unsigned else name
+
+
+def _forecast_cells(found: Available, values: LeagueValues, preseason: Preseason) -> list[str]:
+    value = found.value
+    row = [_forecast_name(value, preseason), f"{value.points:.1f}", f"{value.value:+.1f}"]
+    if values.counts_later:
+        row += ["-" if value.later is None else f"{value.later:+.1f}", f"{value.total:+.1f}"]
+    return row
 
 
 def best_table(
-    board: Board, values: LeagueValues, player_title: str = "Player"
+    board: Board, league: LeagueDrafts, player_title: str = "Player"
 ) -> tuple[list[str], list[list[str]]]:
     """The best players still there as a table: its header, with `player_title` over the
     players, and a row for each with his rank, his figures and what he adds."""
-    adds = [] if values.ended is not None else [ADDS_TITLE]
+    values, preseason = league.values, league.preseason
+    if values is None:
+        return [], []
+    titles = header(player_title, values)
+    if preseason is not None:
+        titles = [player_title, "Points", "Value"]
+        titles += ["Later", "Total"] if values.counts_later else []
     rows = [
         [
             str(rank),
-            *cells(found.value, values),
-            *([] if found.gain is None else [f"{found.gain:+.1f}"]),
+            *(
+                cells(found.value, values)
+                if preseason is None
+                else _forecast_cells(found, values, preseason)
+            ),
+            f"{found.gain:+.1f}",
         ]
         for rank, found in enumerate(board.available, start=1)
     ]
-    return ["", *header(player_title, values), *adds], rows
+    return ["", *titles, ADDS_TITLE], rows
 
 
 def left_out_lines(board: Board) -> list[str]:
-    """What goes under the best players still there: that there are none, and how many rookies
-    have no value."""
+    """What goes under the best players still there: that there are none, how many rookies have
+    no value, and that some of the players listed cannot be drafted here."""
     lines = [] if board.available else [NOBODY_LEFT]
     if board.unvalued:
         count = board.unvalued
         lines.append(
             f"Not ranked: {count} rookie{'' if count == 1 else 's'} who "
-            f"{'has' if count == 1 else 'have'} yet to play, with no value until #331."
+            f"{'has' if count == 1 else 'have'} yet to play, with no value."
         )
+    if board.draft.settings.player_type not in (None, EVERYONE):
+        lines.append(LIMITED)
     return lines
 
 
-def _best_lines(board: Board, values: LeagueValues) -> list[str]:
-    widths = _widths(values)
-    (_, *titles), rows = best_table(board, values, BEST_TITLE)
-    lines = [f"{'':6}{_figure_line(titles, widths)}"]
-    lines += [f"  {rank:>2}. {_figure_line(row, widths)}" for rank, *row in rows]
+def _best_lines(board: Board, league: LeagueDrafts, values: LeagueValues) -> list[str]:
+    name_width, widths = _widths(values, forecast=league.preseason is not None)
+    (_, *titles), rows = best_table(board, league, BEST_TITLE)
+    lines = [f"{'':6}{_figure_line(titles, name_width, widths)}"]
+    lines += [f"  {rank:>2}. {_figure_line(row, name_width, widths)}" for rank, *row in rows]
     return [*lines, *(f"{'':6}{line}" for line in left_out_lines(board))]
 
 
@@ -256,7 +371,7 @@ def _board_text(board: Board, league: LeagueDrafts, players: Mapping[str, Player
         if made:
             lines.append(f"{title}: {'; '.join(made)}.")
     found = [f"  {line}" for line in lines]
-    return found if board.over else [*found, "", *_best_lines(board, values)]
+    return found if board.over else [*found, "", *_best_lines(board, league, values)]
 
 
 def _title(league: LeagueDrafts) -> str:
@@ -275,13 +390,35 @@ def unordered_lines(drafts: Sequence[Draft]) -> list[str]:
     return found
 
 
+def lead(league: LeagueDrafts) -> list[str]:
+    """What a league's players are ranked by, over its drafts: the weeks and seasons counted,
+    and the replacement player at each position."""
+    values, preseason = league.values, league.preseason
+    if values is None:
+        return []
+    if preseason is None:
+        return lead_lines(values)
+    covers = f"Forecast for {preseason.season}, {weeks_label(values.weeks)}"
+    if values.later_cap:
+        seasons = values.later_cap
+        covers += f", and the {'season' if seasons == 1 else f'{seasons} seasons'} after it"
+    lines = [f"{covers}, with {values.teams} teams.", replacement_line(values)]
+    if not preseason.scheduled:
+        lines.append(
+            f"The {preseason.season} schedule is not out, so one of the weeks is taken off every "
+            "player for his team's bye."
+        )
+    weighted = weights_line(values)
+    return [*lines, weighted] if weighted else lines
+
+
 def league_text(league: LeagueDrafts, players: Mapping[str, Player]) -> str:
     """One league's drafts, as the terminal shows them."""
     lines = [_title(league)]
     if league.reason is not None:
         return "\n".join([*lines, f"  {league.reason}"])
     if league.values is not None and league.boards:
-        lines += [f"  {line}" for line in lead_lines(league.values)]
+        lines += [f"  {line}" for line in lead(league)]
     for board in league.boards:
         lines += ["", *_board_text(board, league, players)]
     lines += [f"  {line}" for line in unordered_lines(league.unordered)]
@@ -298,25 +435,61 @@ def following_line(report: DraftReport) -> str:
     return ALL_OVER if any(league.boards for league in report.leagues) else NOTHING_TO_FOLLOW
 
 
+def _forecast_notes(leagues: Sequence[LeagueDrafts], places: Places) -> list[str]:
+    """The notes for the leagues whose boards are ranked by the forecast."""
+    shown = [(league.values, league.preseason) for league in leagues]
+    found = [
+        forecast_rank_note(season, places)
+        for season in sorted({one.season for _, one in shown if one is not None})
+    ]
+    if not found:
+        return []
+    found += [FORECAST_NOTE, SURE_NOTE, REPLACEMENT_NOTE, INJURIES_NOTE]
+    caps = {values.later_cap for values, _ in shown if values is not None and values.later_cap}
+    found += [forecast_later_note(cap) for cap in sorted(cap for cap in caps if cap is not None)]
+    listed = [
+        (one, value.value)
+        for league in leagues
+        if (one := league.preseason) is not None
+        for board in league.boards
+        for value in board.available
+    ]
+    if any(value.outlook.unsigned for _, value in listed):
+        found.append(UNSIGNED_NOTE)
+    if any(value.player_id in one.unknown for one, value in listed):
+        found.append(UNKNOWN_PICKS_NOTE)
+    if any(board.unvalued for league in leagues for board in league.boards):
+        found.append(NO_FORECAST_NOTE)
+    return found
+
+
+def _value_notes(leagues: Sequence[LeagueDrafts], places: Places) -> list[str]:
+    """The notes for the leagues whose boards are ranked by their own values."""
+    shown = [league.values for league in leagues if league.values is not None]
+    if not shown:
+        return []
+    found = [rank_note(places), *VALUES_NOTES[:2]]
+    caps = {values.later_cap for values in shown if values.counts_later}
+    found += [later_note(cap) for cap in sorted(caps, key=lambda cap: (cap is not None, cap))]
+    if any(board.unvalued for league in leagues for board in league.boards):
+        found.append(ROOKIES_NOTE)
+    return found
+
+
 def notes(report: DraftReport, places: Places = COMMANDS) -> list[str]:
     """The notes the boards shown need, with the other tools named as `places` names them."""
-    shown = [league.values for league in report.leagues if league.boards and league.values]
+    shown = [league for league in report.leagues if league.boards and league.values]
+    unordered = any(league.unordered for league in report.leagues)
     if not shown:
-        return [UNORDERED_NOTE] if any(league.unordered for league in report.leagues) else []
-    found = [rank_note(places)]
-    playing = [values for values in shown if values.ended is None]
-    if playing:
-        found += [*VALUES_NOTES[:2], ADDS_NOTE]
-    caps = {values.later_cap for values in playing if values.counts_later}
-    found += [later_note(cap) for cap in sorted(caps, key=lambda cap: (cap is not None, cap))]
-    if len(playing) < len(shown):
-        found.append(ENDED_HOW)
-    found.append(NO_GUESS_NOTE)
-    if any(board.unvalued for league in report.leagues for board in league.boards):
-        found.append(ROOKIES_NOTE)
-    if any(league.unordered for league in report.leagues):
+        return [UNORDERED_NOTE] if unordered else []
+    forecast = [league for league in shown if league.preseason is not None]
+    own = [league for league in shown if league.preseason is None]
+    found = [*_forecast_notes(forecast, places), *_value_notes(own, places)]
+    found += [ADDS_NOTE, NO_GUESS_NOTE]
+    if unordered:
         found.append(UNORDERED_NOTE)
-    return [*found, estimates_note(places), *report.season_notes]
+    # The forecast has said how sure it is, and does not wait for the season's statistics.
+    return [*found, estimates_note(places), *report.season_notes] if own else found
 
 
 def render_text(report: DraftReport) -> str:

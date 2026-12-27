@@ -5,9 +5,10 @@ to its last; in a snake draft the even rounds go back the other way. Each pick b
 roster of its column, as the draft's `slot_to_roster_id` says, and goes to another roster when
 the draft's traded picks say so.
 
-The players still there are ranked by the league's own values (`values/worth.py`), the same
-figures `sportstools values` shows, so they rest on what the projections rest on at the time:
-before a season, last season's games. Each is also given what he adds to the owner's lineup:
+The players still there are ranked by their values in the league: before its season begins by
+those of `preseason.py`, which has a forecast of its own, and after that by the league's own
+(`values/worth.py`), which `sportstools values` shows. Each is also given what he adds to the
+owner's lineup:
 the points over a replacement player that his best lineup gains with him, over the weeks the
 values count, from the players the owner has already. A slot nobody of his can fill counts as
 taken by a replacement player, so the first player at a position adds his whole value, and one
@@ -121,8 +122,8 @@ class Available:
 
     value: PlayerValue
     # The points over a replacement player his best lineup gains with him, over the weeks the
-    # values count. None when no week of the season is left to count.
-    gain: float | None
+    # values count.
+    gain: float
 
 
 def _slots(slots: Sequence[str]) -> list[frozenset[str]]:
@@ -158,8 +159,6 @@ def available(
     """The `top` most valuable players not in `gone`, best first, each with what he adds to
     a lineup of `yours`, the players the owner has already."""
     left = [found for found in values.values if found.player_id not in gone][:top]
-    if values.ended is not None:
-        return [Available(found, None) for found in left]
     held = [found for found in values.values if found.player_id in yours]
     now = lineup_points(slots, held)
     return [Available(found, lineup_points(slots, [*held, found]) - now) for found in left]

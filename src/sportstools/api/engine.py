@@ -88,6 +88,7 @@ from sportstools.odds.metered import MeteredSource, Spent
 from sportstools.odds.pa_markets import PaMarkets, load_pa_markets
 from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
 from sportstools.places import WEB_APP
+from sportstools.projections.history import PastSeasons, load_past_seasons
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import (
     DUE_MAX_AGE,
@@ -497,6 +498,7 @@ class Engine:
         prices: Cache | None = None,
         odds: OddsFactory | None = None,
         pushes: PushLoader | None = None,
+        past: Callable[[int], PastSeasons] | None = None,
     ) -> None:
         """Every argument but `settings` is for tests, which read no outside service."""
         self.settings = settings
@@ -504,6 +506,7 @@ class Engine:
         self._datasets = datasets or self._load_dataset
         self._schedules = schedules or self._load_schedule
         self._pushes = pushes or self._load_pushes
+        self._past = past or self._load_past
         self._clock = clock
         # Where the odds provider's answers are kept: the cache the command line shares.
         self._prices: Cache = prices if prices is not None else FileCache(settings.cache_dir)
@@ -1445,6 +1448,7 @@ class Engine:
             week,
             self._clock(),
             self.settings.status_max_age,
+            history=self._past,
         )
 
     def _after(
@@ -1509,6 +1513,10 @@ class Engine:
             FileCache(cache_dir),
             clock=lambda: self._clock().timestamp(),
         )
+
+    def _load_past(self, season: int) -> PastSeasons:
+        cache_dir = self.settings.cache_dir
+        return load_past_seasons(season, cache_dir / "nflverse", FileCache(cache_dir))
 
     def _load_schedule(self, season: int) -> Schedule:
         cache_dir = self.settings.cache_dir

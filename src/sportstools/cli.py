@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from pathlib import Path
 from typing import TextIO
 
@@ -67,6 +68,7 @@ from sportstools.odds.models import FEATURED_MARKETS, SPORT_WIDE_MARKETS, ListsC
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL, KeepsPrices
 from sportstools.places import COMMANDS
+from sportstools.projections.history import PastSeasons, load_past_seasons
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import (
     ATTRIBUTION,
@@ -790,7 +792,14 @@ def week_context(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on
         later_cap=getattr(args, "seasons", None),
         over=over,
         ahead=chosen.ahead,
+        history=past_reader(settings),
     )
+
+
+def past_reader(settings: Settings) -> Callable[[int], PastSeasons]:
+    """Reads the seasons before one, for a draft held before it, once for every league."""
+    folder = settings.cache_dir
+    return cache(lambda season: load_past_seasons(season, folder / "nflverse", FileCache(folder)))
 
 
 def week_heading(state: NflState, schedule: ReadSchedule) -> str:
