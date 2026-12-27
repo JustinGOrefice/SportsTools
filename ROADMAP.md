@@ -1444,8 +1444,9 @@ rather than with Tailscale:
   defaults), on the owner's computer only.
 - A `deploy` job in CI builds the image, checks the compose file, and runs the image behind
   `caddy:2` with the real site: no certificate and a stranger's are refused, the owner's
-  gets the app, the bets wait for the password, and the health check passes. It is not a
-  required check, which is the owner's to change.
+  gets the app, the bets wait for the password, and the health check passes. It deploys
+  nothing. Since 2026-12-27 it is named `Deploy test` and is a required check, as the owner
+  chose.
 
 Tried on the owner's computer before CI: Caddy 2.11.9 with the site in front of the
 service, where no certificate and another CA's were refused in the handshake and the

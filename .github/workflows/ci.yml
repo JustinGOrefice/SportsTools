@@ -13,9 +13,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# The job names below, all but the deploy job's, are required checks in
-# .github/rulesets/protect-main.json. Rename a job there too, or pull requests will wait
-# forever for the old name.
+# The job names below are required checks in .github/rulesets/protect-main.json. Rename a
+# job there too, or pull requests will wait forever for the old name.
 jobs:
   quality:
     name: Lint, types, tests
@@ -136,9 +135,9 @@ jobs:
 
   # The image, the compose file and the Caddy site that README.md, Hosting, deploys to the
   # server, run the way the server runs them: behind Caddy, which lets in only a device with
-  # one of the owner's client certificates.
+  # one of the owner's client certificates. Only a test: it deploys nothing.
   deploy:
-    name: Deploy (image, compose file, Caddy with client certificates)
+    name: Deploy test
     runs-on: ubuntu-latest
     env:
       # Made up for this check alone.
