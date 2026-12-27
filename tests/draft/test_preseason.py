@@ -408,18 +408,29 @@ def test_a_place_on_the_depth_chart_counts_at_the_player_s_own_position() -> Non
     assert values["first"].rate == pytest.approx(values["second"].rate)
 
 
-def test_a_star_the_chart_moves_back_while_hurt_is_forecast_as_if_he_were_not() -> None:
-    totals = {"star": THREE_SEASONS, "backup": [rushing(300)]}
-    backup = charted("backup", 1)
+@pytest.mark.parametrize(("yards", "by_the_place"), [(1700, False), (3000, True)])
+def test_a_star_the_chart_moves_back_while_hurt_neither_loses_nor_gains_by_it(
+    yards: int, by_the_place: bool
+) -> None:
+    seasons = [rushing(yards, season) for season in (2026, 2025, 2024)]
+    totals = {"star": seasons, "backup": [rushing(300)]}
 
-    hurt, _ = board(context([charted("star", 2, injury_status="Out"), backup], totals), league())
-    benched, _ = board(context([charted("star", 2), backup], totals), league())
-    unlisted, _ = board(context([STAR, player("backup", "RB")], totals), league())
+    def rates(*players: Player) -> dict[str, float]:
+        values, _ = board(context(players, totals), league())
+        return {key: value.rate for key, value in values.items()}
 
-    assert {key: value.rate for key, value in hurt.items()} == {
-        key: pytest.approx(value.rate) for key, value in unlisted.items()
-    }
-    assert benched["star"].rate < hurt["star"].rate
+    hurt = rates(charted("star", 2, injury_status="Out"), charted("backup", 1))
+    benched = rates(charted("star", 2), charted("backup", 1))
+    first = rates(charted("star", 1), charted("backup", 2))
+    unlisted = rates(STAR, player("backup", "RB"))
+
+    # The backup does not win the job, and the star does not lose it.
+    assert hurt["backup"] == pytest.approx(unlisted["backup"])
+    assert benched["star"] < hurt["star"]
+    # The better a player is, the less his place says and the more the figure without it is too
+    # high, so he goes by the lower of the two.
+    assert hurt["star"] == pytest.approx(min(first["star"], unlisted["star"]))
+    assert (first["star"] < unlisted["star"]) == by_the_place
 
 
 def test_a_kicker_keeps_a_quarter_of_his_difference_and_a_spare_one_goes_last() -> None:
@@ -521,6 +532,32 @@ def test_a_dynasty_board_is_in_the_order_of_the_total() -> None:
     assert values["old"].value > values["young"].value > 0
     assert values["young"].total > values["old"].total
     assert list(values)[:2] == ["young", "old"]
+
+
+def test_defenders_nobody_would_start_are_not_after_everyone_with_a_point_to_add() -> None:
+    found = league("RB", "LB", "DEF", dynasty=True)
+    others = [
+        *(projected(key, "LB", rate) for key, rate in (("a", 8.0), ("b", 9.0), ("starter", 12.0))),
+        # The one just short of a starting place comes last by name.
+        projected("z", "LB", 10.0),
+        *(projected(key, "DEF", rate) for key, rate in (("d1", 9.0), ("d2", 5.0), ("d3", 6.0))),
+    ]
+    second = player("second", "RB")
+    spare = [player(f"spare-{number}", "RB") for number in range(3)]
+    totals = TOTALS | {"second": THREE_SEASONS} | {one.player_id: [rushing(20)] for one in spare}
+
+    result, _ = preseason_values(
+        context([STAR, second, *spare], totals), found, own_values(found, *others)
+    )
+
+    totalled = {one.player_id: one.total for one in result.values}
+    assert all(0 < totalled[one.player_id] < 5 for one in spare)
+    assert totalled["a"] == totalled["b"] == totalled["z"] == 0
+    order = list(totalled)
+    # Each defender by his points, before the backs with next to nothing to add. The defences
+    # nobody would start are last, by their points too.
+    assert [one for one in order if one in {"z", "b", "a"}] == ["z", "b", "a"]
+    assert order[-5:] == ["spare-0", "spare-1", "spare-2", "d3", "d2"]
 
 
 @pytest.mark.parametrize(("cap", "counted"), [(None, SEASONS_AHEAD), (2, 2), (9, SEASONS_AHEAD)])

@@ -35,8 +35,11 @@ What they cannot say:
 - A player's college statistics, his age when drafted, his tests at the combine and the other
   players at his position on his team were tried for rookies, and made no forecast better.
 - What a player adds in later seasons leans high. In the drafts of 2014 to 2020 the quarterbacks
-  with the most were said to add 35% to 50% more than they did, with one slot or two, and the
-  running backs and receivers 5% to 20% more.
+  with the most were said to add 35% to 50% more than they did, with one slot or two, the running
+  backs and receivers 5% to 20% more, and the few tight ends up to 40% more. Of the rookies taken
+  in the first 12 picks the nine receivers were said to add at least 60% more than they did, and
+  the quarterbacks and running backs less than they did. A slope of their own for rookies was
+  tried, and made no startup clearly better.
 - A player with no place on his team's chart is forecast by a fit on everyone, listed or not. From
   2014 on such players scored 0.8 points a game where 2.1 was said.
 - It has not been compared with where players are drafted by others.
@@ -67,7 +70,7 @@ ROOKIE_GAMES = 4.0
 UNDRAFTED = 262
 
 # Added to an NFL pick before its square root is taken, which makes the first few picks more
-# alike. Without it a running back taken third was forecast at 18.5 points a game, where those
+# alike. Without it a running back taken third was forecast at 18.2 points a game, where those
 # taken in the first five have averaged 12, and the later rounds were forecast worse too.
 PICK_SHIFT = 32
 
@@ -87,8 +90,9 @@ LEVEL_FLOOR = 0.3
 PLAY_FLOOR = 0.15
 
 # The number of starters the rows for the later seasons are centred on, and the most at each
-# position that they are fitted on. They go on past it, which came nearer to what players did
-# than stopping there, but the best rookies are then said to add far too much.
+# position that they are fitted on. They go on past it. For 40 quarterbacks that came nearer to
+# what players did than stopping there, and at the other positions it came a little less near, with
+# the points a pick of a startup about level.
 USUAL_STARTERS = 20
 MOST_STARTERS = {"QB": 32, "RB": 48, "WR": 60, "TE": 24}
 
@@ -274,37 +278,52 @@ class Listed:
     hurt: bool = False
 
 
-def _set_for_an_injury(group: Sequence[Listed]) -> bool:
-    """Whether a chart lists a hurt player behind one forecast to score less than him."""
-    return any(
-        one.hurt and other.order < one.order and other.points < one.points
-        for one in group
-        for other in group
-    )
+def _is_behind(hurt: Listed, one: Listed) -> bool:
+    """Whether a chart lists a hurt player behind one forecast to score less than him, as it
+    does once it has moved him to the back."""
+    return hurt.hurt and one.order < hurt.order and one.points < hurt.points
+
+
+def _charts[Key: Hashable](listed: Mapping[Key, Listed]) -> list[list[tuple[Key, Listed]]]:
+    """Each team's chart at each position a place is used at, in its order.
+
+    A chart can list two players first, one for each formation, so players who share a place
+    are put in the order of their forecasts."""
+    charts: defaultdict[tuple[str, str], list[tuple[Key, Listed]]] = defaultdict(list)
+    for key, one in listed.items():
+        if one.position in CHARTED:
+            charts[(one.team, one.position)].append((key, one))
+    return [
+        sorted(chart, key=lambda item: (item[1].order, -item[1].points))
+        for chart in charts.values()
+    ]
 
 
 def places[Key: Hashable](listed: Mapping[Key, Listed]) -> dict[Key, int]:
     """Each player's place on his team's depth chart, one player to a place.
 
-    A chart can list two players first, one for each formation, so players who share a place
-    are put in the order of their forecasts. Only the positions a place is used at are given
-    one.
-
     Sleeper puts a player who is ruled out at the back of his team's chart, where he would read
-    as having lost his job and his backup as having won it. So a team's chart at a position is
-    left out for everyone there when it is set for an injury.
+    as having lost his job and his backup as having won it. So the first player listed ahead of
+    a hurt one forecast to score more is given no place, and nor is anyone after him. Those in
+    front of them all keep theirs.
     """
-    groups: defaultdict[tuple[str, str], list[Key]] = defaultdict(list)
-    for key, found in listed.items():
-        if found.position in CHARTED:
-            groups[(found.team, found.position)].append(key)
+    placed: dict[Key, int] = {}
+    for chart in _charts(listed):
+        for number, (key, one) in enumerate(chart, start=1):
+            if any(_is_behind(other, one) for _, other in chart):
+                break
+            placed[key] = number
+    return placed
+
+
+def places_if_fit[Key: Hashable](listed: Mapping[Key, Listed]) -> dict[Key, int]:
+    """The place each hurt player his team's chart has moved back would have on it by the
+    forecasts: one after those forecast to score more than him."""
     return {
-        key: number
-        for keys in groups.values()
-        if not _set_for_an_injury([listed[key] for key in keys])
-        for number, key in enumerate(
-            sorted(keys, key=lambda key: (listed[key].order, -listed[key].points)), start=1
-        )
+        key: 1 + sum(other.points > one.points for _, other in chart)
+        for chart in _charts(listed)
+        for key, one in chart
+        if any(_is_behind(one, other) for _, other in chart)
     }
 
 

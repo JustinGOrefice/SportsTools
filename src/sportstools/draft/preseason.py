@@ -43,6 +43,7 @@ from sportstools.draft.forecast import (
     Listed,
     PlayedSeason,
     places,
+    places_if_fit,
 )
 from sportstools.draft.forecast import POSITIONS as FORECAST
 from sportstools.lineup.playoffs import last_week
@@ -69,6 +70,10 @@ ONE_ONLY = (KICKER, TEAM_DEFENCE)
 
 # The share of a kicker's difference from the average kicker that lasts to the next season.
 KICKER_KEEPS = 0.25
+
+# A player who adds less than this many points in all, this season and the later ones counted, is
+# worth next to nothing, and his total says nothing of him beside another such player.
+LITTLE = 5.0
 
 # How many points at half a point a catch at his position's rate are mixed into what the
 # league's scoring made of a player's own statistics.
@@ -200,7 +205,11 @@ def _candidate(
 def _with_places(
     found: Mapping[str, Candidate], players: Mapping[str, Player]
 ) -> dict[str, Candidate]:
-    """The candidates with their places on Sleeper's depth charts."""
+    """The candidates with their places on Sleeper's depth charts.
+
+    A hurt player his team's chart has moved back is given the place he would have if he were
+    fit, or none where that says less. Without a place the best players are forecast higher than
+    with the first one, and too high, so a star would gain by being hurt."""
     listed = {}
     for player_id, candidate in found.items():
         player = players[player_id]
@@ -219,7 +228,12 @@ def _with_places(
                 points,
                 hurt=player.injury_status is not None,
             )
-    placed = places(listed)
+    placed, if_fit = places(listed), places_if_fit(listed)
+    for player_id, place in if_fit.items():
+        candidate = found[player_id]
+        fit = FITTED[candidate.position]
+        if fit.points(replace(candidate, place=place)) < fit.points(candidate):
+            placed[player_id] = place
     return {
         player_id: replace(candidate, place=placed.get(player_id))
         for player_id, candidate in found.items()
@@ -332,10 +346,21 @@ def _outlook(player: Player) -> PlayerOutlook:
     )
 
 
-def _board_order(found: PlayerValue) -> tuple[bool, float, str, str]:
-    """The most valuable first, with the kickers and defences nobody would start last."""
-    spare = found.outlook.position in ONE_ONLY and found.value <= 0
-    return spare, -found.total, found.outlook.name, found.player_id
+def _board_order(
+    found: PlayerValue, levels: Mapping[str, Replacement]
+) -> tuple[bool, float, float, str, str]:
+    """The most valuable first, then those worth next to nothing by how near they come this
+    season to the replacement player at their position. The kickers and defences nobody would
+    start are last.
+
+    In a dynasty league a defender a little worse than the replacement player adds nothing at
+    all, and hundreds of players at the other positions add a point or two in later seasons, so
+    by the total alone he would come after every one of them."""
+    position = str(found.outlook.position)
+    over = found.points - levels[position].points
+    spare = position in ONE_ONLY and over <= 0
+    total = found.total if found.total >= LITTLE else 0.0
+    return spare, -total, -over, found.outlook.name, found.player_id
 
 
 def _levels(
@@ -396,7 +421,7 @@ def preseason_values(
     board = LeagueValues(
         tuple(calendar.weeks),
         values.teams,
-        tuple(sorted(found, key=_board_order)),
+        tuple(sorted(found, key=lambda one: _board_order(one, levels))),
         levels,
         counts_later=ahead > 0,
         later_cap=ahead or None,

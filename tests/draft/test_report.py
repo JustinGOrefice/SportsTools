@@ -100,7 +100,7 @@ def test_a_dynasty_league_past_the_sizes_the_later_seasons_were_fitted_on_is_tol
 
     assert said == (
         "This league starts 45 at QB and 117 at WR, more than the forecast of later seasons was "
-        "made for, so do not rely on Later there: the best rookies' is most likely far too high."
+        "made for, so do not rely on Later there."
     )
     # A redraft league counts no later season, and one of a usual size is within the fit.
     for usual in (drafts(starters=starters), drafts(starters={"QB": 32, "RB": 48}, later_cap=5)):

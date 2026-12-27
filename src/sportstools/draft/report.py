@@ -19,7 +19,7 @@ from sportstools.draft.follow import (
 )
 from sportstools.draft.forecast import MOST_STARTERS
 from sportstools.draft.forecast import POSITIONS as FORECAST
-from sportstools.draft.preseason import Preseason
+from sportstools.draft.preseason import LITTLE, Preseason
 from sportstools.lineup.report import describe
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.nflverse import ATTRIBUTION
@@ -119,10 +119,10 @@ SURE_NOTE = (
 
 INJURIES_NOTE = (
     "Each league's own scoring, starting slots and number of teams go in. An injury is shown "
-    "beside a player and nothing is taken off for it, so look into it yourself. Where a hurt "
-    "player is listed behind one forecast to score less, his team's depth chart at the position "
-    "is not used. A kicker or a defence past those the league starts is listed after everyone "
-    "else."
+    "beside a player and nothing is taken off for it, so look into it yourself. Sleeper moves a "
+    "hurt player to the back of his team's depth chart. He is forecast as if it had not, and the "
+    "players it put in front of him go by their own figures and not by the chart. A kicker or a "
+    "defence past those the league starts is listed after everyone else."
 )
 
 UNSIGNED_NOTE = (
@@ -144,10 +144,12 @@ def forecast_later_note(seasons: int) -> str:
         f"In a dynasty league, Later is what a player is expected to add over the replacement "
         f"player in the {counted} after this one, from what players with his forecast, age and "
         "position went on to add, rookies and veterans alike. In the drafts of 2014 to 2020 it "
-        "ran too high for the players it put highest: by about 40% for quarterbacks, and by 5% "
-        "to 20% for running backs and receivers. Total is the two together, and the players are "
-        "listed by it. This season counts nothing for a player who would not start in it, not "
-        "less."
+        "ran too high for the players it put highest: by about 40% for quarterbacks, by 5% to "
+        "20% for running backs and receivers, and by up to 40% for the few tight ends. Receivers "
+        "taken in the first 12 NFL picks were said to add at least 60% more than they did. Total "
+        "is the two together, and the players are listed by it, but for those under "
+        f"{LITTLE:.0f} points, who are listed by this season's points over the replacement "
+        "player. This season counts nothing for a player who would not start in it, not less."
     )
 
 
@@ -428,7 +430,7 @@ def lead(league: LeagueDrafts) -> list[str]:
     if beyond:
         lines.append(
             f"This league starts {beyond}, more than the forecast of later seasons was made for, "
-            "so do not rely on Later there: the best rookies' is most likely far too high."
+            "so do not rely on Later there."
         )
     weighted = weights_line(values)
     return [*lines, weighted] if weighted else lines

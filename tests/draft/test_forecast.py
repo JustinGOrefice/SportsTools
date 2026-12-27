@@ -22,6 +22,7 @@ from sportstools.draft.forecast import (
     new_terms,
     pick_terms,
     places,
+    places_if_fit,
     played_terms,
 )
 
@@ -189,19 +190,37 @@ def test_each_player_gets_a_place_of_his_own_on_his_team_s_chart() -> None:
     assert found == {"starter": 1, "second": 2, "third": 3, "elsewhere": 1}
 
 
-def test_a_chart_set_for_an_injury_gives_nobody_a_place() -> None:
+def test_a_reserve_who_is_hurt_leaves_those_in_front_their_places() -> None:
+    chart = {
+        "starter": listed(1, 14.0),
+        "second": listed(2, 5.0),
+        # The fifth is hurt and better than the third, who may be listed there for that alone.
+        "third": listed(3, 2.0),
+        "fourth": listed(4, 4.0),
+        "hurt": listed(5, 3.0, hurt=True),
+        "elsewhere": listed(1, 1.0, team="GB"),
+    }
+
+    assert places(chart) == {"starter": 1, "second": 2, "elsewhere": 1}
+    # He would be fourth, behind the starter, the second and the fourth.
+    assert places_if_fit(chart) == {"hurt": 4}
+
+
+def test_a_star_moved_to_the_back_while_hurt_leaves_nobody_a_place() -> None:
     star = listed(5, 16.0, hurt=True)
     chart = {"star": star, "backup": listed(1, 6.0), "end": listed(1, 9.0, position="TE")}
 
     assert places(chart) == {"end": 1}
+    assert places_if_fit(chart) == {"star": 1}
     # A hurt player in front of the others, or behind a better one, moves nobody.
     assert places(chart | {"star": replace(star, order=1), "backup": listed(2, 6.0)}) == {
         "star": 1,
         "backup": 2,
         "end": 1,
     }
-    assert places(chart | {"star": replace(star, points=4.0)})["backup"] == 1
-    assert places(chart | {"star": replace(star, hurt=False)})["backup"] == 1
+    for unmoved in (replace(star, points=4.0), replace(star, hurt=False)):
+        assert places(chart | {"star": unmoved}) == {"backup": 1, "star": 2, "end": 1}
+        assert places_if_fit(chart | {"star": unmoved}) == {}
 
 
 def test_there_are_rows_for_every_position_and_season() -> None:

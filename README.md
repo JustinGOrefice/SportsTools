@@ -2287,14 +2287,15 @@ two teams:
   yearly draft alike, adds `Later`: what the player is expected to add over the replacement
   player in the five seasons after this one, or in fewer with `--seasons`. This season then counts
   nothing, not less, for a player who would not start in it. Rookies and veterans stand on the
-  same scale. A kicker's and an individual defender's `Later` is worked out as `values` does it,
-  and a team defence has none. Where a league starts more players at a position than the later
-  seasons were fitted for (32 quarterbacks, 48 running backs, 60 receivers or 24 tight ends), the
-  board says not to rely on `Later` there.
+  same scale, in the order of `Total`, and those under 5 points in all are listed by this season's
+  points over the replacement player. A kicker's and an individual defender's `Later` is worked
+  out as `values` does it, and a team defence has none. Where a league starts more players at a
+  position than the later seasons were fitted for (32 quarterbacks, 48 running backs, 60 receivers
+  or 24 tight ends), the board says not to rely on `Later` there.
 - **An injury** is shown beside a player and nothing is taken off for it, so look into it
-  yourself. Sleeper moves a player who is ruled out to the back of his team's depth chart, so
-  where a hurt player is listed behind one forecast to score less, that team's chart at the
-  position is not used.
+  yourself. Sleeper moves a player who is ruled out to the back of his team's depth chart. He is
+  forecast as if it had not, and the chart is not used for the first player forecast to score less
+  whom it put in front of him, nor for anyone listed after that one.
 
 `values`, `trade` and the web app's Values and Trades still go by last season's games until the
 new one begins, so their figures differ from the board's.
@@ -2314,9 +2315,11 @@ points more in all, with a standard error of 47, and the first 120 added 171 mor
 35. It is still a forecast: players said to score 8 to 12 points a game were out by 3.5 on
 average, and rookies taken in the first 12 picks by 4.2, so read close values as even. In the
 drafts of 2014 to 2020 `Later` ran too high for the players it put highest: by about 40% for
-quarterbacks, and by 5% to 20% for running backs and receivers. The forecast has not been
-compared with where others draft players. ROADMAP.md's "Player values" has the rest. The script
-takes less than a minute once the statistics are cached, and prints only totals.
+quarterbacks, by 5% to 20% for running backs and receivers, and by up to 40% for the few tight
+ends. Receivers taken in the first 12 NFL picks were said to add at least 60% more than they did.
+The forecast has not been compared with where others draft players. ROADMAP.md's "Player values"
+has the rest. The script takes less than a minute once the statistics are cached, and prints only
+totals.
 
 ## Review
 

@@ -126,6 +126,8 @@ RANKED = {"QB": 32, "RB": 60, "WR": 75, "TE": 25}
 # How many names from the top the points added are checked over.
 NAMES = (60, 120)
 STARTUP_ROUNDS = 5
+# The first picks of an NFL draft, whose rookies' later seasons are checked apart.
+FIRST_PICKS = 12
 # The season before counts as this many games in the plain order the forecast is set against.
 PRIOR_GAMES = 4.0
 
@@ -749,6 +751,11 @@ class Startup:
     # The players with the most later value, as many as are picked: by position, how many they
     # are, what they were said to add in the later seasons and what they did.
     later: Mapping[str, tuple[int, float, float]]
+    # The same of the rookies taken with the NFL draft's first `FIRST_PICKS`.
+    first: Mapping[str, tuple[int, float, float]]
+
+
+type Added = Callable[[Start, int], float]
 
 
 def _order(
@@ -859,16 +866,28 @@ def _startup(
             sums.append(sum(chosen.values()))
             for key, amount in chosen.items():
                 parts[key] += sign * amount
-        said: dict[str, tuple[int, float, float]] = {}
-        for start in _most(starts, later, picks):
-            at_position = start.candidate.position
-            number, told, did = said.get(at_position, (0, 0.0, 0.0))
-            said[at_position] = (
-                number + 1,
-                told + later[start.player_id],
-                did + added(start, 1),
-            )
-        results[name] = Startup((sums[0], sums[1]), dict(parts), said)
+
+        def said(
+            group: Iterable[Start], later: Mapping[str, float] = later, added: Added = added
+        ) -> dict[str, tuple[int, float, float]]:
+            sums: dict[str, tuple[int, float, float]] = {}
+            for start in group:
+                number, told, did = sums.get(start.candidate.position, (0, 0.0, 0.0))
+                sums[start.candidate.position] = (
+                    number + 1,
+                    told + later[start.player_id],
+                    did + added(start, 1),
+                )
+            return sums
+
+        first = [
+            one
+            for one in starts
+            if one.candidate.is_rookie and one.candidate.nfl_pick <= FIRST_PICKS
+        ]
+        results[name] = Startup(
+            (sums[0], sums[1]), dict(parts), said(_most(starts, later, picks)), said(first)
+        )
     return results
 
 
@@ -979,15 +998,23 @@ def report_check(checked: Sequence[Checked]) -> None:
 
 
 def report_later(startups: Sequence[Mapping[str, Startup]]) -> None:
-    """What the players said to add the most in the later seasons were said to, and did."""
+    """What the players said to add the most in the later seasons were said to, and did, and
+    the same of the rookies taken first."""
     print("\n  Points added in the five later seasons by those with the most: said, and did")
     for name in LEAGUES:
-        for position in POSITIONS:
-            groups = [one[name].later.get(position, (0, 0.0, 0.0)) for one in startups]
-            number = sum(one[0] for one in groups)
-            if number:
-                told, did = (sum(one[part] for one in groups) / number for part in (1, 2))
-                print(f"  {f'{name}, {position}':34}  {number:5} {told:6.0f} {did:6.0f}")
+        _report_added(name, [one[name].later for one in startups])
+    print(f"\n  The same of the rookies taken with the first {FIRST_PICKS} picks")
+    for name in LEAGUES:
+        _report_added(name, [one[name].first for one in startups])
+
+
+def _report_added(league: str, checked: Sequence[Mapping[str, tuple[int, float, float]]]) -> None:
+    for position in POSITIONS:
+        groups = [one.get(position, (0, 0.0, 0.0)) for one in checked]
+        number = sum(one[0] for one in groups)
+        if number:
+            told, did = (sum(one[part] for one in groups) / number for part in (1, 2))
+            print(f"  {f'{league}, {position}':34}  {number:5} {told:6.0f} {did:6.0f}")
 
 
 def report_fit(fits: Mapping[str, PositionFit]) -> None:

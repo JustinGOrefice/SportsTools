@@ -416,7 +416,11 @@ def test_a_check_goes_by_the_seasons_before_the_one_checked_alone(
     assert next(line for line in out if "Startup, 8 teams" in line).endswith("better in 1 of 1")
     assert any(line.startswith("  The same, against no rookie ranked, 60 ") for line in out)
     assert any(line.startswith("  rookies, picks 1 to 12 ") for line in out)
-    assert any(line.startswith("  12 teams, one QB slot, TE ") for line in out)
+    assert "  The same of the rookies taken with the first 12 picks" in out
+    # Once for those with the most and once for the rookies, one at each position a season.
+    ends = [line.split() for line in out if line.startswith("  12 teams, one QB slot, TE ")]
+    assert len(ends) == 2
+    assert ends[1][-3] == "1"
     # Nobody here has changed teams, so there is no such group to show.
     assert not [line for line in out if "on a new team" in line]
 
