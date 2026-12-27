@@ -2,6 +2,8 @@
 
 import pytest
 
+from sportstools.backtest.replay import Gaps
+from sportstools.projections.models import Game
 from sportstools.review.lineups import Calls, Scored, Swap, summarize
 from sportstools.review.report import (
     best_line,
@@ -9,8 +11,10 @@ from sportstools.review.report import (
     calls_line,
     describe,
     describe_swap,
+    graded_line,
     record_line,
     result,
+    source_line,
     summary_lines,
     title,
     tool_line,
@@ -18,6 +22,7 @@ from sportstools.review.report import (
     weeks_line,
 )
 from sportstools.review.season import SeasonReview
+from tests.fakes import game
 from tests.review.builders import swap, week
 
 
@@ -304,3 +309,56 @@ def test_a_week_s_differences() -> None:
         f"    {describe_swap(call)}",
         "  You set the best lineup there was.",
     ]
+
+
+def gap(week_number: int, home: str, away: str) -> Game:
+    return game(week_number, home, away, played=True)
+
+
+@pytest.mark.parametrize(
+    ("gaps", "expected"),
+    [
+        (Gaps(), ""),
+        (
+            Gaps(waiting=[gap(16, "KC", "BUF")]),
+            " Week 16 is over and not graded yet: it waits for nflverse's statistics of BUF at KC.",
+        ),
+        (
+            Gaps(waiting=[gap(16, "KC", "BUF"), gap(16, "DAL", "NYJ"), gap(16, "MIA", "DET")]),
+            " Week 16 is over and not graded yet: it waits for nflverse's statistics of BUF at "
+            "KC, NYJ at DAL and DET at MIA.",
+        ),
+        (
+            Gaps(waiting=[gap(16, home, "BUF") for home in ("KC", "DAL", "MIA", "DET")]),
+            " Week 16 is over and not graded yet: it waits for nflverse's statistics of 4 of its "
+            "games.",
+        ),
+        (
+            Gaps(waiting=[gap(16, "KC", "BUF")], left_out=[gap(15, "DAL", "NYJ")]),
+            " Week 15 is graded without NYJ at DAL: nflverse has no statistics of that game, so "
+            "points worked out from its statistics leave it out. Week 16 is over and not graded "
+            "yet: it waits for nflverse's statistics of BUF at KC.",
+        ),
+        (
+            Gaps(left_out=[gap(15, "DAL", "NYJ"), gap(14, "KC", "BUF"), gap(15, "MIA", "DET")]),
+            " Week 14 is graded without BUF at KC: nflverse has no statistics of that game, so "
+            "points worked out from its statistics leave it out. Week 15 is graded without NYJ "
+            "at DAL and DET at MIA: nflverse has no statistics of those games, so points worked "
+            "out from its statistics leave them out.",
+        ),
+    ],
+)
+def test_the_weeks_graded_name_the_games_there_are_no_statistics_of(
+    gaps: Gaps, expected: str
+) -> None:
+    assert graded_line([14, 15], gaps) == f"Graded on weeks 14 to 15.{expected}"
+
+
+def test_the_lineups_review_says_what_the_tool_makes_of_a_game_left_out() -> None:
+    report = SeasonReview(2026, [14], "baseline", [], Gaps(left_out=[gap(14, "KC", "BUF")]))
+
+    assert source_line(report) == (
+        "Projections: the baseline, an average of each player's recent games. Week 14 is graded "
+        "without BUF at KC: nflverse has no statistics of that game, so the tool leaves the "
+        "players in it where you had them."
+    )

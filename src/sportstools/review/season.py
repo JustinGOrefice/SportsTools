@@ -15,7 +15,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Self
 
-from sportstools.backtest.replay import graded_weeks, replay_season
+from sportstools.backtest.replay import Gaps, gaps_in, graded_weeks, replay_season
 from sportstools.lineup.playoffs import last_week, league_weeks
 from sportstools.projections.models import POSITIONS, Dataset, GameLog
 from sportstools.projections.sources import source_factory
@@ -138,6 +138,8 @@ class SeasonReview:
     # The projection source the tool's lineups came from, by its name.
     source: str
     teams: Sequence[TeamReview]
+    # The games with no statistics, in the weeks looked at and in those that wait for them.
+    gaps: Gaps = field(default_factory=Gaps)
 
 
 def team_that_week(
@@ -167,8 +169,15 @@ def idle_players(
     statistics could not be read, and neither has a player who has yet to play. Such a
     player is on a bye when the team Sleeper lists him on had no game, as the weekly
     commands work it out. He is never counted as not having played, because without
-    statistics there is no telling.
+    statistics there is no telling. Neither is a player whose team's game has no statistics
+    at all, nor one Sleeper gave points, who did play.
     """
+    unpublished = {
+        team
+        for game in dataset.unpublished(season)
+        if game.week == week
+        for team in (game.home, game.away)
+    }
     byes: set[str] = set()
     absent: set[str] = set()
     for player_id in (*matchup.starters, *matchup.players):
@@ -181,8 +190,10 @@ def idle_players(
         if any(log.when == (season, week) for log in logs):
             continue
         team = team_that_week(logs, season, week, listed)
-        on_bye = team is not None and dataset.schedule.game_for(season, week, team) is None
-        (byes if on_bye else absent).add(player_id)
+        if team is not None and dataset.schedule.game_for(season, week, team) is None:
+            byes.add(player_id)
+        elif team not in unpublished and not matchup.players_points.get(player_id):
+            absent.add(player_id)
     return Idle(byes=byes, absent=absent)
 
 
@@ -210,7 +221,8 @@ class Past:
 
     dataset: Dataset
     season: int
-    # Every finished week of the season, in order. Empty until its statistics are out.
+    # Every finished week of the season that can be graded, in order (`graded_weeks`): none
+    # until its statistics are out.
     finished: Sequence[int]
     # The weeks to review: all of them, or the one asked for. Empty when there is none.
     weeks: Sequence[int]
@@ -219,6 +231,8 @@ class Past:
     # Each league's last week, by its id, once `ended` has read it. Any other league's is the
     # last its settings give.
     lasts: Lasts = field(default_factory=dict)
+    # The games with no statistics, in the weeks to review and in those that wait for them.
+    gaps: Gaps = field(default_factory=Gaps)
 
     def ended(self, client: SleeperClient, leagues: Iterable[League]) -> Self:
         """The weeks to review, with the last week of each of the leagues read, from its
@@ -243,7 +257,8 @@ def past_weeks(dataset: Dataset, season: int, source: str, week: int | None = No
     """The finished weeks of a season, to review them all or only the one asked for."""
     finished = graded_weeks(dataset, season)
     weeks = [number for number in finished if week is None or number == week]
-    return Past(dataset, season, finished, weeks, source)
+    gaps = gaps_in(dataset, season).within(lambda number: week is None or number == week)
+    return Past(dataset, season, finished, weeks, source, gaps=gaps)
 
 
 def review_team(
@@ -311,9 +326,11 @@ def review_season(
     at, no team is reviewed.
     """
     past = past.ended(client, [entry.league for entry in lineups])
-    weeks = counted_weeks((past.last(entry.league) for entry in lineups), past.weeks)
+    lasts = [past.last(entry.league) for entry in lineups]
+    weeks = counted_weeks(lasts, past.weeks)
     if not weeks:
         return SeasonReview(past.season, weeks, past.source, [])
+    gaps = past.gaps.within(lambda week: week <= max(lasts))
     players = client.players()
     teams = [review_team(client, user, entry, players, past) for entry in lineups]
-    return SeasonReview(past.season, weeks, past.source, teams)
+    return SeasonReview(past.season, weeks, past.source, teams, gaps)

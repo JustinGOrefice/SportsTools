@@ -117,7 +117,10 @@ def draft_layout(report: DraftsReview) -> Layout:
     """The picks made in a season's drafts, as `review draft` prints them."""
     teams = [_draft_team(team) for team in report.teams]
     return Layout(
-        draft_report.title(report), graded_line(report.weeks), teams, notes(draft_report.NOTES)
+        draft_report.title(report),
+        graded_line(report.weeks, report.gaps),
+        teams,
+        notes(draft_report.NOTES),
     )
 
 
@@ -156,7 +159,10 @@ def trades_layout(report: TradesReview) -> Layout:
     """A season's trades, as `review trades` prints them."""
     teams = [_trade_team(team) for team in report.teams]
     return Layout(
-        trade_report.title(report), graded_line(report.weeks), teams, notes(trade_report.NOTES)
+        trade_report.title(report),
+        graded_line(report.weeks, report.gaps),
+        teams,
+        notes(trade_report.NOTES),
     )
 
 
@@ -205,5 +211,8 @@ def waivers_layout(report: WaiversReview) -> Layout:
     """A season's waiver claims and free-agent moves, as `review waivers` prints them."""
     teams = [_waiver_team(team) for team in report.teams]
     return Layout(
-        waiver_report.title(report), graded_line(report.weeks), teams, notes(waiver_report.NOTES)
+        waiver_report.title(report),
+        graded_line(report.weeks, report.gaps),
+        teams,
+        notes(waiver_report.NOTES),
     )

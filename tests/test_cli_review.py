@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from tests.review.builders import (
     review_dataset,
     review_sleeper,
     traded_picks_json,
+    without_game,
 )
 from tests.review.trade_builders import trade_sleeper, transactions_path
 from tests.review.waiver_builders import waiver_moves_dataset, waiver_moves_sleeper
@@ -865,3 +867,74 @@ def test_a_review_says_when_the_calendar_cannot_be_read_for_the_worth_today(
     out = capsys.readouterr().out
     assert trade_report.TODAY_COLUMN not in out
     assert f"\n\n  {NO_CALENDAR}\n" in out
+
+
+WAITS = "Week 14 is over and not graded yet: it waits for nflverse's statistics of DAL at KC."
+
+
+def test_a_review_waits_for_the_last_game_s_statistics_and_says_so(
+    review: Callable[..., int], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    waiting = without_game(review_dataset(), 14, "KC", after=timedelta(hours=8))
+    page = tmp_path / "review.html"
+
+    assert review("--html", str(page), dataset=waiting) == 0
+
+    title, source, *_ = capsys.readouterr().out.splitlines()
+    assert title == "Review of the lineups you set in weeks 1 to 13 of 2026"
+    assert source == f"Projections: the baseline, an average of each player's recent games. {WAITS}"
+    assert "it waits for nflverse&#x27;s statistics of DAL at KC." in page.read_text("utf-8")
+
+
+def test_a_week_asked_for_alone_says_which_game_it_waits_for(
+    review: Callable[..., int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    waiting = without_game(review_dataset(), 14, "KC", after=timedelta(hours=8))
+
+    assert review("--week", "14", dataset=waiting) == 1
+
+    assert capsys.readouterr().err == (
+        "error: week 14 of 2026 waits for nflverse's statistics of DAL at KC. Pass --week to "
+        "choose another.\n"
+    )
+
+
+def test_the_first_week_waits_for_its_last_game_too(
+    review: Callable[..., int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    standard = review_dataset()
+    first = Schedule(
+        game if game.week == 1 else replace(game, played=False) for game in standard.schedule.games
+    )
+    waiting = without_game(replace(standard, schedule=first), 1, "KC", after=timedelta(hours=8))
+
+    assert review(dataset=waiting) == 1
+
+    assert capsys.readouterr().err == (
+        "error: week 1 of 2026 waits for nflverse's statistics of DAL at KC, so there is nothing "
+        "to review yet.\n"
+    )
+
+
+def test_the_draft_trades_and_waiver_moves_wait_for_the_last_game_too(
+    draft: Callable[..., int],
+    trades: Callable[..., int],
+    waivers: Callable[..., int],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    runs = (
+        (draft, waiver_dataset()),
+        (trades, waiver_dataset()),
+        (waivers, waiver_moves_dataset()),
+    )
+    for run, dataset in runs:
+        assert run(dataset=without_game(dataset, 14, "KC", after=timedelta(hours=8))) == 0
+        graded = capsys.readouterr().out.splitlines()[1]
+        assert graded == f"Graded on weeks 1 to 13. {WAITS}"
+
+        assert run(dataset=without_game(dataset, 14, "KC", after=timedelta(days=3))) == 0
+        graded = capsys.readouterr().out.splitlines()[1]
+        assert graded == (
+            "Graded on weeks 1 to 14. Week 14 is graded without DAL at KC: nflverse has no "
+            "statistics of that game, so points worked out from its statistics leave it out."
+        )

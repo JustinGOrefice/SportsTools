@@ -13,8 +13,8 @@ from sportstools.review.claims import (
     WonClaim,
     summarize_claims,
 )
-from sportstools.review.report import counted
-from sportstools.review.trade_report import joined, possessive, team
+from sportstools.review.report import counted, joined
+from sportstools.review.trade_report import possessive, team
 
 NOTES = (
     "In a league with a waiver budget, what the claims went for counts every waiver claim "

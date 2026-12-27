@@ -1,9 +1,11 @@
 """A season of lineups, read from a stand-in for Sleeper and replayed on made-up results."""
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
 
+from sportstools.backtest.replay import Gaps
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.review.lineups import Idle
 from sportstools.review.season import (
@@ -40,6 +42,7 @@ from tests.review.builders import (
     rival_json,
     side,
     week_json,
+    without_game,
 )
 
 
@@ -802,3 +805,58 @@ def test_a_player_out_all_season_is_placed_by_the_team_sleeper_lists() -> None:
     # SEA has no game in week 6, so he is on a bye. A player without a team now, and one
     # Sleeper no longer lists, cannot be placed, so they count as not having played.
     assert idle == Idle(byes={"out"}, absent={"gone", "unlisted"})
+
+
+def test_a_player_sleeper_gave_points_is_never_said_not_to_have_played() -> None:
+    players = people(**{"102": "RB"})
+
+    # nflverse has no statistics of him in week 14, though it has his team's game.
+    for points, absent in ((0.0, {"102"}), (5.0, set()), (-1.0, set())):
+        idle = idle_players(side(["102"], {"102": points}), players, review_dataset(), 2026, 14)
+        assert idle == Idle(byes=set(), absent=absent)
+
+
+def test_a_player_is_not_absent_from_a_game_nflverse_has_no_statistics_of() -> None:
+    dataset = without_game(standard_dataset(), 14, "KC", after=timedelta(days=3))
+    matchup = side(["101", "102", "106"], {"101": 18.0, "102": 0.0, "106": 0.0})
+
+    idle = idle_players(
+        matchup, people(**{"101": "QB", "102": "RB", "106": "TE"}), dataset, 2026, 14
+    )
+
+    assert idle == Idle(byes=set(), absent=set())
+
+
+def test_a_week_that_waits_for_a_game_s_statistics_is_not_reviewed(sleeper: FakeSleeper) -> None:
+    waiting = without_game(review_dataset(), 14, "KC", after=timedelta(hours=8))
+
+    report = review(sleeper, waiting)
+
+    assert list(report.weeks) == list(range(1, 14))
+    assert [week.week for week in report.teams[0].weeks] == [5, 13]
+    assert [(game.week, game.home) for game in report.gaps.waiting] == [(14, "KC")]
+    # Another week asked for alone says nothing of it.
+    assert review(sleeper, waiting, week=13).gaps == Gaps()
+
+
+def test_a_week_is_reviewed_without_a_game_nflverse_never_published(sleeper: FakeSleeper) -> None:
+    dataset = without_game(review_dataset(), 14, "KC", after=timedelta(days=3))
+
+    report = review(sleeper, dataset)
+
+    assert [week.week for week in report.teams[0].weeks] == [5, 13, 14]
+    assert [(game.week, game.home) for game in report.gaps.left_out] == [(14, "KC")]
+    # Rush Carrier scored nothing in that game, and nothing says that he did not play it.
+    assert not any(swap.absent for swap in report.teams[0].weeks[-1].tool_swaps)
+
+
+def test_a_week_after_every_league_s_last_is_not_waited_for(sleeper: FakeSleeper) -> None:
+    # Four teams play two rounds, so the playoffs of weeks 12 and 13 end in week 13.
+    set_league(sleeper, playoff_week_start=12, playoff_teams=4)
+    other = sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"]
+    del other[1:]
+
+    report = review(sleeper, without_game(review_dataset(), 14, "KC", after=timedelta(hours=8)))
+
+    assert list(report.weeks) == list(range(1, 14))
+    assert report.gaps == Gaps()

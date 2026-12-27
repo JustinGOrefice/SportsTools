@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -13,6 +14,7 @@ from sportstools.sleeper import SleeperClient
 from sportstools.smart_bets.pushes import PushChances
 from tests.api.builders import NOW, Recorder, ReviewRecorder, make_engine, make_settings
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, standard_dataset
+from tests.review.builders import without_game
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
 
@@ -170,8 +172,12 @@ def test_the_engine_reads_sleeper_and_nflverse_itself(
             self.kwargs = kwargs
             made.append(self)
 
-    def load(seasons: list[int], cache_dir: Path, cache: object) -> Dataset:
+    def load(
+        seasons: list[int], cache_dir: Path, cache: object, *, clock: Callable[[], float]
+    ) -> Dataset:
         loaded.append((seasons, cache_dir))
+        # The age of the statistics goes by the same clock as everything else the engine does.
+        assert clock() == NOW.timestamp()
         return standard_dataset()
 
     monkeypatch.setattr(engine_module, "SleeperClient", OfflineClient)
@@ -182,7 +188,7 @@ def test_the_engine_reads_sleeper_and_nflverse_itself(
 
     monkeypatch.setattr(engine_module, "load_dataset", load)
     monkeypatch.setattr(engine_module, "load_schedule", load_games)
-    engine = Engine(make_settings(tmp_path))
+    engine = Engine(make_settings(tmp_path), clock=lambda: NOW)
 
     with engine._open_client(True) as first, engine._open_client(False) as second:
         assert first.kwargs["refresh"] is True
@@ -214,3 +220,23 @@ def test_the_engine_reads_past_results_for_pushes_from_nflverse_itself(
 
     assert engine._load_pushes(date(2026, 12, 10)).spread(3.0) is None
     assert loaded == [(tmp_path / "cache" / "nflverse", date(2026, 12, 10))]
+
+
+def test_a_dataset_that_waits_for_a_game_s_statistics_is_read_again_in_five_minutes(
+    tmp_path: Path,
+) -> None:
+    # Eight hours after the last game of week 14 kicked off.
+    waiting = without_game(waiver_dataset(), 14, "KC", after=timedelta(hours=8))
+    recorder = ReviewRecorder(waiver_sleeper(), waiting)
+    assert waiting.fetched_at is not None
+    recorder.now = waiting.fetched_at
+    engine = make_engine(recorder, make_settings(tmp_path))
+
+    engine.overview()
+    recorder.now += timedelta(seconds=DUE_MAX_AGE - 1)
+    engine.overview()
+    assert len(recorder.seasons) == 1
+    recorder.now += timedelta(seconds=1)
+    engine.overview()
+
+    assert len(recorder.seasons) == 2

@@ -10,11 +10,13 @@ played for. The betting lines are the ones nflverse holds now, which are closing
 """
 
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import dataclass
+from typing import Self
 
 from sportstools.backtest.models import GradedPlayer, WeekReplay
 from sportstools.projections.base import ProjectionSource
-from sportstools.projections.models import PLAYER_POSITIONS, Dataset, GameLog, Schedule
+from sportstools.projections.models import PLAYER_POSITIONS, Dataset, Game, GameLog, Schedule
 from sportstools.projections.outlook import Projector
 from sportstools.projections.scoring import score
 from sportstools.sleeper.models import ScoringSettings
@@ -34,7 +36,15 @@ def season_window(dataset: Dataset, season: int) -> Dataset:
     positions = {player_id: dataset.positions[player_id] for player_id in logs}
     games = [game for game in dataset.schedule.games if game.season in keep]
     absences = {when: out for when, out in dataset.absences.items() if when[0] in keep}
-    return Dataset(logs, positions, Schedule(games), dataset.unmatched, absences=absences)
+    return Dataset(
+        logs,
+        positions,
+        Schedule(games),
+        dataset.unmatched,
+        fetched_at=dataset.fetched_at,
+        absences=absences,
+        published=dataset.published,
+    )
 
 
 def finished_weeks(schedule: Schedule, season: int, first_week: int = 1) -> list[int]:
@@ -47,12 +57,46 @@ def finished_weeks(schedule: Schedule, season: int, first_week: int = 1) -> list
 
 
 def graded_weeks(dataset: Dataset, season: int, first_week: int = 1) -> list[int]:
-    """The finished weeks of a season that can be graded: none while nflverse has no
-    statistics of it, when the reviews would count every player with earlier statistics as
-    not having played and the backtest would grade no player."""
+    """The finished weeks of a season that can be graded.
+
+    None while nflverse has no statistics of it, when the reviews would count every player
+    with earlier statistics as not having played and the backtest would grade no player. A
+    week with a game whose statistics are still waited for (`Dataset.awaits`) is not graded
+    yet either, since its players would count as not having played.
+    """
     if not dataset.has_statistics(season):
         return []
-    return finished_weeks(dataset.schedule, season, first_week)
+    waiting = {game.week for game in dataset.unpublished(season) if dataset.awaits(game)}
+    finished = finished_weeks(dataset.schedule, season, first_week)
+    return [week for week in finished if week not in waiting]
+
+
+@dataclass(frozen=True)
+class Gaps:
+    """The games of a season's finished weeks that have no statistics here."""
+
+    # Those still waited for: their weeks are not graded yet.
+    waiting: Sequence[Game] = ()
+    # Those no longer waited for: their weeks are graded without them.
+    left_out: Sequence[Game] = ()
+
+    def within(self, weeks: Callable[[int], bool]) -> Self:
+        """The gaps in the weeks that `weeks` picks."""
+        return type(self)(
+            tuple(game for game in self.waiting if weeks(game.week)),
+            tuple(game for game in self.left_out if weeks(game.week)),
+        )
+
+
+def gaps_in(dataset: Dataset, season: int) -> Gaps:
+    """The games of a season's finished weeks that have no statistics here. A week with a
+    game still to play is not finished, so none of its games is one."""
+    finished = set(finished_weeks(dataset.schedule, season))
+    missing = [game for game in dataset.unpublished(season) if game.week in finished]
+    return Gaps(
+        tuple(game for game in missing if dataset.awaits(game)),
+        tuple(game for game in missing if not dataset.awaits(game)),
+    )
 
 
 def _results(dataset: Dataset, season: int) -> dict[int, dict[str, GameLog]]:

@@ -1,6 +1,8 @@
 """Made-up leagues, weeks and players for the review tests. Nothing here is real league data."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 from sportstools.projections.models import Dataset
@@ -333,3 +335,30 @@ def cut_each_week(
         teams = range(1, CUT_TEAMS + 1)
         cut = [cut_side(roster_id, week, back=back) for roster_id in teams if roster_id not in kept]
         fake.routes[path] = [*sides, *cut]
+
+
+def without_game(dataset: Dataset, week: int, home: str, *, after: timedelta) -> Dataset:
+    """The dataset built `after` a game's kickoff, with no statistics of that game and those of
+    every other game played."""
+    found = next(
+        game
+        for game in dataset.schedule.games
+        if game.season == 2026 and game.week == week and game.home == home
+    )
+    assert found.kickoff is not None
+    teams = (found.home, found.away)
+    logs = {
+        player_id: [log for log in logs if log.when != (2026, week) or log.team not in teams]
+        for player_id, logs in dataset.logs.items()
+    }
+    return replace(
+        dataset,
+        logs=logs,
+        fetched_at=found.kickoff + after,
+        published=frozenset(
+            (game.season, game.week, team)
+            for game in dataset.schedule.games
+            if game.played and game != found
+            for team in (game.home, game.away)
+        ),
+    )

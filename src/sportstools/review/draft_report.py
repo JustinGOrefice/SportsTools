@@ -454,7 +454,7 @@ def _text_team(team: TeamDrafts) -> str:
 
 def render_text(report: DraftsReview) -> str:
     """The review for the terminal."""
-    header = f"{title(report)}\n{graded_line(report.weeks)}"
+    header = f"{title(report)}\n{graded_line(report.weeks, report.gaps)}"
     sections = [_text_team(team) for team in report.teams]
     notes = "\n".join((*NOTES, ATTRIBUTION))
     return "\n\n".join([header, *sections, notes])

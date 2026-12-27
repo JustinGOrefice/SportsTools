@@ -5,11 +5,13 @@ belongs outside the repository. Projections are estimates and get one decimal pl
 other reports. The figures here are results, so they keep Sleeper's two.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from itertools import groupby
 
-from sportstools.backtest.replay import finished_weeks
+from sportstools.backtest.replay import Gaps, finished_weeks, gaps_in
 from sportstools.lineup.report import percent
 from sportstools.places import COMMANDS, Places
+from sportstools.projections.models import Game
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.sources import DESCRIPTIONS
 from sportstools.review.lineups import Calls, Scored, Summary, Swap, WeekReview, summarize
@@ -22,10 +24,10 @@ _RESULTS = (
     "week: it shows what was there, not what could have been known.",
 )
 _REPLAY = (
-    "A player did not play when his team had a game and nflverse has no statistics for him "
-    "that week, which is also true of a player who was on the field and recorded none. The "
-    "replay sits such a starter. The tool could only have sat him if Sleeper listed him as "
-    "out before kickoff.",
+    "A player did not play when his team had a game, nflverse has no statistics for him that "
+    "week and Sleeper gave him no points, which is also true of a player who was on the field "
+    "and recorded none. The replay sits such a starter. The tool could only have sat him if "
+    "Sleeper listed him as out before kickoff.",
     "The replay uses each game's betting line as it stood near kickoff, and each player's "
     "position as Sleeper lists it now.",
     "Sleeper's past weeks do not say who was on the reserve or taxi list, so every player "
@@ -49,6 +51,10 @@ def _notes(places: Places) -> tuple[str, ...]:
 # The notes as the command line prints them.
 NOTES = _notes(COMMANDS)
 
+# How many of a week's games are named when it waits for their statistics. On the night of a
+# Sunday nflverse may have none of a dozen.
+MOST_NAMED = 3
+
 TABLE_HEADER = ("Week", "Yours", "Best", "On bench", "Tool", "Tool - yours", "Result")
 # How wide each of the table's columns is in the terminal, the result aside.
 WIDTHS = (4, 10, 10, 10, 10, 14)
@@ -64,22 +70,80 @@ def title(report: SeasonReview) -> str:
     return f"Review of the lineups you set in {weeks_label(report.weeks)} of {report.season}"
 
 
+def joined(names: Sequence[str]) -> str:
+    """Names in a sentence: "A", "A and B", "A, B and C"."""
+    if len(names) <= 1:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def _by_week(games: Sequence[Game]) -> Iterator[tuple[int, list[Game]]]:
+    """The games of each week, the weeks in order."""
+    ordered = sorted(games, key=lambda game: game.week)
+    for week, found in groupby(ordered, key=lambda game: game.week):
+        yield week, list(found)
+
+
+def _games(games: Sequence[Game]) -> str:
+    """Games by name, the home team last: "BUF at KC"."""
+    return joined([f"{game.away} at {game.home}" for game in games])
+
+
+def waiting_for(games: Sequence[Game]) -> str:
+    """What a finished week with these games still waits for, as part of a sentence."""
+    if len(games) > MOST_NAMED:
+        return f"nflverse's statistics of {len(games)} of its games"
+    return f"nflverse's statistics of {_games(games)}"
+
+
+def gap_lines(gaps: Gaps, effect: str) -> list[str]:
+    """That finished weeks wait for the statistics of their games, and the games others are
+    graded without. `effect` is what a review makes of such a game, as a clause that names it
+    as `{it}`."""
+    lines = [
+        f"Week {week} is graded without {_games(games)}: nflverse has no statistics of "
+        f"{'that game' if len(games) == 1 else 'those games'}, so "
+        f"{effect.format(it='it' if len(games) == 1 else 'them')}."
+        for week, games in _by_week(gaps.left_out)
+    ]
+    lines += [
+        f"Week {week} is over and not graded yet: it waits for {waiting_for(games)}."
+        for week, games in _by_week(gaps.waiting)
+    ]
+    return lines
+
+
 def source_line(report: SeasonReview) -> str:
-    """The projections the tool's lineups were picked with."""
-    return f"Projections: {DESCRIPTIONS[report.source]}."
+    """The projections the tool's lineups were picked with, and the games there are no
+    statistics of."""
+    source = f"Projections: {DESCRIPTIONS[report.source]}."
+    return " ".join(
+        [source, *gap_lines(report.gaps, "the tool leaves the players in {it} where you had them")]
+    )
 
 
 def nothing_finished(past: Past) -> str:
     """Why a season has nothing to review yet, as a clause: the command puts "error:" first."""
-    if finished_weeks(past.dataset.schedule, past.season):
+    if not finished_weeks(past.dataset.schedule, past.season):
+        return f"no week of {past.season} is finished yet, so there is nothing to review."
+    if not past.dataset.has_statistics(past.season):
         return f"no statistics of {past.season} are out yet, so there is nothing to review."
-    return f"no week of {past.season} is finished yet, so there is nothing to review."
-
-
-def not_finished(season: int, week: int) -> str:
-    """Why a week has nothing to review, as a clause."""
+    # Every finished week waits, whichever week was asked for.
+    week, games = next(_by_week(gaps_in(past.dataset, past.season).waiting))
     return (
-        f"week {week} of {season} is not finished, or nflverse has not published its results yet."
+        f"week {week} of {past.season} waits for {waiting_for(games)}, so there is nothing to "
+        "review yet."
+    )
+
+
+def not_finished(past: Past, week: int) -> str:
+    """Why a week has nothing to review, as a clause."""
+    for waiting, games in _by_week(past.gaps.waiting):
+        if waiting == week and past.dataset.has_statistics(past.season):
+            return f"week {week} of {past.season} waits for {waiting_for(games)}."
+    return (
+        f"week {week} of {past.season} is not finished, or nflverse has not published its "
+        "results yet."
     )
 
 
@@ -300,9 +364,13 @@ def _text_team(team: TeamReview) -> str:
     return "\n".join(lines)
 
 
-def graded_line(weeks: Sequence[int]) -> str:
-    """The weeks a draft, trades or waiver moves are graded on."""
-    return f"Graded on {weeks_label(weeks)}."
+def graded_line(weeks: Sequence[int], gaps: Gaps) -> str:
+    """The weeks a draft, trades or waiver moves are graded on, and the games there are no
+    statistics of."""
+    graded = f"Graded on {weeks_label(weeks)}."
+    return " ".join(
+        [graded, *gap_lines(gaps, "points worked out from its statistics leave {it} out")]
+    )
 
 
 def ended_line(last: int | None) -> str | None:

@@ -1,6 +1,7 @@
 import json
 import sys
 from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
@@ -14,6 +15,7 @@ from sportstools.backtest.replay import replay_season
 from sportstools.projections.models import Dataset, Placement
 from sportstools.projections.nflverse import (
     DATASET_MAX_AGE,
+    DUE_MAX_AGE,
     INJURY_CHANGED,
     INJURY_COLUMNS,
     PLAYER_COLUMNS,
@@ -27,6 +29,7 @@ from sportstools.projections.nflverse import (
     absences,
     build_dataset,
     dataset_from_json,
+    dataset_max_age,
     dataset_to_json,
     defence_line,
     defence_logs,
@@ -744,6 +747,7 @@ class FakeNflverse:
         self.injury_failure: Exception | None = None
         self.roster_failure: Exception | None = None
         self.team_failure: Exception | None = None
+        self.schedule = [schedule_row(1), schedule_row(2, home_score=None)]
         # The injury report's lines, as nflverse publishes them up to 2024, with a date.
         self.injuries: list[dict[str, Any]] = [
             injury_row("00-0000002", 2, "Out", report_primary_injury="Knee")
@@ -780,7 +784,7 @@ class FakeNflverse:
         return self.frame("stats", seasons, [every | row for row in rows])
 
     def load_schedules(self, seasons: list[int]) -> FakeFrame:
-        return self.frame("schedules", seasons, [schedule_row(1), schedule_row(2, home_score=None)])
+        return self.frame("schedules", seasons, self.schedule)
 
     def load_ff_playerids(self) -> FakeFrame:
         return self.frame("ids", None, [row | {"name": "ignored column"} for row in ID_ROWS])
@@ -938,14 +942,14 @@ def test_a_download_that_fails_is_reported_and_not_cached(
     with pytest.raises(NflverseError, match=f"Could not load the nflverse data: {failure}"):
         load_dataset([2025, 2026], tmp_path, cache)
 
-    assert cache.get("nflverse-dataset:7:2025,2026", 60) is None
+    assert cache.get("nflverse-dataset:8:2025,2026", 60) is None
 
 
 def test_a_cached_dataset_is_read_without_loading_nflreadpy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cache = MemoryCache()
-    cache.set("nflverse-dataset:7:2025,2026", dataset_to_json(standard_dataset()))
+    cache.set("nflverse-dataset:8:2025,2026", dataset_to_json(standard_dataset()))
     # Importing a module whose entry is None fails, so this proves it is not imported.
     monkeypatch.setitem(sys.modules, "nflreadpy", None)
 
@@ -1352,3 +1356,58 @@ def test_a_schedule_kept_in_another_shape_is_downloaded_again(
 
     assert nflverse.calls == [("schedules", [2026])]
     assert len(schedule.games) == 2
+
+
+def test_the_games_the_statistics_have_are_kept_through_json() -> None:
+    dataset = build_dataset(
+        [
+            stat_row("00-0000001", "QB", 1),
+            # A player with no Sleeper id, and one at a position nothing is projected for, still
+            # show that nflverse has their team's game.
+            stat_row("00-0000099", "WR", 2),
+            stat_row("00-0000098", "LS", 2, team="DAL", opponent_team="KC"),
+            stat_row("00-0000001", "QB", 19, season_type="POST"),
+        ],
+        [schedule_row(week) for week in (1, 2)],
+        ID_ROWS,
+    )
+
+    assert dataset.published == {(2026, 1, "KC"), (2026, 2, "KC"), (2026, 2, "DAL")}
+    assert [game.week for game in dataset.unpublished(2026)] == [1]
+    for found in (dataset, replace(dataset, published=None)):
+        restored = dataset_from_json(json.loads(json.dumps(dataset_to_json(found))))
+        assert restored is not None
+        assert restored.published == found.published
+
+
+def test_a_dataset_cached_before_the_games_with_statistics_is_not_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    cache = MemoryCache()
+    older = dataset_to_json(standard_dataset())
+    del older["published"]
+    cache.set("nflverse-dataset:7:2025,2026", older)
+
+    dataset = load_dataset([2025, 2026], tmp_path, cache)
+
+    assert len(nflverse.calls) == 11
+    assert dataset.published == {(2026, 1, "KC"), (2026, 1, "DAL")}
+    assert dataset_from_json(older) is None
+
+
+@pytest.mark.parametrize(("hours", "kept"), [(8, False), (71, False), (72, True)])
+def test_a_dataset_is_kept_once_it_waits_for_no_game_s_statistics(
+    hours: int, kept: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    # Both weeks' games have a score, and the statistics have the first alone.
+    monday = {"gameday": "2026-12-21", "gametime": "20:15"}
+    nflverse.schedule = [schedule_row(1), schedule_row(2, **monday)]
+    built = datetime(2026, 12, 22, 1, 15, tzinfo=UTC) + timedelta(hours=hours)
+    cache = MemoryCache(clock=built.timestamp)
+
+    dataset = load_dataset([2025, 2026], tmp_path, cache, clock=built.timestamp)
+
+    assert (cache.get("nflverse-dataset:8:2025,2026", 60) is not None) is kept
+    assert dataset_max_age(dataset, 2026) == (DATASET_MAX_AGE if kept else DUE_MAX_AGE)

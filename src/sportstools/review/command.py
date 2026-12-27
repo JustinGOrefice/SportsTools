@@ -201,9 +201,12 @@ def run_review(  # noqa: PLR0913 - what reads the worth today is optional and na
         if args.week is None:
             return _nothing_finished(past)
         # A week that is finished counts in none of the leagues: it comes after their last.
-        why = after_every_last if past.weeks else not_finished
+        if past.weeks:
+            why = after_every_last(past.season, args.week)
+        else:
+            why = not_finished(past, args.week)
         print(
-            f"error: {why(past.season, args.week)} Pass --week to choose another.",
+            f"error: {why} Pass --week to choose another.",
             file=sys.stderr,
         )
         return 1
