@@ -37,6 +37,9 @@ Change its dependencies with `npm --prefix web install <pkg>`, pinned to an exac
 - Don't silence a ruff rule inline without a short reason; add per-file ignores in
   `pyproject.toml` only when a whole file needs it.
 - Update README.md when setup, commands or behaviour that users see change.
+- For what to work on, read "What's next" at the top of `ROADMAP.md`. Keep it true: a pull
+  request that finishes, adds or unblocks an item there updates it and "Open issues" in the
+  same change, and so does a decision of the owner's.
 
 ## Legal and compliance
 
