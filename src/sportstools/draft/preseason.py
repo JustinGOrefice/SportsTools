@@ -87,16 +87,17 @@ NEAR = timedelta(days=21)
 
 # The share of his forecast for the season that a player who is ruled out as it opens keeps, by
 # how he is: what those at every position who were forecast to score 4 or more a game went on to
-# score, on reserve from 2016 to 2025 and out of the first game from 2010 to 2025.
-OUT_KEEPS = 0.56
-RESERVE_KEEPS = 0.26
+# score, out, doubtful or suspended from 2010 to 2025 and on reserve from 2016 to 2025.
+OUT_KEEPS = 0.54
+RESERVE_KEEPS = 0.23
 
 # The statuses that rule a player out for a while. Any other that rules him out is a reserve list.
 FOR_A_WHILE = frozenset({"out", "doubtful", "sus", "cov"})
 
 # What a player on reserve adds in later seasons counts for nothing where he would be forecast
-# this many points a game or fewer if he were fit, in full from the second figure on, and in
-# proportion between them. Few of the lesser ones ever played much again, and the best did.
+# this many points a game or fewer, at half a point a catch, if he were fit, in full from the
+# second figure on, and in proportion between them. Few of the lesser ones added anything again,
+# and three of the seven said 8 or more did. Where it ends is a judgement.
 RESERVE_LATER = (6.0, 10.0)
 
 # How many points at half a point a catch at his position's rate are mixed into what the

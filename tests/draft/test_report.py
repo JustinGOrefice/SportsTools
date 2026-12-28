@@ -112,12 +112,13 @@ def test_a_dynasty_league_past_the_sizes_the_later_seasons_were_fitted_on_is_tol
 def test_the_notes_say_what_a_hurt_player_loses() -> None:
     assert (
         "In the last 21 days before the season a quarterback, running back, receiver or tight end "
-        "who is out, doubtful or suspended keeps 56% of his forecast for it, and one on a reserve "
-        "list 26%"
+        "who is out, doubtful or suspended keeps 54% of his forecast for it, and one on a reserve "
+        "list 23%"
     ) in INJURIES_NOTE
     assert (
         "in the last 21 days before the season a player on a reserve list who would be forecast "
-        "under 10 points a game if he were fit counts for less, and under 6 for nothing."
+        "under 10 points a game if he were fit, at half a point a catch, counts for less, and "
+        "under 6 for nothing."
     ) in forecast_later_note(5)
 
 

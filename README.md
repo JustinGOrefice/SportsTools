@@ -2261,7 +2261,7 @@ The output holds your real league data, so it should not be committed or posted 
 `sportstools values` goes by a player's last games, which says nothing of a rookie and little of
 a player who missed the season. So until the first game of the season drafted for kicks off, the
 draft board ranks players by a forecast of its own. With made-up players, in a dynasty league of
-two teams:
+two teams, months before the season:
 
 ```
   Forecast for 2027, weeks 1 to 17, and the 5 seasons after it, with 2 teams.
@@ -2294,18 +2294,20 @@ two teams:
   or 24 tight ends), the board says not to rely on `Later` there.
 - **An injury** is shown beside a player, but not how long he will be out, so look into it
   yourself. In the last 21 days before the season's first game, a quarterback, running back,
-  receiver or tight end who is ruled out keeps part of his forecast for this season: 56% when he
-  is out, doubtful or suspended, and 26% on a reserve list such as `IR` or `PUP`. Those are the
-  shares that players who were out or doubtful as the seasons from 2010 to 2025 opened went on to
-  score, and those on reserve from 2016. `Later` counts him in full, but for a player on a reserve
-  list who would be forecast under 10 points a game if he were fit: under 6 it counts nothing, and
-  between the two a part. Before the 21 days nothing is taken off. Nothing ever is for a hurt
-  kicker or individual defender, whom this was not measured for.
-- **The depth chart of a hurt player.** Sleeper moves a player who is ruled out to the back of his
-  team's chart. He is forecast as if he were fit: moved up it past the team-mates he is forecast to
-  outscore, as far as the first he is not. In the last 21 days his team-mates go by the chart as it
-  stands, so those behind him score more this season, and before that by the chart with him
-  moved up, as they do in `Later` at any time.
+  receiver or tight end who is ruled out keeps part of his forecast for this season: 54% when he
+  is out, doubtful or suspended, and 23% on a reserve list such as `IR` or `PUP`. Those are the
+  shares that such players who were forecast to score 4 or more points a game went on to score,
+  from 2010 to 2025 and, for those on reserve, from 2016. Before the 21 days nothing is taken off.
+  Nothing ever is for a hurt kicker or individual defender, whom this was not measured for.
+- **`Later` counts a hurt player** as if he were fit, but for one on a reserve list in those 21
+  days who would be forecast under 10 points a game if he were fit: under 6 it counts nothing, and
+  between the two a part. Both are at half a point a catch, whatever your league pays.
+- **The depth chart of a hurt quarterback, running back or tight end.** Sleeper moves a player who
+  is ruled out to the back of his team's chart. He is forecast as if he were fit: moved up it past
+  the team-mates he is forecast to outscore, as far as the first he is not. In the last 21 days
+  his team-mates go by the chart as it stands, so those behind him score more this season. Before
+  that, and in `Later` at any time, they go by the chart with him moved up. The chart is not used
+  for receivers, so nobody gains by a hurt one.
 
 `values`, `trade` and the web app's Values and Trades still go by last season's games until the
 new one begins, so their figures differ from the board's.

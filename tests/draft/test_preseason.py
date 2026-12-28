@@ -429,8 +429,8 @@ def chart_rates(
 
 
 # What a player who is ruled out as the season comes near keeps of his forecast, by his status.
-KEEPS = {"Out": 0.56, "Doubtful": 0.56, "Sus": 0.56, "COV": 0.56} | dict.fromkeys(
-    ("IR", "PUP", "NA", "DNR"), 0.26
+KEEPS = {"Out": 0.54, "Doubtful": 0.54, "Sus": 0.54, "COV": 0.54} | dict.fromkeys(
+    ("IR", "PUP", "NA", "DNR"), 0.23
 )
 # The first moment an injury counts.
 NEAR = KICKOFF - timedelta(days=21)
@@ -446,11 +446,10 @@ def test_near_the_season_a_hurt_player_keeps_a_share_of_what_he_would_score(
 
     for now in (NEAR, AUGUST, KICKOFF - timedelta(minutes=1)):
         found = chart_rates([*fit, hurt], now, **{hurt: status})
-        # He goes by the place he would have if he were fit, not by the last one.
-        assert found.pop(hurt) == pytest.approx(keeps * whole[hurt])
-        # The others go by the chart as it stands, which lists them ahead of him.
         stands = chart_rates([*fit, hurt], now)
-        assert found == pytest.approx({key: stands[key] for key in fit})
+        # He goes by the place he would have if he were fit, not by the last one. The others go
+        # by the chart as it stands, which lists them ahead of him.
+        assert found == pytest.approx(stands | {hurt: keeps * whole[hurt]})
         assert found[fit[1]] > whole[fit[1]]
 
 
@@ -559,7 +558,7 @@ def test_an_injury_does_not_lower_what_the_later_seasons_add(status: str) -> Non
 
     fit, hurt, benched = star(1), star(2, injury_status=status), star(2)
 
-    assert hurt.rate == pytest.approx(0.56 * fit.rate)
+    assert hurt.rate == pytest.approx(0.54 * fit.rate)
     assert hurt.later == pytest.approx(fit.later)
     assert (benched.later or 0) < (fit.later or 0)
 
