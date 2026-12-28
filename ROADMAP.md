@@ -5804,6 +5804,10 @@ other less than their recent games do, so they need a heavier pull. The owner ch
   his team may move a kicker, to 5%, would bring that to 0.96 ± 0.25, but the kickers would not be
   missed by less (a squared miss 0.03 ± 0.08 higher on the later seasons). So it was left out, by
   the owner's rule of 2026-12-24 for a setting.
+- **The kickers who start.** In the made-up leagues of `scripts/matchup_lean.py`, 2013 to 2026, a
+  projected gap of 1 point between two starting kickers is worth 0.90 ± 0.36, where it was 0.39 ±
+  0.17, and the third projected highest fall 0.45 ± 0.29 points short, where they fell 1.74 ± 0.32
+  short. The chance to win a matchup stays 0.8 ± 0.7 points too high, for the reasons #336 has.
 - **The gaps, not the order.** The kickers a manager would pick hardly change: over every choice
   between two kickers of a week the ones picked at a pull of 8 scored 0.02 ± 0.03 points more.
 - **Checked from scratch.** A version written without the project's code gave the same figures for
