@@ -12,11 +12,18 @@ player.
     uv run python scripts/backtest_stash.py --week 4 --ahead 3
     uv run python scripts/backtest_stash.py --first 2005 --last 2020 --held-out-from 2016
     uv run python scripts/backtest_stash.py --rate both --ahead 3 --last 2022
+    uv run python scripts/backtest_stash.py --without-spread        # as before 2026-12-27
 
 The league it stands in for has 12 teams starting 12 quarterbacks, 30 running backs, 42
 receivers, 12 tight ends and 12 kickers, so the replacement player at a position is the
 one ranked just past those, by points a game at the week. What a player added in a later
-season is his points a team game over that replacement rate, for every game, or nothing.
+season is his points a team game over that replacement rate, for every game, or nothing. The
+table by rank also has what he added in the games he played alone, which is how the values
+count him: a team starts someone else in the games he misses.
+
+--without-spread values the players on their carried rates alone, as the values did until the
+spread around them was counted. The spread makes every edge larger, so set the two side by side
+at margins that leave about as many pairs, not at the same margin.
 
 --rate says which points a game each player is valued from:
 
@@ -39,7 +46,8 @@ and between half and twice the starters (the drop), where the free agent's proje
 value is above the drop's. For each margin it prints how many such pairs have a projected
 edge of at least that much and how many free agents they come from, the share in which the
 free agent did add more after the season than the drop, with a 90% range from resampling
-whole seasons, and the projected and actual edge on average. One free agent is in a pair with
+whole seasons, the share in which he added less, and the projected and actual edge on average.
+In the rest the two added the same, nearly always nothing. One free agent is in a pair with
 every drop, so a share that rests on a few of them says little, however many pairs it has and
 however narrow the range from a few seasons. The seasons up to --held-out-from are the ones
 the margin is chosen on; the later ones check it.
@@ -50,7 +58,7 @@ import math
 import random
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from itertools import combinations
 from pathlib import Path
@@ -88,7 +96,7 @@ STARTERS = {"QB": 12, "RB": 30, "WR": 42, "TE": 12, "K": 12}
 # Last season's rate counts as this many games of this season's.
 PRIOR_GAMES = 4.0
 RESAMPLES = 1000
-MARGINS = (0, 10, 17, 20, 22, 25, 30, 40, 50)
+MARGINS = (0, 17, 30, 40, 50, 60, 70, 80, 100)
 # The players ranked between these multiples of the starters, as a share of the starters.
 RANK_BINS = ((0.0, 0.5), (0.5, 1.0), (1.0, 2.0))
 
@@ -119,6 +127,8 @@ class Valued:
     rank: float
     projected: float
     actual: float
+    # What he added counting only the games he played.
+    in_games: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -255,6 +265,15 @@ def actual_later(points: Mapping[int, float], season: int, ahead: int, replaceme
     return total
 
 
+def added_in_games(
+    weekly: Weekly, player_id: str, season: int, ahead: int, replacement: float
+) -> float:
+    """What a player added over the replacement rate in the seasons after `season`, in the games
+    he played."""
+    played = [weekly.get((player_id, later), {}) for later in range(season + 1, season + ahead + 1)]
+    return sum(max(sum(weeks.values()) - replacement * len(weeks), 0.0) for weeks in played)
+
+
 def value_season(
     season: int,
     ahead: int,
@@ -276,8 +295,9 @@ def value_season(
     pairs: list[Pair] = []
     later = Later(season, {}, found, cap=ahead)
     for position, players in pools.items():
-        starters = STARTERS[position]
-        if position not in found or len(players) <= 2 * starters:
+        # The league starts no individual defenders, though they have age curves.
+        starters = STARTERS.get(position)
+        if starters is None or position not in found or len(players) <= 2 * starters:
             continue
         players.sort(reverse=True)
         replacement = players[starters][0]
@@ -285,8 +305,9 @@ def value_season(
         for rank, (rate, player_id, age) in enumerate(players[: 2 * starters]):
             projected = later_value(rate, age, found[position], replacement, later).points
             actual = actual_later(totals[player_id], season, ahead, replacement)
+            in_games = added_in_games(past.weekly, player_id, season, ahead, replacement)
             worth[player_id] = Valued(
-                season, position, player_id, rank / starters, projected, actual
+                season, position, player_id, rank / starters, projected, actual, in_games
             )
         valued.extend(worth.values())
         free = [player_id for _, player_id, _ in players[starters // 2 : starters]]
@@ -356,28 +377,30 @@ def report(
     name: str, valued: Sequence[Valued], pairs: Sequence[Pair], margins: Sequence[int]
 ) -> None:
     print(f"\n{name}")
-    print("  Ranks (x starters)  Players  Projected  Actual")
+    print("  Ranks (x starters)  Players  Projected  Actual  In games played")
     for low, high in RANK_BINS:
         found = [item for item in valued if low <= item.rank < high]
         if found:
             projected = sum(item.projected for item in found) / len(found)
             actual = sum(item.actual for item in found) / len(found)
+            in_games = sum(item.in_games for item in found) / len(found)
             print(
                 f"  {low:.1f} to {high:.1f}          {len(found):7}"
-                f"  {projected:9.1f}  {actual:6.1f}"
+                f"  {projected:9.1f}  {actual:6.1f}  {in_games:15.1f}"
             )
-    print("  Margin  Pairs  Free agents  Paid off  90% range    Projected  Actual")
+    print("  Margin  Pairs  Free agents  Paid off  90% range     Lost  Projected  Actual")
     for margin in margins:
         kept = [pair for pair in pairs if pair.projected >= margin]
         if not kept:
             continue
         share = sum(pair.actual > 0 for pair in kept) / len(kept)
+        lost = sum(pair.actual < 0 for pair in kept) / len(kept)
         projected = sum(pair.projected for pair in kept) / len(kept)
         actual = sum(pair.actual for pair in kept) / len(kept)
         free = len({(pair.season, pair.free_agent) for pair in kept})
         print(
             f"  {margin:6}  {len(kept):5}  {free:11}  {share:8.2f}  {shown_range(pairs, margin)}"
-            f"  {projected:9.1f}  {actual:6.1f}"
+            f"  {lost:4.2f}  {projected:9.1f}  {actual:6.1f}"
         )
 
 
@@ -447,6 +470,8 @@ def value_seasons(
     graded: dict[str, dict[int, Graded]] = {kind: {} for kind in kinds}
     for season in seasons:
         found = curves(fit([line for line in past.lines if line.season < season]))
+        if args.without_spread:
+            found = {position: replace(curve, spreads=()) for position, curve in found.items()}
         rates = {SEASON: season_rates(season, args.week, past)}
         if USAGE in kinds:
             projected = usage_rates(season, args.week, load_games(season, args.cache_dir))
@@ -490,6 +515,11 @@ def main() -> None:
         "--held-out-from",
         type=int,
         help="the first held-out season: 2016, or 2020 with the usage model",
+    )
+    parser.add_argument(
+        "--without-spread",
+        action="store_true",
+        help="value the players on their carried rates alone",
     )
     parser.add_argument(
         "--margins", default=",".join(map(str, MARGINS)), help="comma-separated margins"

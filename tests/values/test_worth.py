@@ -1,3 +1,4 @@
+import math
 from collections.abc import Mapping
 from dataclasses import replace
 
@@ -12,6 +13,7 @@ from sportstools.values.worth import (
     Later,
     LaterWorth,
     Replacement,
+    added_over,
     healed,
     later_value,
     later_values,
@@ -337,6 +339,32 @@ def test_later_value_follows_the_curve_by_age_and_the_season_lengths() -> None:
 
     # At 24 he keeps his rate into 2020, of 16 games; at 25 he halves it into 2021, of 17.
     assert later_value(20, 24, curve, 0, later).points == pytest.approx(20 * 16 + 10 * 17)
+
+
+def test_what_a_player_adds_on_average_counts_how_far_he_may_score_from_his_rate() -> None:
+    # With no spread, his lead over the replacement player or nothing.
+    assert [added_over(rate, 0.0, 10.0) for rate in (14.0, 10.0, 6.0)] == [4.0, 0.0, 0.0]
+    # Level with him, he adds 0.4 of the spread: half of the bell curve's mean distance.
+    assert added_over(10.0, 5.0, 10.0) == pytest.approx(5.0 / math.sqrt(2 * math.pi))
+    # Behind him he still counts for the chance that he beats him, and far ahead just his lead.
+    assert 0 < added_over(6.0, 5.0, 10.0) < added_over(10.0, 5.0, 10.0)
+    assert added_over(40.0, 5.0, 10.0) == pytest.approx(30.0)
+    # What he adds less what the replacement player adds on him is his lead.
+    assert added_over(13.0, 5.0, 10.0) - added_over(7.0, 5.0, 10.0) == pytest.approx(3.0)
+
+
+def test_later_value_counts_the_spread_of_each_season_ahead() -> None:
+    curve = replace(flat(1.0, oldest=28), spreads=(0.2, 0.5))
+    later = Later(2026, {}, {})
+
+    # The spread is a share of the replacement player's 10 a game: 2 in the first season, 5 in
+    # the second and, the last one fitted, in the third.
+    found = later_value(9, 25, curve, 10, later)
+
+    each = [added_over(9, spread, 10) * 17 for spread in (2.0, 5.0, 5.0)]
+    assert found == LaterWorth(pytest.approx(sum(each)), 3)
+    # Without a replacement player there is nobody to beat, and his rate counts in full.
+    assert later_value(9, 25, curve, 0, later).points == pytest.approx(9 * 3 * 17)
 
 
 def test_later_value_takes_off_the_games_he_misses_once_in_each_season() -> None:

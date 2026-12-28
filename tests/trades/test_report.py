@@ -187,7 +187,7 @@ def test_a_traded_player_with_no_nfl_team_is_said_to_have_none(
         ),
         (
             side(gain=0.0, chance=0.5, later=25.0),
-            "Worth making for the seasons after this one: it adds at least 17 points this "
+            "Worth making for the seasons after this one: it adds at least 60 points this "
             "season and after it together.",
         ),
         (
@@ -201,7 +201,7 @@ def test_a_traded_player_with_no_nfl_team_is_said_to_have_none(
         ),
         (
             side(Verdict.DECLINE, gain=1.0, chance=0.52, later=-30.0),
-            "Not worth making: it costs at least 17 points this season and after it together.",
+            "Not worth making: it costs at least 60 points this season and after it together.",
         ),
         (
             side(Verdict.CLOSE, gain=1.0, chance=0.53),
@@ -219,7 +219,7 @@ def test_a_traded_player_with_no_nfl_team_is_said_to_have_none(
         (
             side(Verdict.CLOSE, gain=-4.0, chance=0.2, later=10.0),
             "Too close to call: it costs points this season, and what it adds after this "
-            "season makes up for them by less than 17.",
+            "season makes up for them by less than 60.",
         ),
         (
             side(Verdict.CLOSE, gain=0.0, chance=0.5, weeks=()),
@@ -235,7 +235,7 @@ def test_with_no_week_left_a_dynasty_trade_says_what_it_adds_after_this_season()
     found = side(Verdict.CLOSE, gain=0.0, chance=0.5, weeks=(), later=5.0)
 
     assert verdict_line(analysis(yours=found, counts_later=True)) == (
-        "Too close to call: no week of this season is left, and it adds less than 17 after it."
+        "Too close to call: no week of this season is left, and it adds less than 60 after it."
     )
     text = render_team(report(analysis(yours=found, weeks=(), played=17, counts_later=True)))
     assert "  For you: nothing this season; +5.0 after this season." in text
@@ -439,7 +439,7 @@ def test_after_the_season_a_trade_says_which_seasons_it_counts() -> None:
         "  A trade with Rival Squad, counted over the seasons from 2027 on.",
         "  You give Rush Carrier (RB, DAL).",
         "  You get Wire Wonder (WR, DET).",
-        "  Worth making: it adds at least 17 points over the seasons from 2027 on.",
+        "  Worth making: it adds at least 60 points over the seasons from 2027 on.",
         "",
         "  For you: +20.0 points.",
         "  For Rival Squad: -20.0 points. By these projections it costs them.",
@@ -465,17 +465,17 @@ def test_after_the_season_a_trade_says_which_seasons_it_counts() -> None:
         (
             Verdict.MAKE,
             1,
-            "Worth making: it adds at least 17 points over the 2027 season.",
+            "Worth making: it adds at least 60 points over the 2027 season.",
         ),
         (
             Verdict.DECLINE,
             None,
-            "Not worth making: it costs at least 17 points over the seasons from 2027 on.",
+            "Not worth making: it costs at least 60 points over the seasons from 2027 on.",
         ),
         (
             Verdict.CLOSE,
             2,
-            "Too close to call: it adds or costs less than 17 points over the 2027 to 2028 "
+            "Too close to call: it adds or costs less than 60 points over the 2027 to 2028 "
             "seasons.",
         ),
     ],
@@ -613,7 +613,7 @@ def test_a_close_trade_with_a_pick_says_the_pick_is_not_enough() -> None:
         "Too close to call: it changes none of your best lineups."
     )
     assert verdict_line(analysis(yours=beside, counts_later=True)) == (
-        "Too close to call: it changes none of your best lineups, and adds or costs less than 17 "
+        "Too close to call: it changes none of your best lineups, and adds or costs less than 60 "
         "points after this season."
     )
 

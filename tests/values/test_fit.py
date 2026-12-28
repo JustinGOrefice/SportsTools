@@ -91,6 +91,7 @@ def test_render_fit_marks_the_kept_ages_and_the_older_row() -> None:
         },
         older={"WR": AgeStep("WR", 26, 41, 0.5, 0.05, 0.8, 0.8, 0.78125)},
         oldest={"WR": 38},
+        spreads={"WR": (0.3654, 0.418), "TE": (0.34,)},
     )
 
     assert render_fit(found, 1999, 2025).splitlines()[9:] == [
@@ -100,6 +101,13 @@ def test_render_fit_marks_the_kept_ages_and_the_older_row() -> None:
         "WR         26+       41     0.800   0.800         0.781   0.500  0.050  yes",
         "",
         "Oldest age with a season that counts, the last one a player is counted at: WR 38.",
+        "",
+        "Spread: how far players near the starters were from the points a game carried to each",
+        "season ahead, over a replacement player's. The last one goes for every later season.",
+        "",
+        "Position      1      2      3      4      5",
+        "WR        0.365  0.418",
+        "TE        0.340",
     ]
 
 

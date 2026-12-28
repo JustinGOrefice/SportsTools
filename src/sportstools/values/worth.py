@@ -40,8 +40,13 @@ this one, for as long as he is projected to play. With the age curve at his posi
 by the growth at his age, and the chance that he is still playing by the survival at his
 age. A season counts that chance times what his rate adds over the replacement player's
 rate at his position, for the share of the season's games he is expected to play (the
-availability at his age, taken once in each season), or nothing when it adds nothing,
-because a team would not start him. Later seasons are not discounted. The replacement
+availability at his age, taken once in each season). What he adds is an average over how he
+may do, and not what his carried rate alone would: a team starts him in the seasons he turns
+out better than a replacement player and leaves him out in the others, so a player carried to
+less than the replacement player still counts for the chance that he beats him. The spread
+around the carried rate is fitted on past seasons (`ages.py`), as a share of the replacement
+player's rate. Kickers have none, and count what their carried rate adds, or nothing. Later
+seasons are not discounted. The replacement
 player's rate is found as above, from every player's points a game. His projected seasons
 are the sum of those chances: the seasons he is expected to play after this one, up to the
 oldest age at which a player at his position has had a season that counts. A cap on the
@@ -55,6 +60,7 @@ average, and is worked out as above.
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from statistics import NormalDist
 
 from sportstools.lineup.advice import is_ruled_out
 from sportstools.projections.models import POSITIONS
@@ -277,6 +283,18 @@ def season_points(
     return totals
 
 
+_STANDARD = NormalDist()
+
+
+def added_over(rate: float, spread: float, replacement: float) -> float:
+    """The points a game a player adds over a replacement player on average, when what he
+    scores varies around `rate` by `spread` and he is started only where he scores more."""
+    lead = rate - replacement
+    if spread <= 0:
+        return max(lead, 0.0)
+    return lead * _STANDARD.cdf(lead / spread) + spread * _STANDARD.pdf(lead / spread)
+
+
 def later_value(
     rate: float, age: int, curve: AgeCurve, replacement: float, later: Later
 ) -> LaterWorth:
@@ -285,9 +303,9 @@ def later_value(
     he is expected to play.
 
     Each season up to the oldest age on the curve counts the chance that he still plays
-    times what he adds then in the games he is expected to play; a season in which he would
-    add nothing counts nothing. His rate stays in points a game played from season to
-    season, and the games he misses are taken off once in each.
+    times what he adds then in the games he is expected to play, averaged over how far from
+    his carried rate he may score (`added_over`). His rate stays in points a game played from
+    season to season, and the games he misses are taken off once in each.
     """
     chance, total, seasons = 1.0, 0.0, 0.0
     for ahead in range(1, curve.oldest - age + 1):
@@ -297,7 +315,8 @@ def later_value(
         seasons += chance
         if later.cap is None or ahead <= later.cap:
             games = availability * season_games(later.season + ahead)
-            total += chance * max(rate - replacement, 0.0) * games
+            spread = curve.spread(ahead) * replacement
+            total += chance * added_over(rate, spread, replacement) * games
     return LaterWorth(total, seasons)
 
 

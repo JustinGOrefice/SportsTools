@@ -27,6 +27,7 @@ from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
 from sportstools.waivers.targets import (
+    MARGIN_BASIS,
     STASH_MARGIN,
     TRENDING_HOURS,
     PastClaims,
@@ -59,7 +60,7 @@ DYNASTY_NOTE = (
     "drop is the player who costs least this season and after it together, and the targets "
     "are ranked by both. A player who does not clearly add points this season is suggested "
     f"as a stash only when the move adds at least {STASH_MARGIN:.0f} points this season and "
-    "after it together, a point a game over a 17-game season."
+    f"after it together, {MARGIN_BASIS}."
 )
 
 # The same between seasons.
@@ -67,8 +68,8 @@ STASHES_NOTE = (
     "This is a dynasty league between seasons, so each move counts what the players are worth "
     "in the seasons to come, from `sportstools values`: the target's later value less the "
     "drop's. The drop is the player worth least then, and a move is listed only when it adds at "
-    f"least {STASH_MARGIN:.0f} points, a point a game over a 17-game season. A player with no "
-    "later value is never the drop."
+    f"least {STASH_MARGIN:.0f} points, {MARGIN_BASIS}. A player with no later value is never "
+    "the drop."
 )
 
 # Why a stash has no bid between seasons, in a league with a waiver budget.

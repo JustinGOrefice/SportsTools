@@ -137,7 +137,21 @@ FITTED_OLDEST: dict[str, int] = {
     "DB": 38,
 }
 
-# The seasons the steps above were fitted on.
+# How far players near the starters were from the points a game carried to each of the next
+# seasons, as a share of a replacement player's, the next season first. The last one goes for
+# every season after it. Fitted on 2026-12-27 on the same seasons, and that fit gave every row
+# above as it is here. Kickers have none (`ages.py`).
+FITTED_SPREADS: dict[str, tuple[float, ...]] = {
+    "QB": (0.247, 0.286, 0.355, 0.430, 0.497),
+    "RB": (0.421, 0.495, 0.551, 0.595, 0.653),
+    "WR": (0.365, 0.418, 0.473, 0.531, 0.576),
+    "TE": (0.340, 0.376, 0.431, 0.476, 0.552),
+    "DL": (0.304, 0.334, 0.386, 0.452, 0.503),
+    "LB": (0.222, 0.254, 0.298, 0.348, 0.399),
+    "DB": (0.205, 0.238, 0.287, 0.336, 0.393),
+}
+
+# The seasons the rows above were fitted on.
 FITTED_SEASONS = (1999, 2025)
 
 
@@ -147,6 +161,8 @@ def fitted_curves() -> dict[str, AgeCurve]:
     for position, age, _, survival, growth, availability in (*FITTED_STEPS, *FITTED_OLDER):
         steps.setdefault(position, {})[age] = (survival, growth, availability)
     return {
-        position: AgeCurve(position, ages, FITTED_OLDEST[position])
+        position: AgeCurve(
+            position, ages, FITTED_OLDEST[position], FITTED_SPREADS.get(position, ())
+        )
         for position, ages in steps.items()
     }

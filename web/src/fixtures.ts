@@ -320,7 +320,7 @@ export const picksTrade: TradePage = {
       "You get the 2027 1st from Third Team.",
     ],
     verdict:
-      "Worth making for the seasons after this one: it adds at least 17 points this season and " +
+      "Worth making for the seasons after this one: it adds at least 60 points this season and " +
       "after it together.",
     yours: {
       heading: "For you: -7.6 points, 12% to add points; +41.3 after this season.",

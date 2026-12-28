@@ -70,6 +70,7 @@ from sportstools.values.rookies import (
     pick_worths,
 )
 from sportstools.values.worth import Later, Replacement, later_value
+from sportstools.waivers.targets import STASH_MARGIN
 
 # Where nflverse's player table says a player was drafted: the year, the round and the pick.
 DRAFT_COLUMNS = ("draft_year", "draft_round", "draft_pick")
@@ -96,19 +97,20 @@ CHECK_AHEAD = 5
 FEWEST_SEASONS = 8
 # Last season's rate counts as this many games of this season's, as in backtest_stash.py.
 PRIOR_GAMES = 4.0
-# The groups of later values the scale is measured over: nothing, then up to each of these,
-# then above the last.
-SCALE_EDGES = (0.0, 25.0, 75.0, 150.0, 300.0)
-# The groups of trades, by how far the pick is ahead of the player in later value: 17 points
-# is the stash margin.
-CLOSE = 17.0
-EDGES = (-50.0, -CLOSE, CLOSE, 50.0)
+# The groups of later values the scale is measured over: up to each of these, then above the
+# last.
+SCALE_EDGES = (10.0, 25.0, 50.0, 100.0, 200.0)
+# The groups of trades, by how far the pick is ahead of the player in later value: within the
+# stash margin, then up to twice it.
+CLOSE = STASH_MARGIN
+EDGES = (-2 * CLOSE, -CLOSE, CLOSE, 2 * CLOSE)
+WITHIN = f"within {CLOSE:.0f}"
 EDGE_NAMES = (
-    "player by 50 or more",
-    "player by 17 to 50",
-    "within 17",
-    "pick by 17 to 50",
-    "pick by 50 or more",
+    f"player by {2 * CLOSE:.0f} or more",
+    f"player by {CLOSE:.0f} to {2 * CLOSE:.0f}",
+    WITHIN,
+    f"pick by {CLOSE:.0f} to {2 * CLOSE:.0f}",
+    f"pick by {2 * CLOSE:.0f} or more",
 )
 # The picks the close trades are split by, because early and late ones can lean opposite ways.
 TRADED_PICKS = ((1, 4), (5, 12), (13, 32))
@@ -331,7 +333,7 @@ def value_players(
 
 
 def scale_group(later: float) -> int:
-    """Which group of later values `later` falls in, from 0 for none."""
+    """Which group of later values `later` falls in, from 0 for the lowest."""
     return bisect.bisect_left(SCALE_EDGES, later)
 
 
@@ -558,7 +560,7 @@ def report_players(checked: Checked, resamples: int) -> None:
     print("  Players, by the later value they were given:")
     print("    Later value         Players  Said to add  Added  Added - said  90% range")
     edges = [f"{edge:.0f}" for edge in SCALE_EDGES]
-    names = ["none", *(f"up to {edge}" for edge in edges[1:]), f"over {edges[-1]}"]
+    names = [*(f"up to {edge}" for edge in edges), f"over {edges[-1]}"]
     rows = [
         (name, [item for item in checked.players if scale_group(item.later) == number])
         for number, name in enumerate(names)
@@ -635,13 +637,13 @@ def report_trades(trades: Sequence[Trade], resamples: int) -> None:
     valued = [trade for trade in trades if trade.later > 0]
     show_trades(
         "A pick against a player with a later value, by the points each was said to add:",
-        by_picks("within 17", [trade for trade in valued if abs(trade.points_ahead) < CLOSE]),
+        by_picks(WITHIN, [trade for trade in valued if abs(trade.points_ahead) < CLOSE]),
         lambda trade: trade.points_ahead,
         resamples,
     )
     show_trades(
         "The points a pick was said to add against a player's later value, off the scale:",
-        [("within 17", [trade for trade in valued if abs(trade.off_scale) < CLOSE])],
+        [(WITHIN, [trade for trade in valued if abs(trade.off_scale) < CLOSE])],
         lambda trade: trade.off_scale,
         resamples,
     )

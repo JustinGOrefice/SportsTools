@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from sportstools.projections.nflverse import Row
-from sportstools.values.ages import SeasonLine
+from sportstools.values.ages import AgeCurve, SeasonLine
 
 SCRIPT = Path(__file__).parents[1] / "scripts" / "backtest_stash.py"
 
@@ -347,7 +347,7 @@ def made_up(script: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_both_rates_value_the_players_who_have_played_by_the_week(
     script: ModuleType, tmp_path: Path
 ) -> None:
-    args = Namespace(rate="both", week=8, ahead=1, cache_dir=tmp_path)
+    args = Namespace(rate="both", week=8, ahead=1, without_spread=False, cache_dir=tmp_path)
 
     graded = script.value_seasons([2019], args, script.load(1999, 2020, tmp_path))
 
@@ -424,3 +424,64 @@ def test_the_season_long_rate_alone_needs_no_other_downloads(
     assert "Seasons 2016 to 2016 (held out)" in shown
     assert "Valued from" not in shown
     assert "opposite orders" not in shown
+
+
+def test_defenders_have_curves_and_the_league_starts_none(script: ModuleType) -> None:
+    lines = [
+        SeasonLine(f"{position}-{number}", position, 2019, 25, 16, 160.0 - number)
+        for position in ("WR", "DL")
+        for number in range(90)
+    ]
+    past = script.Past(lines, {(line.player_id, 2019): {1: line.points} for line in lines})
+    curve = {position: AgeCurve(position, {25: (1.0, 1.0, 1.0)}, 40) for position in ("WR", "DL")}
+
+    valued, pairs = script.value_season(
+        2019, 1, past, curve, {line.player_id: line.rate for line in lines}
+    )
+
+    assert {item.position for item in valued} == {"WR"}
+    assert pairs
+
+
+def test_what_a_player_added_is_counted_for_every_game_and_for_those_he_played(
+    script: ModuleType,
+) -> None:
+    # Twelve games of 20 points in 2020 and one of 5 in 2021, over a replacement player's 10.
+    weekly = {("a", 2020): dict.fromkeys(range(1, 13), 20.0), ("a", 2021): {3: 5.0}}
+
+    assert script.actual_later({2020: 240.0, 2021: 5.0}, 2019, 2, 10.0) == pytest.approx(80.0)
+    assert script.added_in_games(weekly, "a", 2019, 2, 10.0) == pytest.approx(120.0)
+
+
+@pytest.mark.usefixtures("made_up")
+def test_the_spread_can_be_left_out(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    curve = AgeCurve("WR", {24: (1.0, 1.0, 1.0)}, 40, (0.4,))
+    monkeypatch.setattr(script, "fit", lambda _lines: None)
+    monkeypatch.setattr(script, "curves", lambda _fit: {"WR": curve})
+    past = script.load(1999, 2020, tmp_path)
+
+    def last_of(*, without: bool) -> float:
+        args = Namespace(rate="season", week=8, ahead=1, without_spread=without, cache_dir=tmp_path)
+        valued = script.value_seasons([2019], args, past)["season"][2019].valued
+        return min(item.projected for item in valued)
+
+    # The eighth best of a league that starts four adds nothing but by the chance he does better.
+    assert last_of(without=True) == 0
+    assert last_of(without=False) > 0
+
+
+def test_the_report_gives_the_share_that_paid_off_and_the_share_that_lost(
+    script: ModuleType, capsys: pytest.CaptureFixture[str]
+) -> None:
+    actual = {2018: (30.0, 0.0), 2019: (-5.0, 10.0)}
+    pairs = [script.Pair(year, 65.0, more, "a") for year, found in actual.items() for more in found]
+
+    script.report("Made up", [script.Valued(2018, "WR", "a", 0.2, 50.0, 40.0, 45.0)], pairs, [60])
+
+    shown = capsys.readouterr().out.splitlines()
+    assert shown[3].split() == ["0.0", "to", "0.5", "1", "50.0", "40.0", "45.0"]
+    margin, count, free, paid, *_, lost, projected, more = shown[5].split()
+    assert (margin, count, free, paid, lost) == ("60", "4", "2", "0.50", "0.25")
+    assert (projected, more) == ("65.0", "8.8")

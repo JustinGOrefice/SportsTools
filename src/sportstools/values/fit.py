@@ -8,7 +8,15 @@ from datetime import date
 from pathlib import Path
 
 from sportstools.projections.nflverse import STAT_FRAME_COLUMNS, NflverseError
-from sportstools.values.ages import MIN_PLAYERS, AgeStep, Fit, birth_dates, fit, season_lines
+from sportstools.values.ages import (
+    MIN_PLAYERS,
+    SPREAD_SEASONS,
+    AgeStep,
+    Fit,
+    birth_dates,
+    fit,
+    season_lines,
+)
 
 # The first season nflverse has player statistics for.
 FIRST_SEASON = 1999
@@ -78,5 +86,14 @@ def render_fit(found: Fit, first: int, last: int) -> str:
     lines += [
         "",
         f"Oldest age with a season that counts, the last one a player is counted at: {oldest}.",
+        "",
+        "Spread: how far players near the starters were from the points a game carried to each",
+        "season ahead, over a replacement player's. The last one goes for every later season.",
+        "",
+        "Position  " + "  ".join(f"{ahead:>5}" for ahead in range(1, SPREAD_SEASONS + 1)),
+        *(
+            f"{position:<8}  " + "  ".join(f"{spread:.3f}" for spread in spreads)
+            for position, spreads in found.spreads.items()
+        ),
     ]
     return "\n".join(lines)

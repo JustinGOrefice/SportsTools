@@ -41,13 +41,23 @@ least `MIN_PLAYERS` of them; otherwise an older player is given the oldest age. 
 player is counted past the oldest age at which a player at his position has had such a
 season, which bounds how many seasons he can have left.
 
+A player does not score just what his rate is carried to: some do far better, and those are
+worth starting. So the fit also takes the spread, how far players' points a game were from
+the rate carried to each of the next `SPREAD_SEASONS` seasons, for the players near the
+starters of a league of 12 teams (`SPREAD_STARTERS`). It is the root of the mean square of
+the misses, each counting with the games played in the later season, so it takes in both how
+widely players vary and how far the carried rate is out on average. It is held as a share of
+the replacement player's points a game, so that it goes with a league's scoring and size, and
+a season further ahead than those fitted takes the last one's. Kickers have none: they are
+said to add more than they do without it, and it made that worse.
+
 The statistics are nflverse's (CC BY 4.0) and its player table's birth dates.
 """
 
 import math
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import NamedTuple
 
@@ -68,6 +78,13 @@ NEIGHBOURS = (-1, 0, 1)
 
 # The positions fitted.
 FITTED = (*PLAYER_POSITIONS, *DEFENDER_POSITIONS)
+
+# How many seasons ahead the spread is fitted for.
+SPREAD_SEASONS = 5
+
+# How many players at each position start in the league the spread is fitted on, of 12 teams.
+# The players it is taken over are as many again. Kickers are left out.
+SPREAD_STARTERS = {"QB": 12, "RB": 30, "WR": 42, "TE": 12, "DL": 24, "LB": 24, "DB": 24}
 
 # A player's age in a season is his age on this day of the year it starts in.
 SEASON_START = (9, 1)
@@ -153,6 +170,9 @@ class Fit:
     older: Mapping[str, AgeStep]
     # The oldest age at which a player at each position had a season that counts.
     oldest: Mapping[str, int]
+    # How far players were from the rate carried to each season ahead, over the replacement
+    # player's points a game, by position.
+    spreads: Mapping[str, tuple[float, ...]] = field(default_factory=dict)
 
 
 class Pair(NamedTuple):
@@ -304,7 +324,8 @@ def _last_kept(ages: Mapping[int, AgeStep]) -> int | None:
 
 
 def fit(lines: Iterable[SeasonLine]) -> Fit:
-    """Every step, the rows of the older ages, and the oldest age at each position."""
+    """Every step, the rows of the older ages, the oldest age and the spread at each
+    position."""
     lines = list(lines)
     pairs = _pairs(lines)
     steps = fit_steps(lines)
@@ -325,7 +346,8 @@ def fit(lines: Iterable[SeasonLine]) -> Fit:
     for line in lines:
         if _counts(line):
             oldest[line.position] = max(oldest.get(line.position, line.age), line.age)
-    return Fit(steps, older, oldest)
+    found = Fit(steps, older, oldest)
+    return replace(found, spreads=fit_spreads(lines, curves(found)))
 
 
 @dataclass(frozen=True)
@@ -340,6 +362,8 @@ class AgeCurve:
     position: str
     steps: Mapping[int, tuple[float, float, float]]
     oldest: int
+    # The spread in each season ahead, over the replacement player's points a game.
+    spreads: tuple[float, ...] = ()
 
     def step(self, age: int) -> tuple[float, float, float]:
         """The survival, growth and availability from `age` to the next season, or at the
@@ -347,10 +371,69 @@ class AgeCurve:
         nearest = min(self.steps, key=lambda known: (abs(known - age), known))
         return self.steps[nearest]
 
+    def spread(self, ahead: int) -> float:
+        """How far players are from the rate carried `ahead` seasons, over the replacement
+        player's points a game: the last fitted for a season past it, and nothing at a
+        position with none."""
+        return self.spreads[min(ahead, len(self.spreads)) - 1] if self.spreads else 0.0
+
+
+def _misses(
+    lines: Sequence[SeasonLine], found: Mapping[str, AgeCurve]
+) -> dict[tuple[str, int], list[tuple[float, int]]]:
+    """How far each player near the starters was from the rate carried to each season ahead he
+    played in, over the replacement player's rate, with his games in it, by position and
+    seasons ahead."""
+    by_player = {(line.player_id, line.season): line for line in lines}
+    pools: defaultdict[tuple[int, str], list[SeasonLine]] = defaultdict(list)
+    for line in lines:
+        if _counts(line) and line.position in SPREAD_STARTERS and line.position in found:
+            pools[(line.season, line.position)].append(line)
+    misses: defaultdict[tuple[str, int], list[tuple[float, int]]] = defaultdict(list)
+    for (season, position), pool in pools.items():
+        starters, curve = SPREAD_STARTERS[position], found[position]
+        if len(pool) <= starters:
+            continue
+        pool.sort(key=lambda line: (-line.rate, line.player_id))
+        replacement = pool[starters].rate
+        for line in pool[: 2 * starters]:
+            rate = line.rate
+            for ahead in range(1, min(SPREAD_SEASONS, curve.oldest - line.age) + 1):
+                _, growth, _ = curve.step(line.age + ahead - 1)
+                rate *= growth
+                after = by_player.get((line.player_id, season + ahead))
+                if after is not None:
+                    miss = (after.rate - rate) / replacement
+                    misses[(position, ahead)].append((miss, after.games))
+    return dict(misses)
+
+
+def fit_spreads(
+    lines: Sequence[SeasonLine], found: Mapping[str, AgeCurve]
+) -> dict[str, tuple[float, ...]]:
+    """The spread in each season ahead, by position, around the rates `found` carries.
+
+    They stop at the last season ahead with at least `MIN_PLAYERS` players, and a position
+    with too few in the first has none.
+    """
+    misses = _misses(lines, found)
+    spreads = {}
+    for position in SPREAD_STARTERS:
+        kept: list[float] = []
+        for ahead in range(1, SPREAD_SEASONS + 1):
+            known = misses.get((position, ahead), [])
+            if len(known) < MIN_PLAYERS:
+                break
+            square = sum(games * miss**2 for miss, games in known)
+            kept.append(math.sqrt(square / sum(games for _, games in known)))
+        if kept:
+            spreads[position] = tuple(kept)
+    return spreads
+
 
 def curves(found: Fit) -> dict[str, AgeCurve]:
     """The curve at each position, from the ages with at least `MIN_PLAYERS` player-seasons
-    and the row of the older ages.
+    and the row of the older ages, with its spread.
 
     A position with no such age has no curve.
     """
@@ -366,5 +449,5 @@ def curves(found: Fit) -> dict[str, AgeCurve]:
         if (older := found.older.get(position)) is not None:
             steps[older.age] = (older.survival, older.growth, older.availability)
         oldest = found.oldest.get(position, max(steps))
-        kept[position] = AgeCurve(position, steps, oldest)
+        kept[position] = AgeCurve(position, steps, oldest, found.spreads.get(position, ()))
     return kept
