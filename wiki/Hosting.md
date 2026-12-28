@@ -1,23 +1,332 @@
 # Hosting
 
-SportsTools can run on a server for access from your own devices. The supported deployment
-shares NoNews's server and Caddy reverse proxy. It is not intended as a public service: Caddy
-requires a client certificate from your own certificate authority before requests reach the
-app, and the app password remains a second lock.
+The service can run on a server, so the app works away from home. It shares the server
+NoNews runs on ([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)): a Docker
+container behind NoNews's Caddy, at a subdomain of nonews.dev.
 
-## Files
+**Only your own devices can reach it.** Caddy asks each device for a client certificate
+signed by a certificate authority (CA) of your own, and refuses a device without one in the
+TLS handshake, before any request reaches the service. The service's password stays as a
+second lock behind it. Nobody else gets as far as the login page.
 
-- `Dockerfile` builds the service and web app.
-- `deploy/compose.yaml` runs the service, backups and scheduled watches.
-- `deploy/caddy/sportstools.caddy` configures the site for NoNews's Caddy.
-- `deploy/client-certs.sh` creates the certificate authority and per-device certificates.
-- `deploy/.env.example` and `deploy/offsite.env.example` describe server settings.
+| File | What it is |
+|------|------------|
+| `Dockerfile` | The service with the built web app, run as `sportstools serve --host 0.0.0.0 --behind-proxy` by a user of its own |
+| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server; `close-watch`, which reads closing prices near each kickoff; `alerts-watch`, which sends the lineup alerts before each round of kickoffs; `digest-watch`, which sends the weekly digest before each week's first game; and `refresh-watch`, which fetches Sleeper's player list each day at 11:40 AM Eastern |
+| `deploy/.env.example` | The server settings for Sleeper, The Odds API, the web app password hash and notification signing key |
+| `deploy/offsite.env.example` | The off-server bucket's settings, which only `backup-offsite` reads |
+| `deploy/caddy/sportstools.caddy` | The site, which NoNews's Caddy imports from that folder |
+| `deploy/client-certs.sh` | Makes the CA, and a certificate for each device |
 
-## Setup and operations
+`--behind-proxy` is for a service that only a proxy serving https can reach. The service
+listens without https of its own, takes the device's address and scheme from what the
+proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
+volume holds the bet log and its history, the promotions, the bankroll rules, their
+backups, the store of logins, backtest runs, devices with notifications on, and digests
+and lineup alerts sent, and the download cache. The image sets their paths, and the
+server's `deploy/.env` holds only your Sleeper username, your Odds API key, the password's
+hash and the key for notifications with its contact address, and `deploy/offsite.env` only
+the bucket's settings.
 
-Follow the step-by-step [Hosting section of the README](https://github.com/JustinGOrefice/SportsTools#hosting).
-It covers device certificates, server settings, backups, watches, and first installation.
-Keep the CA private key and device certificates outside the repository; never commit them.
+The image, the compose file and the site are checked in CI: the image runs behind Caddy,
+a request without a certificate, or with one from another CA, is refused, and a backup
+reaches a stand-in for the bucket.
 
-The service, proxy configuration, backups and watches are checked in CI. CI uses made-up
-settings and data and does not deploy to the owner's server.
+## First setup
+
+1. **Make the certificates on your computer, never on the server.** In Git Bash:
+
+   ```bash
+   sh deploy/client-certs.sh ca ~/sportstools-ca               # once: asks for a passphrase
+   sh deploy/client-certs.sh device ~/sportstools-ca phone     # one for each device
+   sh deploy/client-certs.sh device ~/sportstools-ca laptop
+   ```
+
+   Keep `~/sportstools-ca` outside the repository and in your own backups. Its `ca.key`
+   signs the certificates, so whoever has it and its passphrase can let a device in. Each
+   device's `.p12` has a password of its own, which the device asks for as it installs it.
+2. **Point the subdomain at the server**, with an `A` record (and `AAAA` for IPv6), "DNS
+   only" at Cloudflare as NoNews's are. The name appears in the public certificate logs once
+   Caddy gets its certificate, so anyone can see it exists, but not reach it.
+3. **Get the code and settings on the server**, beside NoNews:
+
+   ```bash
+   git clone https://github.com/JustinGOrefice/SportsTools.git && cd SportsTools/deploy
+   cp .env.example .env && chmod 600 .env
+   nano .env   # SLEEPER_USERNAME, ODDS_API_KEY, SPORTSTOOLS_PASSWORD_HASH,
+               # SPORTSTOOLS_PUSH_KEY, SPORTSTOOLS_PUSH_CONTACT
+   ```
+
+   For the hash, run `uv run sportstools password` on your computer and copy the
+   `SPORTSTOOLS_PASSWORD_HASH=` line it writes to `.env` there. For the key for
+   notifications, copy the line `uv run sportstools push-key --print` prints there, and
+   set the contact to a `mailto:` address of yours. Then copy the CA's
+   certificate, and only that, from your computer:
+   `scp ~/sportstools-ca/client-ca.pem <server>:SportsTools/deploy/caddy/`.
+
+   Backups go to the bucket NoNews's own go to, under `sportstools/`, so the copier takes
+   NoNews's settings for it, which only it reads:
+
+   ```bash
+   (umask 077; grep '^OFFSITE_' ~/NoNews/deploy/.env > offsite.env)
+   ```
+
+   NoNews's lifecycle rule deletes the copies there after 30 days if it covers the whole
+   bucket. If it covers only NoNews's folder, add one for `sportstools/` in the provider's
+   console.
+4. **Turn the site on in NoNews's `deploy/.env`**, as NoNews's wiki (Hosting) says:
+
+   ```bash
+   SPORTSTOOLS_HOSTNAME=<the subdomain>
+   SPORTSTOOLS_CADDY_DIR=/home/<you>/SportsTools/deploy/caddy
+   ```
+
+   Then, in NoNews's `deploy/`, check Caddy's configuration before Caddy restarts with it,
+   so a mistake cannot take NoNews's sites down, and start it:
+
+   ```bash
+   docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   docker compose up -d
+   ```
+5. **Start SportsTools**, in `SportsTools/deploy`: `docker compose up -d --build`. After a
+   minute `docker compose ps` shows the service healthy, and `backup`, `backup-offsite`,
+   `close-watch`, `alerts-watch`, `digest-watch` and `refresh-watch` running.
+6. **Move your files onto the server**, from your computer, so that there is one bet log:
+
+   ```bash
+   for file in bets.csv bets.history.csv promos.toml bankroll.toml; do
+     [ -f "$file" ] || continue   # the history is there once it keeps a bet's row
+     ssh <server> "cd SportsTools/deploy && docker compose exec -T sportstools sh -c 'cat > /data/$file'" < "$file"
+   done
+   ```
+
+   Then rename the copies on your computer, such as to `bets.csv.moved`, so that no
+   command there writes to them by mistake.
+7. **Install each device's certificate**, then delete the `.p12` wherever you sent it:
+   - **iPhone:** AirDrop or email the `.p12` to it and open it, then under Settings,
+     Profile Downloaded, Install. Safari uses it, and so should the app added to the home
+     screen, though that has not been tried yet.
+   - **Android:** under Settings, search for "certificate" and choose Install a
+     certificate, then VPN and app user certificate, and pick the `.p12`. CA certificate
+     refuses it: the phone needs no CA, since the site's own certificate is a public one.
+   - **Windows:** open the `.p12`, choose Current User, and let Windows place it.
+
+   The browser asks which certificate to use the first time: pick the one this device's
+   `.p12` installed. The choice is remembered, so after a wrong one, or none, the site
+   answers `ERR_BAD_SSL_CLIENT_AUTH_CERT` without asking again until the browser is closed
+   for good (on Android, Force stop under its app info). Then open the subdomain, log
+   in, and install the app as under [Installing it](Web-App#installing-it). Turn the notifications
+   on under Settings, from the installed app on an iPhone.
+
+## Day to day
+
+- **The bet log is on the server now**, so the `bets` commands run there:
+  `docker compose exec sportstools sportstools bets list`. The web app's Bets page does
+  most of what they do. `bets remove` asks before it removes a bet, and reads the answer
+  typed through `exec -T` or `ssh` too. Only `y` or `yes` then Enter removes it: Ctrl+D,
+  like any other answer, removes nothing. Without a terminal there (`exec -T`, or `ssh`
+  without `-t`), Ctrl+D alone also warns that the input ended with no answer, since it
+  cannot be told from no input at all, and Ctrl+D after a `y` takes a second Ctrl+D to
+  leave the bet, since the first only passes the `y` on, and an Enter typed instead
+  removes it. Give it `--yes` where there is no input to answer from, as with `ssh -n`,
+  `< /dev/null` or nohup; without it, nothing is removed there, with a warning. `exec -T`
+  reads the input in the command's place and passes on only its end, so one it cannot
+  read, as under nohup, warns too rather than being an error.
+- **Updates:** `git pull && docker compose up -d --build` in `SportsTools/deploy`. A change
+  to `deploy/caddy/` also needs `docker compose restart caddy` in NoNews's `deploy/`.
+- **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.
+- **A lost device:** make a new CA in a new folder, copy its `client-ca.pem` over the old
+  one on the server, run `docker compose restart caddy` in NoNews's `deploy/`, and give each
+  device you keep a new certificate. Change the password too.
+- **Certificates run out:** a device's after 825 days and the CA's after ten years. Make
+  new ones before then; `openssl x509 -enddate -noout -in ~/sportstools-ca/phone.pem` says
+  when.
+- **Closing prices:** `close-watch` runs `bets close --watch --props` on the server, so
+  each open bet's closing price is read near its kickoff, player props and alternate lines
+  included, at the credits that Bet log describes. `docker compose logs close-watch` shows
+  each read. It names your bets, and only root on the server can read it.
+- **Lineup alerts:** `alerts-watch` runs `alerts --watch` on the server and sends the alerts
+  to each device that turned notifications on. `docker compose logs alerts-watch` shows each
+  check. It names your leagues and players, and only root on the server can read it. The
+  store in the volume keeps which alerts and rounds reached a device, which devices were
+  sent each week's alerts with no game, and what a device whose push service could not take
+  a notification is owed, so an update, which starts it again, does not send again an alert
+  with no game, or a round, that reached one before, a device turned on in the middle of a
+  week gets them at the next check, not at every update, and a device owed a notification
+  gets it once. On a server set up before it came, add the key and the contact to
+  `deploy/.env` as step 3 says, then update.
+- **Weekly digest:** `digest-watch` runs `digest --watch` on the server and sends each
+  week's digest 3 hours before its first kickoff, with the key and to the devices the lineup
+  alerts use. `docker compose logs digest-watch` shows each. It names your leagues, and only
+  root on the server can read it. The store in the volume keeps which weeks' digests were
+  sent, and each device a digest is owed to, so an update, which starts it again, never
+  sends one twice, and sends a device owed it the digest alone. It is held to 768 MB,
+  twice the most it was measured to use, as it builds the projections.
+- **Player list:** `refresh-watch` runs `refresh --watch` on the server and fetches
+  Sleeper's player list each day at 11:40 AM Eastern, before the lineup alerts' check for
+  the 1 PM games, as [The player list](Fantasy-Football#the-player-list-before-the-1-pm-games) says. The
+  other containers read it from the cache in the volume, and leave the fetch to it, so the
+  alerts and the digest go out with it. `docker compose logs refresh-watch` shows each
+  fetch, and names no league or player. It needs no settings, so on a server set up before
+  it came, update. It is held to 256 MB, over twice the most it was measured to use, as it
+  never reads the list into players.
+- **Backups**, as NoNews's are: each night after 03:00 UTC, `backup` puts the bet log and
+  its history, the promotions and the bankroll rules in one archive in the volume's
+  `backups/`, and keeps 7 days of them. Every hour `backup-offsite` copies each new one to
+  the bucket under `sportstools/`, where it is never written over and the lifecycle rule
+  deletes it after 30 days. `docker compose logs backup backup-offsite` shows each. To make
+  one now: `docker compose exec backup sportstools backup --to /data/backups`.
+- **Restoring a backup:** list them, set the current file aside, and unpack the one you
+  want over it, with the service and `close-watch` stopped, away from a kickoff with an
+  open bet, as Changing a file by hand (below) explains. Name `promos.toml` or
+  `bankroll.toml` in place of `bets.csv` to restore that file instead. Keep the bet log's
+  history, `bets.history.csv`, as it is: it only gains rows, so an older copy would lose
+  the bets removed since the backup, and the earlier rows of those changed, and the removed
+  bets' numbers could be given again. A bet removed since then is back in the restored log,
+  to remove again, and one changed since then is back as it was, to change again.
+  Restore the history only when it cannot be read, after setting it aside too, and leave out
+  the names to restore every file only when they are all lost:
+
+  ```bash
+  docker compose stop sportstools close-watch
+  docker compose exec backup ls /data/backups
+  docker compose exec backup cp /data/bets.csv /data/bets.csv.before-restore
+  docker compose exec backup tar -xzf /data/backups/sportstools-YYYYMMDD-HHMM.tar.gz -C /data bets.csv
+  docker compose start sportstools close-watch
+  ```
+
+  For a copy from the bucket, download it in the provider's console, send it in, and unpack
+  it the same way from `/tmp/restore.tar.gz`:
+  `ssh <server> "cd SportsTools/deploy && docker compose exec -T backup sh -c 'cat > /tmp/restore.tar.gz'" < sportstools-YYYYMMDD-HHMM.tar.gz`.
+- **Changing a file by hand:** the bankroll rules have no form in the app, so this is how
+  they change. It also fixes what no form or `bets` command can, such as a row in the log
+  that cannot be read. A bet logged twice is taken out with **Remove bet** or `bets remove`
+  instead, which keep its row in the history, where deleting the row by hand would lose it
+  and let its number be given again. A wrong stake, or another detail typed wrong, is
+  corrected with **Correct bet** or `bets edit`, and a wrong result is changed with **Change
+  result** or `bets settle --reason`, which keep the earlier row there too. The image has no
+  editor, so the file is copied out, edited on the server, checked and swapped in whole. In
+  `SportsTools/deploy`, with the stop, the check and the start for your file:
+
+  ```bash
+  file=bets.csv   # or promos.toml, or bankroll.toml
+  docker compose stop sportstools close-watch   # promos.toml: sportstools; bankroll.toml: none
+  docker compose exec backup sportstools backup --to /data/backups
+  (umask 077; docker compose exec -T backup cat /data/$file > ~/$file)
+  nano ~/$file
+  docker compose exec -T backup sh -c "cat > /data/$file.new" < ~/$file
+  docker compose exec backup sportstools bets list --file /data/$file.new       # bets.csv
+  docker compose exec backup sportstools promos --list --file /data/$file.new   # promos.toml
+  docker compose exec backup sportstools bets bankroll --rules /data/$file.new  # bankroll.toml
+  docker compose exec backup mv /data/$file.new /data/$file
+  docker compose start sportstools close-watch  # the ones stopped
+  rm ~/$file
+  ```
+
+  What writes the file is stopped first: the service writes the bet log and the
+  promotions, `close-watch` the bet log, and nothing the bankroll rules. Their changes take
+  turns through a lock that a change from outside does not take, so a change of theirs
+  between the copy out and the `mv` would be lost. The app is away until the service starts
+  again. `close-watch` reads each game's closing price shortly before its kickoff, so an
+  open bet whose game kicks off while the watch is stopped never gets one: change the bet
+  log away from such a kickoff, which the Bets page's **Closing prices** names as the next.
+  The file's commands run in `backup`, which has the service's image, volume and user.
+  `cat` leaves the new file the service's own, where `docker compose cp` would leave it
+  root's, and `mv` swaps it in at once, so nothing reads it half written. The check says
+  what it cannot read in the copy; edit it again and send it in again until it reads, and
+  only then `mv`. `promos --list` also takes a promotion whose time has passed out of the
+  copy, as the app does when it reads the file. The backup made at the start is the undo,
+  as under Restoring a backup. The copy in `~` holds your real bets or promotions, so it is
+  deleted at the end.
+- **Memory:** the service's container is held to 768 MB, twice the most it was measured
+  to use, and each other container has its own limit, with the reason beside it in
+  `deploy/compose.yaml`.
+
+## The service
+
+The service is a [FastAPI](https://fastapi.tiangolo.com/) app in `src/sportstools/api/`,
+and `uv run sportstools serve` runs it without building anything. Its answers are JSON
+under `/api`, described at `/api/openapi.json`:
+
+| Path | What it answers |
+|------|-----------------|
+| `/api/health` | That the service is up, and its version |
+| `/api/settings` | The settings page, with until when this device is logged in, and whether a device can turn notifications on |
+| `/api/notice` | The notice under every page, which answers without a session |
+| `/api/overview` | The Leagues page |
+| `/api/alerts` | What needs fixing in each league's lineup |
+| `/api/leagues/{league_id}/lineup` | One league's recommended lineup |
+| `/api/leagues/{league_id}/matchup` | The chance to win one league's matchup |
+| `/api/leagues/{league_id}/waivers` | One league's waiver targets |
+| `/api/leagues/{league_id}/playoffs` | The chance to make one league's playoffs and to win its title |
+| `/api/leagues/{league_id}/trade` | One league's other teams with their players and rookie picks, and what a trade (`?give=` and `?get=`, by Sleeper id or by a pick's `pick_id`, once for each) does for both teams |
+| `/api/leagues/{league_id}/values` | Each player's value in one league (`?top=` for how many of the most valuable, 20 if left out), and your rookie picks' in a dynasty league |
+| `/api/exposure` | What rides on each game, across leagues and open bets |
+| `/api/draft` | Each league's drafts that are not over, read from Sleeper each time (`?top=` for how many of the players still there, 15 if left out), with `again`, the seconds after which to read them again, `null` once none is left to follow |
+| `/api/review` | The lineups you set in one league of a season (`?league=`, the first if left out), against the best and the tool's own |
+| `/api/review/draft` | The picks your teams made in a season's drafts |
+| `/api/review/trades` | What each side of your teams' trades got afterwards |
+| `/api/review/waivers` | What the players your teams picked up and dropped did next, and what each league's waiver claims went for |
+| `/api/promos` | The promotions, from the prices last read |
+| `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=` and `pair=`), from the prices last read |
+| `/api/smart-bets` | The smart bets, from the prices last read |
+| `/api/bets` | The bet log's report and every bet, each with its `version`, its details and, once settled, its result |
+| `/api/bets/bankroll` | The bankroll rules and where they stand |
+| `/api/bets/summary` | The year's record; `?year=2025` for another year |
+| `/api/backtest` | The last backtest run, and whether one is running |
+
+The Leagues page, the alerts, the exposure and a league's lineup, matchup, waivers, trade
+and values take `?week=15` for a later week, and answer 404 for a week that is over, with
+a `review` link to that week's review; the playoffs always look ahead from the week it is
+now. Once the regular season is over, all of them answer 404 with a link to the season's
+review, but for a dynasty league's trade, values and waivers, with no `week` and no `weeks`
+to pick. Its trade and values count the seasons to come. Until the league is renewed, its
+waivers say only that moves open again in the next season's league, and then they give what
+[`waivers`](Fantasy-Football#waivers) gives in the renewed league. A dynasty league renewed before the
+regular season is over gets those of the renewed league from then on, with no `week` and no
+`weeks`, at the address of either league. The Leagues page's answer lists those
+leagues under `kept`, until each has a week 1 of the next season. The reviews take
+`?season=2025` for another season, and the lineups' `?week=8` for one finished week alone.
+Each of them takes `?refresh=true` to skip the cache.
+
+Eighteen more paths do something, and answer only a `POST` from the app itself:
+`/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
+logs a same-game parlay at the odds and the stake it was placed at, when those odds are
+worth taking, `/api/promos/log` logs a bet the promotions recommend at the odds and the
+stake it was placed at (`{"promotion": "Sunday bonus", "version": "...", "odds": 180,
+"stake": 25}`, all required, with the `version` `/api/promos` gave the bet, answering 409 if
+it is no longer recommended or is in the log already), `/api/promos` adds a promotion, with its
+settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
+(`{"name": "Sunday bonus"}`), `/api/bets` logs a bet placed, with the fields of `bets add`
+as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`
+(`{"game": "chiefs"}`), `/api/bets/{bet_id}/leg` matches a parlay's next leg with those of
+`bets leg`, `/api/bets/{bet_id}/player` names a prop's player (`{"player": "First
+Last"}`), `/api/bets/{bet_id}/settle` settles a bet or changes a settled one's result
+(`{"version": "...", "result": "won"}`, both required, with the `version` `/api/bets` gave
+it, `payout` for a cash-out and, to change a result, a `reason`, answering 409 if the bet
+has changed since or a change's reason is blank), `/api/bets/{bet_id}/edit` corrects a
+bet's details, with those of `bets edit` that change (`{"version": "...", "stake": 25}`, a
+detail given as `null` taken out, and a `reason` for a settled bet, answering 409 as
+settling does), `/api/bets/{bet_id}/remove` takes a bet
+out of the log into its history (`{"version": "...", "reason": "logged twice"}`, with the
+`version` `/api/bets` gave it and a reason, both required, answering 409 if the bet has
+changed since or the reason is blank), `/api/bets/close` reads the closing
+prices due, as `bets close` does (`{"props": true}` reads the props and alternate lines
+too), `/api/backtest/run` runs the backtest, `/api/push/devices` keeps a device's
+subscription so the lineup alerts and the weekly digest go to it (`{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}}`, as the browser gives
+it), `/api/push/devices/remove` stops sending to one (`{"endpoint": "..."}`) and
+`/api/push/test` sends it a test. Each needs the header `X-SportsTools: 1`, which another website cannot send
+through your browser. A value a path cannot use answers 422, saying which and why. On a
+network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and
+sets the session's cookie, and `/api/logout` ends the session.
+There every other path answers 401 without a session, `/api/login` answers 401 for a wrong
+password and 429, with a `Retry-After` header, during the wait after too many.
+
+The front end is React and TypeScript in `web/`, built by Vite. To work on it, run the
+service and Vite's dev server side by side. The dev server reloads on each change and
+passes `/api` to the service:
+
+```bash
+uv run sportstools serve      # the service, on port 8000
+npm --prefix web run dev       # the pages, at the address it prints
+```

@@ -248,7 +248,7 @@ function InstallSection() {
           </ul>
           <p className="soft">
             A phone reaches the service over https, with a password set, and installs the app
-            from there. The README&apos;s On a phone section has the steps.
+            from there. The Web App guide&apos;s On a phone section has the steps.
           </p>
         </>
       )}

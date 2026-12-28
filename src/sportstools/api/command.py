@@ -37,7 +37,7 @@ ENV_FILE = Path(".env")
 NEEDS_HTTPS = (
     "error: with --host {host} other devices can reach the service, and the password it "
     "asks for must not cross the network in the clear. Pass --tls-cert and --tls-key to "
-    "serve over https (README.md, On a phone, has the steps)."
+    "serve over https; see the Web App guide's On a phone section."
 )
 
 NO_LOGIN_SET = (
