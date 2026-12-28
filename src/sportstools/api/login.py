@@ -26,9 +26,11 @@ import threading
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta, tzinfo
+from datetime import datetime, timedelta
 
+from sportstools.clock import current_time
 from sportstools.config import PASSWORD_HASH
+from sportstools.promos.models import PENNSYLVANIA
 from sportstools.promos.report import when
 from sportstools.store import Store, StoreError
 
@@ -111,11 +113,6 @@ class TooManyTriesError(RefusedError):
         super().__init__(
             f"Too many wrong passwords in a row. Try again in {self.retry_after} {unit}."
         )
-
-
-def current_time() -> datetime:
-    """The time now, in the local time zone."""
-    return datetime.now(UTC).astimezone()
 
 
 def _encode(data: bytes) -> str:
@@ -296,7 +293,6 @@ class Login:
         store: Store | None,
         *,
         clock: Callable[[], datetime] = current_time,
-        zone: tzinfo | None = None,
     ) -> None:
         self._password = password
         self._sessions = Sessions(store, password)
@@ -304,7 +300,6 @@ class Login:
         # One try at a time, so many sent at once wait their turn and count one by one.
         self._trying = threading.Lock()
         self._clock = clock
-        self._zone = zone
 
     def log_in(self, password: str) -> tuple[str, datetime]:
         """A new session's token and when it runs out, for the right password.
@@ -335,7 +330,7 @@ class Login:
             self._sessions.end(token)
 
     def until(self, expires: datetime) -> str:
-        """What the settings page says about a session open until `expires`."""
-        last = when(expires, self._zone, self._clock())
+        """What the settings page says about a session open until `expires`, in Eastern time."""
+        last = when(expires, PENNSYLVANIA, self._clock())
         days = SESSION_LENGTH.days
         return f"Logged in on this device until {last}. A login lasts {days} days."

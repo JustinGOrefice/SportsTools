@@ -76,7 +76,7 @@ def test_exposure_lists_each_game_with_the_starters_and_the_bets_on_it(
         "\n".join(
             [
                 "Games still to finish",
-                "  DAL at KC, Sun Dec 20, 6:00 PM UTC",
+                "  DAL at KC, Sun Dec 20, 1:00 PM EST",
                 "    For you: 22.9 points to come",
                 # Weighed by how far each one's score moves the chance to win.
                 "      Rush Carrier (RB, DAL): 4.8 in Synthetic League (chance to win 4% to 10%)",
@@ -86,7 +86,7 @@ def test_exposure_lists_each_game_with_the_starters_and_the_bets_on_it(
                 "      Rival Passer (QB, DAL): 16.8 in Synthetic League (chance to win 9% to 4%)",
                 "    Open bets: $20.00 of your own money, to win $18.18",
                 "      #1 Kansas City Chiefs -3.5 -110 at FanDuel, $20.00",
-                "  BUF at MIA, Sun Dec 20, 6:00 PM UTC",
+                "  BUF at MIA, Sun Dec 20, 1:00 PM EST",
             ]
         )
         in out

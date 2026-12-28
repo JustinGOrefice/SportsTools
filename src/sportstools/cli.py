@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from functools import cache
 from pathlib import Path
 from typing import TextIO
@@ -43,6 +43,7 @@ from sportstools.betting import (
     stake_plan,
 )
 from sportstools.betting import check_same_game as same_game_price
+from sportstools.clock import current_time
 from sportstools.config import Settings, load_settings
 from sportstools.draft.follow import (
     ALL_OVER,
@@ -484,9 +485,13 @@ def whole_number_or_zero(text: str) -> int:
 pause = time.sleep
 
 
-def current_time() -> datetime:
-    """The time now, in the local time zone."""
-    return datetime.now(UTC).astimezone()
+def pennsylvania_now() -> datetime:
+    """The time now in Eastern time, which every command shows, as the owner's books do.
+
+    It carries the zone and not a fixed offset, which would put a kickoff after a clock change
+    an hour out.
+    """
+    return current_time().astimezone(PENNSYLVANIA)
 
 
 def format_league(league: League) -> str:
@@ -681,7 +686,7 @@ def show_alerts(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on 
     """The alerts on each lineup as it is set. They need the schedule and no projections."""
     if not has_games(args, schedule, chosen):
         return 1
-    context = GameWeek(schedule, chosen.season, chosen.week, current_time())
+    context = GameWeek(schedule, chosen.season, chosen.week, pennsylvania_now())
     report = lineup_alerts(client, user, context, lineups)
     print(alerts.render_text(report))
     return 0
@@ -790,7 +795,7 @@ def week_context(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on
         client.players(),
         chosen.season,
         chosen.week,
-        current_time(),
+        pennsylvania_now(),
         status_max_age=settings.status_max_age,
         later_cap=getattr(args, "seasons", None),
         over=over,
@@ -965,7 +970,7 @@ def run_age_curves(args: argparse.Namespace, settings: Settings) -> int:
             file=sys.stderr,
         )
         return 2
-    finished = last_finished_season(current_time().date())
+    finished = last_finished_season(pennsylvania_now().date())
     if args.last > finished:
         print(
             f"error: --last must be {finished} or earlier: the {finished + 1} regular season "
@@ -988,9 +993,7 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
     if problem := check_promo_arguments(args):
         print(f"error: {problem}", file=sys.stderr)
         return 2
-    # Times are shown in Eastern time, which the owner's books use. The local time comes
-    # with a fixed offset, which would put a kickoff after a clock change an hour out.
-    now = current_time().astimezone(PENNSYLVANIA)
+    now = pennsylvania_now()
     try:
         # A promotion whose time has passed is taken out of the file as it is read.
         pruned = prune_promotions(args.file or settings.promos_file, now)
@@ -1214,8 +1217,7 @@ def run_smart_bets(
     `pushes` is for tests. Otherwise the chance of a push is read from nflverse, and only
     when a whole-number spread or total is found.
     """
-    # Eastern time, as the promos command shows, and for the same reason.
-    now = current_time().astimezone(PENNSYLVANIA)
+    now = pennsylvania_now()
     if args.max_stake is not None and args.bankroll is None and not settings.bankroll_file.exists():
         print(
             "error: --max-stake needs --bankroll, which a stake is a share of, or your "
@@ -1275,7 +1277,7 @@ def run_check_estimate(
     args: argparse.Namespace, settings: Settings, odds: OddsSource | None
 ) -> int:
     """The check-estimate command. It needs an API key for The Odds API, and spends credits."""
-    now = current_time().astimezone(PENNSYLVANIA)
+    now = pennsylvania_now()
     try:
         with odds_source(settings, odds) as source:
             print(estimate_check.run(source, estimate_check.plan_from(args), now))
@@ -1287,7 +1289,7 @@ def run_check_estimate(
 
 def run_futures(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
     """The futures command. It needs an API key; only reading a competition costs credits."""
-    now = current_time().astimezone(PENNSYLVANIA)
+    now = pennsylvania_now()
     try:
         with odds_source(settings, odds, args.refresh) as source:
             if not isinstance(source, ListsCompetitions):
@@ -1340,11 +1342,6 @@ def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | No
     for warning in warnings:
         print(f"warning: {warning}", file=sys.stderr)
     return 0
-
-
-def pennsylvania_now() -> datetime:
-    """The time now, in Pennsylvania's zone, as the bets commands show and keep it."""
-    return current_time().astimezone(PENNSYLVANIA)
 
 
 # How the end of the input is typed at a terminal: Ctrl+D, which ends no line, or on Windows
@@ -1666,7 +1663,7 @@ def run_leagues(
         client = SleeperClient(cache=FileCache(settings.cache_dir), refresh=refresh)
     try:
         if args.command == "backtest":
-            return run_backtest(args, client, settings, dataset, current_time())
+            return run_backtest(args, client, settings, dataset, pennsylvania_now())
         return run(args, client, settings, dataset)
     except (SleeperError, NflverseError) as error:
         print(f"error: {error}", file=sys.stderr)

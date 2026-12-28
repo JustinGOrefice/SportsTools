@@ -275,7 +275,7 @@ def test_backtest_writes_the_html_page(
     assert capsys.readouterr().out.endswith(f"\nWrote the results to {page}\n")
     html = page.read_text(encoding="utf-8")
     assert html.startswith("<!doctype html>")
-    assert "Generated 2026-12-10 23:30 UTC." in html
+    assert "Generated 2026-12-10 18:30 EST." in html
     assert "<svg " in html
 
 

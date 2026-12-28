@@ -3288,6 +3288,26 @@ the kickers' harder pull (#354) and SGP+ and SGPx; and at about 5:04 AM #357, wi
 the kickers' later values count. Neither brought a new service, a setting on the server, a
 dependency or a change to the store's schema.
 
+Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
+the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
+
+- The league pages, the league commands and the login's end date used the time zone of the
+  computer they ran on. The server's image sets none, so there a 1 PM kickoff would read as 6 PM
+  UTC and a Sunday night game as Monday. That is from the code: the server was not looked at. On
+  the owner's computer the zone came as an offset fixed when the command ran, so in the week the
+  clocks change a kickoff after the change was an hour out, and Windows spelled it "Eastern
+  Standard Time" where the betting pages say "EST".
+- One clock (`clock.py`) replaces the three that the service, its login and the command line had,
+  and the service and the command line each turn it into Eastern time in one place.
+- The day is Eastern too. `backtest` and `age-curves` choose their seasons by it, so on a
+  computer set to UTC the last evening of August or January no longer counts as the next month.
+- The Backtest page gave the time of a run in the browser's own zone. It now gives Eastern time,
+  with its zone. No other page words a time itself.
+- Claude's choices: the clock itself runs on UTC, so that a login still lasts exactly 30 days, and
+  what the service keeps for some minutes or hours is kept that long, across a clock change; and
+  the backups, and the two warnings that say when an older copy of the player list or the schedule
+  was kept, stay in UTC, which they say.
+
 ### Phase 5: Odds and promotion maximizer
 
 - An odds client for the chosen provider. To stay inside a free quota, odds are fetched on
@@ -7911,6 +7931,7 @@ src/sportstools/
   push/          web push, the lineup alerts before each round of kickoffs and the weekly
                  digest
   cli.py         the command line
+  clock.py       the time now, for the command line, the service and its login
   config.py      settings from the environment and `.env`
   weekly.py      which week or season it is, and one week's lineup, waiver, value, trade,
                  alert, matchup, playoff and exposure work, shared by the CLI and the

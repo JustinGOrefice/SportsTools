@@ -20,9 +20,26 @@ from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError
 from sportstools.sleeper.models import RESEEDED, TWO_WEEK_FINAL
 from sportstools.waivers import report as waiver_report
-from tests.api.builders import NOW, Recorder, make_client, make_engine, make_settings
+from tests.api.builders import (
+    NOW,
+    Recorder,
+    ReviewRecorder,
+    make_client,
+    make_engine,
+    make_settings,
+)
 from tests.bets.builders import bet
-from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, USER_ID, league_json, roster_json
+from tests.fakes import (
+    AFTER_THE_CHANGE,
+    BEFORE_THE_CHANGE,
+    LEAGUE_ID,
+    OTHER_LEAGUE_ID,
+    USER_ID,
+    kicking_off,
+    league_json,
+    roster_json,
+)
+from tests.waivers.builders import waiver_dataset
 
 # The repository, where the README is.
 ROOT = Path(__file__).parents[2]
@@ -93,7 +110,7 @@ def test_overview_lists_every_league(client: TestClient) -> None:
 
     assert body["user"] == "Test Manager"
     assert (body["season"], body["week"]) == (2026, 15)
-    assert body["generated"] == "2026-12-17T12:00:00Z"
+    assert body["generated"] == "2026-12-17T07:00:00-05:00"
     team, no_team = body["teams"]
     assert team["league"] == {
         "league_id": LEAGUE_ID,
@@ -242,8 +259,8 @@ def test_lineup_says_how_current_the_injury_statuses_are(
     assert body["stale"] is False
     assert body["statuses_as_of"] == "2026-12-17T09:00:00Z"
     assert body["data_age"] == [
-        "Injury statuses are current: Sleeper's player list was fetched Thu Dec 17, 9:00 AM "
-        "UTC, 3 h 0 min ago. Sleeper asks for it at most once a day."
+        "Injury statuses are current: Sleeper's player list was fetched Thu Dec 17, 4:00 AM "
+        "EST, 3 h 0 min ago. Sleeper asks for it at most once a day."
     ]
     # The made-up dataset says nothing of when it was built, so its age is not shown.
     assert body["projections_as_of"] is None
@@ -868,7 +885,7 @@ def test_alerts_list_what_needs_fixing_in_every_league(client: TestClient) -> No
     body = client.get(ALERTS).json()
 
     assert (body["season"], body["week"], body["current_week"]) == (2026, 15, 15)
-    assert body["generated"] == "2026-12-17T12:00:00Z"
+    assert body["generated"] == "2026-12-17T07:00:00-05:00"
     assert body["heading"] == "Lineup alerts for week 15 of 2026: 1 to look at"
     team, no_team = body["teams"]
     assert team["league"]["team_name"] == "Synthetic Squad"
@@ -879,7 +896,7 @@ def test_alerts_list_what_needs_fixing_in_every_league(client: TestClient) -> No
             "certain": False,
             "message": (
                 "Flex Option is listed Questionable: check that he is active before kickoff. "
-                "His game kicks off Sun Dec 20, 6:00 PM UTC."
+                "His game kicks off Sun Dec 20, 1:00 PM EST."
             ),
             "remedy": "If he sits, you could start: Tad Ender (TE, DET), Last Man (WR, DAL).",
         }
@@ -895,6 +912,29 @@ def test_alerts_list_what_needs_fixing_in_every_league(client: TestClient) -> No
         "The league's Lineup tab says which bench player to start, from the projections.",
         ATTRIBUTION,
     ]
+
+
+def test_the_league_pages_give_eastern_times_on_a_clock_in_utc(
+    recorder: Recorder, tmp_path: Path
+) -> None:
+    # As on the server. The kickoff is after the clocks go back and the page is read before,
+    # so an offset fixed when it is read would put the kickoff an hour out.
+    dataset = kicking_off(waiver_dataset(), 15, AFTER_THE_CHANGE)
+    october = ReviewRecorder(recorder.sleeper, dataset)
+    october.now = october.fetched = BEFORE_THE_CHANGE
+    with_rival(october)
+    client = make_client(make_engine(october, make_settings(tmp_path)))
+
+    alerted = client.get(ALERTS).json()
+    exposed = client.get(EXPOSURE).json()
+    lineup = client.get(LINEUP).json()
+
+    (alert,) = alerted["teams"][0]["alerts"]
+    assert "His game kicks off Sun Nov 1, 8:20 PM EST." in alert["message"]
+    assert "as of Fri Oct 30, 12:00 PM EDT." in alerted["notes"][0]
+    assert alerted["generated"] == "2026-10-30T12:00:00-04:00"
+    assert exposed["sections"][0]["items"][0]["text"] == "DAL at KC, Sun Nov 1, 8:20 PM EST"
+    assert "was fetched Fri Oct 30, 12:00 PM EDT, under a minute ago" in lineup["data_age"][0]
 
 
 def test_an_empty_slot_names_the_bench_players_who_could_fill_it(
@@ -1001,7 +1041,7 @@ def test_exposure_lists_each_game_with_the_starters_and_bets_on_it(
     first, *_ = games["items"]
     # The made-up rival starts a kicker, who has no projection.
     assert first == item(
-        "DAL at KC, Sun Dec 20, 6:00 PM UTC",
+        "DAL at KC, Sun Dec 20, 1:00 PM EST",
         item(
             "For you: 23.1 points to come",
             item("Quinn Backer (QB, KC): 18.2 in Synthetic League"),

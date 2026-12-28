@@ -9,7 +9,7 @@ import re
 import sqlite3
 import unicodedata
 from contextlib import closing
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -72,7 +72,7 @@ def store(tmp_path: Path) -> Store:
 
 def login_at(clock: Clock, store: Store | None = None, password_hash: str = PASSWORD_HASH) -> Login:
     """A login for a password, which reads the time from `clock`."""
-    return Login(parse_hash(password_hash), store, clock=lambda: clock.now, zone=UTC)
+    return Login(parse_hash(password_hash), store, clock=lambda: clock.now)
 
 
 # The hash
@@ -251,8 +251,27 @@ def test_the_settings_page_says_until_when(clock: Clock) -> None:
     login = login_at(clock)
 
     assert login.until(NOW + SESSION_LENGTH) == (
-        "Logged in on this device until Sat Jan 16 2027, 12:00 PM UTC. A login lasts 30 days."
+        "Logged in on this device until Sat Jan 16 2027, 7:00 AM EST. A login lasts 30 days."
     )
+
+
+def test_a_login_lasts_thirty_days_across_a_clock_change(clock: Clock, store: Store) -> None:
+    # The clocks go back on 1 November 2026, so the end is an hour earlier by the clock.
+    clock.now = datetime(2026, 10, 20, 16, tzinfo=UTC)
+    login = login_at(clock, store)
+
+    token, expires = login.log_in(PASSWORD)
+    said = login.until(expires)
+
+    assert expires - clock.now == SESSION_LENGTH
+    assert said == "Logged in on this device until Thu Nov 19, 11:00 AM EST. A login lasts 30 days."
+    clock.now = datetime(2026, 11, 19, 15, 59, 59, tzinfo=UTC)
+    # Another run of the service reads the end from the store.
+    kept = login_at(clock, store).session(token)
+    assert kept == expires
+    clock.now += timedelta(seconds=1)
+    over = login_at(clock, store).session(token)
+    assert over is None
 
 
 # Keeping sessions
@@ -365,7 +384,7 @@ def test_logging_in_sets_a_cookie_only_the_app_sends_over_https(engine: Engine) 
     assert response.status_code == 200
     assert response.json() == {
         "text": (
-            "Logged in on this device until Sat Jan 16 2027, 12:00 PM UTC. A login lasts 30 days."
+            "Logged in on this device until Sat Jan 16 2027, 7:00 AM EST. A login lasts 30 days."
         )
     }
     cookie = response.headers["set-cookie"]

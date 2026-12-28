@@ -5,6 +5,7 @@ Nothing here is a real user, league or player. Real responses are never committe
 
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -265,6 +266,21 @@ def with_defences(dataset: Dataset) -> Dataset:
             played = GameLog(found.season, found.week, team, found.opponent_of(team), line)
             logs[team] = [*logs.get(team, ()), played]
     return Dataset(logs, {**dataset.positions, **dict.fromkeys(teams, "DEF")}, dataset.schedule)
+
+
+# The Sunday night the clocks go back, 8:20 PM Eastern on 1 November 2026, which is Monday in
+# UTC, and the Friday before it, while they are still on daylight saving time.
+AFTER_THE_CHANGE = datetime(2026, 11, 2, 1, 20, tzinfo=UTC)
+BEFORE_THE_CHANGE = datetime(2026, 10, 30, 16, tzinfo=UTC)
+
+
+def kicking_off(dataset: Dataset, week: int, kickoff: datetime) -> Dataset:
+    """The dataset with every game of `week` kicking off at `kickoff`."""
+    games = [
+        replace(found, kickoff=kickoff) if found.week == week else found
+        for found in dataset.schedule.games
+    ]
+    return replace(dataset, schedule=Schedule(games))
 
 
 def standard_dataset() -> Dataset:
