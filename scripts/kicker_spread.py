@@ -32,9 +32,9 @@ it stands the spread fitted as the other positions' is, on how far kickers' scor
 their projections.
 
 The survival, growth and availability are the ones in use, which were fitted on all of these
-seasons. `backtest_stash.py` counts no spread for kickers, whom it values from season-long
-rates by default. The league's own scoring is not known here, so it goes by the scoring most
-leagues use.
+seasons, and the pull on kickers' projections was fitted on 2013 to 2019 (`kicker_pull.py`).
+`backtest_stash.py` counts no spread for kickers, whom it values from season-long rates by
+default. The league's own scoring is not known here, so it goes by the scoring most leagues use.
 
     uv run python scripts/kicker_spread.py
     uv run python scripts/kicker_spread.py --teams 8

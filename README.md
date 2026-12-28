@@ -1909,8 +1909,8 @@ uv run sportstools age-curves --first 2012 --last 2025 # on the recent seasons a
 
 It prints every position and age with its player-seasons, survival, growth,
 availability, their product and its standard error, marks the rows kept and gives the
-oldest age and the spread at each position, so a new season can be compared before
-`curves.py` is changed. `--last` has to be a season whose regular season is over, so a
+oldest age and the spread at each position but kickers', so a new season can be compared
+before `curves.py` is changed. `--last` has to be a season whose regular season is over, so a
 season still being played is refused. It downloads about 27 seasons of statistics from
 nflverse on the first run, then reads them from the cache.
 

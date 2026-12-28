@@ -1,7 +1,8 @@
 """Fit the age curves again from nflverse, for `sportstools age-curves`.
 
-The rows it prints are the ones `curves.py` holds, with each factor's standard error, so a
-new season can be added and the steps compared before they are changed.
+The rows it prints are the ones `curves.py` holds, but for the kickers' spread, with each
+factor's standard error, so a new season can be added and the steps compared before they are
+changed.
 """
 
 from datetime import date

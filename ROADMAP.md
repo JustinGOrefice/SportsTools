@@ -5858,24 +5858,32 @@ and count each week as one unit.
   counts in both sizes, and one from the scores does not, week by week, with 8 teams. The spread in
   use is fitted on kickers valued in 2005 to 2024 and is a little smaller than the one tried: with
   it the best 6 with 12 teams are said to add 14 points, not 16.
-- **What it changes** is little. In made-up leagues of 12 teams, valued before and during the 2013
-  to 2020 seasons, the waiver moves told 11 of 80 teams to end with two or more kickers, where they
-  told 2. With the other positions' kind of spread (0.21 to 0.26) they told all 80, because a pickup
-  who only covers for a starter is listed without the 60-point margin. Between seasons a team's only
-  kicker was the player worth least to it in 63% of the 12-team rosters, where he was in 88%, and in
-  79% of the 8-team ones, where he was in 96%. Those leagues used the spread fitted to 2012.
+- **What it changes.** In made-up leagues of 12 teams, valued before and during the 2013 to 2020
+  seasons, the waiver moves changed for 27 of 80 teams. They told 11 to end with two or more
+  kickers, where they told 2. With the other positions' kind of spread (0.22 to 0.26) they told all
+  80, because a pickup who only covers for a starter is listed without the 60-point margin. Between
+  seasons a team's only kicker was the player worth least to it in 63% of the 12-team rosters, where
+  he was in 88%, and in 79% of the 8-team ones, where he was in 96%. Those leagues used the spreads
+  fitted to 2012.
 - **How sure it is.** The gain is in the level of kickers' values, and it does not help to choose
   between two of them. It rests on 73 kickers with 12 teams and 62 with 8. With each kicker as one
   unit, and not each season, the week-by-week gain is 169 ± 157 with 12 teams and 65 ± 98 with 8.
-  Without the one kicker who supplies most of it, it is 98 ± 62 and 22 ± 57 by season. The five
-  seasons after one year overlap the next year's, so the margins by season are too narrow. The
-  curve's survival and yearly fall were fitted on the seasons tried. With those fitted to 2012 too,
-  the week-by-week gain with 8 teams is 58 ± 64, just short of its margin.
+  One kicker supplies 45% of it with 12 teams and 68% with 8. Without him it is 98 ± 62 and 22 ± 57
+  by season. The five seasons after one year overlap the next year's, so the margins by season are
+  too narrow.
+- **What was fitted on the seasons tried.** The curve's survival and yearly fall were. With those
+  fitted to 2012 too, the week-by-week gain with 8 teams is 58 ± 64, just short of its margin. So
+  was the pull of 12 games, on 2013 to 2019. At a pull of 20, which missed by about as little, the
+  week-by-week gain is 139 ± 26 with 12 teams, and with 8 it is 33 ± 42, short of its margin.
 - **Tried and left out.** Taking out the age curve's fall of about 4% a season looked as good as
   this spread over five seasons with 12 teams, and with 8 it was worse week by week, by 109 ± 106.
-  Over whole careers, with the curve fitted to 2012, it had the best 6 adding 86 points, and one
-  kicker over 300, against 61 with hindsight and 31 week by week up to 2025. Of 11 other models with
-  up to three fitted figures, none beat a spread from the scores by its margin, by either count.
+  Over careers counted to 2025, for kickers valued at week 8 of 2005 to 2020 with the curve fitted
+  to 2012, it had the best 6 adding 69 points, and one kicker 290. They added 61 with hindsight and
+  31 week by week. Of 11 other models with up to three fitted figures, the three picked on earlier
+  seasons did not beat a spread from the scores by their margin on kickers valued from 2016 on, by
+  either count. Looked at afterwards, one spread of about 0.14 for every season ahead, fitted to the
+  week-by-week count, beat it by that count (174 ± 123 over five seasons, with 12 teams) and not
+  with hindsight.
 - **Unchanged.** Kickers missed 1.03 ± 0.03 times the spread stated, so the spread settings stay,
   and the links of a team defence with the kickers in its game would move by about 0.01. No other
   position's projection moves.
@@ -6829,10 +6837,10 @@ rest of the starters 6.6 and 41.2.
   nothing clear this season, and of a trade between seasons. With `--seasons N` fewer seasons are
   counted and the margin stays at 60, so fewer stashes are listed.
 - **The draft board** takes a kicker's and an individual defender's later value from here, so a
-  defender's is larger. The forecast for the other positions was fitted on its own and is as it
-  was. In its check below the order called Plain, which uses these values, drafts startups a
-  little better than it did (5, 4 and 1 points a pick), so the forecast's gains there are that
-  much smaller.
+  defender's is larger, and since 2026-12-28 a kicker's is too. The forecast for the other
+  positions was fitted on its own and is as it was. In its check below the order called Plain,
+  which uses these values, drafts startups a little better than it did (5, 4 and 1 points a pick),
+  so the forecast's gains there are that much smaller.
 
 Still to do:
 
@@ -7064,8 +7072,8 @@ is built:
   2027-01-12. Its public state is to be looked at then, and again in the offseason, to record
   what week it gives, when its leagues move on to 2027 and whether a renewed dynasty league has
   its rosters at once, which its values and trades take as given. From February the rookie
-  picks' figures, like the age curves and the draft board's forecast, can be fitted again with
-  the 2026 season
+  picks' figures, like the age curves, the kickers' spread and the draft board's forecast, can be
+  fitted again with the 2026 season
   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)).
 - **March to July 2027.** The offseason work. Week 1 of 2027
   ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) has been tried only on a
@@ -7095,7 +7103,7 @@ performance review's issue, #33, is closed.
 
 | Issue | Merged | Left | Parked, or waiting for the owner |
 |-------|--------|------|-----------------------------------|
-| [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238); a dynasty league's rookie picks in its values and in the trade analyzer (#243); worth today, and draft day against today, in the draft and trade reviews, with players already rostered left out of a carried-over draft's places (#253, #257); the next rookie draft's picks counted where the standings say they are likely to fall, until its order is set (#273); a rookie taken in a rookie draft who has yet to play counting his pick's worth (#275); snap counts taken from 2013 and the 2002-2007 supplemental picks left out of the rookie fit (#279); a pick found in a trade by the name it is listed under (#284); in a guillotine league, each later week weighted by the chance the team is still in the league then, in the values and the trade analyzer (#306); a player on injured reserve counted in the values and the trade analyzer from the week he may return, at the chance that he is back by each week, as the waiver wire counts him (#321); team defences projected and valued, this season only (#335); individual defenders projected and valued, with age curves of their own (#337); a spread around the rate a player is expected to score at in each later season, with rookie picks on the same scale and a stash margin of 60 points in place of 17 (#352); a small spread of the kickers' own (#356) | Nothing to build. The yearly fit with the 2026 season, from February 2027 | Nothing now. Tackles on kicks and punts stay in the tackles of team defences and individual defenders, and a week whose snap counts are not out counts the defenders with statistics, as the owner chose on 2026-12-26. Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
+| [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238); a dynasty league's rookie picks in its values and in the trade analyzer (#243); worth today, and draft day against today, in the draft and trade reviews, with players already rostered left out of a carried-over draft's places (#253, #257); the next rookie draft's picks counted where the standings say they are likely to fall, until its order is set (#273); a rookie taken in a rookie draft who has yet to play counting his pick's worth (#275); snap counts taken from 2013 and the 2002-2007 supplemental picks left out of the rookie fit (#279); a pick found in a trade by the name it is listed under (#284); in a guillotine league, each later week weighted by the chance the team is still in the league then, in the values and the trade analyzer (#306); a player on injured reserve counted in the values and the trade analyzer from the week he may return, at the chance that he is back by each week, as the waiver wire counts him (#321); team defences projected and valued, this season only (#335); individual defenders projected and valued, with age curves of their own (#337); a spread around the rate a player is expected to score at in each later season, with rookie picks on the same scale and a stash margin of 60 points in place of 17 (#352); a small spread of the kickers' own (#357) | Nothing to build. The yearly fit with the 2026 season, from February 2027 | Nothing now. Tackles on kicks and punts stay in the tackles of team defences and individual defenders, and a week whose snap counts are not out counts the defenders with statistics, as the owner chose on 2026-12-26. Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
 | [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181), with the tests on Windows a required check (#225); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); removing a bet logged by mistake, which the command line asks about first, removing it only on `y` or `yes` then Enter, or with `--yes`, changing a settled bet's result, correcting a bet's details, matching it to its game and naming its player, each keeping the earlier row in the log's history (#213, #217, #218, #221, #228, #229); logging a bet the promotions recommend, or its hedge, from the Promotions page (#239); the pre-kickoff alert (#196, #208), whose alerts with no game last until the week's last kickoff, are kept as sent across restarts and reach a device turned on mid-week, and which sends a notification again to any device whose push service could not take it (#214, #215, #224); the weekly digest (#201), which follows the same rules for each device (#224); and the player list's daily fetch (#209); a device sent nothing while its push service asks it to wait, by the watches, `digest --send` and Send a test alike (#281); a main spread's or total's line corrected keeping its closing price, and `bets player` asking the reason on a settled bet (#283); Send a test and `digest --send` held back no longer than a push service's wait, since the watches keep the wait's end and not their next try (#301); the Matchup and Playoffs tabs' chances for a guillotine league (#304, #305) | A league's own page on a phone, and an iPhone | A look by the owner at both. A job that refreshes the projections is not needed, as the owner chose on 2026-12-26, since commands rebuild them once nflverse's data is 6 hours old. The owner settled two more on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177), which counts injury cover since #263 and no longer hangs on a team that lists a player twice, which no Sleeper roster does (#310); in a guillotine league, told by Sleeper's league type, the weeks it has left and the chance to survive the week's cut and to be the last team left, in place of the matchup and playoff odds, best ball included (#303, #304, #305, #307); the draft assistant's command (#334) and its page in the web app (#343), and the forecast its board ranks rookies and veterans by before a season (#331) | Where others draft players, on the draft board, if a provider permits it; the daily fantasy optimizer; Yahoo leagues through its documented API, as ESPN's is undocumented | Prop lines as projection input need a paid plan of The Odds API, since checking them needs past props, which only paid plans have ("Decisions", 2026-12-24). The daily fantasy optimizer waits for the owner to accept the reading of the rules on #11, and Yahoo leagues for the owner's word on its terms, read in a comment on #10, both on 2026-12-26. The weekly brief is not needed, as the owner chose that day, since the weekly digest (#201) covers it |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer: read on 2026-12-26 in a comment on the issue, all but DraftKings' help page on CSV files; the yearly re-read before each season | Sleeper's written answer on its documented API, which the owner is to ask for ("Read again on 2026-12-27"). Whether the owner accepts the reading of the fantasy contest rules, and whether a lineup this tool suggests counts as a third-party tool under DraftKings' terms, which its text does not answer. The yearly re-read is tracked in "The yearly re-read" under "Legal and compliance", as the owner chose on 2026-12-26 |

@@ -303,8 +303,8 @@ def later_value(
     he is expected to play.
 
     Each season up to the oldest age on the curve counts the chance that he still plays
-    times what he adds then in the games he is expected to play, averaged over how far from
-    his carried rate he may score (`added_over`). His rate stays in points a game played from
+    times what he adds then in the games he is expected to play, averaged over the curve's
+    spread around his carried rate (`added_over`). His rate stays in points a game played from
     season to season, and the games he misses are taken off once in each.
     """
     chance, total, seasons = 1.0, 0.0, 0.0
