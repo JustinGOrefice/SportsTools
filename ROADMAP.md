@@ -5827,21 +5827,22 @@ and count each week as one unit.
 - **What it moves.** The edge of the best kicker over the 13th, on 2013 to 2025: 25 points over
   the last 9 weeks of a season at a pull of 1, and 10 at 12. In a dynasty league between seasons
   the best kicker's value in the later ones went from about 97 points to 9, at 27 years old, and is
-  19 with the spread below. So
-  the waiver targets, the bids, the values and the trades count kickers for less.
+  19 with the spread below. So the waiver targets, the bids, the values and the trades count kickers
+  for less.
 - **Later values count a small spread since 2026-12-28**
-  ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)). With the harder pull the best 6 kickers were said to add 6 points in the five seasons after, and those ranked 7 to 12 nothing.
-  The other positions' values count how far past players' scores ended from the rate carried to them
-  ("Player values"), and kickers had been left out of that at the old pull, when they were said to add
-  too much. The owner chose on 2026-12-28 to count how far a kicker's own projection moves instead:
-  0.088 to 0.100 of the replacement kicker's points a game, one to five seasons on, and the fifth for
-  the later ones. `scripts/kicker_spread.py` fits it and checks it.
+  ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)). With the harder pull the best 6
+  kickers were said to add 6 points in the five seasons after, and those ranked 7 to 12 nothing. The
+  other positions' values count how far past players' scores ended from the rate carried to them
+  ("Player values"), and kickers had been left out of that at the old pull, when they were said to
+  add too much. The owner chose on 2026-12-28 to count how far a kicker's own projection moves
+  instead: 0.088 to 0.100 of the replacement kicker's points a game, one to five seasons on, and the
+  fifth for the later ones. `scripts/kicker_spread.py` fits it and checks it.
 - **Why not from their scores.** Chance made up 84% (73% to 102%) of the variance between kickers'
   seasons, against 15% to 33% at the other positions on offence. A spread from the scores counts the
   good seasons nobody could have picked. So what kickers went on to add was counted two ways: with
-  hindsight, as `scripts/backtest_stash.py` does, and week by week, for a manager who starts a kicker
-  only when his projection is among the best. Fitted on the seasons to 2012 and tried on kickers
-  valued in 2013 to 2020 at weeks 0, 4, 8 and 13, in points over five seasons:
+  hindsight, as `scripts/backtest_stash.py` does, and week by week, for a manager who starts a
+  kicker only when his projection is among the best. Fitted on the seasons to 2012 and tried on
+  kickers valued in 2013 to 2020 at weeks 0, 4, 8 and 13, in points over five seasons:
 
   | | 12 teams: ranks 1 to 6, 7 to 12, 13 to 24 | 8 teams: ranks 1 to 4, 5 to 8, 9 to 16 |
   | --- | --- | --- |
@@ -5855,24 +5856,26 @@ and count each week as one unit.
 
   The margins are 95% by season valued. So this spread passes the owner's test for a setting on both
   counts in both sizes, and one from the scores does not, week by week, with 8 teams. The spread in
-  use is fitted on kickers valued in 2005 to 2024 and is a little smaller than the one tried: the best
-  6 are said to add about 13 to 14.
-- **What it changes** is little. In made-up leagues of 12 teams, valued during the 2013 to 2020
-  seasons, the waiver moves told 11 of 80 teams to end with two or more kickers, where they told 2.
-  With the other positions' kind of spread (0.21 to 0.26) they told all 80, because a pickup who
-  only covers for a starter is listed without the 60-point margin. Between seasons a team's only
+  use is fitted on kickers valued in 2005 to 2024 and is a little smaller than the one tried: with
+  it the best 6 with 12 teams are said to add 14 points, not 16.
+- **What it changes** is little. In made-up leagues of 12 teams, valued before and during the 2013
+  to 2020 seasons, the waiver moves told 11 of 80 teams to end with two or more kickers, where they
+  told 2. With the other positions' kind of spread (0.21 to 0.26) they told all 80, because a pickup
+  who only covers for a starter is listed without the 60-point margin. Between seasons a team's only
   kicker was the player worth least to it in 63% of the 12-team rosters, where he was in 88%, and in
   79% of the 8-team ones, where he was in 96%. Those leagues used the spread fitted to 2012.
 - **How sure it is.** The gain is in the level of kickers' values, and it does not help to choose
-  between two of them. It rests on about 60 kickers, and one supplies about half of the week-by-week
-  gain with 12 teams. The five seasons after one year overlap the next year's, so the margins are too
-  narrow, and with kickers as the unit the week-by-week gain on 2013 to 2020 is not clear of zero. The
+  between two of them. It rests on 73 kickers with 12 teams and 62 with 8. With each kicker as one
+  unit, and not each season, the week-by-week gain is 169 ± 157 with 12 teams and 65 ± 98 with 8.
+  Without the one kicker who supplies most of it, it is 98 ± 62 and 22 ± 57 by season. The five
+  seasons after one year overlap the next year's, so the margins by season are too narrow. The
   curve's survival and yearly fall were fitted on the seasons tried. With those fitted to 2012 too,
   the week-by-week gain with 8 teams is 58 ± 64, just short of its margin.
-- **Tried and left out.** Taking out the age curve's fall of about 4% a season looked as good over
-  five seasons, but over whole careers it had the best 6 adding 86 points, and one kicker over 300,
-  against 61 with hindsight and 31 week by week. Of 11 other models with up to three fitted figures,
-  none beat a spread from the scores by its margin, by either count.
+- **Tried and left out.** Taking out the age curve's fall of about 4% a season looked as good as
+  this spread over five seasons with 12 teams, and with 8 it was worse week by week, by 109 ± 106.
+  Over whole careers, with the curve fitted to 2012, it had the best 6 adding 86 points, and one
+  kicker over 300, against 61 with hindsight and 31 week by week up to 2025. Of 11 other models with
+  up to three fitted figures, none beat a spread from the scores by its margin, by either count.
 - **Unchanged.** Kickers missed 1.03 ± 0.03 times the spread stated, so the spread settings stay,
   and the links of a team defence with the kickers in its game would move by about 0.01. No other
   position's projection moves.
@@ -5882,8 +5885,8 @@ and count each week as one unit.
 
 The checks of single seasons, scorings and links were run in scratch code that is not kept, at a
 pull of 8, and those of the order in scratch code at 12. Of the later values, the script gives the
-table, and scratch code gave the share that is chance, the made-up leagues, the checks of how sure it
-is and what was left out.
+table, and scratch code gave the share that is chance, the made-up leagues, the checks of how sure
+it is and what was left out.
 
 #### Team defences
 
@@ -6762,8 +6765,9 @@ rest of the starters 6.6 and 41.2.
 - **Kickers' is another measure.** They got none at first: they were already said to add 57 to 69
   points and added 17 to 21, and with a spread like the others' they would be said to add 82 to 93.
   That was before their harder pull of the same day
-  ([#349](https://github.com/JustinGOrefice/SportsTools/issues/349)), with which they were said to add too little. Since 2026-12-28 they have a small one, from how far their
-  projections moved and not their scores ("Kickers" in Phase 7).
+  ([#349](https://github.com/JustinGOrefice/SportsTools/issues/349)), with which they were said to
+  add too little. Since 2026-12-28 they have a small one, from how far their projections moved and
+  not their scores ("Kickers" in Phase 7).
 - **Why the spread tried on 2026-12-17 was turned down.** A stash or drop call of at least 30 points
   paid off about half the time with it, 51% on 2005-2015 and 48% on 2016-2020 held out, against 74%
   and 80% without it, so the owner chose to leave it out. Two things in that comparison were unfair

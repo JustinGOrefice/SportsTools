@@ -306,10 +306,13 @@ def test_the_fit_leaves_kickers_spread_to_the_script() -> None:
     lines = [
         replace(line(f"p{number}", season, 24, 100.0), position="K")
         for number in range(80)
-        for season in (2018, 2019)
+        for season in (2018, 2019, 2020)
     ]
 
     assert fit_spreads(lines, {"K": curve}) == {}
+    # The same seasons at a position it fits do give one.
+    receivers = [replace(line, position="WR") for line in lines]
+    assert set(fit_spreads(receivers, {"WR": replace(curve, position="WR")})) == {"WR"}
 
 
 def test_the_fitted_curves_rest_on_enough_player_seasons() -> None:

@@ -26,9 +26,10 @@ after, counted two ways:
 
 Each is the average squared miss with a spread less without one. It does better when that is
 below zero by more than its margin, the owner's test for a setting. The margins are 95%, by
-Student's t with each season valued as one unit. They are a little narrow, because the seasons
-that follow one season are mostly those that follow the next. Beside it stands the spread
-fitted as the other positions' is, on how far kickers' scores ended from their projections.
+Student's t with each season valued as one unit. They are too narrow, because the seasons that
+follow one season are mostly those that follow the next, and the same kickers come back. Beside
+it stands the spread fitted as the other positions' is, on how far kickers' scores ended from
+their projections.
 
 The survival, growth and availability are the ones in use, which were fitted on all of these
 seasons. `backtest_stash.py` counts no spread for kickers, whom it values from season-long
@@ -86,6 +87,9 @@ WEEKS = (0, 4, 8, 13)
 TEAMS = 12
 # The kickers ranked just past the ones a league starts, who stand for the freely available.
 FREE = 4
+# The leagues the check can be tried in. In a larger one every kicker who plays starts in many
+# weeks, and nobody is left over to set the others against.
+FEWEST_TEAMS, MOST_TEAMS = 2, 24
 # The 97.5% point of Student's t for 1, 2, 3 ... degrees of freedom. More than 20 take the last.
 T_95 = (
     *(12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23),
@@ -258,8 +262,8 @@ class Graded:
     in the seasons after it."""
 
     season: int
-    # His rank as a share of the starters: 0 is the best, 1 the replacement.
-    rank: float
+    # How many were projected above him.
+    rank: int
     said: Mapping[str, float]
     hindsight: float
     by_week: float
@@ -282,7 +286,7 @@ def graded(
     return [
         Graded(
             season,
-            rank / teams,
+            rank,
             {
                 name: later_value(kicker.rate, kicker.age, curve, replacement, later).points
                 for name, curve in curves.items()
@@ -310,9 +314,10 @@ class Change:
         return self.margin is not None and self.value < -self.margin
 
     def __str__(self) -> str:
-        margin = "" if self.margin is None else f" ± {self.margin:.0f}"
+        if self.margin is None:
+            return f"{self.value:+.0f}, from one season, so with no margin"
         verdict = "better" if self.better else "not better by more than the margin"
-        return f"{self.value:+.0f}{margin}, {verdict}"
+        return f"{self.value:+.0f} ± {self.margin:.0f}, {verdict}"
 
 
 def change(
@@ -351,9 +356,10 @@ def _average(values: Iterable[float]) -> float:
 
 def check_lines(kickers: Sequence[Graded], teams: int) -> list[str]:
     """What was said and added by rank, and whether each spread did better than none."""
-    bins = ((0.0, 0.5), (0.5, 1.0), (1.0, 2.0))
+    half = (teams + 1) // 2
+    bins = ((0, half), (half, teams), (teams, 2 * teams))
     groups = [[one for one in kickers if low <= one.rank < high] for low, high in bins]
-    ranks = [f"{int(low * teams) + 1}-{int(high * teams)}" for low, high in bins]
+    ranks = [f"{low + 1}-{high}" for low, high in bins]
     rows: list[tuple[str, Callable[[Graded], float]]] = [
         ("Added, with hindsight", lambda one: one.hindsight),
         ("Added, week by week", lambda one: one.by_week),
@@ -458,8 +464,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             f"--fit-last must be past {FIRST_VALUED} and before --last, and --last a finished "
             f"season, {finished} at most"
         )
-    if args.teams < 1:
-        parser.error("--teams must be at least 1")
+    if not FEWEST_TEAMS <= args.teams <= MOST_TEAMS:
+        parser.error(f"--teams must be from {FEWEST_TEAMS} to {MOST_TEAMS}")
     cache_dir = args.cache_dir or load_settings().cache_dir
     dataset, births = load(FIRST_VALUED - 1, args.last, cache_dir / "nflverse")
     played, valued = {}, {}
