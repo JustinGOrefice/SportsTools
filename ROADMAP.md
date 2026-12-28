@@ -6711,8 +6711,8 @@ until the first game of the season drafted for kicks off.
   to the first 120 (13).
 - `Later` moves them up at any time, which is a judgement and not what the figures settle. Over the
   startups of 2010 to 2020 `Later` by the chart as it stands picked 1.2 and 0.7 points a pick worse
-  with 8 and 12 teams and 0.4 better with 16 (standard errors 1.0, 0.8 and 0.4). The 63 hurt
-  players themselves added 19 points each, nearer to the 15 said listed last than to the 44 said
+  with 8 and 12 teams and 0.4 better with 16 (standard errors 1.1, 1.0 and 0.7). The 163 hurt
+  players themselves added 7 points each, nearer to the 8 said listed last than to the 20 said
   moved up. The 13 of them said to add 60 or more did 69 (standard error 38), against 27 and 109.
   It moves them up because a chart that lists a star last for a few weeks says nothing of the
   years after.
@@ -6728,7 +6728,7 @@ until the first game of the season drafted for kicks off.
   past better players listed behind that one, and cut the forecast of a top rookie on Sleeper's
   list by a third. Giving him the lower of his forecasts with and without a place could put a
   third-string player above a better one who was hurt. Giving nobody on such a chart a place added
-  20 points more to the first 60 names (standard error 23) and 18 fewer to the first 120 (16), and
+  20 points more to the first 60 names (standard error 23) and 17 fewer to the first 120 (16), and
   missed the hurt players by more than the chart as it stands (2.5 against 1.9 for those on
   reserve, and 3.4 against 2.1).
 - The chart is not used for receivers, so nothing marks a hurt one down. The 81 who were hurt as a

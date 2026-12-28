@@ -2296,9 +2296,9 @@ two teams:
   yourself. Sleeper moves a player who is ruled out to the back of his team's depth chart. In the
   last 30 days before the season's first game the chart is used as it stands, so a hurt
   quarterback, running back or tight end is forecast to score less this season, and those behind
-  him more. Before that, and in `Later` at any time, he is put ahead of the team-mates he is
-  forecast to outscore. The chart is not used for receivers, so nothing is taken off for one who
-  is hurt.
+  him more. Before that, and in `Later` at any time, he is moved up the chart past the team-mates
+  he is forecast to outscore, as far as the first he is not. The chart is not used for receivers,
+  so nothing is taken off for one who is hurt.
 
 `values`, `trade` and the web app's Values and Trades still go by last season's games until the
 new one begins, so their figures differ from the board's.

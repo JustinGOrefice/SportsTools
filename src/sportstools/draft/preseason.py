@@ -24,8 +24,8 @@ drafts a second one while others are left, though he is close to the replacement
 
 An injury is shown beside a player. In the last weeks before the season one who is ruled out
 goes by his place at the back of his team's depth chart, and his team-mates by theirs. Before
-that, and in the seasons after this one, he is put ahead of the team-mates he is forecast to
-outscore.
+that, and in the seasons after this one, he is moved up the chart past the team-mates he is
+forecast to outscore, as far as the first he is not.
 
 The league's values, and the trade analyzer that goes by them, are as they were: only the board
 uses these.
@@ -298,8 +298,8 @@ class _Forecast:
     scales: Mapping[str, float]
     # Each player's points a team game in the league's scoring.
     points: Mapping[str, float]
-    # The same with the players who are ruled out put ahead of the team-mates they are forecast
-    # to outscore, which the seasons after this one go by.
+    # The same with the players who are ruled out moved up their charts, which the seasons after
+    # this one go by.
     if_fit: Mapping[str, float]
 
     def later(self, player_id: str, starters: int, seasons: int) -> float:
