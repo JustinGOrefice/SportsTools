@@ -104,6 +104,7 @@ def test_render_fit_marks_the_kept_ages_and_the_older_row() -> None:
         "",
         "Spread: how far players near the starters were from the points a game carried to each",
         "season ahead, over a replacement player's. The last one goes for every later season.",
+        "Kickers' goes by how far their projections moved: scripts/kicker_spread.py fits it.",
         "",
         "Position      1      2      3      4      5",
         "WR        0.365  0.418",
