@@ -618,9 +618,9 @@ uv run sportstools bets bankroll                         # your rules, and what 
 ```
 
 The log is `bets.csv`, a plain CSV file that opens in a spreadsheet. It holds your real
-bets, so git ignores it. [bets.example.csv](bets.example.csv) shows the columns with
-made-up bets, and a file to import needs only `placed`, `book`, `event`, `market`,
-`selection`, `odds` and `stake`. `--file` reads another log, and `SPORTSTOOLS_BETS_FILE`
+bets, so git ignores it. [bets.example.csv](https://github.com/JustinGOrefice/SportsTools/blob/main/bets.example.csv)
+shows the columns with made-up bets, and a file to import needs only `placed`, `book`,
+`event`, `market`, `selection`, `odds` and `stake`. `--file` reads another log, and `SPORTSTOOLS_BETS_FILE`
 changes the default. A bet imported twice is added once, and a bet corrected in the log,
 matched to its game or removed is not added again by importing a file that has it as it was.
 Git ignores only `bets.csv`, its history `bets.history.csv`, names that start with either

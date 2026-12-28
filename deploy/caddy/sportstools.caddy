@@ -1,5 +1,5 @@
 # SportsTools's site. NoNews's Caddy imports it from this folder, which NoNews's
-# deploy/compose.yaml mounts once SPORTSTOOLS_CADDY_DIR is set (README.md, Hosting).
+# deploy/compose.yaml mounts once SPORTSTOOLS_CADDY_DIR is set (wiki/Hosting.md).
 #
 # Only the owner may reach it. Caddy asks each device for a client certificate signed by the
 # owner's CA (client-ca.pem in this folder, from deploy/client-certs.sh) and refuses a

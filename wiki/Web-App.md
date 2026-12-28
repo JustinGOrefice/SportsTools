@@ -189,9 +189,10 @@ code the command line runs, so the two cannot disagree:
   turns the lineup alerts and the weekly digest on or off for itself and sends itself a
   test, as [Lineup alerts](Fantasy-Football#on-your-phone-before-each-round-of-kickoffs) describes.
 
-Under every page is the notice at the top of this README: a personal project, affiliated
-with nobody, not betting advice, for people aged 21 and over, with the 1-800-GAMBLER
-helpline. Its words are the service's, and a test holds them to this file's.
+Under every page is the notice at the top of the repository's
+[README](https://github.com/JustinGOrefice/SportsTools/blob/main/README.md): a personal project,
+affiliated with nobody, not betting advice, for people aged 21 and over, with the
+1-800-GAMBLER helpline. Its words are the service's, and a test holds them to the README's.
 
 The leagues, alerts, league and exposure pages have a **week picker**. It lists this week
 and the later weeks of the season that have games, and marks this one. The week you pick

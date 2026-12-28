@@ -11,7 +11,7 @@
 # without being published. So the owner confirms each market in the book's app while in
 # Pennsylvania. A market may be listed before that, on the owner's instruction, and its
 # note then says it is not yet confirmed. Take a market out once the app shows it is not
-# offered, or if it goes. See "Pennsylvania markets list" in README.md.
+# offered, or if it goes. See wiki/Betting.md#pennsylvania-markets-list.
 #
 # Each [[market]] entry has:
 #   books    "fanduel", "draftkings" or both

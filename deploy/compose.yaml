@@ -1,6 +1,6 @@
 # SportsTools on the NoNews server, behind NoNews's Caddy, which serves https and lets in only
 # a device with one of the owner's client certificates (caddy/sportstools.caddy). Setup and
-# updates are in README.md, Hosting. Run from this folder:
+# updates are in wiki/Hosting.md. Run from this folder:
 #   docker compose up -d --build
 # Settings and secrets go in deploy/.env (start from .env.example; git ignores .env), and
 # the off-server bucket's in deploy/offsite.env (start from offsite.env.example).
@@ -35,7 +35,7 @@ services:
 
   # Each night after 03:00 UTC, the bet log and its history, the promotions and the
   # bankroll rules in one archive in /data/backups, kept 7 days, as NoNews's backups are
-  # (README.md, Hosting).
+  # (wiki/Hosting.md).
   backup:
     image: sportstools
     # The image built for the service above, never one of that name from a registry.
@@ -90,7 +90,7 @@ services:
     logging: *logging
 
   # Reads each open bet's closing price near its kickoff, player props included, and keeps it
-  # in the bet log, as `bets close --watch --props` does on a computer (README.md, Bet log).
+  # in the bet log, as `bets close --watch --props` does on a computer (wiki/Betting.md#bet-log).
   # It spends The Odds API's credits. What it prints names the bets: `docker compose logs
   # close-watch`, which only root on the server can read.
   close-watch:
@@ -111,7 +111,7 @@ services:
 
   # Checks the lineups 60 minutes before each round of kickoffs and sends what needs fixing
   # to each device that turned notifications on in the web app, as `alerts --watch` does on a
-  # computer (README.md, Lineup alerts). A device whose push service could not take a
+  # computer (wiki/Fantasy-Football.md#lineup-alerts). A device whose push service could not take a
   # notification is sent it again, alone, 5 minutes later, and every 5 minutes after while it
   # is of use: until the round's kickoff, or, for alerts with no game, between rounds too,
   # until the week's last kickoff. Each try reads the leagues from Sleeper again. One whose
@@ -146,7 +146,7 @@ services:
 
   # Sends each league's week in one digest to each device that turned notifications on in the
   # web app, once a week, 3 hours before the week's first kickoff, as `digest --watch` does
-  # on a computer (README.md, Weekly digest). A device whose push service could not take it
+  # on a computer (wiki/Fantasy-Football.md#weekly-digest). A device whose push service could not take it
   # is sent it again, alone, at the tries before the first kickoff, by the lineup alerts'
   # rules. A device whose push service asked either watch, `digest --send` or the web app's
   # test to wait is sent nothing before then. The store in the volume keeps which weeks' digests were sent, each device one is
@@ -173,7 +173,7 @@ services:
     logging: *logging
 
   # Fetches Sleeper's player list, which carries the injury statuses, once a day at 11:40 AM
-  # Eastern, as `refresh --watch` does on a computer (README.md, Lineup alerts): after the
+  # Eastern, as `refresh --watch` does on a computer (wiki/Fantasy-Football.md#the-player-list-before-the-1-pm-games): after the
   # inactives for the 1 PM games, and before the alerts' check for them at noon. The other
   # containers read it from the cache in the volume. It needs no settings, so it gets no
   # .env, and what it prints names no league or player.
