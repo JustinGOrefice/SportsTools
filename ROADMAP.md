@@ -5584,14 +5584,15 @@ position and before the kickers' harder pull. No setting was changed.
   | One straight line, 2020 to 2026 | -0.9 ± 1.0 | -0.9 ± 0.9 |
 
   So the line moves it a little on both halves of the seasons. The four leave it where it was on
-  2020 to 2026, the seasons they were not fitted on, and a small lean is left there.
+  2020 to 2026, the seasons they were not fitted on: a small lean is left there with the steps, and
+  with the line its margin just reaches 0.
 - **The receivers** are better but not put right. A projected difference of 1 point between two who
   start is worth 0.90 ± 0.07 with the four, where it was 0.85 ± 0.07, and 0.89 with their own decay
   alone. With either, a receiver still finishes 0.05 ± 0.02 points lower for each point his last
   game was above his average, where it was 0.07 ± 0.02. The decay alone leaves the chance to win at
   -0.8 ± 0.7.
 - **The start/sit calls** come out right more often than they say, by 0.6 ± 0.4 points with the
-  four and the line, where today's are level. About two thirds of that comes with the four and the
+  four and the line, where today's are level. A little over half of that comes with the four and the
   rest with the line. It is no sign of wrong spreads: with every projection and spread right, the
   calls still fit best about 5% narrower than lineups do ("Other features", item 2).
 - **What to fit the spread setting on.** With the four and the line, spreads at 0.99 fit lineups

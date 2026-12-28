@@ -543,16 +543,21 @@ def test_less_is_handed_on_for_each_game_he_has_already_missed() -> None:
     assert handed == pytest.approx(0.4 * 0.5 * alone["2"].stats["rec_tgt"])
 
 
-def test_an_absent_player_s_own_position_decides_how_fast_his_chances_are_handed_on() -> None:
-    data = dataset(receivers({"2": range(1, 2), "1": range(1, 3)}), weeks(3), POSITIONS)
+@pytest.mark.parametrize("position", sorted(MODELLED_POSITIONS))
+def test_an_absent_player_s_own_position_decides_how_fast_his_chances_are_handed_on(
+    position: str,
+) -> None:
+    positions = {"1": position, "2": position, "3": "K"}
+    data = dataset(receivers({"2": range(1, 2), "1": range(1, 3)}), weeks(3), positions)
+    others = [f"{other.lower()}_usage_decay" for other in MODELLED_POSITIONS - {position}]
 
     def handed(config: ModelConfig) -> float:
         projection = UsageModel(data, config).project_week(2026, 3, absent={"2"})["1"]
         return projection.covering_stats["rec_tgt"]
 
-    # A tight end's decay changes nothing of what an absent receiver leaves.
-    assert handed(replace(PLAIN, te_usage_decay=0.5)) == pytest.approx(handed(PLAIN))
-    assert handed(replace(PLAIN, wr_usage_decay=0.5)) < handed(PLAIN)
+    # The other positions' decays change nothing of what he leaves.
+    assert handed(replace(PLAIN, **dict.fromkeys(others, 0.5))) == pytest.approx(handed(PLAIN))
+    assert handed(replace(PLAIN, **{f"{position.lower()}_usage_decay": 0.5})) < handed(PLAIN)
 
 
 def test_the_injury_report_in_the_dataset_decides_who_is_absent_by_default() -> None:

@@ -16,8 +16,8 @@ deals the same made-up leagues, and looks at what the chance rests on:
   lineups and the start/sit calls best. A shape is graded by its loss as a forecast of the
   squared miss: the logarithm of the spread's square plus the squared miss over it, which on
   average is least for spreads of the right size. Each shape's spreads are widened by the
-  multiple that fits the half it is not graded on, one for every position, as a spread
-  setting would be;
+  multiple that fits the half it is not graded on: one multiple for all positions together,
+  as a spread setting would be, in the rows by position too;
 - how much of a projected difference between two starters of one position was there in their
   scores, how far the lowest, middle and highest projected third of them finished from their
   projections, and whether that goes with how the last game went;
@@ -706,8 +706,10 @@ def shape_gain(
     positions: Collection[str] = PLAYER_POSITIONS,
 ) -> Figure | None:
     """The average loss of a shape's spreads on the first of two halves less that of the
-    spreads in use, both widened by the multiple that fits the second, for the players at
-    `positions`. Below 0 the shape tells better how far players miss."""
+    spreads in use, for the players at `positions`. Below 0 the shape tells better how far
+    players miss. Both are widened by the multiple that fits the second half over every
+    position together, whichever are graded, so a position's figure also holds how well that
+    one multiple suits it."""
     graded, other = halves
     weights = counted(other)
     in_use = multiple(other, other.spreads, weights)
@@ -729,7 +731,7 @@ def gain_lines(halves: Mapping[str, Table]) -> list[str]:
     names = [f"{name}, {who}" for name in halves for who in ("everyone", "starters")]
     lines = [
         "How much better each shape tells how far players miss: its loss less that of the shape in",
-        "use, in thousandths, each widened to fit the other half (below 0 the shape is better):",
+        "use, in thousandths, each widened to fit all of the other half (below 0 it is better):",
         f"  {'':<16}" + "".join(f"{name:<26}" for name in names).rstrip(),
     ]
     for shape, called in SHAPES.items():
@@ -834,7 +836,7 @@ def change_lines(halves: tuple[Table, Table], name: str) -> list[str]:
         "true and the difference in points, that difference on the second half alone, how far",
         "the change moved it, and the log loss less the first row's, in ten-thousandths:",
     ]
-    second = min(player.season for player in halves[1].players)
+    second = {player.season for player in halves[1].players}
     today: list[Told] = []
     for change in CHANGES:
         told, widened = tried(change, halves, TELLERS[name])
@@ -842,9 +844,8 @@ def change_lines(halves: tuple[Table, Table], name: str) -> list[str]:
         if band is None:
             continue
         row = f"  {change.name:<42}{_percent(band)}"
-        late = summarize([one for one in told if one.when[0] >= second])
-        if late is not None:
-            row += f"   {_signed(late.difference, late.margin, 100.0)}"
+        late = summarize([one for one in told if one.when[0] in second])
+        row += "   " + ("none" if late is None else _signed(late.difference, late.margin, 100.0))
         if today:
             both = list(zip(today, told, strict=True))
             moved = _difference(
@@ -871,19 +872,18 @@ def _seasons(first: int, last: int) -> str:
     return str(first) if first == last else f"{first} to {last}"
 
 
-def changed_settings(given: Iterable[str]) -> dict[str, float]:
-    """The usage model's settings given as name=value. Raises ValueError for any other."""
+def setting(text: str) -> tuple[str, float]:
+    """One of the usage model's settings and its value, given as name=value."""
     known = [item.name for item in fields(ModelConfig)]
-    changed = {}
-    for one in given:
-        name, _, value = one.partition("=")
-        if name not in known:
-            raise ValueError(f"unknown setting {name}: use {', '.join(known)}")
-        try:
-            changed[name] = float(value)
-        except ValueError:
-            raise ValueError(f"{one} is not a setting and its value, such as limit=0.3") from None
-    return changed
+    name, _, value = text.partition("=")
+    if name not in known:
+        raise argparse.ArgumentTypeError(f"unknown setting {name}: use {', '.join(known)}")
+    try:
+        return name, float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"{text} is not a setting and its value, such as limit=0.3"
+        ) from None
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -897,6 +897,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="deals the leagues")
     parser.add_argument(
         "--set",
+        type=setting,
         action="append",
         default=[],
         metavar="NAME=VALUE",
@@ -909,10 +910,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.error("--fit-last must be from --first and before --last")
     if args.leagues < 1 or args.workers < 1:
         parser.error("--leagues and --workers must be at least 1")
-    try:
-        changed = changed_settings(args.set)
-    except ValueError as error:
-        parser.error(str(error))
+    changed = dict(args.set)
     config = ModelConfig(**changed)
     cache_dir = args.cache_dir or load_settings().cache_dir
     seasons = range(args.first, args.last + 1)

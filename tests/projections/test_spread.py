@@ -1,4 +1,5 @@
 import math
+from itertools import pairwise
 
 import pytest
 
@@ -8,9 +9,11 @@ from sportstools.projections.model import UsageModel
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.spread import (
     BASELINE_SPREAD_SCALE,
+    BUCKET_EDGES,
     DEFAULT_SPREAD,
     DEFENCE_SPREAD_SCALE,
     DEFENDER_SPREAD_SCALE,
+    FINER_EDGES,
     LINE_LEAST_SPREAD,
     MIN_SAMPLES,
     MODEL_FULL_POINT_SPREAD_SCALE,
@@ -136,6 +139,11 @@ def test_a_line_between_groups_takes_them_by_size_and_leaves_thin_ones_out(
     assert model.typical_miss("WR", 17.0) == pytest.approx(6.0)
 
 
+def test_the_finer_steps_are_the_steps_in_use_cut_in_half() -> None:
+    middles = [(low + high) / 2.0 for low, high in pairwise((0.0, *BUCKET_EDGES))]
+    assert list(FINER_EDGES) == sorted([*BUCKET_EDGES, *middles])
+
+
 def test_half_steps_tell_apart_what_one_step_puts_together() -> None:
     past = samples("WR", 6.0, 4.0) + samples("WR", 9.0, 6.0)
 
@@ -186,15 +194,15 @@ def test_a_smaller_projection_weighs_more_in_the_straight_line() -> None:
 
 
 def test_a_projection_under_a_point_weighs_as_one_of_a_point() -> None:
-    past = samples("RB", 0.0, 2.0, 10) + samples("RB", 1.0, 6.0, 10) + samples("RB", 2.0, 2.0, 10)
+    past = samples("RB", 0.25, 2.0, 10) + samples("RB", 1.0, 6.0, 10) + samples("RB", 2.0, 2.0, 10)
     model = SpreadModel(past, shape=SpreadShape.LINE)
 
-    # Weights of 1, 1 and 1/2, so the average size is 0.8 and the average squared miss 16.8. The
-    # line falls by 0.8 x 4 + 0.2 x 19.2 - 0.6 x 12.8 = -0.64, over 0.64 + 0.04 + 0.72 = 1.4.
-    steep = (1.0 * -0.8 * -12.8 + 1.0 * 0.2 * 19.2 + 0.5 * 1.2 * -12.8) / 1.4
-    for projected in (0.0, 1.0, 2.0):
+    # Weights of 1, 1 and 1/2, so the average size is 0.9 and the average squared miss 16.8.
+    above = 1.0 * -0.65 * -12.8 + 1.0 * 0.1 * 19.2 + 0.5 * 1.1 * -12.8
+    steep = above / (0.65**2 + 0.1**2 + 0.5 * 1.1**2)
+    for projected in (0.25, 1.0, 2.0):
         assert model.typical_miss("RB", projected) == pytest.approx(
-            math.sqrt(16.8 + steep * (projected - 0.8))
+            math.sqrt(16.8 + steep * (projected - 0.9))
         )
 
 

@@ -113,7 +113,8 @@ def test_the_next_step_beyond_follows_the_gap_at_that_end(script: ModuleType) ->
     assert script._beyond("yards_prior", [1.0, 2.0, 4.0], upward=True) == 6.0
     assert script._beyond("yards_prior", [1.0, 2.0, 4.0], upward=False) == 0.0
     assert script._beyond("yards_prior", [0.0, 1.0], upward=False) is None
-    assert script._beyond("handoff", [0.8, 1.0], upward=True) is None
+    for share in ("handoff", *script.USAGE_DECAYS):
+        assert script._beyond(share, [0.8, 1.0], upward=True) is None
     assert script._beyond("team_prior", [3.0], upward=True) == 6.0
 
 
@@ -347,7 +348,7 @@ def test_seasons_replayed_side_by_side_give_what_one_process_gives(
     dataset = season_dataset((2023, 2024, 2025, 2026))
     seasons = [2024, 2025, 2026]
     scoring = standard_scoring(0.5)
-    config = ModelConfig(wr_usage_decay=0.8)
+    config = ModelConfig(baseline_weight=0.9)
 
     with script.replayer(dataset, seasons, scoring, 1) as replay:
         alone = replay(seasons, config)
@@ -359,6 +360,8 @@ def test_seasons_replayed_side_by_side_give_what_one_process_gives(
     assert len(alone) > 0
     assert list(together.items()) == list(alone.items())
     assert alone == script.replay_points(dataset, seasons, config, scoring)
+    # The settings tried are what makes the difference, so they have to reach every worker.
+    assert alone != script.replay_points(dataset, seasons, ModelConfig(), scoring)
     # Each season stays with one worker, and no worker is left running.
     assert [pool.jobs for pool in InlinePool.started] == [[2024, 2026, 2026], [2025]]
     assert all(pool.closed for pool in InlinePool.started)
