@@ -302,7 +302,7 @@ def test_a_bet_in_your_own_words_reads_nothing_and_keeps_every_field(
         (
             "It can get a closing price once each leg is matched to its game. Match them one "
             "at a time under the bet, in the list below. A parlay with two legs on one game gets "
-            "none."
+            "none, but its legs still say which games it counts on."
         ),
     ]
     assert odds_api.requests == []

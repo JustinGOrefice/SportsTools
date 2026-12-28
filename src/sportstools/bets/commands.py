@@ -453,8 +453,8 @@ def _add_matching(
     leg = actions.add_parser(
         "leg",
         parents=[shared],
-        help="match one leg of a parlay to its game, which is free, so the parlay can get a "
-        "closing price",
+        help="match one leg of a parlay to its game, which is free, so the parlay counts on "
+        "that game and can get a closing price",
     )
     leg.add_argument("id", type=int, help="the parlay's number, from `bets list`")
     _game_options(leg, "the leg")
@@ -466,6 +466,10 @@ def _add_matching(
     leg.add_argument("--pick", required=True, help="the side: a team, over or under")
     leg.add_argument("--player", metavar="NAME", help="for a player prop: the player's full name")
     leg.add_argument("--point", type=float, help="the line: -6.5 for a spread, 44.5 for a total")
+    leg.add_argument(
+        "--sport",
+        help="the odds provider's name for the leg's sport, when it is not the parlay's",
+    )
     leg.add_argument(
         "--legs",
         type=int,
@@ -564,8 +568,10 @@ class Fields:
     line: str
     # Where the market is named, for a prop whose market is not the odds provider's key.
     market: str
+    # What to look at again when no listed game has the team named. It follows "Check".
+    check: str
     # When no listed game fits: how to log the bet without one, or what becomes of a bet
-    # already logged. It follows "Check the name, or" and "… is no longer listed:".
+    # already logged. It follows "Check …, or" and "… is no longer listed:".
     unmatched: str
     # Of a bet placed once its game had kicked off: what becomes of it, and what to change
     # if it was placed before kickoff.
@@ -610,6 +616,7 @@ OPTIONS = Fields(
     kickoff=When("--kickoff"),
     line="Add --point, such as --point -6.5.",
     market="--market",
+    check="the name",
     unmatched="log the bet with --event instead",
     after_kickoff=(
         "Log it with --event instead. If it was placed before kickoff, give that time with "
@@ -650,6 +657,7 @@ LINK = MatchFields(
     kickoff=OPTIONS.kickoff,
     line=OPTIONS.line,
     market=OPTIONS.market,
+    check=OPTIONS.check,
     unmatched="the bet stays in your own words, without a closing price",
     after_kickoff=(
         "It stays in your own words, without a closing price. If it was placed before "
@@ -667,12 +675,14 @@ LINK = MatchFields(
 )
 
 # `bets leg` matches one leg of a parlay in the log. A leg no game fits is not kept, and a
-# parlay gets a closing price only once every leg is matched.
+# parlay gets a closing price only once every leg is matched. A leg can be in another sport
+# than its parlay, whose games are the ones looked through unless it names its own.
 LEG = MatchFields(
     placed=OPTIONS.placed,
     kickoff=OPTIONS.kickoff,
     line=OPTIONS.line,
     market=OPTIONS.market,
+    check="the name and --sport",
     unmatched="the leg goes unmatched, and the parlay gets no closing price",
     after_kickoff=(
         "The leg goes unmatched, and the parlay gets no closing price. If the parlay was "
@@ -701,7 +711,7 @@ def _games_of(events: Sequence[Event], team: str, fields: Fields) -> list[Event]
     ]
     if not matches:
         raise BetLogError(
-            f"no listed game has a team called {team}. Check the name, or {fields.unmatched}."
+            f"no listed game has a team called {team}. Check {fields.check}, or {fields.unmatched}."
         )
     teams = sorted(
         {
@@ -2161,21 +2171,26 @@ class ToMatch:
     # The parlay's count of legs, or None when it was logged without one, which matching
     # its first leg asks for.
     legs: int | None = None
+    # The parlay's sport, which the leg is in unless it is given one of its own.
+    sport: str | None = None
     # Whether a bet of its own needs its line, and its player, for a closing price.
     line: bool = False
     player: bool = False
 
 
 def to_match(bet: Bet, now: datetime) -> ToMatch | None:
-    """What of an open bet is still to be matched to its game before it can get a closing
-    price: the bet itself, as `bets link` matches it, or a parlay's next leg, as `bets leg`
-    does. None when matching would give it no closing price, such as once its game has
-    kicked off, or when there is nothing to match.
+    """What of an open bet is still to be matched to its game: the bet itself, as `bets
+    link` matches it, or a parlay's next leg, as `bets leg` does. None when there is nothing
+    to match, or when matching a bet of its own would give it no closing price, such as once
+    its game has kicked off.
+
+    A parlay's legs are asked for until every one is in, closing price or none, since they
+    say which games it counts on.
     """
     if bet.is_parlay:
-        if not legs_to_match(bet, now):
+        if not legs_to_match(bet):
             return None
-        return ToMatch(leg=len(bet.legs) + 1, legs=bet.leg_count)
+        return ToMatch(leg=len(bet.legs) + 1, legs=bet.leg_count, sport=bet.sport)
     if not bet.is_open or bet.event_id is not None:
         return None
     if bet.kickoff is not None and bet.kickoff <= now:
@@ -2299,7 +2314,8 @@ class NewLeg:
     the command line or the web app.
 
     Each field is the option of the same name, as typed: `game` is part of a team's name,
-    and `kickoff` the day of the game, in Eastern time.
+    `kickoff` the day of the game, in Eastern time, and `sport` the leg's own when it is not
+    the parlay's.
     """
 
     game: str
@@ -2308,6 +2324,7 @@ class NewLeg:
     kickoff: str | None = None
     player: str | None = None
     point: float | None = None
+    sport: str | None = None
     legs: int | None = None
 
 
@@ -2319,6 +2336,7 @@ def _leg(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) ->
         kickoff=args.kickoff,
         player=args.player,
         point=args.point,
+        sport=args.sport,
         legs=args.legs,
     )
     return match_leg(path, args.id, leg, now, odds, fields=LEG)
@@ -2334,9 +2352,11 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
     fields: MatchFields,
 ) -> str:
     """Match the next leg of a parlay in the log to its game, and say so, as `bets leg`
-    does. The parlay can get a closing price once every leg is matched.
+    does. The parlay can get a closing price once every leg is matched, unless two are on one
+    game, and it counts on the game of each leg matched either way.
 
-    The game is looked up at the odds provider, which reads the list of games and is free.
+    The game is looked up at the odds provider, among those of the leg's own sport when it
+    names one and of the parlay's otherwise, which reads the list of games and is free.
     The log is let go during the look-up, and refuses the change if the bet changed in it
     meanwhile. A refusal names the fields it asks for as `fields` does: the command line's
     options, or a form's boxes.
@@ -2359,8 +2379,9 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
     _check_leg_market(market, new.player, fields)
     _check_line(market, new.pick, new.player, new.point, fields)
     day = _game_day(new.kickoff, fields)
+    sport = new.sport or bet.sport
     with odds() as source:
-        events = source.events(bet.sport)
+        events = source.events(sport)
         event = find_game(events, new.game, bet.placed, now, fields=fields, day=day)
     leg = {
         "event": _game_text(event),
@@ -2370,6 +2391,8 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
         "selection": _side(market, new.pick, _teams(event)),
         "player": new.player,
         "point": new.point,
+        # Kept only for a leg in another sport than the parlay's.
+        "sport": None if sport == bet.sport else sport,
     }
     held = [each.model_dump(exclude_none=True) for each in bet.legs]
     changed = _new_bet(bet.model_dump() | {"leg_count": legs, "legs": [*held, leg]})
@@ -2381,12 +2404,9 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
         f"Matched leg {number} of {legs} of bet #{changed.id}: {leg_side(added)}",
         f"    {added.event}, {when(added.kickoff, now.tzinfo)}",
     ]
-    if same_game(changed):
-        lines.append(parlay_waiting(changed, steps=fields.steps) or "")
-    elif event.started(now):
-        lines.append(
-            "This leg's game has kicked off, so neither it nor the parlay gets a closing price."
-        )
+    if not targets(changed, now):
+        # No close is read for it any more, as with two legs on one game.
+        lines.append(parlay_waiting(changed, now, steps=fields.steps) or "")
     else:
         text = (
             f"{fields.steps.close} within an hour of each leg's kickoff to read its closing price."

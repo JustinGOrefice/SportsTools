@@ -9,9 +9,10 @@ from typing import Any
 
 import pytest
 
-from sportstools.bets.closing import legs_to_match
+from sportstools.bets.closing import capturable, legs_to_match, targets
 from sportstools.bets.commands import ToMatch, player_to_name, to_match
 from sportstools.bets.models import Bet
+from sportstools.odds.the_odds_api import NFL
 from tests.bets.builders import GAME, KICKOFF, NOW, bet, settled
 from tests.odds.fakes import EVENT_ID, OTHER_EVENT_ID
 
@@ -90,28 +91,50 @@ def test_a_bet_that_matching_would_give_no_close_is_not_offered_it(unmatchable: 
 
 
 def test_a_parlay_asks_for_its_next_leg_and_for_its_count_when_it_has_none() -> None:
-    assert to_match(parlay(count=None), NOW) == ToMatch(leg=1)
-    assert to_match(parlay(), NOW) == ToMatch(leg=1, legs=3)
-    assert to_match(parlay(leg()), NOW) == ToMatch(leg=2, legs=3)
+    assert to_match(parlay(count=None), NOW) == ToMatch(leg=1, sport=NFL)
+    assert to_match(parlay(), NOW) == ToMatch(leg=1, legs=3, sport=NFL)
+    assert to_match(parlay(leg()), NOW) == ToMatch(leg=2, legs=3, sport=NFL)
+    # The leg is in the parlay's sport unless it is given one of its own.
+    hoops = parlay(sport="basketball_nba")
+    assert to_match(hoops, NOW) == ToMatch(leg=1, legs=3, sport="basketball_nba")
 
 
-def test_a_parlay_whose_close_can_no_longer_be_read_is_not_offered_a_leg() -> None:
+@pytest.mark.parametrize(
+    "legs",
+    [
+        # Two legs on one game: a book prices a same-game parlay as a whole.
+        [leg(), leg(market="totals", selection="Over", point=44.5)],
+        # A leg's game kicked off with no close read for it.
+        [leg(), leg(event_id=OTHER_EVENT_ID, kickoff=NOW - timedelta(minutes=1))],
+    ],
+    ids=["two legs on one game", "a leg's game started unread"],
+)
+def test_a_parlay_that_gets_no_close_is_still_asked_for_its_other_legs(
+    legs: list[dict[str, Any]],
+) -> None:
+    held = parlay(*legs)
+
+    # No close is read for it, but its last leg says which other game it counts on.
+    assert targets(held, NOW) == []
+    assert not capturable(held)
+    assert legs_to_match(held)
+    assert to_match(held, NOW) == ToMatch(leg=3, legs=3, sport=NFL)
+
+
+def test_a_parlay_with_every_leg_in_or_settled_is_not_offered_a_leg() -> None:
     other = leg(event_id=OTHER_EVENT_ID, selection="Detroit Lions")
+    total = leg(market="totals", selection="Over", point=44.5)
     unmatchable = [
         parlay(leg(), other, leg(event_id="third-game"), count=3),
+        parlay(leg(), total, other, count=3),
         parlay(result="lost", settled=KICKOFF + timedelta(hours=3)),
-        # Two legs on one game: a book prices a same-game parlay as a whole.
-        parlay(leg(), leg(market="totals", selection="Over", point=44.5)),
-        # A leg's game kicked off with no close read for it.
-        parlay(leg(kickoff=NOW - timedelta(minutes=1))),
     ]
 
     for each in unmatchable:
         assert to_match(each, NOW) is None
-        assert not legs_to_match(each, NOW)
-    assert legs_to_match(parlay(leg()), NOW)
+        assert not legs_to_match(each)
     # A bet of its own has no legs.
-    assert not legs_to_match(bet(**OWN_WORDS), NOW)
+    assert not legs_to_match(bet(**OWN_WORDS))
 
 
 # A prop on the made-up game's quarterback, matched to its game with its line.

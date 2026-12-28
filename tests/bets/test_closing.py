@@ -8,6 +8,7 @@ from sportstools.bets.closing import (
     AHEAD,
     BEHIND,
     LEVEL,
+    TWO_ON_ONE_GAME,
     ClosingValue,
     Move,
     PropRead,
@@ -604,13 +605,13 @@ def test_a_parlay_whose_leg_s_line_moved_has_no_closing_price() -> None:
 def test_a_parlay_still_to_be_matched_says_how_many_legs_are_in() -> None:
     assert parlay_waiting(parlay(leg(), count=3), steps=COMMANDS) == (
         "1 of its 3 legs are matched to a game. Add the rest with `sportstools bets leg` so "
-        "it can get a closing price. A parlay with two legs on one game gets none."
+        f"it can get a closing price. {TWO_ON_ONE_GAME}"
     )
     # Where the legs are matched on a page, the line names the page's step instead.
     on_a_page = replace(COMMANDS, match_rest="Match the rest under the bet")
     assert parlay_waiting(parlay(leg(), count=3), steps=on_a_page) == (
         "1 of its 3 legs are matched to a game. Match the rest under the bet so it can get a "
-        "closing price. A parlay with two legs on one game gets none."
+        f"closing price. {TWO_ON_ONE_GAME}"
     )
     assert parlay_waiting(parlay(leg_count=None), steps=COMMANDS) is None
     assert parlay_waiting(bet(), steps=COMMANDS) is None
@@ -628,11 +629,63 @@ def test_a_parlay_whose_leg_kicked_off_unread_will_get_no_close() -> None:
         "The games of legs 2, 3 started before its closing price was read, so the parlay "
         "gets no closing price."
     )
-    two = parlay(leg(), lions(**closed), count=3)
+    two = parlay(leg(), lions(**closed), count=2)
     assert parlay_waiting(two, KICKOFF, steps=COMMANDS) == (
         "The game of leg 1 started before its closing price was read, so the parlay gets "
         "no closing price."
     )
+
+
+SPREAD_LEG: dict[str, Any] = {"market": "spreads", "point": -6.5}
+MOVED: dict[str, Any] = {"closing_seen": SEEN, "closing_odds": -110, "closing_point": -7.5}
+
+
+@pytest.mark.parametrize(
+    ("legs", "why"),
+    [
+        (
+            [leg(), leg(market="totals", selection="Over", point=44.5)],
+            "Two of its legs are on one game. A book prices a same-game parlay as a whole, so "
+            "the closes of its legs do not make its closing price.",
+        ),
+        (
+            [leg(), lions()],
+            "The game of leg 1 started before its closing price was read, so the parlay gets no "
+            "closing price.",
+        ),
+        (
+            [leg(**SPREAD_LEG, **MOVED), lions()],
+            "The line moved on leg 1, so the closes of its legs are prices for another parlay "
+            "and give it no closing price.",
+        ),
+    ],
+    ids=["two legs on one game", "a leg's game started unread", "a leg closed on a moved line"],
+)
+def test_a_parlay_that_gets_no_close_still_says_how_many_legs_are_left(
+    legs: list[dict[str, Any]], why: str
+) -> None:
+    whole = parlay(*legs, count=2)
+
+    assert parlay_waiting(whole, KICKOFF, steps=COMMANDS) == why
+    assert parlay_waiting(parlay(*legs, count=3), KICKOFF, steps=COMMANDS) == (
+        f"{why} 1 of its 3 legs is still to be matched to a game. Add the rest with "
+        "`sportstools bets leg` so exposure and your stake limits count all its games."
+    )
+    # Where the legs are matched on a page, the line names the page's step instead.
+    on_a_page = replace(COMMANDS, match_rest="Match the rest under the bet")
+    assert parlay_waiting(parlay(*legs, count=4), KICKOFF, steps=on_a_page) == (
+        f"{why} 2 of its 4 legs are still to be matched to a game. Match the rest under the bet "
+        "so exposure and your stake limits count all its games."
+    )
+    assert targets(parlay(*legs, count=3), KICKOFF) == []
+
+
+def test_a_line_that_moved_before_its_game_starts_can_still_come_back() -> None:
+    waiting = parlay(leg(**SPREAD_LEG, **MOVED), count=2)
+
+    # It is read again until kickoff, so the parlay still waits for its other leg.
+    assert (parlay_waiting(waiting, NOW, steps=COMMANDS) or "").startswith("1 of its 2 legs are")
+    assert targets(waiting, NOW) == [Target(waiting, 0)]
 
 
 def test_no_leg_is_read_for_a_parlay_that_can_no_longer_get_a_close() -> None:

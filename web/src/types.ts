@@ -676,8 +676,8 @@ export interface BetChanged {
 }
 
 /**
- * What the form under an open bet asks for to match it to its game, so it can get a closing
- * price, as the service works it out.
+ * What the form under an open bet asks for to match it, or a parlay's next leg, to its game,
+ * as the service works it out.
  */
 export interface Match {
   /** "bet" matches the bet itself, as `bets link` does; "leg" a parlay's next leg, as `bets leg` does. */
@@ -688,6 +688,8 @@ export interface Match {
   /** For a leg: its number, and how many legs the parlay has: null when the form asks for it. */
   leg: number | null;
   legs: number | null;
+  /** For a leg: the parlay's sport, which the leg is in unless the form gives it another. */
+  sport: string | null;
 }
 
 /** How a settled bet ended, as the log has it, which the form that changes its result starts from. */
