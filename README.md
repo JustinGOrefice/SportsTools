@@ -3496,8 +3496,9 @@ repository.
   out again, but a payout that was given, such as a cash-out's, stays, which the answer
   says: settle the bet again to change it. A closing price is read for one side at one
   book, so changing the book, the pick or the player clears it, and so does changing the
-  line of an alternate line, whose price is read at your number, or of a prop, read at
-  the line nearest yours. It can be read again until the game kicks off. A main spread's
+  line of an alternate line, a player's too, whose price is read at your number, or of
+  any other prop, read at the line nearest yours. It can be read again until the game
+  kicks off. A main spread's
   or total's stays when its line is corrected, which the answer says: the book lists one
   closing line for each side, read whatever your line, and your line as corrected is
   compared with it, as after a fresh read. A price imported without its closing line has
