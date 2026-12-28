@@ -465,6 +465,32 @@ def test_a_player_who_may_yet_play_is_where_his_team_lists_him() -> None:
     assert chart_rates(order, early, star="Out")["star"] > chart_rates(order, early)["star"]
 
 
+def test_an_injury_moves_no_flex_slot_in_the_later_seasons() -> None:
+    found = league("RB", "WR", "FLEX", dynasty=True)
+    catching = {
+        "first-wr": [season_of(season, rec_yd=1700) for season in (2026, 2025, 2024)],
+        "second-wr": [season_of(season, rec_yd=1100) for season in (2026, 2025, 2024)],
+    }
+    players = [
+        charted("star", 2, injury_status="Out"),
+        charted("second", 1),
+        *(player(key, "WR") for key in catching),
+    ]
+
+    near, early = (
+        preseason_values(context(players, IN_ORDER | catching, now=now), found, own_values(found))[
+            0
+        ]
+        for now in (AUGUST, KICKOFF - timedelta(days=60))
+    )
+
+    # While the star is behind him the second back takes the slot, this season.
+    assert (near.replacements["RB"].starters, near.replacements["WR"].starters) == (2, 1)
+    assert (early.replacements["RB"].starters, early.replacements["WR"].starters) == (1, 2)
+    later = {one.player_id: one.later for one in early.values}
+    assert {one.player_id: one.later for one in near.values} == pytest.approx(later)
+
+
 def test_an_injury_does_not_lower_what_the_later_seasons_add() -> None:
     found = league(dynasty=True)
 

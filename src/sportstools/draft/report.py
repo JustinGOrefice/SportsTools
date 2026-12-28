@@ -122,9 +122,10 @@ INJURIES_NOTE = (
     "beside a player, but not how long he will be out, so look into it yourself. Sleeper moves a "
     "player who is ruled out to the back of his team's depth chart. In the last "
     f"{NEAR.days} days before the season that lowers the forecast of a hurt quarterback, running "
-    "back or tight end and raises that of those behind him, and before that he counts as fit. "
-    "Nothing is taken off for a hurt receiver, as the chart is not used there. A kicker or a "
-    "defence past those the league starts is listed after everyone else."
+    "back or tight end and raises that of those behind him, and before that he is put ahead of "
+    "the team-mates he is forecast to outscore. Nothing is taken off for a hurt receiver, as the "
+    "chart is not used there. A kicker or a defence past those the league starts is listed after "
+    "everyone else."
 )
 
 UNSIGNED_NOTE = (
@@ -149,10 +150,11 @@ def forecast_later_note(seasons: int) -> str:
         "ran too high for the players it put highest: by about 40% for quarterbacks, by 5% to "
         "20% for running backs and receivers, and by up to 40% for the few tight ends. Receivers "
         "taken in the first 12 NFL picks were said to add about 60% more than they did, or worse. "
-        "An injury now does not lower it. Total is the two together, and the players are listed "
-        "by it, but for those under "
-        f"{LITTLE:.0f} points, who are listed by this season's points over the replacement "
-        "player. This season counts nothing for a player who would not start in it, not less."
+        "It puts a player who is ruled out now ahead of the team-mates he is forecast to outscore, "
+        "whatever the chart says. Total is the two together, and the players are listed by it, but "
+        f"for those under {LITTLE:.0f} points, who are listed by this season's points over the "
+        "replacement player. This season counts nothing for a player who would not start in it, "
+        "not less."
     )
 
 

@@ -6696,31 +6696,43 @@ until the first game of the season drafted for kicks off.
   fit player. It leaves the questionable where they were: 6 of 10 were listed first.
 - How much such a place should count was tried on opening weeks, with the players on reserve (2016
   to 2025) or out of the first game (2010 to 2025) put last on their charts, against moving each
-  up past those his forecast says he would outscore. In points a game, on the charts that changed:
+  up past those he is forecast to outscore. On the charts that this changes, in points a game:
 
   | Listed last while hurt | Players | Did | Said, listed last | Said, moved up |
   | --- | --- | --- | --- | --- |
-  | On reserve, 2017 to 2025 | 113 | 1.1 | 2.7 | 4.6 |
-  | Out of the first game | 61 | 3.4 | 2.9 | 6.4 |
+  | On reserve | 204 | 0.8 | 2.0 | 3.2 |
+  | Of them, said 4 or more moved up | 49 | 1.7 | 3.5 | 7.7 |
+  | Out of the first game | 64 | 2.9 | 2.7 | 6.0 |
+  | Of them, said 4 or more moved up | 37 | 4.0 | 3.5 | 8.7 |
 
-  So near the season the chart is used as it stands. In a 12-team league that added 13 points more
-  to the first 60 names (standard error 14) and 19 more to the first 120 (13).
-- `Later` counts everyone as fit at any time. The startups came out level whichever place it went
-  by, within 1.2 points a pick, so this is a judgement: the 15 hurt players said to add the most
-  later added 91 points each, with a standard error of 43, and were said to add 32 from the back
-  of the chart and 102 moved up.
-- A tag can also be left from the season before. The 145 who ended a season on reserve, were on a
-  roster in the next one's opening week and were said to score 4 or more did 7.0 points a game.
-  Moved up they were said to score 8.3, and listed last 4.1. So before the last 30 days everyone
-  counts as fit. The 30 days are Claude's choice.
-- Other rules were tried first. Moving a hurt player to just before the first he would outscore
-  drafted about as well, but took him past better players listed behind that one, and cut the
-  forecast of a top rookie on Sleeper's list by a third. Giving him the lower of his forecasts
-  with and without a place could put a third-string player above a better one who was hurt. Using
-  no chart for his team added 56 points less to the first 60 names, 3.8 a pick more in the 16-team
-  startups (standard error 1.6) and 1.1 less in the 12-team ones (2.2).
+  Moved up they were missed by 0.9 (standard error 0.1) and 1.6 (0.5) points a game more, and
+  their team-mates by as much either way. So near the season the chart is used as it stands. In a
+  12-team league that added 13 points more to the first 60 names (standard error 14) and 19 more
+  to the first 120 (13).
+- `Later` moves them up at any time, which is a judgement and not what the figures settle. Over the
+  startups of 2010 to 2020 `Later` by the chart as it stands picked 1.2 and 0.7 points a pick worse
+  with 8 and 12 teams and 0.4 better with 16 (standard errors 1.0, 0.8 and 0.4). The 63 hurt
+  players themselves added 19 points each, nearer to the 15 said listed last than to the 44 said
+  moved up. The 13 of them said to add 60 or more did 69 (standard error 38), against 27 and 109.
+  It moves them up because a chart that lists a star last for a few weeks says nothing of the
+  years after.
+- A tag can also be left from the season before. The 132 on such charts in 2017 to 2025 who had
+  ended the season before on reserve, and were said to score 4 or more moved up, did 7.3 points a
+  game. Moved up they were said to score 8.6, and listed last 3.8. So before the last 30 days they
+  are moved up. The 30 days are Claude's choice.
+- Moved up, a player does not always get his own place back. One his team lists first though a
+  team-mate is forecast to score more goes behind that one, as Sleeper's list no longer says that
+  he was first. On the opening weeks of 2014 to 2025 the first player listed was forecast below a
+  team-mate on 188 of 1,140 charts.
+- Other rules were tried. Moving a hurt player to just before the first he would outscore took him
+  past better players listed behind that one, and cut the forecast of a top rookie on Sleeper's
+  list by a third. Giving him the lower of his forecasts with and without a place could put a
+  third-string player above a better one who was hurt. Giving nobody on such a chart a place added
+  20 points more to the first 60 names (standard error 23) and 18 fewer to the first 120 (16), and
+  missed the hurt players by more than the chart as it stands (2.5 against 1.9 for those on
+  reserve, and 3.4 against 2.1).
 - The chart is not used for receivers, so nothing marks a hurt one down. The 81 who were hurt as a
-  season opened and were said to score 4 or more were said 6.5 and did 3.3. All of these checks
+  season opened and were said to score 4 or more were said 6.5 and did 3.2. All of these checks
   were made in scratch code that is not kept.
 - Sleeper goes on naming an NFL team for some players years after they stopped playing. One who
   came into the NFL three or more seasons ago, has not played in the last three and is on no depth

@@ -24,7 +24,8 @@ drafts a second one while others are left, though he is close to the replacement
 
 An injury is shown beside a player. In the last weeks before the season one who is ruled out
 goes by his place at the back of his team's depth chart, and his team-mates by theirs. Before
-that, and in the seasons after this one, everyone counts as fit.
+that, and in the seasons after this one, he is put ahead of the team-mates he is forecast to
+outscore.
 
 The league's values, and the trade analyzer that goes by them, are as they were: only the board
 uses these.
@@ -297,7 +298,8 @@ class _Forecast:
     scales: Mapping[str, float]
     # Each player's points a team game in the league's scoring.
     points: Mapping[str, float]
-    # The same if nobody were hurt, which the seasons after this one go by.
+    # The same with the players who are ruled out put ahead of the team-mates they are forecast
+    # to outscore, which the seasons after this one go by.
     if_fit: Mapping[str, float]
 
     def later(self, player_id: str, starters: int, seasons: int) -> float:
@@ -371,11 +373,18 @@ def _board_order(
 
 
 def _levels(
-    slots: Sequence[str], teams: int, scored: Mapping[str, Sequence[float]]
+    slots: Sequence[str],
+    teams: int,
+    rated: Iterable[tuple[PlayerOutlook, float]],
+    calendar: _Calendar,
 ) -> dict[str, Replacement]:
-    """The replacement player at each position. Where the league starts every kicker or defence
-    there is, he is as good as the last of them: with nothing to replace one by, each would be
-    worth his whole season and go in the first rounds."""
+    """The replacement player at each position, from every player's points a game. Where the
+    league starts every kicker or defence there is, he is as good as the last of them: with
+    nothing to replace one by, each would be worth his whole season and go in the first
+    rounds."""
+    scored: defaultdict[str, list[float]] = defaultdict(list)
+    for outlook, rate in rated:
+        scored[str(outlook.position)].append(rate * calendar.games(outlook.team))
     levels = replacement_levels(slots, teams, scored)
     for position in ONE_ONLY:
         level, there = levels.get(position), scored.get(position, ())
@@ -415,16 +424,18 @@ def preseason_values(
         player_id: (_outlook(context.players[player_id]), points)
         for player_id, points in forecast.points.items()
     } | {outlook.player_id: (outlook, rate) for outlook, rate in _projected(values)}
-    scored: defaultdict[str, list[float]] = defaultdict(list)
-    for outlook, rate in players.values():
-        scored[str(outlook.position)].append(rate * calendar.games(outlook.team))
-    levels = _levels(slots, values.teams, scored)
+    levels = _levels(slots, values.teams, players.values(), calendar)
     found = _valued(players, levels, calendar)
     ahead = 0
     if is_dynasty(league):
         cap = context.later_cap
         ahead = SEASONS_AHEAD if cap is None else min(cap, SEASONS_AHEAD)
-        found = _with_later(context, found, forecast, levels, calendar, ahead)
+        # How many start at a position goes by the same points as what they add later does, so
+        # that an injury now does not move a flex slot from one position to another for years.
+        fit = players | {key: (players[key][0], rate) for key, rate in forecast.if_fit.items()}
+        usual = _levels(slots, values.teams, fit.values(), calendar)
+        starting = {at: replace(one, starters=usual[at].starters) for at, one in levels.items()}
+        found = _with_later(context, found, forecast, starting, calendar, ahead)
     board = LeagueValues(
         tuple(calendar.weeks),
         values.teams,
