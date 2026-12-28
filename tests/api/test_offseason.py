@@ -162,7 +162,7 @@ def test_after_the_season_the_values_tab_counts_the_seasons_to_come(january: Ser
         "rows": [
             ["1", "Quinn Backer (QB, KC)", "18.2", "9.1", "+1171.3", "yours"],
             ["2", "Sam Signal (QB, BUF)", "15.0", "9.1", "+963.2", "yours"],
-            ["3", "Sore Catcher (WR, BUF) [Out]", "23.0", "8.3", "+911.8", "free agent"],
+            ["3", "Sore Catcher (WR, BUF) [Out]", "23.0", "8.3", "+921.5", "free agent"],
         ],
     }
     assert body["notes"][1:3] == [ended_note(Ended(2026, 18), None), PICKS_NOTE]
@@ -217,14 +217,14 @@ def test_the_trade_tab_shows_a_trade_after_the_season(january: Service) -> None:
     trade = january.get(trade_path(), **RUSH_FOR_WIRE)["trade"]
 
     assert trade["verdict"] == (
-        "Worth making: it adds at least 17 points over the seasons from 2027 on."
+        "Worth making: it adds at least 60 points over the seasons from 2027 on."
     )
-    assert trade["yours"] == {"heading": "For you: +508.3 points.", "lines": []}
+    assert trade["yours"] == {"heading": "For you: +520.0 points.", "lines": []}
     assert trade["values"] == {
         "header": ["", "Player", "Later"],
         "rows": [
-            ["Give", "Rush Carrier (RB, DAL)", "+159.9"],
-            ["Get", "Wire Wonder (WR, DET)", "+668.2"],
+            ["Give", "Rush Carrier (RB, DAL)", "+160.8"],
+            ["Get", "Wire Wonder (WR, DET)", "+680.8"],
         ],
     }
 
@@ -420,7 +420,7 @@ def test_the_waivers_tab_of_a_renewed_league_lists_stashes(march: Service) -> No
         "The 2026 season is over, so a move counts only the seasons from 2027 on. What each move"
     )
     first = waivers["targets"][0]
-    assert first["verdict"] == "stash for later seasons, +911.8"
+    assert first["verdict"] == "stash for later seasons, +901.0"
     assert (first["stash"], first["gain"], first["trending"]) == (True, 0.0, False)
     assert NO_BID in waivers["keeper_note"]
     assert body["notes"] == [estimates_note(WEB_APP), ATTRIBUTION]
@@ -436,7 +436,7 @@ def test_with_no_draft_listed_the_waivers_tab_says_the_moves_may_not_be_open(
         "The 2026 season is over, so a move counts only the seasons from 2027 on. "
         f"{no_draft('2027')} What each move"
     )
-    assert waivers["targets"][0]["verdict"] == "stash for later seasons, +911.8"
+    assert waivers["targets"][0]["verdict"] == "stash for later seasons, +901.0"
 
 
 def test_before_its_draft_the_waivers_tab_says_when_adds_open(march: Service) -> None:
@@ -460,7 +460,7 @@ def test_before_a_draft_with_no_date_the_waivers_tab_lists_the_stashes_with_a_ca
         "The 2026 season is over, so a move counts only the seasons from 2027 on. "
         f"{no_date('2027')} What each move"
     )
-    assert waivers["targets"][0]["verdict"] == "stash for later seasons, +911.8"
+    assert waivers["targets"][0]["verdict"] == "stash for later seasons, +901.0"
 
 
 @pytest.mark.parametrize("offseason_adds", [0, 1])

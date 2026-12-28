@@ -6,13 +6,13 @@ from tests.waivers.test_report import advise
 
 
 def test_a_stash_is_sent_with_its_later_value_and_the_stash_verdict() -> None:
-    target = advise(("Young", 3.0), later={"Young": 40.0}).targets[0]
+    target = advise(("Young", 3.0), later={"Young": 90.0}).targets[0]
 
     sent = target_out(target, None)
 
-    assert (sent.later, sent.stash) == (40.0, True)
+    assert (sent.later, sent.stash) == (90.0, True)
     assert sent.verdict == verdict(target)
-    assert sent.verdict.startswith("stash for later seasons, +40.0 after this season")
+    assert sent.verdict.startswith("stash for later seasons, +90.0 after this season")
 
 
 def test_a_move_for_this_season_is_sent_with_its_points_and_chance() -> None:

@@ -145,7 +145,7 @@ def test_a_dynasty_league_adds_the_next_seasons(
         ),
         (
             "      Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk     7.7  "
-            " +549.6   +591.6"
+            " +562.8   +604.9"
         ),
         (
             "      Tad Ender (TE, DET)                        19.3   +19.3   2 wk     6.8  "
@@ -153,7 +153,7 @@ def test_a_dynasty_league_adds_the_next_seasons(
         ),
         (
             "      Flex Option (WR, GB) [Questionable]        20.7   +10.4   2 wk     7.7  "
-            " +237.6   +248.0"
+            " +260.7   +271.1"
         ),
         (
             "      Rush Carrier (RB, DAL)                     14.9   +14.9   3 wk     5.5  "
@@ -180,7 +180,7 @@ def test_a_dynasty_league_adds_the_next_seasons(
         # The young receiver passes players worth more this season, one of them 31.
         (
             "   2. Wire Wonder (WR, DET)                      37.0   +26.7   2 wk    10.2  "
-            " +978.3  +1005.0  free agent"
+            " +993.8  +1020.4  free agent"
         ),
         (
             "   3. Sam Signal (QB, BUF)                       45.0   +45.0   3 wk     8.9  "
@@ -188,11 +188,11 @@ def test_a_dynasty_league_adds_the_next_seasons(
         ),
         (
             "   4. Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk     7.7  "
-            " +549.6   +591.6  yours"
+            " +562.8   +604.9  yours"
         ),
         (
             "   5. Sore Catcher (WR, BUF) [Out]               45.8   +35.5   2 wk     4.5  "
-            " +539.8   +575.3  free agent"
+            " +545.9   +581.4  free agent"
         ),
         "",
     ]

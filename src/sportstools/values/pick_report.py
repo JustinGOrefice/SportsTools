@@ -35,9 +35,10 @@ RANGE_NOTE = (
 PICKS_CAUTION = (
     "A pick's worth is an average over very different careers: about half of the rookies taken "
     "around the 8th pick added nothing in their first five seasons. The first pick is worth what "
-    "it shows or more, and is the least certain. Beside a quarterback a pick looks too dear and "
-    "beside the other positions too cheap, and picks from the 13th on went on to add less than "
-    "players of the same value."
+    "it shows or more, and is the least certain. In past drafts the rookies taken with the first "
+    "12 picks went on to add more than players of about the same value did, most of all beside "
+    "running backs, receivers and tight ends, and those taken later about as much. A rookie takes "
+    "a roster spot once he is drafted, which his pick's worth does not count."
 )
 
 # Shown beside a pick, and wherever only the seasons to come count.

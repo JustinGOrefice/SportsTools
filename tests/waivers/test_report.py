@@ -386,9 +386,9 @@ def test_a_dynasty_league_s_targets_say_they_count_the_seasons_after() -> None:
 
 
 def test_a_stash_shows_its_verdict_on_the_page() -> None:
-    section = html_section(DYNASTY, advise(("Young", 3.0), later={"Young": 40.0, "Scrub": 2.0}))
+    section = html_section(DYNASTY, advise(("Young", 3.0), later={"Young": 80.0, "Scrub": 2.0}))
 
-    figures = "stash for later seasons, +38.0 after this season and +0.0 points in it"
+    figures = "stash for later seasons, +78.0 after this season and +0.0 points in it"
     assert f'<span class="figures">{figures}</span>' in section
 
 
@@ -409,11 +409,11 @@ def test_the_html_section_warns_about_a_keeper_league() -> None:
 
 
 def test_a_stash_says_it_is_for_the_seasons_after_this_one() -> None:
-    target = advise(("Young", 3.0), later={"Young": 40.0}).targets[0]
+    target = advise(("Young", 3.0), later={"Young": 90.0}).targets[0]
 
     assert target.stash
     assert (
-        verdict(target) == "stash for later seasons, +40.0 after this season and +0.0 points in it"
+        verdict(target) == "stash for later seasons, +90.0 after this season and +0.0 points in it"
     )
 
 

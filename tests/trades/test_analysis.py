@@ -79,7 +79,7 @@ BACKUP_RB = player("Backup Back", "RB", 10.0)
 EVERYONE = (WEAK_RB, STAR_WR, SPARE_WR, GOOD_RB, THEIR_WR, BACKUP_RB)
 
 # A first-round pick and a third-round one, worth a lot and next to nothing.
-FIRST = PickValue(RookiePick(2027, 1, 2, "Rival Squad", 2), 56.0, 10.0, 223.0)
+FIRST = PickValue(RookiePick(2027, 1, 2, "Rival Squad", 2), 156.0, 10.0, 223.0)
 THIRD = PickValue(RookiePick(2028, 3, 1, "Synthetic Squad", 1), 2.0, 1.0, 3.0)
 
 
@@ -508,7 +508,7 @@ def test_with_no_week_left_no_pickup_is_counted() -> None:
 
 def test_a_dynasty_league_counts_what_the_players_are_worth_after_this_season() -> None:
     scrub = player("Young Wide", "WR", 2.0)
-    later = {"Spare Wide": 5.0, "Young Wide": 30.0}
+    later = {"Spare Wide": 15.0, "Young Wide": 90.0}
 
     analysis = analyze_trade(
         ours(),
@@ -522,10 +522,10 @@ def test_a_dynasty_league_counts_what_the_players_are_worth_after_this_season() 
 
     assert (analysis.counts_later, analysis.later_cap) == (True, 4)
     yours, other = analysis.yours, analysis.theirs
-    # Neither sits in a lineup, but Young Wide is worth 25 more after this season.
-    assert (yours.gain, yours.later, yours.total) == (0.0, 25.0, 25.0)
+    # Neither sits in a lineup, but Young Wide is worth 75 more after this season.
+    assert (yours.gain, yours.later, yours.total) == (0.0, 75.0, 75.0)
     assert yours.verdict is Verdict.MAKE
-    assert (other.later, other.verdict) == (-25.0, Verdict.DECLINE)
+    assert (other.later, other.verdict) == (-75.0, Verdict.DECLINE)
 
 
 def test_the_later_cap_is_left_out_outside_a_dynasty_league() -> None:
@@ -570,8 +570,8 @@ def test_a_player_without_an_outlook_is_shown_as_he_is_listed() -> None:
         (5.0, 0.8, -3.0, True, Verdict.MAKE),
         # Clear this season, but it costs more after it.
         (5.0, 0.8, -10.0, True, Verdict.CLOSE),
-        (-5.0, 0.2, 30.0, True, Verdict.MAKE),
-        (-5.0, 0.2, 10.0, True, Verdict.CLOSE),
+        (-5.0, 0.2, LATER_MARGIN + 5, True, Verdict.MAKE),
+        (-5.0, 0.2, LATER_MARGIN + 4, True, Verdict.CLOSE),
         # Outside a dynasty league what it adds after this season is not counted.
         (0.0, 0.5, LATER_MARGIN, False, Verdict.CLOSE),
     ],
@@ -804,7 +804,7 @@ LATER = {
     "Weak Back": 40.0,
     "Star Wide": 90.0,
     "Spare Wide": 60.0,
-    "Good Back": 80.0,
+    "Good Back": 130.0,
     "Their Wide": 10.0,
     "Backup Back": 5.0,
 }
@@ -826,8 +826,8 @@ def test_after_the_season_a_trade_is_what_the_players_are_worth_in_the_ones_to_c
     assert (analysis.counts_later, analysis.later_cap) == (True, 3)
     yours, other = analysis.yours, analysis.theirs
     # Good Back would win the running back slot from Weak Back, but no lineup is looked at.
-    assert (yours.gain, yours.later, yours.verdict) == (0.0, 20.0, Verdict.MAKE)
-    assert (other.gain, other.later, other.verdict) == (0.0, -20.0, Verdict.DECLINE)
+    assert (yours.gain, yours.later, yours.verdict) == (0.0, 70.0, Verdict.MAKE)
+    assert (other.gain, other.later, other.verdict) == (0.0, -70.0, Verdict.DECLINE)
     assert yours.weeks == ()
     assert [item.outlook for item in yours.gets] == [GOOD_RB]
 
@@ -870,8 +870,8 @@ def test_after_the_season_a_full_team_drops_the_player_worth_least() -> None:
 
     yours, other = analysis.yours, analysis.theirs
     assert [(drop.outlook, drop.cost, drop.later) for drop in yours.drops] == [(WEAK_RB, 0.0, 40.0)]
-    # Good Back's 80 and Backup Back's 5 for Spare Wide's 60, less the 40 dropped.
-    assert yours.later == pytest.approx(-15.0)
+    # Good Back's 130 and Backup Back's 5 for Spare Wide's 60, less the 40 dropped.
+    assert yours.later == pytest.approx(35.0)
     # The other team has a spot open, which nobody is picked up for.
     assert (other.freed, other.adds) == (1, ())
 
@@ -928,7 +928,7 @@ def test_after_the_season_a_player_with_no_value_can_be_traded() -> None:
 
     (given,) = analysis.yours.gives
     assert (given.outlook.name, given.value) == ("Rookie Wide", None)
-    assert analysis.yours.later == pytest.approx(80.0)
+    assert analysis.yours.later == pytest.approx(130.0)
 
 
 def test_players_worth_the_same_are_dropped_by_their_points_a_game() -> None:
@@ -968,15 +968,15 @@ def test_a_player_for_a_pick_leaves_a_spot_that_goes_to_a_free_agent() -> None:
     yours, other = analysis.yours, analysis.theirs
     assert (yours.freed, yours.open_before) == (1, 0)
     assert [target.player for target in yours.adds] == [wire]
-    # Wire Wide's 13 points for Star Wide's 15, and his 4 and the pick's 56 for the 20.
+    # Wire Wide's 13 points for Star Wide's 15, and his 4 and the pick's 156 for the 20.
     assert yours.gain == pytest.approx(-2.0)
-    assert yours.later == pytest.approx(40.0)
+    assert yours.later == pytest.approx(140.0)
     assert yours.verdict is Verdict.MAKE
     assert (yours.gives_picks, yours.gets_picks, yours.picks) == ((), (FIRST,), (FIRST,))
     # The other team gives no player for the one it gets, and has to make room for him.
     assert (other.gives_picks, other.gets_picks) == ((FIRST,), ())
     assert [drop.outlook for drop in other.drops] == [THEIR_WR]
-    assert other.later == pytest.approx(20.0 - 56.0)
+    assert other.later == pytest.approx(20.0 - 156.0)
 
 
 def test_a_pick_for_a_player_changes_no_lineup_of_the_team_that_gives_it() -> None:
@@ -997,7 +997,7 @@ def test_a_pick_for_a_player_changes_no_lineup_of_the_team_that_gives_it() -> No
         assert (one.gain, one.chance, one.weeks) == (other.gain, other.chance, other.weeks)
         assert (one.drops, one.adds, one.freed) == (other.drops, other.adds, other.freed)
     assert (without.yours.later, without.theirs.later) == (0.0, 0.0)
-    assert (beside.yours.later, beside.theirs.later) == (-58.0, 58.0)
+    assert (beside.yours.later, beside.theirs.later) == (-158.0, 158.0)
 
 
 @pytest.mark.parametrize("over", [False, True])
@@ -1017,8 +1017,8 @@ def test_a_trade_of_picks_alone_is_what_they_differ_by(over: bool) -> None:
     )
 
     yours, other = analysis.yours, analysis.theirs
-    assert (yours.gain, yours.later, yours.verdict) == (0.0, 54.0, Verdict.MAKE)
-    assert (other.gain, other.later, other.verdict) == (0.0, -54.0, Verdict.DECLINE)
+    assert (yours.gain, yours.later, yours.verdict) == (0.0, 154.0, Verdict.MAKE)
+    assert (other.gain, other.later, other.verdict) == (0.0, -154.0, Verdict.DECLINE)
     assert (yours.drops, yours.adds, yours.freed, yours.gives, yours.gets) == ((), (), 0, (), ())
 
 
@@ -1029,11 +1029,11 @@ def test_after_the_season_a_pick_makes_up_what_a_player_is_worth_less() -> None:
         Trade(("Spare Wide",), ("Their Wide",), get_picks=(FIRST,)),
         (),
         AFTER,
-        values=after(*EVERYONE, later=LATER),
+        values=after(*EVERYONE, later=LATER | {"Spare Wide": 160.0}),
         limits=ROOMY,
     )
 
-    # Their Wide's 10 and the pick's 56 for Spare Wide's 60: not the 17 a trade needs.
+    # Their Wide's 10 and the pick's 156 for Spare Wide's 160: not the 60 a trade needs.
     assert analysis.yours.later == pytest.approx(6.0)
     assert analysis.yours.verdict is Verdict.CLOSE
 

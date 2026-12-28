@@ -7,6 +7,7 @@ from sportstools.projections.nflverse import Row
 from sportstools.values.ages import (
     MIN_GAMES,
     MIN_PLAYERS,
+    SPREAD_SEASONS,
     AgeCurve,
     AgeStep,
     Fit,
@@ -15,6 +16,7 @@ from sportstools.values.ages import (
     birth_dates,
     curves,
     fit,
+    fit_spreads,
     fit_steps,
     season_games,
     season_lines,
@@ -242,6 +244,59 @@ def test_an_age_curve_uses_the_nearest_fitted_age() -> None:
     assert curve.step(34) == (0.8, 0.5, 0.75)
     # Halfway between two, the younger one.
     assert curve.step(23) == (0.9, 0.8, 0.85)
+
+
+def test_an_age_curve_s_last_spread_goes_for_every_later_season() -> None:
+    curve = AgeCurve("RB", {22: (0.9, 0.8, 0.85)}, 35, (0.4, 0.5))
+
+    assert [curve.spread(ahead) for ahead in (1, 2, 3, 9)] == [0.4, 0.5, 0.5, 0.5]
+    assert AgeCurve("K", {22: (0.9, 1.0, 0.85)}, 35).spread(1) == 0.0
+
+
+def test_the_spread_is_how_far_players_near_the_starters_were_from_the_rate_carried() -> None:
+    curve = AgeCurve("WR", {24: (1.0, 0.5, 1.0)}, 40)
+    lines = []
+    # Two receivers of 20 points a game, the 43rd best at 10, and more than twice the starters.
+    for number in range(100):
+        lines.append(line(f"p{number}", 2018, 24, 200.0 if number < 42 else 100.0))
+    # Carried to 10 a game, half of the best scored 14 in 10 games and half 7 in 5.
+    for number in range(42):
+        lines.append(
+            line(f"p{number}", 2019, 25, 140.0, 10)
+            if number % 2
+            else line(f"p{number}", 2019, 25, 35.0, 5)
+        )
+    # Not among the 84 near the starters, so he counts for nothing. The rest did not play.
+    lines.append(line("p99", 2019, 25, 900.0))
+
+    found = fit_spreads(lines, {"WR": curve})
+
+    # Over the replacement player's 10: 0.4 above in 10 games and 0.3 below in 5.
+    assert found == {"WR": (pytest.approx(math.sqrt((10 * 0.4**2 + 5 * 0.3**2) / 15)),)}
+
+
+def test_a_spread_needs_enough_players_a_replacement_and_a_curve() -> None:
+    curve = AgeCurve("WR", {24: (1.0, 1.0, 1.0)}, 40)
+    few = [line(f"p{number}", season, 24, 100.0) for number in range(42) for season in (2018, 2019)]
+    # Nobody is left past the 42 starters to stand for the replacement player.
+    assert fit_spreads(few, {"WR": curve}) == {}
+    many = [line(f"p{number}", 2018, 24, 100.0) for number in range(50)]
+    many += [line(f"p{number}", 2019, 25, 100.0) for number in range(MIN_PLAYERS - 1)]
+    assert fit_spreads(many, {"WR": curve}) == {}
+    enough = [*many, line(f"p{MIN_PLAYERS}", 2019, 25, 100.0)]
+    assert fit_spreads(enough, {"WR": curve}) == {"WR": (0.0,)}
+    assert fit_spreads(enough, {}) == {}
+
+
+def test_kickers_have_no_spread_and_the_other_positions_a_growing_one() -> None:
+    found = fitted_curves()
+
+    assert found["K"].spreads == ()
+    for position in found.keys() - {"K"}:
+        spreads = found[position].spreads
+        assert len(spreads) == SPREAD_SEASONS
+        assert list(spreads) == sorted(spreads)
+        assert 0 < spreads[0] < spreads[-1] < 1
 
 
 def test_the_fitted_curves_rest_on_enough_player_seasons() -> None:
