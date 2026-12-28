@@ -1,7 +1,8 @@
 # Web App
 
 The web app presents the same reports as the command line. It can run on your computer or be hosted for your own devices.
-# Run locally
+
+## Run locally
 
 `scripts/serve.sh` builds the web app and starts the service behind it. Open
 <http://127.0.0.1:8000> in a browser on the same computer. Under WSL, a browser on Windows

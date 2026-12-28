@@ -277,7 +277,7 @@ def test_without_a_key_no_device_can_turn_them_on(recorder: Recorder, tmp_path: 
     client = make_client(make_engine(recorder, settings))
     no_key = (
         "This service has no key to sign notifications with, so they cannot be turned on. "
-        "`sportstools push-key` makes one; see the Using the CLI guide's "
+        "`sportstools push-key` makes one; see the Fantasy Football guide's "
         "Lineup alerts section."
     )
 
