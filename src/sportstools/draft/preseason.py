@@ -11,8 +11,8 @@ and number of teams, and differ in what each player is expected to score:
   put in the league's scoring by what the league paid for the player's last three seasons,
   against half a point a catch, held towards what it paid everyone at his position.
 - A kicker, a team defence and an individual defender score what the projections give them in an
-  average game, one with no NFL team as if he had one. Kickers differ little from one season to
-  the next, so each keeps a quarter of his difference from the average kicker.
+  average game, one with no NFL team as if he had one. The projections already hold a kicker
+  near the average one, as little of a kicker's difference lasts to the next season.
 
 In a redraft league that is all: a player's value is his points over the replacement player's.
 In a dynasty league, a startup and a yearly draft alike, what he adds in the five seasons after
@@ -53,7 +53,7 @@ from sportstools.draft.forecast import (
 from sportstools.draft.forecast import POSITIONS as FORECAST
 from sportstools.lineup.playoffs import last_week
 from sportstools.projections.history import Drafted, PastSeasons, SeasonTotal
-from sportstools.projections.models import TEAM_DEFENCE, Schedule
+from sportstools.projections.models import KICKER, TEAM_DEFENCE, Schedule
 from sportstools.projections.outlook import RULED_OUT, PlayerOutlook
 from sportstools.sleeper.models import League, Player, ScoringSettings
 from sportstools.values.ages import HALF_PPR, SEASON_START, season_games
@@ -68,13 +68,8 @@ from sportstools.values.worth import (
 )
 from sportstools.weekly import Week, is_dynasty, season_ages, season_begun
 
-KICKER = "K"
-
 # The positions a second player at which goes after every other player.
 ONE_ONLY = (KICKER, TEAM_DEFENCE)
-
-# The share of a kicker's difference from the average kicker that lasts to the next season.
-KICKER_KEEPS = 0.25
 
 # A player who adds less than this many points in all, this season and the later ones counted, is
 # worth next to nothing, and his total says nothing of him beside another such player.
@@ -299,18 +294,11 @@ def _scales(
 
 
 def _projected(values: LeagueValues) -> list[tuple[PlayerOutlook, float]]:
-    """The kickers, team defences and individual defenders with their points in an average game,
-    each kicker held towards the average one."""
-    others = [
+    """The kickers, team defences and individual defenders with their points in an average game."""
+    return [
         (value.outlook, value.rate)
         for value in values.values
         if value.outlook.position not in FORECAST
-    ]
-    kickers = [rate for outlook, rate in others if outlook.position == KICKER]
-    usual = math.fsum(kickers) / len(kickers) if kickers else 0.0
-    return [
-        (outlook, usual + KICKER_KEEPS * (rate - usual) if outlook.position == KICKER else rate)
-        for outlook, rate in others
     ]
 
 

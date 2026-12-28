@@ -14,6 +14,8 @@ from sportstools.sleeper import models as sleeper
 # nflverse's player statistics.
 PLAYER_POSITIONS = ("QB", "RB", "WR", "TE", "K")
 
+KICKER = "K"
+
 # A team defence: one for each NFL team, which Sleeper lists as a player whose id and team
 # are both the team's code.
 TEAM_DEFENCE = "DEF"

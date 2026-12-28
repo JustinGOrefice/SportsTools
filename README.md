@@ -299,8 +299,10 @@ The usage model is the default. The baseline it replaced is still there:
 it for every command and for the web app's service. The baseline is the average of a
 player's games this season and last, weighted towards the latest, pulled a little towards
 the average for his position, and adjusted by up to 10% for the points the betting lines
-expect from his team. It knows nothing of snap counts or the opposing defence, so it is
-slow to notice a change in a player's role.
+expect from his team. A kicker is pulled much harder, by the weight of 12 games of the average
+kicker where a player on offence has one, since kickers differ from each other less than their
+recent games do ([Backtest](#backtest)). It knows nothing of snap counts or the opposing
+defence, so it is slow to notice a change in a player's role.
 
 ```bash
 uv run sportstools start-sit --source baseline
@@ -1857,8 +1859,8 @@ is sorted by `Total`:
   scored from the points a game carried to them. A team starts him in the seasons he turns out
   better than a replacement player and leaves him out in the others, so a player expected to
   score less than the replacement player still counts for the chance that he beats him. A
-  kicker counts what he is expected to score alone, because counting the chance made kickers'
-  values worse on past seasons.
+  kicker counts what he is expected to score alone, and his `Later` runs low: on past seasons
+  the best kickers went on to add more than it says (ROADMAP.md, Phase 7, Kickers).
 - `Seasons` is the sum of those chances, up to the oldest age at which a player at his
   position has had a season that counts in the data: QB 45, RB 37, WR 41, TE 37 and K 47.
 - The replacement player's points a game are found the same way as this season's
@@ -2289,10 +2291,9 @@ two teams, months before the season:
 - **A rookie** goes by the pick he was taken with in the NFL draft, and the same chart. The pick
   is shown beside his name. One the table of picks does not have yet is marked, and counts as
   undrafted until it does.
-- **Kickers, defences and individual defenders** go by the projections, as in `values`, but a
-  kicker keeps only a quarter of his difference from the average kicker, since little of it lasts
-  to the next season. A kicker or a defence past the ones your league starts is listed after
-  everyone else.
+- **Kickers, defences and individual defenders** go by the projections, as in `values`, which
+  hold each kicker near the average one. A kicker or a defence past the ones your league starts
+  is listed after everyone else.
 - **Your league** goes in with its scoring, its starting slots and its number of teams: `Points`
   covers the weeks it plays, and `Value` is what that is over the replacement player.
 - **A redraft league** counts this season alone. **A dynasty league**, in its startup and its
@@ -3843,6 +3844,24 @@ Projections against results, for players projected for 5 points or more
   A trial on 2026-12-26 found `snap_weight` at 0.8 and `yards_prior` at 1.5 doing better on
   2020 to 2026 than today's 0.5 and 3 by more than the margin, cutting the typical miss by
   0.010 and 0.001 points. No setting changes until the real run (ROADMAP.md, Phase 7).
+- **Kickers.** Kickers were projected too far apart: until 2026-12-27 a projected gap of 1
+  point between two of them was worth about 0.4 points in what they scored. A script fits how
+  hard a kicker is pulled towards the average one, on 2013 to 2019, and tries it on 2020 to the
+  last season. It counts the kickers who had tried a kick in the games their projection rests
+  on, changes no setting, reads nflverse's statistics and no league of yours, and prints only
+  totals:
+
+  ```bash
+  uv run python scripts/kicker_pull.py                           # about 40 seconds
+  uv run python scripts/kicker_pull.py --everyone                # those who had tried no kick too
+  ```
+
+  It found a pull of 12 games, where kickers had 1, as the players on offence do. On 2020 to
+  2026, 3,567 projections in 122 weeks, that cut the typical miss from 4.73 to 4.61 points,
+  with the average squared miss lower by 1.11 ± 0.34. A projected gap of 1 point is now
+  worth 0.79 ± 0.19, so kickers are still a little too far apart. A call between two kickers
+  says 56.1% on average and is right 55.2% of the time, where it said 60.4% and was right
+  54.3%. The owner chose the 12 on 2026-12-27 (ROADMAP.md, Phase 7, Kickers).
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads
@@ -4910,7 +4929,7 @@ scripts/            `serve.sh`, which builds and runs the web app, `phone-cert.s
                     (`backtest_stash.py`, `same_game_*.py`, `prop_*.py`,
                     `narrow_win_prop.py`, `early_win.py`, `college_same_game.py`,
                     `nba_same_game.py`, `rookie_picks.py`, `draft_forecast.py`,
-                    `check_reseeding.py`)
+                    `check_reseeding.py`, `kicker_pull.py`)
 .github/            CI workflows, Dependabot, issue and PR templates, rulesets
 ```
 

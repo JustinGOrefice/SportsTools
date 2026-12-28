@@ -11,7 +11,8 @@ individual defenders by theirs, `defenders.py`.
 
 The settings were compared on the 2025 and 2026 seasons to date. They matter little: every
 choice tried landed within 2% of the others, and the adjustment for expected team points
-only helped when it was kept small.
+only helped when it was kept small. Kickers have a pull of their own, a heavy one, since they
+differ from each other less than their recent games do: see `BaselineConfig`.
 """
 
 from collections import defaultdict
@@ -21,7 +22,14 @@ from dataclasses import dataclass
 from sportstools.projections.base import StatProjection
 from sportstools.projections.defence import DefenceModel
 from sportstools.projections.defenders import DefenderModel
-from sportstools.projections.models import PLAYER_POSITIONS, Dataset, Game, GameLog, average_game
+from sportstools.projections.models import (
+    KICKER,
+    PLAYER_POSITIONS,
+    Dataset,
+    Game,
+    GameLog,
+    average_game,
+)
 from sportstools.projections.spread import BASELINE_SPREAD_SCALE
 
 # Statistics that do not grow with the points a team is expected to score.
@@ -36,13 +44,25 @@ class BaselineConfig:
     decay: float = 0.9
     # A further discount on games from the season before.
     last_season: float = 0.5
-    # The weight of the position's average, in games.
+    # The weight of the position's average, in games, for every position but the kickers'.
     prior_games: float = 1.0
+    # The weight of the average kicker for a kicker, in games. At 1, as for the others, a
+    # projected gap of 1 point between two kickers was worth 0.43 on the 2013 to 2019 seasons.
+    # Fitted on those by the typical miss, over the kickers who had tried a kick in the games
+    # the projection rests on, it came out at 12, with 8 to 20 missing by about as little. On
+    # 2020 to 2026, which it was not fitted on, the average squared miss was 1.11 ± 0.34 lower
+    # than at 1, and the gap was worth 0.79: `scripts/kicker_pull.py`, run on 2026-12-27. The
+    # owner chose it that day (#349).
+    kicker_prior_games: float = 12.0
     # The most recent games to use.
     max_games: int = 16
     # The limits on the adjustment for the team's expected points.
     matchup_low: float = 0.9
     matchup_high: float = 1.1
+
+    def prior_weight(self, position: str) -> float:
+        """The weight of a position's average, in games."""
+        return self.kicker_prior_games if position == KICKER else self.prior_games
 
 
 # Finds the game a team plays, or None when it has none.
@@ -189,15 +209,16 @@ class Baseline:
         ]
         position = self.dataset.positions[player_id]
         prior = priors.get(position, {})
+        prior_games = config.prior_weight(position)
         matchup = self._matchup(game, team, history, weights)
-        total_weight = sum(weights) + config.prior_games
+        total_weight = sum(weights) + prior_games
         stats = {}
         for name in {*prior, *(name for log in history for name in log.stats)}:
             recent = sum(
                 weight * log.stats.get(name, 0.0)
                 for weight, log in zip(weights, history, strict=True)
             )
-            expected = (recent + config.prior_games * prior.get(name, 0.0)) / total_weight
+            expected = (recent + prior_games * prior.get(name, 0.0)) / total_weight
             stats[name] = expected if name in UNSCALED_STATS else expected * matchup
         return StatProjection(
             player_id=player_id,
