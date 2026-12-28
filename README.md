@@ -124,6 +124,20 @@ leagues', has its schedule out and has yet to begin, and post only while the sea
 the one just played. The player-list watch takes the word between seasons to be "off". Neither
 that word nor how its week counts in the preseason is documented or has been seen yet.
 
+## Documentation
+
+The [SportsTools wiki](https://github.com/JustinGOrefice/SportsTools/wiki) has focused guides
+for [getting started](https://github.com/JustinGOrefice/SportsTools/wiki/Getting-Started),
+[using the command line](https://github.com/JustinGOrefice/SportsTools/wiki/Using-the-CLI),
+[the web app](https://github.com/JustinGOrefice/SportsTools/wiki/Web-App),
+[hosting](https://github.com/JustinGOrefice/SportsTools/wiki/Hosting),
+[data and privacy](https://github.com/JustinGOrefice/SportsTools/wiki/Data-and-Privacy), and
+[development](https://github.com/JustinGOrefice/SportsTools/wiki/Development). Wiki pages are
+maintained in [`wiki/`](wiki) and published by GitHub Actions when they merge to `main`; edit
+the source files in this repository so documentation stays reviewable with the code. The
+first publish requires initializing the GitHub wiki and manually running the publish workflow
+with `overwrite` selected.
+
 ## Sleeper
 
 The tool reads Sleeper through its [documented API](https://docs.sleeper.com/), which is

@@ -32,6 +32,7 @@ changes this list too.
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
 | A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
+| The first publish of the SportsTools wiki ([#377](https://github.com/JustinGOrefice/SportsTools/issues/377)) | Initialize the GitHub wiki, then run `Publish the wiki` from `main` with `overwrite` selected once. The source pages are in `wiki/`; the guarded workflow is `.github/workflows/wiki.yml` |
 
 **Waiting for a date or an event**
 
@@ -7368,6 +7369,7 @@ performance review's issue, #33, is closed.
 | [#368](https://github.com/JustinGOrefice/SportsTools/issues/368) | Nothing yet | The push chance in the promotions' picks and values, hedges, parlay legs and returned bonus bets included | Nothing |
 | [#369](https://github.com/JustinGOrefice/SportsTools/issues/369) | Nothing yet | A look at whether the off-server copies arrive, then the last backup, copy and check of each watch on the Settings page | Whether an overdue one also sends a notification |
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
+| [#377](https://github.com/JustinGOrefice/SportsTools/issues/377) | Source-controlled user and developer wiki pages under `wiki/`, with a guarded publisher at `.github/workflows/wiki.yml` | Initialize the GitHub wiki and make its first publish by hand with `overwrite`; later merged changes publish automatically | Nothing |
 
 ## Other features worth building
 
