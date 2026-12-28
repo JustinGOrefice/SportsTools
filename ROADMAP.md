@@ -3297,12 +3297,19 @@ the kickers' harder pull (#354) and SGP+ and SGPx; and at about 5:04 AM #357, wi
 the kickers' later values count. Neither brought a new service, a setting on the server, a
 dependency or a change to the store's schema.
 
+What merged after that, up to #375, followed at about 7:01 AM the same day: every leg of a typed
+parlay matched (#358) and a repeated one refused (#359), a fair chance at the close for a prop on
+an alternate line (#372), a parlay under each player it has a leg on in the exposure view (#373),
+the bankroll rules in the same-game price check (#374) and Eastern time on the league side (#375).
+It brought no new service, setting, dependency or change to the store's schema either.
+
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
 
 - The league pages, the league commands and the login's end date used the time zone of the
-  computer they ran on. The server's image sets none, so there a 1 PM kickoff would read as 6 PM
-  UTC and a Sunday night game as Monday. That is from the code: the server was not looked at. On
+  computer they ran on. The server's image sets none, so there a 1 PM kickoff read as 6 PM UTC
+  and a Sunday night game as Monday. The league pages' clock was on UTC there just before the
+  deploy of 2026-12-28, and on Eastern time after it. On
   the owner's computer the zone came as an offset fixed when the command ran, so in the week the
   clocks change a kickoff after the change was an hour out, and Windows spelled it "Eastern
   Standard Time" where the betting pages say "EST".
