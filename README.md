@@ -2295,9 +2295,9 @@ two teams, months before the season:
 - **An injury** is shown beside a player, but not how long he will be out, so look into it
   yourself. In the last 21 days before the season's first game, a quarterback, running back,
   receiver or tight end who is ruled out keeps part of what he would be forecast for this season
-  if he were fit: 54% when he is out, doubtful or suspended, and 23% on a reserve list such as
+  if he were fit: 54% when he is out, doubtful or suspended, and 29% on a reserve list such as
   `IR` or `PUP`. Those are the shares that such players who were forecast to score 4 or more
-  points a game went on to score, from 2010 to 2025 and, for those on reserve, from 2016. Before
+  points a game went on to score, from 2010 to 2025 and, for those on reserve, from 2021. Before
   the 21 days he keeps all of it. A hurt kicker or individual defender always does, as this was
   not measured for them.
 - **`Later` counts a hurt player** as if he were fit, but for a quarterback, running back, receiver

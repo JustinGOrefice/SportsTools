@@ -113,7 +113,7 @@ def test_the_notes_say_what_a_hurt_player_loses() -> None:
     assert (
         "In the last 21 days before the season a quarterback, running back, receiver or tight end "
         "who is out, doubtful or suspended keeps 54% of his forecast as if he were fit, and one on "
-        "a reserve list 23%"
+        "a reserve list 29%"
     ) in INJURIES_NOTE
     assert (
         "in the last 21 days before the season a quarterback, running back, receiver or tight end "

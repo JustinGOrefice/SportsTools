@@ -6696,29 +6696,31 @@ until the first game of the season drafted for kicks off.
   forecast to outscore, as far as the first he is not. In the last 21 days before the season he
   then keeps a share of that for this season
   ([#345](https://github.com/JustinGOrefice/SportsTools/issues/345)): 54% when he is out,
-  doubtful or suspended, and 23% on a reserve list. The shares are what the players said to score
+  doubtful or suspended, and 29% on a reserve list. The shares are what the players said to score
   4 or more a game as if fit, at all four positions, went on to score of it. Those on reserve are
-  from the opening weeks of 2016 to 2025, and the others from those of 2010 to 2025:
+  from the opening weeks of 2021 to 2025, and the others from those of 2010 to 2025:
 
   | Hurt as the season opened | Players | Said, as if fit | Did | Share (90% interval) | Said 4 to 6 | 6 to 8 | 8 or more |
   | --- | --- | --- | --- | --- | --- | --- | --- |
-  | On reserve | 81 | 7.0 | 1.6 | 23% (17% to 29%) | 27% | 16% | 22% |
+  | On reserve | 50 | 7.3 | 2.1 | 29% (21% to 37%) | 34% | 24% | 27% |
   | Out, doubtful or suspended | 103 | 7.6 | 4.1 | 54% (45% to 62%) | 55% | 63% | 48% |
 
   The fit players said to score as much did 99% of it. Counting every hurt player, whatever he was
-  said, the shares are 18% and 60%. The 25 suspended did 47% on their own. From 2021 the rosters
+  said, the shares are 21% and 60%. The 25 suspended did 47% on their own. From 2021 the rosters
   list them as on reserve, with a code of their own, R40.
-- Those on reserve kept 12% in 2016 to 2020 (31 players) and 29% in 2021 to 2025 (50). So 23% may
-  be low for today, and what `Later` goes by for them, below, comes from the first of the two alone.
+- Those on reserve kept 12% in 2016 to 2020 (31 players), and 23% over all ten seasons, which the
+  board went by first. The owner chose the later five on 2026-12-27. What `Later` goes by for them,
+  below, still comes from 2016 to 2020, the only ones with five seasons after them.
 - Until #345 a hurt player at the other three positions lost points only by his place at the back
   of the chart, and a receiver lost none, as the chart is not used for them. How far each way
-  missed what those 184 did, in points a game, with the shares taken from the other seasons:
+  missed what these players did, in points a game, with the shares taken from the other seasons and
+  the players on reserve counted from 2016 on:
 
   | Said 4 or more as if fit | Players | Did | Shares: said, missed by | The chart: said, missed by |
   | --- | --- | --- | --- | --- |
-  | Receivers on reserve | 35 | 1.8 | 1.4, 1.9 | 6.3, 4.6 |
+  | Receivers on reserve | 35 | 1.8 | 1.8, 1.9 | 6.3, 4.6 |
   | Receivers out, doubtful or suspended | 56 | 4.0 | 3.5, 2.8 | 6.6, 3.8 |
-  | The others on reserve | 46 | 1.5 | 1.7, 1.9 | 3.4, 3.0 |
+  | The others on reserve | 46 | 1.5 | 2.2, 2.1 | 3.4, 3.0 |
   | The others out, doubtful or suspended | 47 | 4.2 | 4.7, 3.2 | 3.7, 2.9 |
 
   The chart was nearer in the last row only for its 11 quarterbacks, who did 3.3: the shares say 7.0
@@ -8042,6 +8044,7 @@ Settled by the owner on 2026-12-27:
 
 | Decision | Choice |
 |----------|--------|
+| Which seasons the share of a player on reserve goes by, on the draft board ([#345](https://github.com/JustinGOrefice/SportsTools/issues/345)) | 2021 to 2025, which give 29%. All ten from 2016 on gave 23% |
 | What ranks the players on the draft board before a season ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)) | The forecast in `draft/forecast.py`, for rookies and veterans, on the draft board only. The values and the trade analyzer keep their figures. "Player values" has what it rests on |
 
 Still open:
