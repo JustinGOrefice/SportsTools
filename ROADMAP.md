@@ -170,7 +170,10 @@ ranks players by before a season
 later-season values, on 2026-12-27: a player's later seasons count how far he may score
 from his expected rate, rookie picks are on the new scale, and a stash has to add 60 points in
 place of 17 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1); "Player values"). All
-of that is on the server since the evening of 2026-12-27 (Phase 4).
+of that is on the server since the evening of 2026-12-27 (Phase 4). The kickers' two changes are
+since the morning of 2026-12-28: the harder pull towards their average
+([#349](https://github.com/JustinGOrefice/SportsTools/issues/349)) and the small spread that their
+later seasons count (Phase 7, Kickers).
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -3280,6 +3283,11 @@ the store's schema. After each the web service was healthy within a minute and e
 as before. After the last, `values` run on the server gave the owner's rookie picks the same total
 as on the owner's computer. The Draft page has yet to follow a real draft on the server.
 
+Two more followed in the same way on the morning of 2026-12-28: at about 4:53 AM up to #355, with
+the kickers' harder pull (#354) and SGP+ and SGPx; and at about 5:04 AM #357, with the spread that
+the kickers' later values count. Neither brought a new service, a setting on the server, a
+dependency or a change to the store's schema.
+
 ### Phase 5: Odds and promotion maximizer
 
 - An odds client for the chosen provider. To stay inside a free quota, odds are fetched on
@@ -5874,8 +5882,8 @@ the average kicker by the weight of one game, as it does the players on offence.
 from each other less than their recent games do, so they need a heavier pull. Claude fitted one of
 their own on 2013 to 2019 and tried it on 2020 to 2026, through 2026's week 15, with
 `scripts/kicker_pull.py`. The owner chose the 12 games it found on 2026-12-27, on the figures below
-(`kicker_prior_games` in `projections/baseline.py`). It is not on the server yet. Margins are 95%
-and count each week as one unit.
+(`kicker_prior_games` in `projections/baseline.py`). It is on the server since 2026-12-28, and so
+is the spread below (Phase 4). Margins are 95% and count each week as one unit.
 
 | 2020 to 2026, 3,567 projections in 122 weeks | A pull of 1 | A pull of 12 |
 | --- | --- | --- |
