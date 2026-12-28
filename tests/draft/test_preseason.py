@@ -428,31 +428,87 @@ def chart_rates(
     return {key: value.rate for key, value in values.items()}
 
 
-@pytest.mark.parametrize("hurt", ["star", "second"])
-def test_in_the_last_month_a_hurt_player_goes_by_his_place_at_the_back(hurt: str) -> None:
-    fit = [key for key in IN_ORDER if key != hurt]
-    month = KICKOFF - timedelta(days=30)
+# What a player who is ruled out as the season comes near keeps of his forecast, by his status.
+KEEPS = {"Out": 0.56, "Doubtful": 0.56, "Sus": 0.56, "COV": 0.56} | dict.fromkeys(
+    ("IR", "PUP", "NA", "DNR"), 0.26
+)
+# The first moment an injury counts.
+NEAR = KICKOFF - timedelta(days=21)
 
-    for now in (month, AUGUST, KICKOFF - timedelta(minutes=1)):
-        found = chart_rates([*fit, hurt], now, **{hurt: "IR"})
-        # The chart counts as it stands, as it would with nobody hurt.
-        assert found == pytest.approx(chart_rates([*fit, hurt], now))
-        whole = chart_rates(list(IN_ORDER), now)
-        assert found[hurt] < whole[hurt]
+
+@pytest.mark.parametrize(("status", "keeps"), KEEPS.items())
+@pytest.mark.parametrize("hurt", ["star", "second"])
+def test_near_the_season_a_hurt_player_keeps_a_share_of_what_he_would_score(
+    hurt: str, status: str, keeps: float
+) -> None:
+    fit = [key for key in IN_ORDER if key != hurt]
+    whole = chart_rates(list(IN_ORDER), NEAR)
+
+    for now in (NEAR, AUGUST, KICKOFF - timedelta(minutes=1)):
+        found = chart_rates([*fit, hurt], now, **{hurt: status})
+        # He goes by the place he would have if he were fit, not by the last one.
+        assert found.pop(hurt) == pytest.approx(keeps * whole[hurt])
+        # The others go by the chart as it stands, which lists them ahead of him.
+        stands = chart_rates([*fit, hurt], now)
+        assert found == pytest.approx({key: stands[key] for key in fit})
         assert found[fit[1]] > whole[fit[1]]
 
 
+@pytest.mark.parametrize("position", ["QB", "RB", "WR", "TE"])
+def test_a_hurt_player_on_no_chart_keeps_the_same_share(position: str) -> None:
+    def rate(now: datetime, status: str | None) -> float:
+        one = player("one", position, injury_status=status)
+        week = context([one], {"one": [season_of(rec_yd=1200, rush_yd=300)]}, now=now)
+        values, _ = board(week, league(position))
+        found = values["one"].rate
+        assert isinstance(found, float)
+        return found
+
+    whole = rate(AUGUST, None)
+
+    assert whole > 0
+    for status, keeps in KEEPS.items():
+        assert rate(AUGUST, status) == pytest.approx(keeps * whole)
+        assert rate(NEAR - timedelta(minutes=1), status) == pytest.approx(whole)
+    # A player who may yet play loses nothing.
+    assert rate(AUGUST, "Questionable") == pytest.approx(whole)
+
+
 @pytest.mark.parametrize("hurt", ["star", "second"])
-@pytest.mark.parametrize("status", ["Out", "IR", "PUP", "Sus"])
-def test_before_the_last_month_everyone_counts_as_fit(hurt: str, status: str) -> None:
+@pytest.mark.parametrize("status", KEEPS)
+def test_before_the_last_weeks_everyone_counts_as_fit(hurt: str, status: str) -> None:
     moved = [*(key for key in IN_ORDER if key != hurt), hurt]
-    early = KICKOFF - timedelta(days=30, minutes=1)
+    early = NEAR - timedelta(minutes=1)
 
     # Neither he nor anyone whom the chart moved up gains or loses by his injury. Until the
     # schedule is out it is early too.
     for games in (None, Schedule([game(18, "KC", "DAL", season=2026, kickoff=AUGUST)])):
         found = chart_rates(moved, early, games, **{hurt: status})
         assert found == pytest.approx(chart_rates(list(IN_ORDER), early, games))
+
+
+def test_a_hurt_kicker_or_defender_loses_nothing() -> None:
+    found = league("RB", "K", "LB")
+    others = [projected("kicker", "K", 9.0), projected("backer", "LB", 11.0)]
+
+    fit, hurt = (
+        board(
+            context(
+                [
+                    STAR,
+                    player("kicker", "K", injury_status=status),
+                    player("backer", "LB", injury_status=status),
+                ],
+                TOTALS,
+            ),
+            found,
+            own_values(found, *others),
+        )[0]
+        for status in (None, "IR")
+    )
+
+    for key in ("kicker", "backer"):
+        assert hurt[key].rate == fit[key].rate
 
 
 def test_a_player_who_may_yet_play_is_where_his_team_lists_him() -> None:
@@ -467,12 +523,9 @@ def test_a_player_who_may_yet_play_is_where_his_team_lists_him() -> None:
 
 def test_an_injury_moves_no_flex_slot_in_the_later_seasons() -> None:
     found = league("RB", "WR", "FLEX", dynasty=True)
-    catching = {
-        "first-wr": [season_of(season, rec_yd=1700) for season in (2026, 2025, 2024)],
-        "second-wr": [season_of(season, rec_yd=1100) for season in (2026, 2025, 2024)],
-    }
+    catching = {"first-wr": [season_of(rec_yd=1700)], "second-wr": [season_of(rec_yd=900)]}
     players = [
-        charted("star", 2, injury_status="Out"),
+        charted("star", 2, injury_status="IR"),
         charted("second", 1),
         *(player(key, "WR") for key in catching),
     ]
@@ -484,14 +537,17 @@ def test_an_injury_moves_no_flex_slot_in_the_later_seasons() -> None:
         for now in (AUGUST, KICKOFF - timedelta(days=60))
     )
 
-    # While the star is behind him the second back takes the slot, this season.
-    assert (near.replacements["RB"].starters, near.replacements["WR"].starters) == (2, 1)
-    assert (early.replacements["RB"].starters, early.replacements["WR"].starters) == (1, 2)
-    later = {one.player_id: one.later for one in early.values}
-    assert {one.player_id: one.later for one in near.values} == pytest.approx(later)
+    # With the star on reserve a receiver takes the second back's slot, this season.
+    assert (near.replacements["RB"].starters, near.replacements["WR"].starters) == (1, 2)
+    assert (early.replacements["RB"].starters, early.replacements["WR"].starters) == (2, 1)
+    later = {one.player_id: one.later for one in early.values if one.player_id != "star"}
+    assert {
+        one.player_id: one.later for one in near.values if one.player_id != "star"
+    } == pytest.approx(later)
 
 
-def test_an_injury_does_not_lower_what_the_later_seasons_add() -> None:
+@pytest.mark.parametrize("status", ["Out", "Doubtful", "Sus", "COV"])
+def test_an_injury_does_not_lower_what_the_later_seasons_add(status: str) -> None:
     found = league(dynasty=True)
 
     def star(order: int, **fields: Any) -> PlayerValue:
@@ -501,12 +557,43 @@ def test_an_injury_does_not_lower_what_the_later_seasons_add() -> None:
         assert isinstance(value, PlayerValue)
         return value
 
-    fit, hurt, benched = star(1), star(2, injury_status="Out"), star(2)
+    fit, hurt, benched = star(1), star(2, injury_status=status), star(2)
 
-    assert hurt.rate == pytest.approx(benched.rate)
-    assert hurt.rate < fit.rate
+    assert hurt.rate == pytest.approx(0.56 * fit.rate)
     assert hurt.later == pytest.approx(fit.later)
     assert (benched.later or 0) < (fit.later or 0)
+
+
+@pytest.mark.parametrize("status", ["IR", "PUP", "NA", "DNR"])
+@pytest.mark.parametrize("pays", [1, 2])
+@pytest.mark.parametrize(
+    ("yards", "at_least", "at_most"), [(900, 4, 6), (1300, 6.5, 9.5), (2100, 10, 14)]
+)
+def test_what_a_player_on_reserve_adds_later_counts_by_how_good_he_is(
+    status: str, pays: int, yards: int, at_least: float, at_most: float
+) -> None:
+    # A league that pays twice as much for everything has as many good players as any other.
+    found = league("WR", dynasty=True, **{key: pays * paid for key, paid in HALF_PPR.items()})
+
+    def catcher(now: datetime, status: str | None) -> PlayerValue:
+        totals = {"one": [season_of(season, rec_yd=yards) for season in (2026, 2025, 2024)]}
+        values, _ = board(
+            context([player("one", "WR", injury_status=status)], totals, now=now), found
+        )
+        value = values["one"]
+        assert isinstance(value, PlayerValue)
+        return value
+
+    fit, hurt = catcher(AUGUST, None), catcher(AUGUST, status)
+
+    if_fit = fit.rate / pays
+    assert at_least < if_fit < at_most
+    counted = min(max((if_fit - 6) / 4, 0), 1)
+    assert fit.later is not None
+    assert fit.later > 0
+    assert hurt.later == pytest.approx(counted * fit.later)
+    # Until the season is near he counts as fit.
+    assert catcher(NEAR - timedelta(minutes=1), status).later == pytest.approx(fit.later)
 
 
 def test_a_kicker_keeps_a_quarter_of_his_difference_and_a_spare_one_goes_last() -> None:

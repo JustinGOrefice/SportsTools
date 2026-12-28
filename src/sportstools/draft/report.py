@@ -129,12 +129,11 @@ INJURIES_NOTE = (
     "beside a player, but not how long he will be out, so look into it yourself. In the last "
     f"{NEAR.days} days before the season a quarterback, running back, receiver or tight end who "
     f"is out, doubtful or suspended keeps {OUT_KEEPS:.0%} of his forecast for it, and one on a "
-    f"reserve list {RESERVE_KEEPS:.0%}: what such players went on to score, on average. Before "
-    "that nothing "
-    "is taken off, and nothing ever is for a hurt kicker or defender. Sleeper moves a player who "
-    "is ruled out to the back of his team's depth chart, and he is forecast as if he were ahead "
-    "of the lesser players right in front of him. A kicker or a defence past those the league "
-    "starts is listed after everyone else."
+    f"reserve list {RESERVE_KEEPS:.0%}: about what such players went on to score of theirs. "
+    "Before that nothing is taken off, and nothing ever is for a hurt kicker or defender. "
+    "Sleeper moves a player who is ruled out to the back of his team's depth chart, and he is "
+    "forecast as if he were ahead of the lesser players right in front of him. A kicker or a "
+    "defence past those the league starts is listed after everyone else."
 )
 
 UNSIGNED_NOTE = (

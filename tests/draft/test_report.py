@@ -9,9 +9,11 @@ from sportstools.draft.board import Available
 from sportstools.draft.follow import Board, DraftReport, LeagueDrafts
 from sportstools.draft.preseason import Preseason
 from sportstools.draft.report import (
+    INJURIES_NOTE,
     NO_FORECAST_NOTE,
     OTHERS_LATER_NOTE,
     UNSIGNED_NOTE,
+    forecast_later_note,
     lead,
     notes,
 )
@@ -105,6 +107,18 @@ def test_a_dynasty_league_past_the_sizes_the_later_seasons_were_fitted_on_is_tol
     # A redraft league counts no later season, and one of a usual size is within the fit.
     for usual in (drafts(starters=starters), drafts(starters={"QB": 32, "RB": 48}, later_cap=5)):
         assert not [line for line in lead(usual) if "rely" in line]
+
+
+def test_the_notes_say_what_a_hurt_player_loses() -> None:
+    assert (
+        "In the last 21 days before the season a quarterback, running back, receiver or tight end "
+        "who is out, doubtful or suspended keeps 56% of his forecast for it, and one on a reserve "
+        "list 26%"
+    ) in INJURIES_NOTE
+    assert (
+        "in the last 21 days before the season a player on a reserve list who would be forecast "
+        "under 10 points a game if he were fit counts for less, and under 6 for nothing."
+    ) in forecast_later_note(5)
 
 
 def test_a_league_that_cuts_a_team_each_week_says_how_its_weeks_count() -> None:
