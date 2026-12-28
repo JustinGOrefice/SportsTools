@@ -5510,7 +5510,9 @@ The run, in order:
 1. `scripts/refit_usage_model.py` fits the 19 settings and tests them. Besides each setting alone
    and all of them together, it now tests those that do better alone together, and each of those on
    top of the others, since two settings can put right the same thing. A full pass takes about 10
-   minutes, where it took 35, since the seasons are replayed side by side.
+   minutes, where it took 35, since the seasons are replayed side by side. Use `--passes 3`: one
+   pass fits the usage decays before the settings that come after them. It stops early once a pass
+   changes nothing, and takes up to about half an hour.
 2. `scripts/matchup_lean.py --set name=value`, with a `--set` for each setting that does better,
    shows what they do to the chance to win and to the calls, under each shape, before anything is
    changed. It takes about 2 and a half minutes.
@@ -5529,7 +5531,8 @@ position and before the kickers' harder pull. No setting was changed.
   `count_prior` 4 to 6, `yards_prior` 3 to 1.5, `team_prior` 4 to 8, `score_total` 1 to 0.5,
   `limit` 0.2 to 0.3, `baseline_weight` 0.2 to 0.3 and `handoff` 0.4 to 0.5. The typical miss on
   those seasons went from 6.4956 to 6.4797. Receivers and tight ends want a longer memory than
-  running backs, which the one setting hid.
+  running backs, which the one setting hid. Beside the other fitted values, 0.7 fits the
+  receivers as well as 0.8 does (6.4794 against 6.4797), too close to tell apart.
 - **The test.** On 2020 to 2026, 25,849 players in 122 weeks, today's settings missed by 6.5130.
   Four changes did better alone by more than their margin, and are nearly all of what the twelve
   do together:
@@ -5543,14 +5546,19 @@ position and before the kickers' harder pull. No setting was changed.
   | Those four | -0.193 ± 0.075 | |
   | All twelve | -0.214 ± 0.081 | |
 
-  So the receivers' own decay does better alone, but adds nothing clear once the snap share counts
-  for more, which mends some of the same fault. `rb_usage_decay` at 0.5 (+0.043 ± 0.023) and
+  `snap_weight` does the most. The receivers' own decay and `baseline_weight` do better alone, but
+  add nothing clear on top of the other three. `rb_usage_decay` at 0.5 (+0.043 ± 0.023) and
   `limit` at 0.3 (+0.019 ± 0.014) did worse by more than their margins. Every change is small: all
-  twelve cut the typical miss by 0.016 points, about 0.3%.
+  twelve cut the typical miss by 0.016 points, about 0.3%. Whether a change is judged alone or on
+  top of the others is the owner's call when the real run is in.
+- **What the test is worth.** The four were picked from the twelve on these same seasons, so their
+  figures are a little flattered, those of `yards_prior` most, which passed by the least. Those of
+  all twelve are not. The run after week 18 adds three weeks to these 122, so it will mostly
+  repeat this one and is not a fresh check of it.
 - **The shapes.** Between projections of one position the squared miss grows in nearly a straight
   line. So the steps are furthest out for the players who do not start: those projected for 2.5
   to 5 points missed 1.17 times as far as their spreads said, and those for under 2.5 points 0.77
-  times. The straight line came within 0.03 of 1 for every size. It also told best how far players
+  times. The straight line came within 0.02 of 1 for every size. It also told best how far players
   miss, on both halves of the seasons, by the loss `scripts/matchup_lean.py` gives (in
   thousandths, less the steps', below 0 better):
 
@@ -5560,24 +5568,37 @@ position and before the kickers' harder pull. No setting was changed.
   | The same, steps half as wide | -45.4 ± 7.9, -4.1 ± 3.6 | -41.3 ± 7.4, -3.7 ± 4.0 |
   | One straight line | -51.4 ± 8.9, -8.9 ± 3.6 | -53.8 ± 10.6, -7.9 ± 3.7 |
 
+  Kickers are the exception. For every kicker the line came out at 2.4 ± 3.5 above the steps on
+  2013 to 2019 and 5.2 ± 3.2 above on 2020 to 2026, so they could keep the steps.
+
   How the line weighs its players was picked with every season in view, so its lead is a little
   flattered. In scratch code, weighing them all alike, or the bigger projections less still, came
   out level with it for starters and no better for everyone.
-- **The chance to win**, on 2013 to 2026, won less given, in points:
+- **The chance to win**, won less given, in points, with 0.99 on every shape:
 
   | | Today's settings | The four |
   | --- | --- | --- |
-  | The steps in use | -0.8 ± 0.7 | -0.6 ± 0.6 |
-  | One straight line, with no setting on it | -0.4 ± 0.7 | -0.2 ± 0.6 |
+  | The steps in use, 2013 to 2026 | -0.8 ± 0.7 | -0.6 ± 0.6 |
+  | One straight line, 2013 to 2026 | -0.5 ± 0.7 | -0.3 ± 0.6 |
+  | The steps in use, 2020 to 2026 | -1.1 ± 1.0 | -1.1 ± 0.9 |
+  | One straight line, 2020 to 2026 | -0.9 ± 1.0 | -0.9 ± 0.9 |
 
-  So together they bring it into line. The receivers are better but not put right: a projected
-  difference of 1 point between two who start is worth 0.90 ± 0.07 with the four, where it was
-  0.85 ± 0.07, and 0.89 with their own decay alone.
-- **What the straight line costs.** The start/sit calls come out right more often than they say,
-  by 0.7 ± 0.4 points with the four and the line, where today's are level. With the four, the
-  line's spreads fit lineups best at 0.99 on 2013 to 2019 and 1.04 on 2020 to 2026, and the calls
-  at 0.96 and 0.93. One spread setting cannot suit both, so which it is fitted on is the owner's
-  decision with the rest.
+  So the line moves it a little on both halves of the seasons. The four leave it where it was on
+  2020 to 2026, the seasons they were not fitted on, and a small lean is left there.
+- **The receivers** are better but not put right. A projected difference of 1 point between two who
+  start is worth 0.90 ± 0.07 with the four, where it was 0.85 ± 0.07, and 0.89 with their own decay
+  alone. With either, a receiver still finishes 0.05 ± 0.02 points lower for each point his last
+  game was above his average, where it was 0.07 ± 0.02. The decay alone leaves the chance to win at
+  -0.8 ± 0.7.
+- **The start/sit calls** come out right more often than they say, by 0.6 ± 0.4 points with the
+  four and the line, where today's are level. About two thirds of that comes with the four and the
+  rest with the line. It is no sign of wrong spreads: with every projection and spread right, the
+  calls still fit best about 5% narrower than lineups do ("Other features", item 2).
+- **What to fit the spread setting on.** With the four and the line, spreads at 0.99 fit lineups
+  best at 1.00 times their size on 2013 to 2019 and 1.05 on 2020 to 2026, and the calls at 0.97 and
+  0.94. All four ranges hold only 0.97 to 0.98, a setting of about 0.96 to 0.97. There the calls
+  come out at about +0.4 ± 0.4, but the chance to win is back at -0.6 ± 0.6. So whether the setting
+  is fitted on the lineups or the calls is the owner's decision with the rest.
 
 #### A spread setting for a full point a catch
 
@@ -7281,6 +7302,9 @@ rough order of value for the effort:
    | Receivers' differences narrowed | -0.3 ± 0.7 | +0.6 ± 0.4 |
    | Both | -0.1 ± 0.7 | +0.8 ± 0.4 |
    | Every lineup's spread widened, by 1.08 and 1.05 | -0.2 ± 0.7 | not used there |
+
+   The line between the steps had no spread setting on it here. Since 2026-12-28 the script gives
+   it the one in use, which takes about 0.1 off what it does: "Both" now comes out at -0.2 ± 0.7.
 
    None of them is clearly a better forecast of who wins. The log loss came out lower with each,
    by 0.0004 ± 0.0004 for the receivers, but a margin that counts how far the fit could be off as

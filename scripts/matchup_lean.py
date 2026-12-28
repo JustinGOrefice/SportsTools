@@ -11,12 +11,13 @@ deals the same made-up leagues, and looks at what the chance rests on:
   the starters in the lower and the upper half of the five-point steps that
   `src/sportstools/projections/spread.py` gives one spread each, and players by the size of
   their projections. Beside it, the same with each other shape a spread can have there
-  (`SpreadShape`);
+  (`SpreadShape`), under the same spread setting;
 - which shape tells best how far players miss, and which multiple of its spreads fits the
   lineups and the start/sit calls best. A shape is graded by its loss as a forecast of the
   squared miss: the logarithm of the spread's square plus the squared miss over it, which on
   average is least for spreads of the right size. Each shape's spreads are widened by the
-  multiple that fits the half it is not graded on;
+  multiple that fits the half it is not graded on, one for every position, as a spread
+  setting would be;
 - how much of a projected difference between two starters of one position was there in their
   scores, how far the lowest, middle and highest projected third of them finished from their
   projections, and whether that goes with how the last game went;
@@ -32,7 +33,8 @@ chance takes what was fitted as given, so it leaves out how far that fit could b
 changes no setting: that is the owner's decision.
 
 --set tries a setting of the usage model at another value, such as one that
-`scripts/refit_usage_model.py` finds.
+`scripts/refit_usage_model.py` finds. The seasons such a value was fitted on are no test of
+it, so each change's figure is given for the second half alone as well.
 
     uv run python scripts/matchup_lean.py
     uv run python scripts/matchup_lean.py --seed 2 --ppr 1
@@ -46,7 +48,7 @@ import argparse
 import math
 import random
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
@@ -93,6 +95,7 @@ from sportstools.projections.spread import (
     SpreadModel,
     backtest,
     backtest_weeks,
+    spread_settings,
 )
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.models import ScoringSettings
@@ -181,7 +184,7 @@ class Table:
     `players`, so another projection or spread for each can be put in."""
 
     players: tuple[GradedPlayer, ...]
-    # Each player's spread under each other shape, with no setting on it.
+    # Each player's spread under each other shape, with the same setting on it.
     shaped: Mapping[SpreadShape, tuple[float, ...]]
     games: tuple[Game, ...]
     # Each start/sit call's starter and alternative.
@@ -237,8 +240,9 @@ def shaped_spreads(
     config: ModelConfig | None = None,
 ) -> dict[SpreadShape, tuple[float, ...]]:
     """Each replayed player's spread under each other shape, from the same past misses as his
-    own spread: those of the weeks before, this season and last."""
+    own spread and with the same setting: those of the weeks before, this season and last."""
     projector = Projector(dataset, source=UsageModel(dataset, config))
+    scales = spread_settings(projector.source, scoring)
     past: dict[When, list[Sample]] = {}
     found: dict[SpreadShape, list[float]] = {shape: [] for shape in SHAPES}
     for week in weeks:
@@ -248,7 +252,7 @@ def shaped_spreads(
                 past[when] = backtest(projector.source, dataset, scoring, [when])
         samples = [sample for when in before for sample in past[when]]
         for shape, spreads in found.items():
-            model = SpreadModel(samples, shape=shape)
+            model = SpreadModel(samples, scales=scales, shape=shape)
             spreads += [model.spread(player.position, player.projected) for player in week.players]
     return {shape: tuple(spreads) for shape, spreads in found.items()}
 
@@ -549,7 +553,7 @@ class Change:
     name: str
     # Positions whose projections are read off their line.
     positions: tuple[str, ...] = ()
-    # The shape the spreads are given, with no setting on them, in place of the one in use.
+    # The shape the spreads are given in place of the one in use.
     shape: SpreadShape | None = None
     # Whether every lineup's spread is widened by the multiple that fits.
     widen: bool = False
@@ -696,11 +700,14 @@ def miss_loss(miss: float, spread: float) -> float:
 
 
 def shape_gain(
-    halves: tuple[Table, Table], shape: SpreadShape, counted: Callable[[Table], dict[int, float]]
+    halves: tuple[Table, Table],
+    shape: SpreadShape,
+    counted: Callable[[Table], dict[int, float]],
+    positions: Collection[str] = PLAYER_POSITIONS,
 ) -> Figure | None:
     """The average loss of a shape's spreads on the first of two halves less that of the
-    spreads in use, both widened by the multiple that fits the second. Below 0 the shape tells
-    better how far players miss."""
+    spreads in use, both widened by the multiple that fits the second, for the players at
+    `positions`. Below 0 the shape tells better how far players miss."""
     graded, other = halves
     weights = counted(other)
     in_use = multiple(other, other.spreads, weights)
@@ -708,6 +715,8 @@ def shape_gain(
     rows = []
     for place, weight in counted(graded).items():
         player = graded.players[place]
+        if player.position not in positions:
+            continue
         loss = miss_loss(player.miss, tried_at * graded.shaped[shape][place])
         loss -= miss_loss(player.miss, in_use * player.spread)
         rows.append((_when(player), weight * loss, weight))
@@ -715,24 +724,28 @@ def shape_gain(
 
 
 def gain_lines(halves: Mapping[str, Table]) -> list[str]:
-    """`shape_gain` for each shape, on each half."""
+    """`shape_gain` for each shape, on each half: over every position, then for each."""
     first, second = halves.values()
     names = [f"{name}, {who}" for name in halves for who in ("everyone", "starters")]
     lines = [
-        "How much better each shape tells how far players miss: its loss less that of the spreads",
-        "in use, in thousandths, each widened to fit the other half (below 0 the shape is better):",
+        "How much better each shape tells how far players miss: its loss less that of the shape in",
+        "use, in thousandths, each widened to fit the other half (below 0 the shape is better):",
         f"  {'':<16}" + "".join(f"{name:<26}" for name in names).rstrip(),
     ]
     for shape, called in SHAPES.items():
-        found = [
-            shape_gain(pair, shape, counted)
-            for pair in ((first, second), (second, first))
-            for counted in (everyone, starters)
-        ]
-        cells = (
-            "none" if one is None else _signed(one.value, one.margin, 1_000.0) for one in found
-        )
-        lines.append(f"  {called:<16}" + "".join(f"{cell:<26}" for cell in cells).rstrip())
+        for name, positions in (
+            (called, PLAYER_POSITIONS),
+            *((f"  {position}", (position,)) for position in PLAYER_POSITIONS),
+        ):
+            found = [
+                shape_gain(pair, shape, counted, positions)
+                for pair in ((first, second), (second, first))
+                for counted in (everyone, starters)
+            ]
+            cells = (
+                "none" if one is None else _signed(one.value, one.margin, 1_000.0) for one in found
+            )
+            lines.append(f"  {name:<16}" + "".join(f"{cell:<26}" for cell in cells).rstrip())
     return lines
 
 
@@ -818,9 +831,10 @@ def change_lines(halves: tuple[Table, Table], name: str) -> list[str]:
     """What each change does to one of `TELLERS`: the chance to win, or the start/sit calls."""
     lines = [
         f"The {name} with each change, tried on the half it was not fitted on: given, came",
-        "true and the difference in points, how far the change moved it, and the log loss",
-        "less today's, in ten-thousandths:",
+        "true and the difference in points, that difference on the second half alone, how far",
+        "the change moved it, and the log loss less the first row's, in ten-thousandths:",
     ]
+    second = min(player.season for player in halves[1].players)
     today: list[Told] = []
     for change in CHANGES:
         told, widened = tried(change, halves, TELLERS[name])
@@ -828,6 +842,9 @@ def change_lines(halves: tuple[Table, Table], name: str) -> list[str]:
         if band is None:
             continue
         row = f"  {change.name:<42}{_percent(band)}"
+        late = summarize([one for one in told if one.when[0] >= second])
+        if late is not None:
+            row += f"   {_signed(late.difference, late.margin, 100.0)}"
         if today:
             both = list(zip(today, told, strict=True))
             moved = _difference(

@@ -4,9 +4,11 @@ player, game and season here is made up; no data is read."""
 import importlib.util
 import math
 import random
+import re
 import sys
 from collections.abc import Callable
 from concurrent.futures import Future
+from functools import partial
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Self
@@ -110,8 +112,11 @@ def test_a_comparison_is_told_from_the_side_its_gap_favours(script: ModuleType) 
 def test_merging_moves_each_table_s_places_past_the_players_before_it(script: ModuleType) -> None:
     one = made_up(script, [graded("a"), graded("b")], [(0, 1)])
     two = made_up(script, [graded("c"), graded("d", projected=12.0)], [(1, 0)])
+    for table, spreads in ((one, (1.0, 2.0)), (two, (3.0, 4.0))):
+        table.shaped.update(dict.fromkeys(script.SHAPES, spreads))
     both = script.merge([one, two])
 
+    assert both.shaped == dict.fromkeys(script.SHAPES, (1.0, 2.0, 3.0, 4.0))
     assert [player.player_id for player in both.players] == ["a", "b", "c", "d"]
     assert [(game.first, game.second) for game in both.games] == [((0,), (1,)), ((3,), (2,))]
     assert both.calls == ((0, 1), (3, 2))
@@ -252,16 +257,16 @@ def test_each_half_is_changed_by_what_the_other_one_fits(script: ModuleType) -> 
 def test_another_shape_s_and_widened_spreads_are_put_in(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def half(season: int) -> Any:
+    def half(season: int, wide: float = 1.0) -> Any:
         players = [graded("a", season=season, projected=12.0), graded("b", season=season)]
         game = script.Game((season, 5), (0,), (1,))
-        shaped = {SpreadShape.LINE: (3.0, 4.0)}
+        shaped = {SpreadShape.LINE: (3.0 * wide, 4.0 * wide)}
         return script.Table(tuple(players), shaped, (game,), ((0, 1),))
 
-    halves = (half(2019), half(2020))
+    halves = (half(2019), half(2020, 2.0))
     change = script.Change("s", shape=SpreadShape.LINE)
     straight, _ = script.tried(change, halves, script.tell_calls)
-    assert [one.spread for one in straight] == pytest.approx([5.0, 5.0])
+    assert [one.spread for one in straight] == pytest.approx([5.0, 10.0])
 
     fits = {2019: 1.1, 2020: 1.3}
     monkeypatch.setattr(script, "_widening", lambda table: fits[table.players[0].season])
@@ -369,6 +374,22 @@ def test_main_replays_each_season_and_prints_every_part(
     rows = printed.splitlines()
     for change in script.CHANGES:
         assert sum(row.startswith(f"  {change.name} ") for row in rows) == 2
+    # The row of what is in use ends with the second half on its own, as the first part gives it.
+    signed = re.compile(r"[+-]\d+\.\d ± \d+\.\d")
+    whole, late = (
+        signed.findall(next(row for row in rows if row.startswith(f"  {half}: ")))
+        for half in ("2025 to 2026", "2026")
+    )
+    in_use = next(row for row in rows if row.startswith("  as it is "))
+    assert signed.findall(in_use) == [*whole, *late]
+    assert whole != late
+    assert "Tried with" not in printed
+
+    script.main([*argv, "--cache-dir", str(tmp_path), "--set", "baseline_weight=0.9"])
+    heading, tried, *changed = capsys.readouterr().out.splitlines()
+    assert heading == rows[0]
+    assert tried == "Tried with baseline_weight 0.9, in place of today's."
+    assert changed != rows[1:]
 
 
 def test_each_shape_s_spreads_come_from_the_weeks_before(
@@ -389,8 +410,9 @@ def test_each_shape_s_spreads_come_from_the_weeks_before(
     assert set(found) == set(script.SHAPES) == set(SpreadShape) - {UsageModel.spread_shape}
     for shape, spreads in found.items():
         model = SpreadModel(past, shape=shape)
-        # The setting on the spreads in use is left off.
-        expected = [model.typical_miss(one.position, one.projected) for one in players]
+        # They carry the setting the spreads in use do.
+        scale = UsageModel.spread_scale
+        expected = [scale * model.typical_miss(one.position, one.projected) for one in players]
         assert spreads == pytest.approx(expected)
     # Last season from week 4, then each week of this one once it is over, each asked for once.
     assert seen == [(2025, 4), (2025, 5), (2025, 6), (2026, 4), (2026, 5)]
@@ -445,10 +467,100 @@ def test_a_shape_that_follows_the_misses_has_the_smaller_loss(script: ModuleType
     # One spread for all fits at the root of the mean square, 34, for a loss of log 34 + 1. The
     # exact ones lose the average of log 4 and log 64, and 1.
     assert gain.value == pytest.approx((math.log(4.0) + math.log(64.0)) / 2.0 - math.log(34.0))
-    lines = script.gain_lines(halves)
-    assert lines[2].split("  ")[-1] == "2020, starters"
-    assert lines[3].startswith("  between steps   +0.0 ± 0.0")
-    assert lines[-1].startswith("  straight line   -753.8 ± 0.0")
+    rows = script.gain_lines(halves)
+    assert rows[2].split("  ")[-1] == "2020, starters"
+    assert rows[3].startswith("  between steps   +0.0 ± 0.0")
+    # They are all running backs, so their row is every position's and the others are empty.
+    straight = rows.index(next(row for row in rows if row.startswith("  straight line")))
+    assert rows[straight].startswith("  straight line   -753.8 ± 0.0")
+    assert rows[straight + 2] == rows[straight].replace("  straight line ", "    RB          ")
+    assert rows[straight + 1].split() == ["QB", "none", "none", "none", "none"]
+
+
+def test_each_half_is_graded_with_the_other_s_multiple_and_its_own_weights(
+    script: ModuleType,
+) -> None:
+    """Two halves that differ in everything, so that no figure can stand in for another."""
+
+    def half(season: int, misses: tuple[float, ...], line: tuple[float, ...]) -> Any:
+        players = [
+            graded(
+                str(at), "WR", season=season, projected=10.0, spread=4.0 + at, actual=10.0 + miss
+            )
+            for at, miss in enumerate(misses)
+        ]
+        # The first player starts twice and the other two once.
+        table = made_up(script, players, [(0, 1), (0, 2)])
+        return script.Table(
+            table.players, {**table.shaped, SpreadShape.LINE: line}, table.games, table.calls
+        )
+
+    misses = {2019: (2.0, 6.0, 9.0), 2020: (1.0, 4.0, 12.0)}
+    line = {2019: (3.0, 5.0, 8.0), 2020: (2.0, 6.0, 7.0)}
+    in_use = (4.0, 5.0, 6.0)
+    weights = {"everyone": (1.0, 1.0, 1.0), "starters": (2.0, 1.0, 1.0)}
+
+    def average(values: list[float], who: str) -> float:
+        return sum(w * v for w, v in zip(weights[who], values, strict=True)) / sum(weights[who])
+
+    def loss(season: int, other: int, who: str, spreads: Any) -> float:
+        fits = average(
+            [(m / s) ** 2 for m, s in zip(misses[other], spreads(other), strict=True)], who
+        )
+        squares = [fits * spread**2 for spread in spreads(season)]
+        return average(
+            [math.log(q) + m**2 / q for m, q in zip(misses[season], squares, strict=True)], who
+        )
+
+    expected = [
+        loss(season, other, who, lambda at: line[at]) - loss(season, other, who, lambda _: in_use)
+        for season, other in ((2019, 2020), (2020, 2019))
+        for who in ("everyone", "starters")
+    ]
+    halves = {str(season): half(season, misses[season], line[season]) for season in misses}
+    rows = script.gain_lines(halves)
+    found = next(row for row in rows if row.startswith("  straight line")).split()[2:]
+    assert [float(one) for one in found] == pytest.approx(
+        [1000 * one for one in expected], abs=0.06
+    )
+    assert len(set(found)) == 4
+
+
+def test_each_shape_has_its_own_column_and_row(script: ModuleType) -> None:
+    rng = random.Random(3)  # noqa: S311 - made-up misses
+    players = [
+        graded(
+            f"{at}",
+            "K" if at % 4 == 3 else "WR",
+            week=1 + at // 100,
+            projected=(8.0, 9.0)[at % 2],
+            # The kickers miss twice as far.
+            actual=(8.0, 9.0)[at % 2] + rng.gauss(0.0, 5.0) * (2.0 if at % 4 == 3 else 1.0),
+        )
+        for at in range(400)
+    ]
+    table = made_up(script, players, [(at + 1, at) for at in range(0, 400, 2)])
+    times = {SpreadShape.BETWEEN: 2.0, SpreadShape.FINER: 4.0, SpreadShape.LINE: 0.8}
+    shaped = {shape: tuple(one * 5.0 for _ in players) for shape, one in times.items()}
+    table = script.Table(table.players, shaped, table.games, table.calls)
+
+    rows = script.miss_lines(table)
+    sized = next(row for row in rows if "for 7.5 to 10, but kickers" in row).split()
+    figures = [float(sized[at]) for at in range(6, len(sized), 3)]
+    receivers = script.miss_size(
+        table, table.spreads, {at: 1.0 for at, one in enumerate(players) if one.position == "WR"}
+    )
+    assert figures == pytest.approx(
+        [receivers.value / one for one in (1.0, 2.0, 4.0, 0.8)], abs=0.011
+    )
+
+    # Spreads twice as wide fit best at half the multiple.
+    halves = {"2026": table}
+    fits = {
+        shape: float(script.fit_line("x", shape, halves).split()[1]) for shape in (None, *times)
+    }
+    for shape, one in times.items():
+        assert fits[shape] == pytest.approx(fits[None] / one, abs=0.02)
 
 
 def test_starters_count_as_often_as_they_start(script: ModuleType) -> None:
@@ -457,6 +569,38 @@ def test_starters_count_as_often_as_they_start(script: ModuleType) -> None:
     assert script.everyone(table) == {0: 1.0, 1: 1.0, 2: 1.0}
     # A player with no spread has none to grade.
     assert script.starters(table) == {0: 2.0, 1: 1.0}
+
+
+def test_a_setting_to_try_reaches_the_projections_the_spreads_and_the_shapes(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(script, "load_dataset", lambda *_: season_dataset((2025, 2026)))
+    monkeypatch.setattr(script, "DEFAULT_TEAMS", 2)
+
+    def replayed(config: ModelConfig) -> Any:
+        return script.season_table(2026, 0.5, 1, 1, cache_dir=tmp_path, config=config)
+
+    today, tried = replayed(ModelConfig()), replayed(ModelConfig(baseline_weight=0.9))
+    assert tried.scored == today.scored
+    assert tried.points != today.points
+    assert tried.spreads != today.spreads
+    for shape in script.SHAPES:
+        assert tried.shaped[shape] != today.shaped[shape]
+        # A shape is measured on the changed model's own past misses, as its spreads are.
+        assert tried.shaped[shape] == pytest.approx(
+            script.shaped_spreads(
+                season_dataset((2025, 2026)),
+                2026,
+                standard_scoring(0.5),
+                replay(
+                    season_dataset((2025, 2026)),
+                    [2026],
+                    standard_scoring(0.5),
+                    source=partial(UsageModel, config=ModelConfig(baseline_weight=0.9)),
+                ),
+                ModelConfig(baseline_weight=0.9),
+            )[shape]
+        )
 
 
 def test_settings_to_try_are_read_by_name(script: ModuleType) -> None:

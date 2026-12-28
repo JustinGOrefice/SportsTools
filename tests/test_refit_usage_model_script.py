@@ -4,6 +4,7 @@ replays in most tests are stand-ins whose projections follow one setting."""
 
 import importlib.util
 import math
+import pickle
 import sys
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future
@@ -306,9 +307,14 @@ def test_replay_points_projects_each_finished_week_from_the_weeks_before(
     assert projected > 0
 
 
+def _sent(what: Any) -> Any:
+    """What another process would be handed."""
+    return pickle.loads(pickle.dumps(what))  # noqa: S301 - this test's own data
+
+
 class InlinePool:
     """Runs each job where it is submitted, in place of one other process that holds what its
-    initializer gave it."""
+    initializer gave it. What another process would be sent goes through pickle, as there."""
 
     started: ClassVar[list[InlinePool]] = []
 
@@ -321,8 +327,9 @@ class InlinePool:
 
     def submit(self, job: Callable[..., Any], season: int, *args: Any) -> Future[Any]:
         self.jobs.append(season)
-        initializer, initargs = self.start
+        initializer, initargs = _sent(self.start)
         initializer(*initargs)
+        job, season, args = _sent((job, season, args))
         done: Future[Any] = Future()
         done.set_result(job(season, *args))
         return done

@@ -117,6 +117,25 @@ def test_a_spread_between_the_steps_runs_straight_from_one_to_the_next() -> None
     assert model.typical_miss("WR", 30.0) == pytest.approx(6.0)
 
 
+@pytest.mark.parametrize("shape", [SpreadShape.BETWEEN, SpreadShape.FINER])
+def test_a_line_between_groups_takes_them_by_size_and_leaves_thin_ones_out(
+    shape: SpreadShape,
+) -> None:
+    # The bigger group comes first, the smaller one's average is off its middle, and the
+    # biggest has too few projections to count.
+    past = [
+        *samples("WR", 12.4, 6.0),
+        *samples("WR", 8.0, 4.0, 40),
+        *samples("WR", 9.5, 4.0, 20),
+        *samples("WR", 17.0, 20.0, 4),
+    ]
+    model = SpreadModel(past, shape=shape)
+
+    assert model.typical_miss("WR", 8.5) == pytest.approx(4.0)
+    assert model.typical_miss("WR", (8.5 + 12.4) / 2.0) == pytest.approx(math.sqrt(26.0))
+    assert model.typical_miss("WR", 17.0) == pytest.approx(6.0)
+
+
 def test_half_steps_tell_apart_what_one_step_puts_together() -> None:
     past = samples("WR", 6.0, 4.0) + samples("WR", 9.0, 6.0)
 
@@ -154,7 +173,7 @@ def test_a_smaller_projection_weighs_more_in_the_straight_line() -> None:
         model = SpreadModel(past + samples("RB", big, 2.0, 10), shape=SpreadShape.LINE)
         return model.typical_miss("RB", small)
 
-    # Weights of 1, 1/5 and 1/10: the weighted average size is 2 / 1.3 and square miss 8.4 / 1.3.
+    # Weights of 1, 1/5 and 1/10: the weighted average size is 3 / 1.3 and square miss 11.6 / 1.3.
     sizes, squares, weights = (1.0, 5.0, 10.0), (4.0, 36.0, 4.0), (1.0, 0.2, 0.1)
     total = sum(weights)
     middle = sum(w * s for w, s in zip(weights, sizes, strict=True)) / total
@@ -164,6 +183,19 @@ def test_a_smaller_projection_weighs_more_in_the_straight_line() -> None:
         w * (s - middle) ** 2 for w, s, _ in rows
     )
     assert at_the_bottom(sizes) == pytest.approx(math.sqrt(typical + steep * (1.0 - middle)))
+
+
+def test_a_projection_under_a_point_weighs_as_one_of_a_point() -> None:
+    past = samples("RB", 0.0, 2.0, 10) + samples("RB", 1.0, 6.0, 10) + samples("RB", 2.0, 2.0, 10)
+    model = SpreadModel(past, shape=SpreadShape.LINE)
+
+    # Weights of 1, 1 and 1/2, so the average size is 0.8 and the average squared miss 16.8. The
+    # line falls by 0.8 x 4 + 0.2 x 19.2 - 0.6 x 12.8 = -0.64, over 0.64 + 0.04 + 0.72 = 1.4.
+    steep = (1.0 * -0.8 * -12.8 + 1.0 * 0.2 * 19.2 + 0.5 * 1.2 * -12.8) / 1.4
+    for projected in (0.0, 1.0, 2.0):
+        assert model.typical_miss("RB", projected) == pytest.approx(
+            math.sqrt(16.8 + steep * (projected - 0.8))
+        )
 
 
 def test_a_straight_line_never_reaches_zero() -> None:
