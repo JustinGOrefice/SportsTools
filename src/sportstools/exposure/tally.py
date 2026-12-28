@@ -234,7 +234,8 @@ class Exposure:
     generated: datetime
     # The games still to finish that something rides on, the earliest first.
     games: tuple[GameStakes, ...]
-    # The players in two places or more, lineups and props, the most widely held first.
+    # The players in two places or more, the most widely held first: lineups, props and
+    # parlays with a leg on them.
     players: tuple[PlayerStakes, ...]
     left_out: tuple[LeftOut, ...]
     # Every open bet. None when the bets were not read.
