@@ -3317,10 +3317,12 @@ the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/is
   two warnings that say when an older copy of the player list or the schedule was kept, which gave
   it in UTC, give it in Eastern time, as `2026-12-28 05:04 EST`; and the backups stay in UTC, which
   they say.
-- A length of time that runs over a clock change is counted in UTC, since Python counts between two
-  times in one zone by the clock's hands alone. Three were an hour out: how long a push service may
+- Python counts between two times in one zone by the clock's hands alone, so three lengths of time
+  were an hour out over a clock change, and are counted in UTC now: how long a push service may
   hold a notification, which could end an hour before the kickoff it was of use until; a wait that
-  a push service asks for; and the window of `bets close --within`.
+  a push service asks for; and the window of `bets close --within`. Two are left, where an hour
+  matters little: the day that `bets close --watch` looks back for a game that moved, and the 3
+  days that a game's statistics are waited for.
 
 ### Phase 5: Odds and promotion maximizer
 
@@ -7334,7 +7336,7 @@ Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277)
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
-#361 (#372), #362 (#374) and #363 (#373), filed on 2026-12-28. Two closed
+#361 (#372), #362 (#374), #363 (#373) and #364 (#375), filed on 2026-12-28. Two closed
 on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190 and
 #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
