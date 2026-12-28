@@ -111,7 +111,8 @@ class KickerSource(Baseline):
 
 
 def only_kickers(dataset: Dataset) -> Dataset:
-    """The dataset with no player but the kickers, whose projections rest on nobody else's."""
+    """The dataset with no player but the kickers, whose projections rest on nobody else's.
+    Nor do their spreads, once `spread.MIN_SAMPLES` of them have been projected before."""
     kept = {key for key, position in dataset.positions.items() if position == KICKER}
     return replace(
         dataset,
