@@ -326,6 +326,25 @@ def test_every_leg_of_a_typed_sgp_plus_is_offered_and_matched_as_on_the_command_
     assert held.part_matched == ()
 
 
+def test_a_leg_sent_again_is_refused_and_the_next_one_still_asked_for(
+    client: TestClient, settings: Settings
+) -> None:
+    add(client, **PARLAY, legs=3)
+    leg(client, 1, **CHIEFS)
+    logged = read_log(settings.bets_file)
+
+    # As when the answer to the first was lost on its way to the page.
+    again = leg(client, 1, **CHIEFS)
+
+    assert again.status_code == 409
+    assert again.json()["detail"] == (
+        "Bet #1 has that leg already, as leg 1: Kansas City Chiefs moneyline, Dallas Cowboys at "
+        "Kansas City Chiefs. No leg was added."
+    )
+    assert read_log(settings.bets_file) == logged
+    assert matches(client) == {1: A_LEG | {"leg": 2, "legs": 3}}
+
+
 def test_a_leg_in_another_sport_is_matched_from_the_form_as_on_the_command_line(
     client: TestClient,
     settings: Settings,

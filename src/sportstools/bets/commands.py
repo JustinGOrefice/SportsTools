@@ -79,6 +79,7 @@ from sportstools.bets.models import (
     TEAM_MARKETS,
     Bet,
     BetsError,
+    Leg,
     entered,
     parse_moment,
 )
@@ -2342,6 +2343,26 @@ def _leg(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) ->
     return match_leg(path, args.id, leg, now, odds, fields=LEG)
 
 
+def _check_repeated(bet: Bet, new: Leg) -> None:
+    """Refuse a leg the parlay has already, as when a form is sent again after its answer was
+    lost. No parlay has one twice, and a leg cannot be taken out again.
+
+    It is the same leg on the same side, line and player of a game, in any case they were
+    typed in, and in the main market or the alternate one, which a line moves between.
+    """
+
+    def taken(leg: Leg) -> tuple[object, ...]:
+        player = (leg.player or "").casefold()
+        return (leg.event_id, family(leg.market), leg.selection.casefold(), player, leg.point)
+
+    for number, leg in enumerate(bet.legs, 1):
+        if taken(leg) == taken(new):
+            raise BetLogError(
+                f"bet #{bet.id} has that leg already, as leg {number}: {leg_side(leg)}, "
+                f"{leg.event}. No leg was added."
+            )
+
+
 def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
     path: Path,
     bet_id: int,
@@ -2396,6 +2417,7 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
     }
     held = [each.model_dump(exclude_none=True) for each in bet.legs]
     changed = _new_bet(bet.model_dump() | {"leg_count": legs, "legs": [*held, leg]})
+    _check_repeated(bet, changed.legs[-1])
     # A leg only adds to the parlay, whose own words stay, so its history keeps no row.
     _keep_change(path, bet, changed)
     number = len(changed.legs)
