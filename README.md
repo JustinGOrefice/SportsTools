@@ -3628,7 +3628,8 @@ repository.
   it as a whole, and nor does a parlay where a leg's line moved, since the closes are then
   prices for another bet. Match every leg of those all the same: `exposure` and the stake
   limits of `smart-bets` count a parlay on the games of its matched legs, and the list says
-  how many are left.
+  how many are left. A leg the parlay has already is refused, since a leg can't be taken out
+  again.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Bonus bets.** Once a bonus bet has been won, lost or cashed out, the report says what

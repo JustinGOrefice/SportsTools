@@ -3885,6 +3885,99 @@ def test_every_leg_of_a_typed_sgp_plus_is_matched(
     assert bets.odds_api.used == 0
 
 
+CHIEFS_MONEYLINE = ("--market", "h2h", "--pick", "chiefs")
+CHIEFS_SPREAD = ("--market", "spreads", "--pick", "chiefs", "--point", "-6.5")
+PASSER = ("--market", "player_pass_yds", "--player", "Quinn Backer", "--pick", "over")
+
+
+@pytest.mark.parametrize(
+    ("first", "again", "said"),
+    [
+        (CHIEFS_MONEYLINE, CHIEFS_MONEYLINE, "Kansas City Chiefs moneyline"),
+        # The whole name picks the same side.
+        (
+            CHIEFS_MONEYLINE,
+            ("--market", "h2h", "--pick", "Kansas City Chiefs"),
+            "Kansas City Chiefs moneyline",
+        ),
+        # A line moves between the main market and the alternate one.
+        (
+            CHIEFS_SPREAD,
+            ("--market", "alternate_spreads", "--pick", "chiefs", "--point", "-6.5"),
+            "Kansas City Chiefs -6.5",
+        ),
+        # A prop keeps the side and the player as they were typed.
+        (
+            (*PASSER, "--point", "250.5"),
+            (
+                *("--market", "player_pass_yds", "--player", "QUINN BACKER"),
+                *("--pick", "Over", "--point", "250.5"),
+            ),
+            "Quinn Backer over 250.5 (player_pass_yds)",
+        ),
+    ],
+    ids=["the same words", "the whole name", "the alternate market", "another case"],
+)
+def test_a_leg_the_parlay_has_already_is_refused(
+    bets: Bets,
+    capsys: pytest.CaptureFixture[str],
+    first: tuple[str, ...],
+    again: tuple[str, ...],
+    said: str,
+) -> None:
+    assert bets("add", *PARLAY, "--legs", "3") == 0
+    assert bets("leg", "1", "--game", "lions", "--market", "h2h", "--pick", "lions") == 0
+    assert bets("leg", "1", "--game", "chiefs", *first) == 0
+    logged = bets.settings.bets_file.read_bytes()
+    capsys.readouterr()
+
+    assert bets("leg", "1", "--game", "chiefs", *again) == 1
+
+    assert capsys.readouterr().err.strip() == (
+        f"error: bet #1 has that leg already, as leg 2: {said}, Dallas Cowboys at Kansas City "
+        "Chiefs. No leg was added."
+    )
+    assert bets.settings.bets_file.read_bytes() == logged
+
+
+@pytest.mark.parametrize(
+    ("first", "other"),
+    [
+        (CHIEFS_MONEYLINE, CHIEFS_SPREAD),
+        (CHIEFS_SPREAD, (*CHIEFS_SPREAD[:-1], "-3.5")),
+        (
+            ("--market", "totals", "--pick", "over", "--point", "44.5"),
+            ("--market", "totals", "--pick", "under", "--point", "44.5"),
+        ),
+        (
+            (*PASSER, "--point", "250.5"),
+            (
+                *("--market", "player_pass_yds", "--player", "Another Passer"),
+                *("--pick", "over", "--point", "250.5"),
+            ),
+        ),
+        (
+            (*PASSER, "--point", "250.5"),
+            (
+                *("--market", "player_rush_yds", "--player", "Quinn Backer"),
+                *("--pick", "over", "--point", "250.5"),
+            ),
+        ),
+    ],
+    ids=["market", "line", "side", "player", "statistic"],
+)
+def test_another_leg_on_the_same_game_is_kept(
+    bets: Bets, settings: Settings, first: tuple[str, ...], other: tuple[str, ...]
+) -> None:
+    assert bets("add", *PARLAY, "--legs", "3") == 0
+    assert bets("leg", "1", "--game", "chiefs", *first) == 0
+
+    assert bets("leg", "1", "--game", "chiefs", *other) == 0
+
+    (parlay,) = read_log(settings.bets_file)
+    assert [leg.event_id for leg in parlay.legs] == [EVENT_ID, EVENT_ID]
+
+
 def test_a_leg_in_another_sport_is_matched_by_naming_it(
     bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
