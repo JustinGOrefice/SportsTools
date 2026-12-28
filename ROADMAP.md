@@ -171,10 +171,11 @@ checked against past seasons ([#76](https://github.com/JustinGOrefice/SportsTool
 The same evening they went to the server (Phase 4). The web app's Draft page
 ([#332](https://github.com/JustinGOrefice/SportsTools/issues/332)) and the forecast its board
 ranks players by before a season
-([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)) came after that and are not on
-it yet. Nor is what followed on 2026-12-27: a player's later seasons count how far he may score
+([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)) came after that. So did the new
+later-season values, on 2026-12-27: a player's later seasons count how far he may score
 from his expected rate, rookie picks are on the new scale, and a stash has to add 60 points in
-place of 17 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1); "Player values").
+place of 17 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1); "Player values"). All
+of that is on the server since the evening of 2026-12-27 (Phase 4).
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -3270,6 +3271,15 @@ What merged from #316 to #337 followed the same day at about 5:10 PM Eastern, an
 injured reserve in the values, and the backtest's work. Each went after a backup that matched
 the live files, with no open bet, and with no new service, setting on the server or change to
 the store's schema. #339 changes only VS Code's settings, so nothing on the server needs it.
+
+The later merges went up in three more deploys, each in the same way: at about 9:57 PM on
+2026-12-26 up to #342, with a finished week graded once every game's statistics are in; at about
+11:10 PM on 2026-12-27 up to #351, with the Draft page and the forecast its board ranks players by;
+and at about 11:22 PM that night #352, with the new later-season values, the pick scale and the
+60-point margin. None brought a new service, a setting on the server, a dependency or a change to
+the store's schema. After each the web service was healthy within a minute and every watch started
+as before. After the last, `values` run on the server gave the owner's rookie picks the same total
+as on the owner's computer. The Draft page has yet to follow a real draft on the server.
 
 ### Phase 5: Odds and promotion maximizer
 
