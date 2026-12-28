@@ -39,7 +39,7 @@ from sportstools.odds.maths import Hedge, MarginMethod, american_from_decimal
 from sportstools.odds.models import BOOK_NAMES, SPREADS, Event, Market, Outcome
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
-from sportstools.promos import early_win, valuation
+from sportstools.promos import early_win, sgp_plus, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
     AnyPromotion,
@@ -56,6 +56,7 @@ from sportstools.promos.models import (
 from sportstools.promos.players import Players
 from sportstools.promos.same_game import (
     MEASURED_SPORTS,
+    MOST_LEGS,
     PROP_LINKS,
     PROP_SPORTS,
     SameGameParlay,
@@ -140,6 +141,11 @@ NO_SAME_GAME = (
     "from NFL, college football, NBA and college basketball games for you to look up, of two "
     "or three legs from a game's moneyline, spread and total, or in the NFL up to five with "
     "player props among them."
+)
+# What a promotion that takes an SGP+ or SGPx is told when none is listed.
+NO_SGP_PLUS = (
+    "No {name} fits it. One needs a same-game parlay from one game, a leg from another, and a "
+    f"boost on three to {MOST_LEGS} legs."
 )
 # Which same-game parlays of a game outside the NFL are not listed, as `same_game._measured`
 # and the bands of `SIDE_TOTAL_LINKS` have it: said beside the line that none fits, since
@@ -311,7 +317,7 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
             found = _single_recommendation(
                 promotion, games, legs, method, offered=offered, players=players
             )
-        found = _with_unmeasured(_with_only_same_game(found))
+        found = _with_no_sgp_plus(_with_unmeasured(_with_only_same_game(found)))
         if props_said := _props_said(promotion, games, props, left_out, players):
             # A promotion with no play still says why, before what was read for it.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
@@ -385,6 +391,23 @@ def _with_unmeasured(found: Recommendation) -> Recommendation:
     # A promotion with no play says why in place of the usual line, so it is kept.
     kept = found.remarks or (() if found.unhedged else (NO_FIT,))
     said = f"The tool lists no same-game parlays for {sports}: {UNMEASURED}."
+    return replace(found, remarks=(*kept, said))
+
+
+def _with_no_sgp_plus(found: Recommendation) -> Recommendation:
+    """The recommendation, saying so where its promotion takes an SGP+ or SGPx and none is
+    listed. A sport with no same-game parlays says why by itself: see `_with_unmeasured`."""
+    promotion = found.promotion
+    if (
+        not isinstance(promotion, ParlayBoost | ProfitBoost)
+        or not promotion.sgp_plus
+        or any(parlay.others for parlay in found.same_game)
+        or not MEASURED_SPORTS & set(promotion.sports)
+    ):
+        return found
+    # A promotion with no play says why in place of the usual line, so it is kept.
+    kept = found.remarks or (() if found.unhedged else (NO_FIT,))
+    said = NO_SGP_PLUS.format(name=sgp_plus.NAMES[promotion.book])
     return replace(found, remarks=(*kept, said))
 
 
@@ -1178,10 +1201,14 @@ def _too_long(promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg], cou
 def _same_game(
     promotion: ParlayBoost, legs: Sequence[Leg], players: Players | None
 ) -> tuple[SameGameParlay, ...]:
-    """The same-game parlays to look up for a parlay boost, unless it takes none."""
+    """The same-game parlays to look up for a parlay boost, unless it takes none, and after
+    them the SGP+ or SGPx, where it takes those."""
     if promotion.parlay_type == "across_games":
         return ()
-    return candidates(promotion, legs, players)
+    return (
+        *candidates(promotion, legs, players),
+        *sgp_plus.candidates(promotion, legs, players),
+    )
 
 
 def _with_parlays(

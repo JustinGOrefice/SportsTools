@@ -84,6 +84,8 @@ FUTURES_KICKOFF = "futures_kickoff"
 ODDS_ORDER = "odds_order"
 KICKOFF_ORDER = "kickoff_order"
 PARLAY_TYPE_ALONE = "parlay_type_alone"
+SGP_PLUS_ALONE = "sgp_plus_alone"
+SGP_PLUS_ACROSS = "sgp_plus_across"
 FUTURES_PARLAY = "futures_parlay"
 WAGERING_OR_PLAYTHROUGH = "wagering_or_playthrough"
 REWARD_AND_BONUS = "reward_and_bonus"
@@ -337,6 +339,16 @@ class _TakesProps(Promotion):
         return tuple(market for market in self.markets if market in PROMO_MARKETS)
 
 
+def _check_sgp_plus(parlay_type: ParlayType, *, sgp_plus: bool) -> None:
+    """Refuse a boost that takes an SGP+ but no same-game parlay, which every SGP+ holds."""
+    if sgp_plus and parlay_type == "across_games":
+        raise PydanticCustomError(
+            SGP_PLUS_ACROSS,
+            'an SGP+ or SGPx holds a same-game parlay, which parlay_type = "across_games" '
+            "leaves out: give one or the other",
+        )
+
+
 class ProfitBoost(_TakesProps):
     """A boost to the winnings of one bet.
 
@@ -360,9 +372,16 @@ class ProfitBoost(_TakesProps):
     # Whether the boost also takes a parlay, and which parlays.
     parlays: bool = False
     parlay_type: ParlayType = "any"
+    # Whether it takes an SGP+ or SGPx too: see `ParlayBoost`.
+    sgp_plus: bool = False
 
     @model_validator(mode="after")
     def _parlays_allowed(self) -> Self:
+        if self.sgp_plus and not self.parlays:
+            raise PydanticCustomError(
+                SGP_PLUS_ALONE, "sgp_plus is for a boost that takes parlays: add parlays = true"
+            )
+        _check_sgp_plus(self.parlay_type, sgp_plus=self.sgp_plus)
         if self.parlay_type != "any" and not self.parlays:
             raise PydanticCustomError(
                 PARLAY_TYPE_ALONE,
@@ -400,6 +419,7 @@ class ProfitBoost(_TakesProps):
             "max_stake": self.max_stake,
             "max_extra": self.max_extra,
             "parlay_type": self.parlay_type,
+            "sgp_plus": self.sgp_plus,
         }
         # A limit that is not set stays unset, as the file would leave it out.
         return ParlayBoost.model_validate(
@@ -565,6 +585,10 @@ class ParlayBoost(_Parlay, _TakesProps):
     `parlay_type` says which parlays the boost takes: "any", "same_game" for legs from one
     game alone, or "across_games" for one leg from each game.
 
+    `sgp_plus` says it also takes a same-game parlay with legs from other games in the same
+    bet, which FanDuel calls SGP+ and DraftKings SGPx. The number of legs then counts every
+    selection, whichever game it is from.
+
     `markets` may name player props, as a profit boost's can. A prop is then a leg of
     its own, and in a two-leg same-game parlay it is paired with its game's total and
     sides.
@@ -580,6 +604,7 @@ class ParlayBoost(_Parlay, _TakesProps):
     boost_by_legs: dict[Legs, Percent] | None = None
     max_extra: Dollars | None = None
     parlay_type: ParlayType = "any"
+    sgp_plus: bool = False
 
     @field_validator("boost_by_legs")
     @classmethod
@@ -589,6 +614,11 @@ class ParlayBoost(_Parlay, _TakesProps):
                 NO_LEGS_BOOST, "give a boost for at least one number of legs, as in { 2 = 5 }"
             )
         return value if value is None else dict(sorted(value.items()))
+
+    @model_validator(mode="after")
+    def _sgp_plus_allowed(self) -> Self:
+        _check_sgp_plus(self.parlay_type, sgp_plus=self.sgp_plus)
+        return self
 
     @model_validator(mode="after")
     def _one_boost(self) -> Self:

@@ -228,6 +228,23 @@ max_stake = 25
 parlay_type = "same_game"
 games = ["Chiefs"]
 
+# A boost that also takes a same-game parlay with legs from other games in the same bet,
+# which FanDuel calls SGP+ and DraftKings SGPx, as in "an NBA SGP or SGPx". sgp_plus = true
+# says so, and the tool then lists up to three of those to look up as well. Every leg counts
+# towards legs or min_legs, whichever game it is from: check that the app shows the boost
+# before you place one. It works beside parlays = true on a profit boost too.
+[[promotion]]
+name = "Example SGP or SGPx boost"
+book = "draftkings"
+kind = "parlay_boost"
+boost = 25
+min_legs = 3
+max_stake = 10
+sport = "basketball_nba"
+parlay_type = "same_game"
+sgp_plus = true
+expires = 2030-01-06
+
 # A parlay that is refunded, in bonus bets, when exactly one leg loses.
 [[promotion]]
 name = "Example parlay insurance"

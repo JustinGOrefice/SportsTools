@@ -30,7 +30,7 @@ only the legs its lean makes likelier are listed. `copula.rectangle` puts the tw
 
 import math
 import statistics
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations, product
 
@@ -475,10 +475,25 @@ class SameGameParlay:
     link: float = 0.0
     # The share of the legs' own chance that a narrow win is counted at: see `NARROW_WINS`.
     share: float = 1.0
+    # Legs from other games in the same bet, one from each, which make it an SGP+ or SGPx:
+    # see `sgp_plus`. The chance, the prices and the value are then the whole bet's, and the
+    # link and the share are those of `legs`.
+    others: tuple[Leg, ...] = ()
 
     @property
     def event(self) -> Event:
+        """The game the same-game parlay is on."""
         return self.legs[0].event
+
+    @property
+    def every_leg(self) -> tuple[Leg, ...]:
+        """Its own legs, then those from other games."""
+        return self.legs + self.others
+
+    @property
+    def events(self) -> tuple[Event, ...]:
+        """Every game it is on, its own first."""
+        return (self.event, *(leg.event for leg in self.others))
 
     @property
     def linked(self) -> bool:
@@ -845,10 +860,20 @@ def needs_spread(promotion: ParlayBoost, sport: str, markets: Collection[str]) -
     return (
         promotion.parlay_type != "across_games"
         and len(SIDE_TOTAL_LINKS.get(sport, ())) > 1
-        and promotion.boost_for(2) is not None
+        and (promotion.boost_for(2) is not None or bool(sgp_plus_boosts(promotion)))
         and {MONEYLINE, TOTALS} <= set(markets)
         and SPREADS not in markets
     )
+
+
+def sgp_plus_boosts(promotion: ParlayBoost) -> dict[int, float]:
+    """Each number of legs an SGP+ or SGPx can have under the promotion, with the boost it
+    earns as a share. It has three legs at least, two from one game and one from another, and
+    `MOST_LEGS` at most. None for a promotion that does not take one."""
+    if not promotion.sgp_plus:
+        return {}
+    found = {count: promotion.boost_for(count) for count in range(3, MOST_LEGS + 1)}
+    return {count: boost / 100.0 for count, boost in found.items() if boost is not None}
 
 
 def covers_prop_sport(promotion: ParlayBoost) -> bool:
@@ -893,6 +918,44 @@ def candidates(
         props = {event_id: sizes.get(count, []) for event_id, sizes in with_props.items()}
         found += _best(promotion, games, BUILDS.get(count, ()), boost, props)[:SHOWN]
     return tuple(found)
+
+
+def game_parlays(
+    promotion: ParlayBoost,
+    legs: Sequence[Leg],
+    players: Players | None,
+    boosts: Mapping[int, float],
+) -> list[list[SameGameParlay]]:
+    """Every same-game parlay each game could put in an SGP+ of a number of legs in `boosts`,
+    a list for each game that has any: those `candidates` would weigh, of two legs up to one
+    fewer than the longest.
+
+    The promotion's odds limits are the whole bet's price, which the legs from other games
+    lengthen, so they are left out here.
+    """
+    if not boosts:
+        return []
+    alone = promotion.model_copy(update={"min_odds": None, "max_odds": None})
+    boost = max(boosts.values())
+    sizes = dict.fromkeys(range(2, max(boosts)), boost)
+    games = _by_game(alone, legs)
+    props = {
+        event_id: _prop_parlays(alone, pieces, sizes)
+        for event_id, pieces in _pieces(alone, legs, games, players).items()
+    }
+    found = []
+    for event_id in {**dict.fromkeys(games), **dict.fromkeys(props)}:
+        markets, with_props = games.get(event_id, {}), props.get(event_id, {})
+        parlays = [
+            parlay
+            for size in sizes
+            for parlay in _each(
+                alone, markets, BUILDS.get(size, ()), boost, with_props.get(size, ())
+            )
+        ]
+        if parlays:
+            found.append(parlays)
+    return found
 
 
 def _by_game(promotion: ParlayBoost, legs: Sequence[Leg]) -> dict[str, dict[str, list[Leg]]]:
@@ -1228,19 +1291,31 @@ def _best(
     # A game with only props read has parlays of its props alone.
     for event_id in {**dict.fromkeys(games), **dict.fromkeys(props)}:
         markets = games.get(event_id, {})
-        chosen: list[tuple[Sequence[Leg], float | None]] = [
-            (legs, None)
-            for build in builds
-            for legs in product(*(markets.get(market, ()) for market in build))
-        ]
-        for legs, probability in [*chosen, *props.get(event_id, ())]:
-            parlay = _parlay(promotion, legs, boost, probability)
-            if parlay is None:
-                continue
+        for parlay in _each(promotion, markets, builds, boost, props.get(event_id, ())):
             held = best.get(event_id)
             if held is None or parlay.expected_value > held.expected_value:
                 best[event_id] = parlay
     return sorted(best.values(), key=lambda parlay: -parlay.expected_value)
+
+
+def _each(
+    promotion: ParlayBoost,
+    markets: Mapping[str, Sequence[Leg]],
+    builds: tuple[tuple[str, ...], ...],
+    boost: float,
+    props: Sequence[Chosen],
+) -> Iterator[SameGameParlay]:
+    """Each parlay of one game from these builds, then its parlays with props, that fits the
+    promotion."""
+    chosen: list[tuple[Sequence[Leg], float | None]] = [
+        (legs, None)
+        for build in builds
+        for legs in product(*(markets.get(market, ()) for market in build))
+    ]
+    for legs, probability in [*chosen, *props]:
+        parlay = _parlay(promotion, legs, boost, probability)
+        if parlay is not None:
+            yield parlay
 
 
 def _parlay(
@@ -1270,6 +1345,18 @@ def _parlay(
     if any(leg.market not in FEATURED_MARKETS for leg in legs):
         # A prop's link is measured, not certain, so it is not counted on to lengthen it.
         likely = min(likely, price)
+    valued = worth(promotion, boost, probability, likely)
+    if valued is None:
+        return None
+    needed, value = valued
+    return SameGameParlay(tuple(legs), probability, price, likely, needed, value, link, share)
+
+
+def worth(
+    promotion: ParlayBoost, boost: float, probability: float, likely: float
+) -> tuple[float, float] | None:
+    """The shortest price worth taking for a parlay with this fair chance, and its expected
+    value at its likely price, or None where it does not fit the promotion's odds limits."""
     low, high = promotion.min_price, promotion.max_price
     if low is not None and likely < low:
         # The book's own price is usually shorter still, so it would not qualify either.
@@ -1288,12 +1375,12 @@ def _parlay(
     value = valuation.profit_boost(stake, best, boost, promotion.max_extra).expected_value(
         probability
     )
-    return SameGameParlay(tuple(legs), probability, price, likely, needed, value, link, share)
+    return needed, value
 
 
 def boost_for(promotion: ParlayBoost, parlay: SameGameParlay) -> float:
     """The boost the promotion gives the parlay, as a percentage."""
-    return promotion.boost_for(len(parlay.legs)) or 0.0
+    return promotion.boost_for(len(parlay.every_leg)) or 0.0
 
 
 def at_likely_price(promotion: ParlayBoost, parlay: SameGameParlay) -> SameGameCheck:

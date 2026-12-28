@@ -240,9 +240,9 @@ def three_legs_only(sport: str, made: str) -> str:
         "total, since no player prop was measured there. The moneyline and the spread count as "
         "two legs but pay about what one does, so three legs pay about what two do: at the "
         f"price expected, the best of these {made} on average on a $10.00 stake. If the app "
-        "will not combine a moneyline with a spread, the tool has no other same-game parlay "
-        f"for this boost in {sport}: it prices none with a player prop there, and none across "
-        "several games (SGP+ or SGPx)."
+        "will not combine a moneyline with a spread, the tool has no other parlay of one game "
+        f"for this boost in {sport}: it prices none with a player prop there. If the promotion "
+        "takes SGP+, enter that with it and the tool lists those too."
     )
 
 

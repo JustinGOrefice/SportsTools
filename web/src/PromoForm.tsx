@@ -118,6 +118,8 @@ interface Draft {
   maxExtra: string;
   parlays: boolean;
   parlayType: string;
+  /** Whether it takes a same-game parlay with legs from other games in one bet. */
+  sgpPlus: boolean;
   refund: string;
   refundAs: "bonus_bet" | "cash";
   bonusBetValue: string;
@@ -178,6 +180,7 @@ const EMPTY: Draft = {
   maxExtra: "",
   parlays: false,
   parlayType: "any",
+  sgpPlus: false,
   refund: "",
   refundAs: "bonus_bet",
   bonusBetValue: "",
@@ -276,6 +279,11 @@ function limits(draft: Draft): Record<string, unknown> {
   };
 }
 
+/** Whether an SGP+ is ticked, which has no box where same-game parlays are left out. */
+function takesSgpPlus(draft: Draft): boolean {
+  return draft.sgpPlus && draft.parlayType !== "across_games";
+}
+
 /** What the kind itself takes: its amount, its boost, its stake and the like. */
 function offer(draft: Draft): Record<string, unknown> {
   switch (draft.kind) {
@@ -289,6 +297,7 @@ function offer(draft: Draft): Record<string, unknown> {
         max_extra: figure(draft.maxExtra),
         parlays: ticked(parlays),
         parlay_type: parlays ? draft.parlayType : undefined,
+        sgp_plus: ticked(parlays && takesSgpPlus(draft)),
       };
     }
     case "no_sweat":
@@ -321,6 +330,7 @@ function offer(draft: Draft): Record<string, unknown> {
         max_stake: figure(draft.maxStake),
         max_extra: figure(draft.maxExtra),
         parlay_type: draft.parlayType,
+        sgp_plus: ticked(takesSgpPlus(draft)),
       };
     case "parlay_insurance":
       return {
@@ -536,9 +546,12 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
     </Field>
   );
   const parlayTypes = (
-    <Field id="promo-parlay-type" label="Parlays it takes">
-      {select("parlayType", "promo-parlay-type", PARLAY_TYPES)}
-    </Field>
+    <>
+      <Field id="promo-parlay-type" label="Parlays it takes">
+        {select("parlayType", "promo-parlay-type", PARLAY_TYPES)}
+      </Field>
+      {draft.parlayType !== "across_games" && check("sgpPlus", "It also takes SGP+ or SGPx")}
+    </>
   );
   const sport = (
     <>
