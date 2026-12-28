@@ -2926,9 +2926,10 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   Each other leg comes from a game of its own, and since separate games are unlinked, the
   chances multiply. The bet has three to five legs, and its whole price is held to the
   promotion's odds limits. The same price check is for these too, and the form under it logs
-  the bet with each leg on its game. The `bets add` command it prints leaves the legs to be
-  matched and names one sport, so log a bet with legs in more than one sport from the form. Like any
-  same-game parlay it gets no closing price.
+  the bet with each leg on its game. The `bets add` command it prints names one sport and
+  leaves the legs to be matched, with `bets leg` or on the Bets page, where a leg in another
+  sport names its own. So the form is the shorter way for a bet with legs in more than one
+  sport. Like any same-game parlay it gets no closing price.
   Every leg counts towards the number the promotion asks for, whichever game it is from. The
   books' rules that could be read do not say so, so check that the app shows the boost before
   you place one. It is worth most for a boost that takes no parlay across games, or on a day
@@ -3392,6 +3393,8 @@ uv run sportstools bets close --props                    # props and alternate l
 uv run sportstools bets close --watch                    # keep running, read each near kickoff
 uv run sportstools bets link 2 --game chiefs             # match a bet logged with --event
 uv run sportstools bets leg 3 --game lions --market h2h --pick lions   # a parlay's leg
+uv run sportstools bets leg 3 --game celtics --market h2h --pick celtics \
+    --sport basketball_nba                               # its leg in another sport
 uv run sportstools bets settle 1 won                     # record how bet 1 ended
 uv run sportstools bets settle 1 lost --reason "picked wrong"   # change a bet's result
 uv run sportstools bets edit 2 --stake 25                # correct a detail typed wrong
@@ -3616,13 +3619,16 @@ repository.
 - **Parlays.** Log a parlay with `--market parlay` and how many legs it has in `--legs`,
   then match each leg to its game with `bets leg`, giving its `--game`, `--market`,
   `--pick` and, where it needs them, `--player` and `--point`. A leg can be an alternate
-  line, by its own market as above. The legs are kept in the log's `legs` column, and
-  `bets close` reads each leg's close within the hour before its own game, as `--watch`
-  does near each leg's kickoff. A parlay logged from the Promotions page has its legs matched
-  already, and they can be in two sports. Once every leg has a close, the parlay's closing
-  price is the closes of its legs multiplied together. A same-game parlay gets none, since a
-  book prices it as a whole, and nor does a parlay where a leg's line moved, since the
-  closes are then prices for another bet.
+  line, by its own market as above. Its game is looked up in the parlay's sport, unless
+  `--sport` names the leg's own, as in `--sport basketball_nba`. The legs are kept in the
+  log's `legs` column, and `bets close` reads each leg's close within the hour before its own
+  game, as `--watch` does near each leg's kickoff. A parlay logged from the Promotions page
+  has its legs matched already. Once every leg has a close, the parlay's closing price is the
+  closes of its legs multiplied together. A same-game parlay gets none, since a book prices
+  it as a whole, and nor does a parlay where a leg's line moved, since the closes are then
+  prices for another bet. Match every leg of those all the same: `exposure` and the stake
+  limits of `smart-bets` count a parlay on the games of its matched legs, and the list says
+  how many are left.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Bonus bets.** Once a bonus bet has been won, lost or cashed out, the report says what
@@ -4267,13 +4273,14 @@ code the command line runs, so the two cannot disagree:
   the page. Under an open bet logged in your own words, **Match to its game** looks its
   game up by a team's name, as `bets link` does, so it can get a closing price, and asks
   for its line or its player when the bet was logged without one. Under a parlay, **Match
-  leg** matches its legs one at a time, as `bets leg` does, and asks how many legs it has
-  until that is known. Under a prop matched to its game without its player, **Name its
-  player** names it, as `bets player` does. **Match to its game** and **Name its player**
-  keep the bet's earlier row in the log's history too; matching a leg keeps none, since
-  the parlay's own words stay. None of them costs credits, and each is offered only while
-  the bet can still get a closing price, before its game kicks off. Above the bets,
-  **Closing prices** says which open bets kick off in the next 60 minutes, or which is
+  leg** matches its legs one at a time, as `bets leg` does, each in the parlay's sport unless
+  you pick another, and asks how many legs it has until that is known. Under a prop matched
+  to its game without its player, **Name its player** names it, as `bets player` does.
+  **Match to its game** and **Name its player** keep the bet's earlier row in the log's
+  history too; matching a leg keeps none, since the parlay's own words stay. None of them
+  costs credits. **Match leg** is offered under an open parlay until every leg is matched,
+  whether or not it can get a closing price, and the other two only while the bet still can,
+  before its game kicks off. Above the bets, **Closing prices** says which open bets kick off in the next 60 minutes, or which is
   next. **Read closing prices** reads them, as `bets close` does, and **Read all closing
   prices** reads the player props and alternate lines as well, as `bets close --props`
   does. Each button says what its read costs before you press it. What the page says about

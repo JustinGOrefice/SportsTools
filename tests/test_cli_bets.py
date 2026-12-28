@@ -17,15 +17,17 @@ import pytest
 from sportstools import cli
 from sportstools.bets import commands, history, lock
 from sportstools.bets.bankroll import HELPLINE
-from sportstools.bets.closing import closing_value, moved, targets
+from sportstools.bets.closing import TWO_ON_ONE_GAME, closing_value, moved, targets
 from sportstools.bets.history import history_path, read_history
 from sportstools.bets.log import BetLogError, read_log, write_log
 from sportstools.bets.models import Bet
 from sportstools.bets.watch import LOOK_BACK, RECHECK, Watch, keep_kickoffs
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.exposure.tally import games_spanned
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsSource, Usage
+from sportstools.projections.models import Game
 from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import bet as open_bet
 from tests.bets.builders import settled as settled_bet
@@ -183,7 +185,7 @@ def test_a_bet_in_your_own_words_needs_no_lookup_and_gets_no_closing_price(
         "    Three-leg parlay, Sun Dec 13, 4:25 PM EST",
         (
             "It can get a closing price once each leg is matched to its game with "
-            "`sportstools bets leg 1`. A parlay with two legs on one game gets none."
+            f"`sportstools bets leg 1`. {TWO_ON_ONE_GAME}"
         ),
     ]
     (bet,) = read_log(settings.bets_file)
@@ -2609,7 +2611,7 @@ def test_a_parlay_with_a_price_but_no_legs_says_how_it_can_get_one_again(
     assert code == 0
     assert capsys.readouterr().out.splitlines()[2] == (
         f"{CLEARED} It can get a closing price once each leg is matched to its game with "
-        "`sportstools bets leg 1`. A parlay with two legs on one game gets none."
+        f"`sportstools bets leg 1`. {TWO_ON_ONE_GAME}"
     )
 
 
@@ -3580,7 +3582,8 @@ class Unmatched:
                 TWO_LEGS,
                 THURSDAY,
                 ("leg", "1", "--game", "eagles", "--market", "h2h", "--pick", "eagles"),
-                f"no listed game has a team called eagles. Check the name, or {UNMATCHED}.",
+                "no listed game has a team called eagles. Check the name and --sport, or "
+                f"{UNMATCHED}.",
             ),
             id="leg: no such team",
         ),
@@ -3668,7 +3671,7 @@ def test_a_parlay_s_legs_are_matched_one_at_a_time(
     assert bets("add", *PARLAY) == 0
     assert capsys.readouterr().out.splitlines()[-1] == (
         "It can get a closing price once each leg is matched to its game with "
-        "`sportstools bets leg 1`. A parlay with two legs on one game gets none."
+        f"`sportstools bets leg 1`. {TWO_ON_ONE_GAME}"
     )
 
     assert bets("leg", "1", *chiefs) == 1
@@ -3682,7 +3685,7 @@ def test_a_parlay_s_legs_are_matched_one_at_a_time(
         (
             "Run `sportstools bets close` within an hour of each leg's kickoff to read its "
             "closing price. 1 more leg to match before the parlay can get one. A parlay with two "
-            "legs on one game gets none."
+            "legs on one game gets none, but its legs still say which games it counts on."
         ),
     ]
     assert bets("leg", "1", *lions, "--legs", "3") == 1
@@ -3825,8 +3828,111 @@ def test_a_same_game_parlay_or_a_leg_already_kicked_off_is_told_it_gets_no_close
     leg = ("--game", "lions", "--kickoff", "2026-12-13", "--market", "h2h", "--pick", "lions")
     assert bets("leg", "2", *leg) == 0
     assert capsys.readouterr().out.splitlines()[-1] == (
-        "This leg's game has kicked off, so neither it nor the parlay gets a closing price."
+        "The game of leg 1 started before its closing price was read, so the parlay gets no "
+        "closing price. 1 of its 2 legs is still to be matched to a game. Add the rest with "
+        "`sportstools bets leg` so exposure and your stake limits count all its games."
     )
+
+
+# A made-up game in the NBA on the evening of the fake NFL games.
+NBA = "basketball_nba"
+NBA_EVENT_ID = "ffeeddccbbaa99887766554433221100"
+NBA_GAME = event_json(
+    NBA_EVENT_ID,
+    sport_key=NBA,
+    sport_title="NBA",
+    commence_time="2026-12-14T00:00:00Z",
+    home_team="Boston Celtics",
+    away_team="New York Knicks",
+)
+# The two fake NFL games, as the season's schedule has them.
+NFL_GAMES = [
+    Game(2026, 15, home, away, kickoff=SUNDAY.replace(hour=13, minute=0))
+    for home, away in (("KC", "DAL"), ("DET", "GB"))
+]
+
+
+def test_every_leg_of_a_typed_sgp_plus_is_matched(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert bets("add", *PARLAY, "--legs", "3") == 0
+    assert bets("leg", "1", *CHIEFS_LEG) == 0
+    capsys.readouterr()
+
+    total = ("--market", "totals", "--pick", "over", "--point", "44.5")
+    assert bets("leg", "1", "--game", "chiefs", *total) == 0
+    why = (
+        "Two of its legs are on one game. A book prices a same-game parlay as a whole, so "
+        "the closes of its legs do not make its closing price."
+    )
+    left = (
+        "1 of its 3 legs is still to be matched to a game. Add the rest with `sportstools bets "
+        "leg` so exposure and your stake limits count all its games."
+    )
+    assert capsys.readouterr().out.splitlines()[-1] == f"{why} {left}"
+    assert bets("list") == 0
+    assert capsys.readouterr().out.splitlines()[-1] == f"    {why} {left}"
+
+    assert bets("leg", "1", "--game", "lions", "--market", "h2h", "--pick", "lions") == 0
+    assert capsys.readouterr().out.splitlines()[-1] == why
+    (sgp_plus,) = read_log(settings.bets_file)
+    assert [leg.event_id for leg in sgp_plus.legs] == [EVENT_ID, EVENT_ID, OTHER_EVENT_ID]
+    assert games_spanned(sgp_plus, NFL_GAMES) == tuple(NFL_GAMES)
+    # No closing price is read for any of its legs, which would cost credits for nothing.
+    assert targets(sgp_plus) == []
+    bets.at(SUNDAY)
+    assert bets("close") == 0
+    assert bets.odds_api.used == 0
+
+
+def test_a_leg_in_another_sport_is_matched_by_naming_it(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bets.odds_api.routes[f"/sports/{NBA}/events"] = [NBA_GAME]
+    celtics = ("--game", "celtics", "--market", "h2h", "--pick", "celtics")
+    assert bets("add", *PARLAY, "--legs", "3") == 0
+    assert bets("leg", "1", *CHIEFS_LEG) == 0
+    capsys.readouterr()
+
+    # Looked for among the parlay's own sport, no game has the team.
+    assert bets("leg", "1", *celtics) == 1
+    assert capsys.readouterr().err.strip() == (
+        "error: no listed game has a team called celtics. Check the name and --sport, or "
+        f"{UNMATCHED}."
+    )
+    assert bets("leg", "1", *celtics, "--sport", NBA) == 0
+    assert capsys.readouterr().out.splitlines()[:2] == [
+        "Matched leg 2 of 3 of bet #1: Boston Celtics moneyline",
+        "    New York Knicks at Boston Celtics, Sun Dec 13, 7:00 PM EST",
+    ]
+    lions = ("--game", "lions", "--market", "h2h", "--pick", "lions")
+    # The parlay's own sport can be named too, and is not kept on the leg.
+    assert bets("leg", "1", *lions, "--sport", "americanfootball_nfl") == 0
+
+    (mixed,) = read_log(settings.bets_file)
+    assert [(leg.event_id, leg.sport) for leg in mixed.legs] == [
+        (EVENT_ID, None),
+        (NBA_EVENT_ID, NBA),
+        (OTHER_EVENT_ID, None),
+    ]
+    assert games_spanned(mixed, NFL_GAMES) == tuple(NFL_GAMES)
+    # Each on a game of its own, so its legs' closes are read, each in its own sport.
+    assert [target.sport for target in targets(mixed)] == [mixed.sport, NBA, mixed.sport]
+
+
+def test_an_nfl_leg_of_a_parlay_in_another_sport_is_on_its_nfl_game(
+    bets: Bets, settings: Settings
+) -> None:
+    bets.odds_api.routes[f"/sports/{NBA}/events"] = [NBA_GAME]
+    assert bets("add", *PARLAY, "--legs", "2", "--sport", NBA) == 0
+
+    # The parlay's sport is the one its legs are looked up in unless they name another.
+    assert bets("leg", "1", "--game", "celtics", "--market", "h2h", "--pick", "celtics") == 0
+    assert bets("leg", "1", *CHIEFS_LEG, "--sport", "americanfootball_nfl") == 0
+
+    (mixed,) = read_log(settings.bets_file)
+    assert [leg.sport for leg in mixed.legs] == [None, "americanfootball_nfl"]
+    assert games_spanned(mixed, NFL_GAMES) == (NFL_GAMES[0],)
 
 
 @pytest.mark.parametrize(

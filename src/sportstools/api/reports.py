@@ -278,8 +278,8 @@ class SmartBetsPage(Schema):
 
 
 class MatchOut(Schema):
-    """What the form under an open bet asks for to match it to its game, so it can get a
-    closing price, as `sportstools bets link` or `bets leg` would."""
+    """What the form under an open bet asks for to match it, or a parlay's next leg, to its
+    game, as `sportstools bets link` or `bets leg` would."""
 
     # "bet" to match the bet itself, as `bets link` does, or "leg" to match a parlay's next
     # leg, as `bets leg` does.
@@ -291,6 +291,9 @@ class MatchOut(Schema):
     # parlay was logged without its count, which the form then asks for.
     leg: int | None
     legs: int | None
+    # For a leg: the parlay's sport, by the odds provider's name for it, which the leg is in
+    # unless the form gives it another.
+    sport: str | None
 
 
 def match_out(needed: ToMatch | None) -> MatchOut | None:
@@ -303,6 +306,7 @@ def match_out(needed: ToMatch | None) -> MatchOut | None:
         player=needed.player,
         leg=needed.leg,
         legs=needed.legs,
+        sport=needed.sport,
     )
 
 
@@ -436,6 +440,7 @@ BET_FORM = Fields(
     kickoff=When("Day of the game", "Kickoff time"),
     line="Fill in Line, such as -6.5.",
     market="Market name",
+    check="the name",
     unmatched="pick In my own words for the game instead",
     after_kickoff=(
         "Pick In my own words for the game instead. If it was placed before kickoff, fill "
@@ -470,6 +475,7 @@ LINK_FORM = MatchFields(
     kickoff=When("Day of the game"),
     line=BET_FORM.line,
     market=BET_FORM.market,
+    check=BET_FORM.check,
     unmatched="the bet stays in your own words, without a closing price",
     after_kickoff=(
         "It stays in your own words, without a closing price. If it was placed before "
@@ -498,6 +504,7 @@ LINK_FORM = MatchFields(
 # game fits is not kept.
 LEG_FORM = replace(
     LINK_FORM,
+    check="the name and Sport",
     unmatched="the leg goes unmatched, and the parlay gets no closing price",
     after_kickoff=(
         "The leg goes unmatched, and the parlay gets no closing price. If the parlay was "
@@ -686,6 +693,14 @@ class LegIn(Schema):
     pick: Annotated[Words, Field(description="The side: a team, over or under.")]
     player: Annotated[Words | None, Field(description="For a player prop, the player.")] = None
     point: Annotated[Figure | None, Field(description="The line, such as -6.5 or 44.5.")] = None
+    sport: Annotated[
+        Words | None,
+        Field(
+            description=(
+                "The odds provider's name for the leg's sport, when it is not the parlay's."
+            )
+        ),
+    ] = None
     legs: Annotated[
         int | None,
         Field(ge=2, description="How many legs the parlay has, if it was logged without it."),

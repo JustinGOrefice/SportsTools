@@ -138,7 +138,7 @@ describe("a bet corrected from the log", () => {
   it("says so under an open bet and a settled one, with the bet's other forms still there", async () => {
     const spread = {
       open: true,
-      match: { kind: "bet", line: false, player: false, leg: null, legs: null } as const,
+      match: { kind: "bet", line: false, player: false, leg: null, legs: null, sport: null } as const,
       name_player: true,
     };
     await openLog({

@@ -216,8 +216,12 @@ def leg_without_close(bet: Bet) -> bool:
 
 
 # Said wherever a parlay's legs are still to be matched so it can get a closing price: until
-# they are, the log cannot tell a same-game parlay from one across games.
-TWO_ON_ONE_GAME = "A parlay with two legs on one game gets none."
+# they are, the log cannot tell a same-game parlay from one across games. The games of its
+# legs are what `exposure` and the stake limits of the smart bets count a parlay on, so they
+# are worth matching all the same.
+TWO_ON_ONE_GAME = (
+    "A parlay with two legs on one game gets none, but its legs still say which games it counts on."
+)
 
 
 def same_game(bet: Bet) -> bool:
@@ -230,18 +234,16 @@ def same_game(bet: Bet) -> bool:
     return len(set(games)) < len(games)
 
 
-def legs_to_match(bet: Bet, now: datetime) -> bool:
-    """Whether an open parlay has a leg still to be matched to its game, and could get a
-    closing price once every leg is.
+def legs_to_match(bet: Bet) -> bool:
+    """Whether an open parlay has a leg still to be matched to its game.
 
-    It could not once two legs are on one game, or once a leg's game has started with no
-    close read for it, or after its line moved, since a leg is not read again then.
+    That does not turn on whether it can still get a closing price, as it cannot once two
+    legs are on one game or a leg's game has started unread: `exposure` and the stake limits
+    of the smart bets count a parlay on the games of its matched legs.
     """
     if not bet.is_open or not bet.is_parlay:
         return False
-    if bet.leg_count is not None and len(bet.legs) >= bet.leg_count:
-        return False
-    return not same_game(bet) and not _settled_without_close(bet, now)
+    return bet.leg_count is None or len(bet.legs) < bet.leg_count
 
 
 def capturable(bet: Bet) -> bool:
@@ -581,39 +583,64 @@ def parlay_waiting(bet: Bet, now: datetime | None = None, *, steps: Steps) -> st
 
     With `now`, a leg whose game started before its close was read is named: that close
     can no longer be read, so the parlay will not get one. A step still to take is named
-    as `steps` names it: a command, or the web app's form.
+    as `steps` names it: a command, or the web app's form. Legs still to be matched are
+    counted either way, since they say which games the parlay counts on.
     """
     if not bet.is_parlay or bet.leg_count is None or parlay_close(bet) is not None:
         return None
-    if (never := _never_closes(bet)) is not None:
-        return never
-    missed = [] if now is None else _missed_legs(bet, now)
-    if missed:
-        games = (
-            f"The game of leg {missed[0]}"
-            if len(missed) == 1
-            else f"The games of legs {', '.join(missed)}"
-        )
+    left = bet.leg_count - len(bet.legs)
+    if (none := _gets_none(bet, now)) is not None:
+        if not left:
+            return none
         return (
-            f"{games} started before its closing price was read, so the parlay gets no "
-            "closing price."
+            f"{none} {left} of its {bet.leg_count} legs {'is' if left == 1 else 'are'} still to "
+            f"be matched to a game. {steps.match_rest} so exposure and your stake limits count "
+            "all its games."
         )
-    if len(bet.legs) < bet.leg_count:
+    if left:
         return (
             f"{len(bet.legs)} of its {bet.leg_count} legs are matched to a game. "
             f"{steps.match_rest} so it can get a closing price. {TWO_ON_ONE_GAME}"
         )
-    moved = [str(number) for number, leg in enumerate(bet.legs, 1) if _moved(leg)]
-    if moved:
-        legs = "leg " + moved[0] if len(moved) == 1 else "legs " + ", ".join(moved)
-        return (
-            f"The line moved on {legs}, so the closes of its legs are prices for another "
-            "parlay and give it no closing price."
-        )
+    if (moved := _line_moved(bet)) is not None:
+        return moved
     read = sum(leg.closing_odds is not None for leg in bet.legs)
     return (
         f"Closing prices read for {read} of its {bet.leg_count} legs. Each is read within an "
         "hour of its own game's kickoff."
+    )
+
+
+def _gets_none(bet: Bet, now: datetime | None) -> str | None:
+    """Why a parlay will not get a closing price whatever is done next, or None when it
+    still can. With `now`, a leg whose game has started is not read again."""
+    if (never := _never_closes(bet)) is not None:
+        return never
+    if now is None or not _settled_without_close(bet, now):
+        return None
+    missed = _missed_legs(bet, now)
+    if not missed:
+        return _line_moved(bet)
+    games = (
+        f"The game of leg {missed[0]}"
+        if len(missed) == 1
+        else f"The games of legs {', '.join(missed)}"
+    )
+    return (
+        f"{games} started before its closing price was read, so the parlay gets no closing price."
+    )
+
+
+def _line_moved(bet: Bet) -> str | None:
+    """That the line moved on a leg or more of a parlay, which gives it no closing price.
+    None when it moved on none."""
+    moved = [str(number) for number, leg in enumerate(bet.legs, 1) if _moved(leg)]
+    if not moved:
+        return None
+    legs = "leg " + moved[0] if len(moved) == 1 else "legs " + ", ".join(moved)
+    return (
+        f"The line moved on {legs}, so the closes of its legs are prices for another "
+        "parlay and give it no closing price."
     )
 
 
