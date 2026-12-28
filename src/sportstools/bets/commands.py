@@ -26,6 +26,7 @@ from sportstools.bets.closing import (
     Missed,
     PropRead,
     Target,
+    at_its_number,
     by_game_kind,
     capturable,
     capture,
@@ -98,7 +99,7 @@ from sportstools.bets.steps import COMMANDS, Steps
 from sportstools.bets.summary import render_summary, summarize, year_of
 from sportstools.betting import with_game
 from sportstools.config import Settings
-from sportstools.odds.consensus import CONSENSUS_BOOKS, alternate_line, family
+from sportstools.odds.consensus import CONSENSUS_BOOKS, family
 from sportstools.odds.models import (
     FEATURED_MARKETS,
     MONEYLINE,
@@ -310,8 +311,8 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--props",
         action="store_true",
         help="read the player props and alternate lines too. They are read one game at a "
-        "time, at up to a credit for each of their markets on the game: run without it "
-        "first to see the cost",
+        "time, at up to a credit for each market read on the game: run without it first to "
+        "see the cost",
     )
 
     actions.add_parser(
@@ -1413,11 +1414,12 @@ def _close_step(bet: Bet, steps: Steps) -> str:
     sport, or with the props and alternate lines, read one game at a time."""
     if bet.market in FEATURED_MARKETS:
         return f"{steps.close} within an hour of kickoff to read its closing price."
-    if alternate_line(bet.market):
+    if at_its_number(bet.market):
         most = sum(credit_cost(read.markets, CONSENSUS_BOOKS) for read in prop_reads([Target(bet)]))
+        whose = "game" if bet.player is None else "player"
         return (
             f"{steps.close_props} within an hour of kickoff to read its closing price. An "
-            "alternate line is read one game at a time, with the game's main line, at up to "
+            f"alternate line is read one game at a time, with the {whose}'s main line, at up to "
             f"{count(most, 'credit')} for the game."
         )
     return (

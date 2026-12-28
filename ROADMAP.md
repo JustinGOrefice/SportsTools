@@ -3624,6 +3624,27 @@ that day:
   stands in, as it does for a main line or a prop whose line moved: alternate lines step
   from one number to the next, so a nearby one is another bet.
 
+A prop on a player's alternate line, such as `player_pass_yds_alternate`, still closed as a
+main prop does, and mostly with no fair chance: books show those lines with the over alone,
+and only a book with both sides counted. So the bet was left out of the average edge at the
+close, and a bonus bet on one had no worth there to count toward the 20 that
+[#83](https://github.com/JustinGOrefice/SportsTools/issues/83) needs
+([#361](https://github.com/JustinGOrefice/SportsTools/issues/361)). Since 2026-12-28:
+
+- **The same consensus.** Its fair chance is the family consensus too, the one the
+  promotions and the smart bets value the line with. A book that shows one side counts by
+  the estimate from the nearest line it prices in full, within the same limit
+  (`MAX_ESTIMATE_GAP`). The log does not keep how many books were estimates, so no bet's
+  own line says it: a note under the bet report does.
+- **Its main market is read beside it**, since that is where the margin comes from: one more
+  credit at most for each such market on a game, unless a bet on the main market has it read
+  anyway. What `bets close`, the watch and the Bets page say a read could cost counts it.
+- **At its own number**, among the alternate lines or as the main line, and at no other:
+  Claude's choice, for the reason above. With the main market read as well, the nearest
+  number could have been the main line, which is another bet.
+- A prop on a main market closes as before, at the nearest line when its own has gone and
+  against the books that price both sides. A leg of a parlay closes as a single bet does.
+
 When the owner updated `promos.toml` on 2026-12-12, the boosted price from the day before
 was still in it: its game had been played, but it had no `expires`, only the day of its
 game, so it still counted as active and a read would have spent credits on a game that was

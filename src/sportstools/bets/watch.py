@@ -199,7 +199,7 @@ class Watch:
         minutes = int(self._lead.total_seconds() // 60)
         props = (
             "Player props and alternate lines are read too, one game at a time, at up to a "
-            "credit for each of their markets on a game."
+            "credit for each market read on a game."
             if self._props
             else "Player props and alternate lines are left out: --props reads them too."
         )
