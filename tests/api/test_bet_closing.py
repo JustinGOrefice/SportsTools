@@ -249,7 +249,7 @@ def test_a_prop_s_closing_price_is_read_only_with_the_props(
         "Kicking off in the next 60 minutes: bet #1.",
         (
             "Of those, bet #1 is a player prop, read one game at a time at up to a credit for "
-            "each of their markets on the game."
+            "each market read on the game."
         ),
     ]
     assert (due["main"], due["credits"], due["props"], due["prop_credits"]) == (False, 0, True, 1)
@@ -327,7 +327,7 @@ def test_an_alternate_line_is_read_with_the_props_and_its_cost_counts_its_main_l
         "Kicking off in the next 60 minutes: bet #1.",
         (
             "Of those, bet #1 is an alternate line, read one game at a time at up to a credit "
-            "for each of their markets on the game."
+            "for each market read on the game."
         ),
     ]
     assert (due["main"], due["credits"], due["props"], due["prop_credits"]) == (False, 0, True, 2)
@@ -364,7 +364,7 @@ def test_a_prop_and_an_alternate_line_on_one_game_are_named_apart_and_read_toget
 
     assert due["lines"][1] == (
         "Of those, bet #1 is a player prop and bet #2 is an alternate line, read one game at a "
-        "time at up to a credit for each of their markets on the game."
+        "time at up to a credit for each market read on the game."
     )
     assert due["prop_credits"] == 3
     assert with_props.status_code == 200
@@ -376,6 +376,34 @@ def test_a_prop_and_an_alternate_line_on_one_game_are_named_apart_and_read_toget
         f"{EVENT_ODDS_PATH}?markets=alternate_totals%2Cplayer_pass_yds%2Ctotals&"
     )
     assert odds_api.used == 3
+
+
+def test_a_prop_on_an_alternate_line_costs_its_main_market_too(
+    client: TestClient,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    at: Callable[[datetime], None],
+) -> None:
+    alternate = {**PROP, "market": "player_pass_yds_alternate"}
+    over = {"name": "Over", "description": PASSER, "price": 2.75, "point": 274.5}
+    markets = [passing_yards_json(), market_json("player_pass_yds_alternate", [over])]
+    odds_api.routes[EVENT_ODDS_PATH] = event_json(
+        bookmakers=[{"key": "fanduel", "title": "FanDuel", "markets": markets}]
+    )
+    add(client, **alternate, player=PASSER, point=274.5, odds=190, stake=5)
+    at(SUNDAY)
+
+    due = closing(client)
+    with_props = read(client, props=True)
+    kept = closing(client)
+
+    assert (due["main"], due["credits"], due["props"], due["prop_credits"]) == (False, 0, True, 2)
+    assert with_props.status_code == 200
+    assert odds_api.used == 2
+    assert kept["prop_credits"] == 0
+    (closed,) = read_log(settings.bets_file)
+    assert (closed.closing_odds, closed.closing_point) == (175, 274.5)
+    assert closed.closing_fair is not None
 
 
 def test_with_only_the_moneylines_kept_the_page_says_the_props_still_cost(

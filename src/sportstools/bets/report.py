@@ -26,7 +26,7 @@ from sportstools.bets.closing import (
 )
 from sportstools.bets.models import Bet, Leg
 from sportstools.bets.steps import COMMANDS, Steps
-from sportstools.odds.consensus import alternate_line
+from sportstools.odds.consensus import TYPICAL_ESTIMATE_MISS, alternate_line
 from sportstools.odds.models import (
     ALTERNATE_SPREADS,
     BOOK_NAMES,
@@ -60,7 +60,9 @@ NOTES = (
     "bet's win pays without its stake, and Bonus bets values them once they are won, lost "
     "or cashed out.",
     "The fair chance at the close is the average across the books read, with each book's "
-    "margin removed. It is an estimate.",
+    "margin removed. It is an estimate. A book that shows an alternate line with one side "
+    "counts by a rougher one, from the nearest line it prices in full: where that could be "
+    f"checked it was about {TYPICAL_ESTIMATE_MISS:g} points out on average, and a little high.",
     "A bonus bet's worth at the close is what a win pays times the fair chance at the "
     "close. It settles in a few dozen bets, where what bonus bets return in cash takes "
     "hundreds: one at +400 returns nothing or four times its face value. Each ± is about "

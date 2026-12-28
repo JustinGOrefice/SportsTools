@@ -44,6 +44,7 @@ from tests.odds.fakes import (
     error_json,
     event_json,
     market_json,
+    passing_yards_json,
     standard_odds_api,
 )
 
@@ -4308,7 +4309,7 @@ def test_a_prop_is_read_only_when_the_watch_is_told_to(
     lines = capsys.readouterr().out.splitlines()
     assert (
         "Player props and alternate lines are read too, one game at a time, at up to a credit "
-        "for each of their markets on a game." in lines[0]
+        "for each market read on a game." in lines[0]
     )
     assert lines[3:6] == [
         "#1 Quinn Backer over 250.5 (player_pass_yds) -115 at FanDuel, $5.00",
@@ -5609,3 +5610,101 @@ def test_the_watch_reads_an_alternate_line_only_with_the_props(
     ]
     assert bets.odds_api.used == 2
     assert read_log(settings.bets_file)[0].closing_odds == 230
+
+
+# A made-up passer's over well past his main line, which the book shows with the over alone.
+FAR_OVER = (
+    *("--book", "fanduel", "--game", "chiefs", "--market", "player_pass_yds_alternate"),
+    *("--player", "Quinn Backer", "--pick", "over", "--point", "274.5", "--odds", "+190"),
+    *("--stake", "10", "--bonus-bet"),
+)
+
+
+def far_over_json() -> dict[str, Any]:
+    """The first fake game's passing yards at FanDuel, main line and alternate, as a read of
+    one game answers."""
+    over = {"name": "Over", "description": "Quinn Backer", "price": 2.75, "point": 274.5}
+    markets = [passing_yards_json(), market_json("player_pass_yds_alternate", [over])]
+    return event_json(bookmakers=[book_json("fanduel", "FanDuel", markets)])
+
+
+def test_a_prop_on_an_alternate_line_is_read_with_its_main_market_for_a_fair_chance(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    bets.odds_api.routes[EVENT_ODDS_PATH] = far_over_json()
+
+    added = bets("add", *FAR_OVER)
+    hint = capsys.readouterr().out.splitlines()[-1]
+
+    assert added == 0
+    assert hint == (
+        "Run `sportstools bets close --props` within an hour of kickoff to read its closing "
+        "price. An alternate line is read one game at a time, with the player's main line, at "
+        "up to 2 credits for the game."
+    )
+    bets.at(SUNDAY)
+
+    plain = bets("close")
+    left = capsys.readouterr().out.strip()
+
+    assert plain == 0
+    assert left == (
+        "Not read: 1 player prop on 1 game. Props are read one game at a time, and these could "
+        "cost up to 2 credits. Run `sportstools bets close --props` to read them."
+    )
+    assert bets.odds_api.used == 0
+
+    read = bets("close", "--props")
+    out = capsys.readouterr().out.splitlines()
+
+    assert read == 0
+    assert out[1:4] == [
+        (
+            "#1 Quinn Backer over 274.5 (player_pass_yds_alternate) +190 at FanDuel, $10.00 "
+            "bonus bet"
+        ),
+        "    Dallas Cowboys at Kansas City Chiefs",
+        (
+            "    Closing line: 274.5 at +175, seen 30 min before kickoff. Your price pays 5.5% "
+            "more. The bonus bet was worth 64% of face value at the closing fair chance."
+        ),
+    ]
+    assert out[5] == (
+        "Reading the props on 1 game could cost up to 2 credits. A game read in the last ten "
+        "minutes costs none."
+    )
+    # One read of the game, for the passer's alternate lines and his main one.
+    asked = bets.odds_api.requests[-1].split("&")[0]
+    assert asked == f"{EVENT_ODDS_PATH}?markets=player_pass_yds%2Cplayer_pass_yds_alternate"
+    assert bets.odds_api.used == 2
+    (closed,) = read_log(settings.bets_file)
+    assert (closed.closing_odds, closed.closing_point) == (175, 274.5)
+
+
+def test_the_watch_says_and_spends_what_a_prop_on_an_alternate_line_costs(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bets.odds_api.routes[EVENT_ODDS_PATH] = far_over_json()
+    added = bets("add", *FAR_OVER)
+    capsys.readouterr()
+
+    watch_closes(bets, monkeypatch, AFTER_KICKOFF)
+    left = capsys.readouterr().out.splitlines()[4]
+
+    assert added == 0
+    assert left == (
+        "Not read: 1 player prop, which could cost up to 2 credits. Watch with --props to read "
+        "them."
+    )
+    assert bets.odds_api.used == 0
+
+    bets.at(SUNDAY)
+    watch_closes(bets, monkeypatch, AFTER_KICKOFF, "--props")
+
+    assert bets.odds_api.used == 2
+    (closed,) = read_log(settings.bets_file)
+    assert closed.closing_odds == 175
+    assert closed.closing_fair is not None

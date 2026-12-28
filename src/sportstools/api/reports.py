@@ -1388,7 +1388,7 @@ def closing_out(  # noqa: PLR0913 - each figure is the engine's, named
         if found.props:
             lines.append(
                 f"Of those, {_by_game_kinds(found.props)}, read one game at a time at up to a "
-                "credit for each of their markets on the game."
+                "credit for each market read on the game."
             )
     elif (upcoming := next_up(found, now)) is not None:
         lines = [f"No open bet kicks off in the next {found.minutes} minutes. {upcoming}"]

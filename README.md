@@ -3498,8 +3498,9 @@ repository.
   out again, but a payout that was given, such as a cash-out's, stays, which the answer
   says: settle the bet again to change it. A closing price is read for one side at one
   book, so changing the book, the pick or the player clears it, and so does changing the
-  line of an alternate line, whose price is read at your number, or of a prop, read at
-  the line nearest yours. It can be read again until the game kicks off. A main spread's
+  line of an alternate line, a player's too, whose price is read at your number, or of
+  any other prop, read at the line nearest yours. It can be read again until the game
+  kicks off. A main spread's
   or total's stays when its line is corrected, which the answer says: the book lists one
   closing line for each side, read whatever your line, and your line as corrected is
   compared with it, as after a fresh read. A price imported without its closing line has
@@ -3564,8 +3565,8 @@ repository.
   windows costs 6 credits, and a bet in every window on all three markets about 20,
   against the free plan's 500 a month. Each read is a fresh one, not one kept from the
   last ten minutes. Player props and alternate lines are left out unless you add
-  `--props`, which reads them one game at a time at up to a credit for each of their
-  markets. A read that fails, or whose prices can't be written because the log is open
+  `--props`, which reads them one game at a time at up to a credit for each market
+  read. A read that fails, or whose prices can't be written because the log is open
   elsewhere, is tried once more a minute later. A game that has started is not read, so a
   computer that was asleep at the time misses it. When the month's credits are used up,
   The Odds API refuses the read at no cost, and the watch says so. Stop it with Ctrl+C.
@@ -3601,7 +3602,8 @@ repository.
   a time, at up to a credit for each prop market on the game, so `bets close` alone lists
   the props it left and what they could cost, and `--props` says the cost as it reads them.
   A game read in the last ten minutes costs nothing again, unless `--refresh` is given.
-  When your line has gone, the nearest one is taken and the report says how far it moved.
+  When your line has gone, the nearest one is taken and the report says how far it moved,
+  except for a player's alternate line (below).
   Its `--market` must be The Odds API's key, such as `player_pass_yds`. A game whose props
   the provider will not read, such as for a misspelled key, is reported with the reason,
   and every other closing price is still saved.
@@ -3617,7 +3619,13 @@ repository.
   --props` or `--watch --props`, together with the game's main spread or total, at up to 2
   credits for the game, or 1 when the main market is read with every game anyway. When
   the book no longer shows your number, the bet gets no closing price rather than one at
-  another number.
+  another number. A player's alternate line, such as over 274.5 in
+  `player_pass_yds_alternate`, closes the same way, at your number or not at all, and is
+  read together with his main market, `player_pass_yds`, at up to 2 credits for the game.
+  Books mostly show such a line with the over alone, so its fair chance at the close is a
+  rougher estimate, the one the promotions make for a line with one side
+  ([Promotions](#promotions)), and a book whose line in full is too far away adds nothing
+  to it.
 - **Bets in your own words.** A bet logged with `--event` gets a closing price once it is
   matched to its game: `bets link 2 --game chiefs` looks the game up, which is free, and
   replaces your words with the game's. The bet's row in your words goes to the log's history
