@@ -29,7 +29,8 @@ many players at his position the league starts. Later seasons are not discounted
 What they cannot say:
 
 - A forecast is an average over very different seasons. Nobody's injuries, suspensions or
-  holdouts to come are in it, and nothing is taken off for a player who is hurt now.
+  holdouts to come are in it, and one who is hurt now is marked down by his place on the chart
+  alone, so a receiver is not.
 - The best rookies are few: nine running backs were taken in the first five picks from 2002 to
   2025. Rookies taken from the 13th pick to the 64th scored about a point a game more than said.
 - A player's college statistics, his age when drafted, his tests at the combine and the other
@@ -37,9 +38,9 @@ What they cannot say:
 - What a player adds in later seasons leans high. In the drafts of 2014 to 2020 the quarterbacks
   with the most were said to add 35% to 50% more than they did, with one slot or two, the running
   backs and receivers 5% to 20% more, and the few tight ends up to 40% more. Of the rookies taken
-  in the first 12 picks the nine receivers were said to add at least 60% more than they did, and
-  the quarterbacks and running backs less than they did. A slope of their own for rookies was
-  tried, and made no startup clearly better.
+  in the first 12 picks the nine receivers were said to add about 60% more than they did, or
+  worse, and the quarterbacks and running backs less than they did. A slope of their own for
+  rookies was tried, and made no startup clearly better.
 - A player with no place on his team's chart is forecast by a fit on everyone, listed or not. From
   2014 on such players scored 0.8 points a game where 2.1 was said.
 - It has not been compared with where players are drafted by others.
@@ -274,57 +275,43 @@ class Listed:
     order: int
     # His forecast without a place, which goes first among players who share one.
     points: float
-    # Whether he is hurt, as far as is known.
+    # Whether he is ruled out, so that the chart may have moved him to the back.
     hurt: bool = False
 
 
-def _is_behind(hurt: Listed, one: Listed) -> bool:
-    """Whether a chart lists a hurt player behind one forecast to score less than him, as it
-    does once it has moved him to the back."""
-    return hurt.hurt and one.order < hurt.order and one.points < hurt.points
+def _move_up[Key: Hashable](chart: list[Key], listed: Mapping[Key, Listed]) -> None:
+    """Move each hurt player on a chart up past those in front of him who are forecast to score
+    less than him, as far as the first who is not."""
+    for key in [key for key in chart if listed[key].hurt]:
+        at = chart.index(key)
+        while at and listed[chart[at - 1]].points < listed[key].points:
+            chart[at - 1], chart[at] = chart[at], chart[at - 1]
+            at -= 1
 
 
-def _charts[Key: Hashable](listed: Mapping[Key, Listed]) -> list[list[tuple[Key, Listed]]]:
-    """Each team's chart at each position a place is used at, in its order.
-
-    A chart can list two players first, one for each formation, so players who share a place
-    are put in the order of their forecasts."""
-    charts: defaultdict[tuple[str, str], list[tuple[Key, Listed]]] = defaultdict(list)
-    for key, one in listed.items():
-        if one.position in CHARTED:
-            charts[(one.team, one.position)].append((key, one))
-    return [
-        sorted(chart, key=lambda item: (item[1].order, -item[1].points))
-        for chart in charts.values()
-    ]
-
-
-def places[Key: Hashable](listed: Mapping[Key, Listed]) -> dict[Key, int]:
+def places[Key: Hashable](
+    listed: Mapping[Key, Listed], *, as_if_fit: bool = False
+) -> dict[Key, int]:
     """Each player's place on his team's depth chart, one player to a place.
 
-    Sleeper puts a player who is ruled out at the back of his team's chart, where he would read
-    as having lost his job and his backup as having won it. So the first player listed ahead of
-    a hurt one forecast to score more is given no place, and nor is anyone after him. Those in
-    front of them all keep theirs.
+    A chart can list two players first, one for each formation, so players who share a place
+    are put in the order of their forecasts. Only the positions a place is used at are given
+    one.
+
+    Sleeper moves a player who is ruled out to the back of his team's chart. `as_if_fit` moves
+    him up past the players he is forecast to outscore, until he comes to one he is not.
     """
-    placed: dict[Key, int] = {}
-    for chart in _charts(listed):
-        for number, (key, one) in enumerate(chart, start=1):
-            if any(_is_behind(other, one) for _, other in chart):
-                break
-            placed[key] = number
-    return placed
-
-
-def places_if_fit[Key: Hashable](listed: Mapping[Key, Listed]) -> dict[Key, int]:
-    """The place each hurt player his team's chart has moved back would have on it by the
-    forecasts: one after those forecast to score more than him."""
-    return {
-        key: 1 + sum(other.points > one.points for _, other in chart)
-        for chart in _charts(listed)
-        for key, one in chart
-        if any(_is_behind(one, other) for _, other in chart)
-    }
+    charts: defaultdict[tuple[str, str], list[Key]] = defaultdict(list)
+    for key, one in listed.items():
+        if one.position in CHARTED:
+            charts[(one.team, one.position)].append(key)
+    found: dict[Key, int] = {}
+    for chart in charts.values():
+        chart.sort(key=lambda key: (listed[key].order, -listed[key].points))
+        if as_if_fit:
+            _move_up(chart, listed)
+        found.update((key, place) for place, key in enumerate(chart, start=1))
+    return found
 
 
 # The rows below were fitted on 2026-12-27 by `scripts/draft_forecast.py`, on the regular

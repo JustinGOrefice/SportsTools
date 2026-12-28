@@ -6673,12 +6673,12 @@ until the first game of the season drafted for kicks off.
   | 16 teams, SUPER_FLEX | 186, did 135 | 176, did 158 | 155, did 148 | 123, did 88 |
 
 - Of the rookies taken in the first 12 picks of those drafts, the nine receivers were said to add
-  160 points in the 12-team league and added 94, and at least 60% too many in the other two as
-  well. The 17 quarterbacks were said to add 39 and added 89, and the 5 running backs 204 and 350.
-  A slope of their own for rookies brought the receivers from 141 said to 116, over three league
-  sizes, against 83 done. It is not used: the startups came out level with it (0.4 and 0.6 points
-  a pick better and 1.3 worse), and the tight ends worse on the drafts from 2009 on. That was
-  tried in scratch code that is not kept.
+  160 points in the 12-team league and added 94, 180 with 16 teams and added 113, and 77 with 8
+  teams and added 39. The 17 quarterbacks were said to add 39 with 12 teams and added 89, and the
+  5 running backs 204 and 350. A slope of their own for rookies brought the receivers from 141
+  said to 116, over leagues starting 24, 42 and 47 of them, against 83 done. It is not used: the
+  startups came out level with it (0.4 and 0.6 points a pick better and 1.3 worse), and the tight
+  ends worse on the drafts from 2009 on. That was tried in scratch code that is not kept.
 - The later seasons were fitted on leagues that start up to 32 quarterbacks, 48 running backs, 60
   receivers and 24 tight ends, and the rows go on past that. Set against holding them at those
   sizes, on drafts the fit did not see, going on came nearer for 40 quarterbacks and a little less
@@ -6690,19 +6690,38 @@ until the first game of the season drafted for kicks off.
   fit did not see.
 - Tried, and no better: a player's college statistics, his age when drafted, his tests at the
   combine, the other players at his position on his team, and the depth chart at receiver.
-- Sleeper lists a player who is ruled out at the back of his team's depth chart, which halved the
-  forecast of a star who was hurt. Where a hurt player is listed behind one with a lower forecast,
-  the chart is not used for that one or for anyone after him. It was first left out for the whole
-  team, which on Sleeper's list of 2026-12-26 took half of the charts away, most of them for a
-  reserve who was hurt. On the opening weeks of 2017 to 2025, with the players on reserve put last,
-  leaving those in front their places missed by 4.1 points a game and not 4.4 for the quarterbacks
-  on such charts, by 3.3 and not 3.4 for the running backs, and by as much for the tight ends.
-- The hurt player himself goes by the place he would have by the forecasts, or by none where that
-  says less. With none at all a star gained by being hurt: from 2009 on, the 22 backs listed first
-  who were said to score 15 or more without their place were said 14.3 with it and scored 11.7.
-  The lower of the two missed by least for the players on reserve at all three positions, though
-  it was still far too high for them (4.3 said against 1.7 for the quarterbacks), since nothing is
-  taken off for the games an injury costs. Both checks were made in scratch code that is not kept.
+- Sleeper lists a player who is ruled out at the back of his team's depth chart. On its list of
+  2026-12-26, of the 106 quarterbacks, running backs and tight ends who were out, on injured
+  reserve or on the list of the physically unable, none was listed first and 85 were behind every
+  fit player. It leaves the questionable where they were: 6 of 10 were listed first.
+- How much such a place should count was tried on opening weeks, with the players on reserve (2016
+  to 2025) or out of the first game (2010 to 2025) put last on their charts, against moving each
+  up past those his forecast says he would outscore. In points a game, on the charts that changed:
+
+  | Listed last while hurt | Players | Did | Said, listed last | Said, moved up |
+  | --- | --- | --- | --- | --- |
+  | On reserve, 2017 to 2025 | 113 | 1.1 | 2.7 | 4.6 |
+  | Out of the first game | 61 | 3.4 | 2.9 | 6.4 |
+
+  So near the season the chart is used as it stands. In a 12-team league that added 13 points more
+  to the first 60 names (standard error 14) and 19 more to the first 120 (13).
+- `Later` counts everyone as fit at any time. The startups came out level whichever place it went
+  by, within 1.2 points a pick, so this is a judgement: the 15 hurt players said to add the most
+  later added 91 points each, with a standard error of 43, and were said to add 32 from the back
+  of the chart and 102 moved up.
+- A tag can also be left from the season before. The 145 who ended a season on reserve, were on a
+  roster in the next one's opening week and were said to score 4 or more did 7.0 points a game.
+  Moved up they were said to score 8.3, and listed last 4.1. So before the last 30 days everyone
+  counts as fit. The 30 days are Claude's choice.
+- Other rules were tried first. Moving a hurt player to just before the first he would outscore
+  drafted about as well, but took him past better players listed behind that one, and cut the
+  forecast of a top rookie on Sleeper's list by a third. Giving him the lower of his forecasts
+  with and without a place could put a third-string player above a better one who was hurt. Using
+  no chart for his team added 56 points less to the first 60 names, 3.8 a pick more in the 16-team
+  startups (standard error 1.6) and 1.1 less in the 12-team ones (2.2).
+- The chart is not used for receivers, so nothing marks a hurt one down. The 81 who were hurt as a
+  season opened and were said to score 4 or more were said 6.5 and did 3.3. All of these checks
+  were made in scratch code that is not kept.
 - Sleeper goes on naming an NFL team for some players years after they stopped playing. One who
   came into the NFL three or more seasons ago, has not played in the last three and is on no depth
   chart is left off the board. On 2026-12-27 the list still gave a team to 46 who came and had not
@@ -6714,10 +6733,10 @@ until the first game of the season drafted for kicks off.
   against half a point a catch, held towards what it paid his position by 50 points. A kicker
   keeps a quarter of his difference from the average kicker. That, listing kickers and defences
   past the ones a league starts after everyone else, listing players who add less than 5 points in
-  all by this season's points (without which a dynasty league's defenders just short of a starting
-  place came after hundreds of others), and setting kickers and defences against the last of them
-  where a league starts every one there is, are Claude's choices and were not checked on past
-  seasons.
+  all by this season's points over the replacement player (without which a dynasty league's
+  defenders just short of a starting place came after hundreds of others), and setting kickers and
+  defences against the last of them where a league starts every one there is, are Claude's choices
+  and were not checked on past seasons.
 - The NFL picks come from DynastyProcess's id table and nflverse's rosters.
 
 ## Suggested order against the calendar

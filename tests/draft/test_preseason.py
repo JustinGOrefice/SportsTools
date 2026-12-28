@@ -408,29 +408,79 @@ def test_a_place_on_the_depth_chart_counts_at_the_player_s_own_position() -> Non
     assert values["first"].rate == pytest.approx(values["second"].rate)
 
 
-@pytest.mark.parametrize(("yards", "by_the_place"), [(1700, False), (3000, True)])
-def test_a_star_the_chart_moves_back_while_hurt_neither_loses_nor_gains_by_it(
-    yards: int, by_the_place: bool
-) -> None:
-    seasons = [rushing(yards, season) for season in (2026, 2025, 2024)]
-    totals = {"star": seasons, "backup": [rushing(300)]}
+IN_ORDER = {
+    "star": THREE_SEASONS,
+    "second": [rushing(900)],
+    "third": [rushing(500)],
+    "last": [rushing(200)],
+}
 
-    def rates(*players: Player) -> dict[str, float]:
-        values, _ = board(context(players, totals), league())
-        return {key: value.rate for key, value in values.items()}
 
-    hurt = rates(charted("star", 2, injury_status="Out"), charted("backup", 1))
-    benched = rates(charted("star", 2), charted("backup", 1))
-    first = rates(charted("star", 1), charted("backup", 2))
-    unlisted = rates(STAR, player("backup", "RB"))
+def chart_rates(
+    order: Sequence[str], now: datetime, games: Schedule | None = None, **status: str
+) -> dict[str, float]:
+    """The points a game of the backs above with one team's chart in this order."""
+    players = [
+        charted(key, number, injury_status=status.get(key))
+        for number, key in enumerate(order, start=1)
+    ]
+    values, _ = board(context(players, IN_ORDER, now=now, games=games), league())
+    return {key: value.rate for key, value in values.items()}
 
-    # The backup does not win the job, and the star does not lose it.
-    assert hurt["backup"] == pytest.approx(unlisted["backup"])
-    assert benched["star"] < hurt["star"]
-    # The better a player is, the less his place says and the more the figure without it is too
-    # high, so he goes by the lower of the two.
-    assert hurt["star"] == pytest.approx(min(first["star"], unlisted["star"]))
-    assert (first["star"] < unlisted["star"]) == by_the_place
+
+@pytest.mark.parametrize("hurt", ["star", "second"])
+def test_in_the_last_month_a_hurt_player_goes_by_his_place_at_the_back(hurt: str) -> None:
+    fit = [key for key in IN_ORDER if key != hurt]
+    month = KICKOFF - timedelta(days=30)
+
+    for now in (month, AUGUST, KICKOFF - timedelta(minutes=1)):
+        found = chart_rates([*fit, hurt], now, **{hurt: "IR"})
+        # The chart counts as it stands, as it would with nobody hurt.
+        assert found == pytest.approx(chart_rates([*fit, hurt], now))
+        whole = chart_rates(list(IN_ORDER), now)
+        assert found[hurt] < whole[hurt]
+        assert found[fit[1]] > whole[fit[1]]
+
+
+@pytest.mark.parametrize("hurt", ["star", "second"])
+@pytest.mark.parametrize("status", ["Out", "IR", "PUP", "Sus"])
+def test_before_the_last_month_everyone_counts_as_fit(hurt: str, status: str) -> None:
+    moved = [*(key for key in IN_ORDER if key != hurt), hurt]
+    early = KICKOFF - timedelta(days=30, minutes=1)
+
+    # Neither he nor anyone whom the chart moved up gains or loses by his injury. Until the
+    # schedule is out it is early too.
+    for games in (None, Schedule([game(18, "KC", "DAL", season=2026, kickoff=AUGUST)])):
+        found = chart_rates(moved, early, games, **{hurt: status})
+        assert found == pytest.approx(chart_rates(list(IN_ORDER), early, games))
+
+
+def test_a_player_who_may_yet_play_is_where_his_team_lists_him() -> None:
+    order, early = ["second", "star", "third", "last"], KICKOFF - timedelta(days=90)
+
+    # Sleeper moves nobody for being questionable, so he is second for some other reason.
+    assert chart_rates(order, early, star="Questionable") == pytest.approx(
+        chart_rates(order, early)
+    )
+    assert chart_rates(order, early, star="Out")["star"] > chart_rates(order, early)["star"]
+
+
+def test_an_injury_does_not_lower_what_the_later_seasons_add() -> None:
+    found = league(dynasty=True)
+
+    def star(order: int, **fields: Any) -> PlayerValue:
+        players = [charted("star", order, **fields), charted("second", 3 - order)]
+        values, _ = board(context(players, IN_ORDER), found, own_values(found, teams=1))
+        value = values["star"]
+        assert isinstance(value, PlayerValue)
+        return value
+
+    fit, hurt, benched = star(1), star(2, injury_status="Out"), star(2)
+
+    assert hurt.rate == pytest.approx(benched.rate)
+    assert hurt.rate < fit.rate
+    assert hurt.later == pytest.approx(fit.later)
+    assert (benched.later or 0) < (fit.later or 0)
 
 
 def test_a_kicker_keeps_a_quarter_of_his_difference_and_a_spare_one_goes_last() -> None:
@@ -532,6 +582,26 @@ def test_a_dynasty_board_is_in_the_order_of_the_total() -> None:
     assert values["old"].value > values["young"].value > 0
     assert values["young"].total > values["old"].total
     assert list(values)[:2] == ["young", "old"]
+
+
+def test_a_player_with_a_little_to_add_later_goes_by_that_and_not_by_this_season() -> None:
+    starters = [player(f"starter-{number}", "RB") for number in range(12)]
+    young = player("young", "RB", birth_date="2005-09-01", years_exp=1)
+    old = player("old", "RB", birth_date="1993-09-01", years_exp=12)
+    totals = {
+        **{one.player_id: THREE_SEASONS for one in starters},
+        "young": [rushing(1000)],
+        "old": THREE_SEASONS,
+    }
+    found = league("RB", dynasty=True)
+
+    values, _ = board(context([old, young, *starters], totals), found, own_values(found, teams=12))
+
+    # Neither would start this season, and the older one comes the nearer to it.
+    assert values["young"].points < values["old"].points < values["starter-1"].points
+    assert values["young"].value == values["old"].value == 0
+    assert values["old"].total < 5 < values["young"].total < 8
+    assert list(values)[-2:] == ["young", "old"]
 
 
 def test_defenders_nobody_would_start_are_not_after_everyone_with_a_point_to_add() -> None:

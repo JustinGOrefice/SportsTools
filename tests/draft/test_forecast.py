@@ -22,7 +22,6 @@ from sportstools.draft.forecast import (
     new_terms,
     pick_terms,
     places,
-    places_if_fit,
     played_terms,
 )
 
@@ -190,37 +189,47 @@ def test_each_player_gets_a_place_of_his_own_on_his_team_s_chart() -> None:
     assert found == {"starter": 1, "second": 2, "third": 3, "elsewhere": 1}
 
 
-def test_a_reserve_who_is_hurt_leaves_those_in_front_their_places() -> None:
+def test_a_chart_stands_as_it_is_until_it_is_asked_for_as_if_nobody_were_hurt() -> None:
     chart = {
         "starter": listed(1, 14.0),
         "second": listed(2, 5.0),
-        # The fifth is hurt and better than the third, who may be listed there for that alone.
         "third": listed(3, 2.0),
         "fourth": listed(4, 4.0),
-        "hurt": listed(5, 3.0, hurt=True),
+        "fifth": listed(5, 2.5),
+        "star": listed(6, 9.0, hurt=True),
+        "reserve": listed(7, 3.0, hurt=True),
+        "last": listed(8, 1.0, hurt=True),
         "elsewhere": listed(1, 1.0, team="GB"),
     }
 
-    assert places(chart) == {"starter": 1, "second": 2, "elsewhere": 1}
-    # He would be fourth, behind the starter, the second and the fourth.
-    assert places_if_fit(chart) == {"hurt": 4}
-
-
-def test_a_star_moved_to_the_back_while_hurt_leaves_nobody_a_place() -> None:
-    star = listed(5, 16.0, hurt=True)
-    chart = {"star": star, "backup": listed(1, 6.0), "end": listed(1, 9.0, position="TE")}
-
-    assert places(chart) == {"end": 1}
-    assert places_if_fit(chart) == {"star": 1}
-    # A hurt player in front of the others, or behind a better one, moves nobody.
-    assert places(chart | {"star": replace(star, order=1), "backup": listed(2, 6.0)}) == {
-        "star": 1,
-        "backup": 2,
-        "end": 1,
+    assert list(places(chart).values()) == [1, 2, 3, 4, 5, 6, 7, 8, 1]
+    # The reserve is forecast to outscore the third too, but not the fourth, who is behind the
+    # third. He would push a better player down by going past them both.
+    order = ["starter", "star", "second", "third", "fourth", "reserve", "fifth", "last"]
+    assert places(chart, as_if_fit=True) == {
+        **{key: place for place, key in enumerate(order, start=1)},
+        "elsewhere": 1,
     }
-    for unmoved in (replace(star, points=4.0), replace(star, hurt=False)):
-        assert places(chart | {"star": unmoved}) == {"backup": 1, "star": 2, "end": 1}
-        assert places_if_fit(chart | {"star": unmoved}) == {}
+
+
+def test_only_a_hurt_player_behind_a_lesser_one_is_moved_up() -> None:
+    star, backup = listed(2, 16.0, hurt=True), listed(1, 6.0)
+
+    assert places({"star": star, "backup": backup}, as_if_fit=True) == {"star": 1, "backup": 2}
+    for unmoved in (
+        replace(star, points=4.0),
+        replace(star, points=6.0),
+        replace(star, hurt=False),
+    ):
+        chart = {"star": unmoved, "backup": backup}
+        assert places(chart, as_if_fit=True) == {"backup": 1, "star": 2}
+    # One in front of a better player stays there: his team put him there itself.
+    front = {
+        "star": replace(star, order=1, points=4.0),
+        "backup": listed(2, 6.0),
+        "last": listed(3, 2.0),
+    }
+    assert places(front, as_if_fit=True) == {"star": 1, "backup": 2, "last": 3}
 
 
 def test_there_are_rows_for_every_position_and_season() -> None:

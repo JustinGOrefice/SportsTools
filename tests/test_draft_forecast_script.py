@@ -403,6 +403,28 @@ def test_a_check_goes_by_the_seasons_before_the_one_checked_alone(
         # The parts of the difference are its players', and as many are said to add as picked.
         assert sum(one.parts.values()) == pytest.approx(one.points[0] - one.points[1])
         assert sum(count for count, _, _ in one.later.values()) == 6 * script.STARTUP_ROUNDS
+    ahead = range(2011, 2011 + script.SEASONS_AHEAD)
+    fits = script.fit_all(history, 2009)
+    first = [
+        start
+        for start in script.with_places(history.starts[2010], history.charts[2010], fits)
+        if start.candidate.is_rookie and start.candidate.nfl_pick <= 12
+    ]
+    assert len(first) == len(POSITIONS)
+    for name, (_, starters) in script.LEAGUES.items():
+        for start in first:
+            at = start.candidate.position
+            fitted = fits[at]
+            told = fitted.added_later(fitted.points(start.candidate), start.candidate, starters[at])
+            added = [
+                history.seasons.added(start.player_id, year, at, starters[at]) for year in ahead
+            ]
+            assert sum(added) > 0
+            assert checked.startup[name].first[at] == (
+                1,
+                pytest.approx(sum(told)),
+                pytest.approx(sum(added)),
+            )
     number, said, did, _ = checked.said["rookies, picks 1 to 12"]
     assert number == len(POSITIONS)
     assert said == pytest.approx(did, rel=0.2)
@@ -420,7 +442,9 @@ def test_a_check_goes_by_the_seasons_before_the_one_checked_alone(
     # Once for those with the most and once for the rookies, one at each position a season.
     ends = [line.split() for line in out if line.startswith("  12 teams, one QB slot, TE ")]
     assert len(ends) == 2
-    assert ends[1][-3] == "1"
+    told, done = checked.startup["12 teams, one QB slot"].first["TE"][1:]
+    assert ends[1][-3:] == ["1", f"{told:.0f}", f"{done:.0f}"]
+    assert ends[1][-2] != ends[1][-1]
     # Nobody here has changed teams, so there is no such group to show.
     assert not [line for line in out if "on a new team" in line]
 

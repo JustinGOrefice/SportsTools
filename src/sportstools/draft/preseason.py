@@ -22,15 +22,19 @@ start in it. A rookie and a veteran stand on one scale in both.
 A kicker or a defence past the ones the league starts goes after every other player: nobody
 drafts a second one while others are left, though he is close to the replacement player.
 
-An injury is shown beside a player and nothing is taken off for it. The league's values, and the
-trade analyzer that goes by them, are as they were: only the board uses these.
+An injury is shown beside a player. In the last weeks before the season one who is ruled out
+goes by his place at the back of his team's depth chart, and his team-mates by theirs. Before
+that, and in the seasons after this one, everyone counts as fit.
+
+The league's values, and the trade analyzer that goes by them, are as they were: only the board
+uses these.
 """
 
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, timedelta
 
 from sportstools.draft.forecast import (
     FITTED,
@@ -43,13 +47,12 @@ from sportstools.draft.forecast import (
     Listed,
     PlayedSeason,
     places,
-    places_if_fit,
 )
 from sportstools.draft.forecast import POSITIONS as FORECAST
 from sportstools.lineup.playoffs import last_week
 from sportstools.projections.history import Drafted, PastSeasons, SeasonTotal
 from sportstools.projections.models import TEAM_DEFENCE, Schedule
-from sportstools.projections.outlook import PlayerOutlook
+from sportstools.projections.outlook import RULED_OUT, PlayerOutlook
 from sportstools.sleeper.models import League, Player, ScoringSettings
 from sportstools.values.ages import HALF_PPR, SEASON_START, season_games
 from sportstools.values.curves import fitted_curves
@@ -74,6 +77,11 @@ KICKER_KEEPS = 0.25
 # A player who adds less than this many points in all, this season and the later ones counted, is
 # worth next to nothing, and his total says nothing of him beside another such player.
 LITTLE = 5.0
+
+# How long before the season's first game Sleeper's depth charts are used as they stand, with a
+# player who is ruled out at the back. Before that he may well be back in time, and a tag may be
+# left from the season before.
+NEAR = timedelta(days=30)
 
 # How many points at half a point a catch at his position's rate are mixed into what the
 # league's scoring made of a player's own statistics.
@@ -202,42 +210,33 @@ def _candidate(
     )
 
 
-def _with_places(
-    found: Mapping[str, Candidate], players: Mapping[str, Player]
-) -> dict[str, Candidate]:
-    """The candidates with their places on Sleeper's depth charts.
-
-    A hurt player his team's chart has moved back is given the place he would have if he were
-    fit, or none where that says less. Without a place the best players are forecast higher than
-    with the first one, and too high, so a star would gain by being hurt."""
+def _listed(found: Mapping[str, Candidate], players: Mapping[str, Player]) -> dict[str, Listed]:
+    """The candidates Sleeper's depth charts list at their own position. It lists some at
+    another's, as a receiver who returns kicks, and such a place says nothing of theirs."""
     listed = {}
     for player_id, candidate in found.items():
         player = players[player_id]
-        # Sleeper lists some players at another position's place, as a receiver who returns
-        # kicks. Such a place says nothing of his own.
         if (
             player.team is not None
             and player.depth_chart_order is not None
             and player.depth_chart_position == candidate.position
         ):
-            points = FITTED[candidate.position].points(candidate)
             listed[player_id] = Listed(
                 candidate.position,
                 player.team,
                 player.depth_chart_order,
-                points,
-                hurt=player.injury_status is not None,
+                FITTED[candidate.position].points(candidate),
+                hurt=(player.injury_status or "").casefold() in RULED_OUT,
             )
-    placed, if_fit = places(listed), places_if_fit(listed)
-    for player_id, place in if_fit.items():
-        candidate = found[player_id]
-        fit = FITTED[candidate.position]
-        if fit.points(replace(candidate, place=place)) < fit.points(candidate):
-            placed[player_id] = place
-    return {
-        player_id: replace(candidate, place=placed.get(player_id))
-        for player_id, candidate in found.items()
-    }
+    return listed
+
+
+def _is_near(context: Week, season: int) -> bool:
+    """Whether the season's first game is at most `NEAR` away, as far as its schedule is out."""
+    return any(
+        game.season == season and game.kickoff is not None and game.kickoff - context.now <= NEAR
+        for game in context.projector.dataset.schedule.games
+    )
 
 
 def _scales(
@@ -298,6 +297,8 @@ class _Forecast:
     scales: Mapping[str, float]
     # Each player's points a team game in the league's scoring.
     points: Mapping[str, float]
+    # The same if nobody were hurt, which the seasons after this one go by.
+    if_fit: Mapping[str, float]
 
     def later(self, player_id: str, starters: int, seasons: int) -> float:
         """What a player adds in the seasons after this one, in a league that starts `starters`
@@ -309,7 +310,7 @@ class _Forecast:
         if not scale:
             return 0.0
         added = FITTED[candidate.position].added_later(
-            self.points[player_id] / scale, candidate, starters
+            self.if_fit[player_id] / scale, candidate, starters
         )
         return scale * math.fsum(added[:seasons])
 
@@ -326,13 +327,19 @@ def _forecast(
             )
             if candidate is not None:
                 found[player_id] = candidate
-    found = _with_places(found, context.players)
     usual, scales = _scales(found, past.totals, league.scoring, season)
-    points = {
-        player_id: FITTED[candidate.position].points(candidate) * scales[player_id]
-        for player_id, candidate in found.items()
-    }
-    return _Forecast(found, usual, points)
+
+    def points(placed: Mapping[str, int]) -> dict[str, float]:
+        return {
+            player_id: scales[player_id]
+            * FITTED[candidate.position].points(replace(candidate, place=placed.get(player_id)))
+            for player_id, candidate in found.items()
+        }
+
+    listed = _listed(found, context.players)
+    if_fit = points(places(listed, as_if_fit=True))
+    now = points(places(listed)) if _is_near(context, season) else if_fit
+    return _Forecast(found, usual, now, if_fit)
 
 
 def _outlook(player: Player) -> PlayerOutlook:

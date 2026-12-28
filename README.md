@@ -2292,10 +2292,12 @@ two teams:
   out as `values` does it, and a team defence has none. Where a league starts more players at a
   position than the later seasons were fitted for (32 quarterbacks, 48 running backs, 60 receivers
   or 24 tight ends), the board says not to rely on `Later` there.
-- **An injury** is shown beside a player and nothing is taken off for it, so look into it
-  yourself. Sleeper moves a player who is ruled out to the back of his team's depth chart. He is
-  forecast as if it had not, and the chart is not used for the first player forecast to score less
-  whom it put in front of him, nor for anyone listed after that one.
+- **An injury** is shown beside a player, but not how long he will be out, so look into it
+  yourself. Sleeper moves a player who is ruled out to the back of his team's depth chart. In the
+  last 30 days before the season's first game the chart is used as it stands, so a hurt
+  quarterback, running back or tight end is forecast to score less this season, and those behind
+  him more. Before that, and in `Later` at any time, he counts as fit. The chart is not used for
+  receivers, so nothing is taken off for one who is hurt.
 
 `values`, `trade` and the web app's Values and Trades still go by last season's games until the
 new one begins, so their figures differ from the board's.
@@ -2316,7 +2318,8 @@ points more in all, with a standard error of 47, and the first 120 added 171 mor
 average, and rookies taken in the first 12 picks by 4.2, so read close values as even. In the
 drafts of 2014 to 2020 `Later` ran too high for the players it put highest: by about 40% for
 quarterbacks, by 5% to 20% for running backs and receivers, and by up to 40% for the few tight
-ends. Receivers taken in the first 12 NFL picks were said to add at least 60% more than they did.
+ends. Receivers taken in the first 12 NFL picks were said to add about 60% more than they did, or
+worse.
 The forecast has not been compared with where others draft players. ROADMAP.md's "Player values"
 has the rest. The script takes less than a minute once the statistics are cached, and prints only
 totals.
