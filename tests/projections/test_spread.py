@@ -1,15 +1,20 @@
 import math
+from itertools import pairwise
 
 import pytest
 
+from sportstools.projections.base import SpreadShape
 from sportstools.projections.baseline import Baseline, BaselineConfig
 from sportstools.projections.model import UsageModel
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.spread import (
     BASELINE_SPREAD_SCALE,
+    BUCKET_EDGES,
     DEFAULT_SPREAD,
     DEFENCE_SPREAD_SCALE,
     DEFENDER_SPREAD_SCALE,
+    FINER_EDGES,
+    LINE_LEAST_SPREAD,
     MIN_SAMPLES,
     MODEL_FULL_POINT_SPREAD_SCALE,
     MODEL_SPREAD_SCALE,
@@ -93,6 +98,153 @@ def test_team_defences_are_left_out_of_everyone_s_typical_miss() -> None:
 def test_the_default_spread_when_there_is_too_little_history() -> None:
     assert SpreadModel([]).typical_miss("WR", 10.0) == DEFAULT_SPREAD
     assert SpreadModel(samples("WR", 10.0, 2.0, count=5)).typical_miss("QB", 10.0) == DEFAULT_SPREAD
+
+
+def test_every_source_uses_the_steps() -> None:
+    # Another shape goes into use only by the owner's decision, on figures from
+    # `scripts/matchup_lean.py`.
+    assert Baseline.spread_shape is SpreadShape.STEPS
+    assert UsageModel.spread_shape is SpreadShape.STEPS
+
+
+def test_a_spread_between_the_steps_runs_straight_from_one_to_the_next() -> None:
+    past = samples("WR", 8.0, 4.0) + samples("WR", 12.0, 6.0)
+    model = SpreadModel(past, shape=SpreadShape.BETWEEN)
+
+    assert model.typical_miss("WR", 8.0) == pytest.approx(4.0)
+    assert model.typical_miss("WR", 12.0) == pytest.approx(6.0)
+    # Halfway, the mean squared miss is halfway between 16 and 36.
+    assert model.typical_miss("WR", 10.0) == pytest.approx(math.sqrt(26.0))
+    # Flat past either end.
+    assert model.typical_miss("WR", 1.0) == pytest.approx(4.0)
+    assert model.typical_miss("WR", 30.0) == pytest.approx(6.0)
+
+
+@pytest.mark.parametrize("shape", [SpreadShape.BETWEEN, SpreadShape.FINER])
+def test_a_line_between_groups_takes_them_by_size_and_leaves_thin_ones_out(
+    shape: SpreadShape,
+) -> None:
+    # The bigger group comes first, the smaller one's average is off its middle, and the
+    # biggest has too few projections to count.
+    past = [
+        *samples("WR", 12.4, 6.0),
+        *samples("WR", 8.0, 4.0, 40),
+        *samples("WR", 9.5, 4.0, 20),
+        *samples("WR", 17.0, 20.0, 4),
+    ]
+    model = SpreadModel(past, shape=shape)
+
+    assert model.typical_miss("WR", 8.5) == pytest.approx(4.0)
+    assert model.typical_miss("WR", (8.5 + 12.4) / 2.0) == pytest.approx(math.sqrt(26.0))
+    assert model.typical_miss("WR", 17.0) == pytest.approx(6.0)
+
+
+def test_the_finer_steps_are_the_steps_in_use_cut_in_half() -> None:
+    middles = [(low + high) / 2.0 for low, high in pairwise((0.0, *BUCKET_EDGES))]
+    assert list(FINER_EDGES) == sorted([*BUCKET_EDGES, *middles])
+
+
+def test_half_steps_tell_apart_what_one_step_puts_together() -> None:
+    past = samples("WR", 6.0, 4.0) + samples("WR", 9.0, 6.0)
+
+    # Both sizes are in the 5 to 10 step, whose typical miss is the root of 26.
+    for shape in (SpreadShape.STEPS, SpreadShape.BETWEEN):
+        assert SpreadModel(past, shape=shape).typical_miss("WR", 9.0) == pytest.approx(
+            math.sqrt(26.0)
+        )
+    finer = SpreadModel(past, shape=SpreadShape.FINER)
+    assert finer.typical_miss("WR", 6.0) == pytest.approx(4.0)
+    assert finer.typical_miss("WR", 9.0) == pytest.approx(6.0)
+    assert finer.typical_miss("WR", 7.5) == pytest.approx(math.sqrt(26.0))
+
+
+def test_a_straight_line_runs_through_every_squared_miss() -> None:
+    # Squared misses of 1 + 4 x the projection, which the line finds from any three sizes.
+    past = [
+        sample
+        for projected in (2.0, 6.0, 12.0)
+        for sample in samples("RB", projected, math.sqrt(1.0 + 4.0 * projected), 10)
+    ]
+    model = SpreadModel(past, shape=SpreadShape.LINE)
+
+    for projected in (2.0, 4.0, 9.9, 10.0, 12.0):
+        assert model.typical_miss("RB", projected) == pytest.approx(math.sqrt(1 + 4 * projected))
+    # It is read no further than the sizes it rests on.
+    assert model.typical_miss("RB", 0.5) == pytest.approx(3.0)
+    assert model.typical_miss("RB", 30.0) == pytest.approx(7.0)
+
+
+def test_a_smaller_projection_weighs_more_in_the_straight_line() -> None:
+    def at_the_bottom(sizes: tuple[float, float, float]) -> float:
+        small, middle, big = sizes
+        past = samples("RB", small, 2.0, 10) + samples("RB", middle, 6.0, 10)
+        model = SpreadModel(past + samples("RB", big, 2.0, 10), shape=SpreadShape.LINE)
+        return model.typical_miss("RB", small)
+
+    # Weights of 1, 1/5 and 1/10: the weighted average size is 3 / 1.3 and square miss 11.6 / 1.3.
+    sizes, squares, weights = (1.0, 5.0, 10.0), (4.0, 36.0, 4.0), (1.0, 0.2, 0.1)
+    total = sum(weights)
+    middle = sum(w * s for w, s in zip(weights, sizes, strict=True)) / total
+    typical = sum(w * q for w, q in zip(weights, squares, strict=True)) / total
+    rows = list(zip(weights, sizes, squares, strict=True))
+    steep = sum(w * (s - middle) * (q - typical) for w, s, q in rows) / sum(
+        w * (s - middle) ** 2 for w, s, _ in rows
+    )
+    assert at_the_bottom(sizes) == pytest.approx(math.sqrt(typical + steep * (1.0 - middle)))
+
+
+def test_a_projection_under_a_point_weighs_as_one_of_a_point() -> None:
+    past = samples("RB", 0.25, 2.0, 10) + samples("RB", 1.0, 6.0, 10) + samples("RB", 2.0, 2.0, 10)
+    model = SpreadModel(past, shape=SpreadShape.LINE)
+
+    # Weights of 1, 1 and 1/2, so the average size is 0.9 and the average squared miss 16.8.
+    above = 1.0 * -0.65 * -12.8 + 1.0 * 0.1 * 19.2 + 0.5 * 1.1 * -12.8
+    steep = above / (0.65**2 + 0.1**2 + 0.5 * 1.1**2)
+    for projected in (0.25, 1.0, 2.0):
+        assert model.typical_miss("RB", projected) == pytest.approx(
+            math.sqrt(16.8 + steep * (projected - 0.9))
+        )
+
+
+def test_a_straight_line_never_reaches_zero() -> None:
+    past = samples("TE", 2.0, 0.1) + samples("TE", 10.0, 6.0) + samples("TE", 6.0, 0.1)
+    model = SpreadModel(past, shape=SpreadShape.LINE)
+
+    assert model.typical_miss("TE", 2.0) == LINE_LEAST_SPREAD
+    assert model.typical_miss("TE", 10.0) > LINE_LEAST_SPREAD
+
+
+def test_a_straight_line_from_projections_of_one_size_is_flat() -> None:
+    model = SpreadModel(samples("K", 8.1, 4.0), shape=SpreadShape.LINE)
+    for projected in (0.0, 8.1, 25.0):
+        assert model.typical_miss("K", projected) == pytest.approx(4.0)
+
+
+@pytest.mark.parametrize("shape", list(SpreadShape))
+def test_a_shape_with_too_little_history_borrows_as_the_steps_do(shape: SpreadShape) -> None:
+    thin = samples("TE", 6.0, 3.0, 4)
+    past = samples("WR", 8.0, 4.0) + thin
+    model = SpreadModel(past, 2.0, {"WR": 3.0}, shape)
+
+    assert model.samples == MIN_SAMPLES + 4
+    assert model.typical_miss("TE", 6.0) == SpreadModel(past).typical_miss("TE", 6.0)
+    assert model.typical_miss("QB", 6.0) == SpreadModel(past).typical_miss("QB", 6.0)
+    # The spread settings widen every shape alike.
+    assert model.spread("WR", 8.0) == pytest.approx(3.0 * 4.0)
+    assert SpreadModel([], shape=shape).typical_miss("WR", 10.0) == DEFAULT_SPREAD
+
+
+@pytest.mark.parametrize("shape", list(SpreadShape))
+def test_defences_and_defenders_keep_the_steps(shape: SpreadShape) -> None:
+    past = [
+        sample
+        for position in ("DEF", "LB")
+        for projected, miss in ((6.0, 4.0), (9.0, 6.0))
+        for sample in samples(position, projected, miss)
+    ]
+    model = SpreadModel(past, shape=shape)
+    for position in ("DEF", "LB"):
+        assert model.typical_miss(position, 9.0) == pytest.approx(math.sqrt(26.0))
 
 
 def test_each_source_has_its_own_spread_setting() -> None:

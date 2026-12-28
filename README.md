@@ -3803,9 +3803,15 @@ Projections against results, for players projected for 5 points or more
   ```bash
   uv run python scripts/position_links.py                  # 2013 to the last season, 20 leagues a week
   uv run python scripts/position_links.py --seed 2 --least 1000
-  uv run python scripts/matchup_lean.py                    # the same weeks, about 2 minutes
+  uv run python scripts/matchup_lean.py                    # the same weeks, 2 to 3 minutes
   uv run python scripts/matchup_lean.py --seed 2 --ppr 1
+  uv run python scripts/matchup_lean.py --set wr_usage_decay=0.8   # the usage model with a setting changed
   ```
+
+  `scripts/matchup_lean.py` also sets three other shapes of spread beside the one in use, which
+  gives one spread to every five points of projection: a line between those steps, the same with
+  steps half as wide, and one straight line. None of them is in use. It gives them the same spread
+  setting, so the check with both faults put right now comes out at -0.2 ± 0.7.
 - **Scores.** The Brier score and the log loss put one number on all the calls, to compare
   one projection model with another. The best-fitting spread is the one multiplier on
   every +/- figure that would have made the calls fit best, with the range of multipliers
@@ -3880,18 +3886,22 @@ Projections against results, for players projected for 5 points or more
 - **Fitting the usage model's settings again.** The usage model's settings were fitted on
   2013 to 2019, and a script fits them again: each setting in turn on those seasons, to the
   smallest typical miss, then each that moved, alone and all together, tested against
-  today's settings on 2020 to the last season. It changes no setting, reads nflverse's
-  statistics and no league of yours, and prints only totals:
+  today's settings on 2020 to the last season. Those that do better alone are also tested
+  together, and each on top of the others. How fast a player's older games stop counting is a
+  setting for each position. The script changes no setting, reads nflverse's statistics and no
+  league of yours, and prints only totals:
 
   ```bash
   uv run python scripts/refit_usage_model.py                     # every setting, one pass
   uv run python scripts/refit_usage_model.py --settings snap_weight,yards_prior --passes 2
   ```
 
-  A pass takes about half an hour. The run is best after week 18, once the season is whole.
-  A trial on 2026-12-26 found `snap_weight` at 0.8 and `yards_prior` at 1.5 doing better on
-  2020 to 2026 than today's 0.5 and 3 by more than the margin, cutting the typical miss by
-  0.010 and 0.001 points. No setting changes until the real run (ROADMAP.md, Phase 7).
+  A pass takes about 10 minutes. The run is best after week 18, once the season is whole.
+  A trial on 2026-12-28 found four settings doing better on 2020 to 2026 than today's by more
+  than the margin: `snap_weight` at 0.8, `wr_usage_decay` at 0.8, `baseline_weight` at 0.3 and
+  `yards_prior` at 1.5. Together they cut the typical miss from 6.513 to 6.498 points, a little
+  flattered since they were picked on those seasons. No setting changes until the real run
+  (ROADMAP.md, Phase 7).
 - **Kickers.** Kickers were projected too far apart: until 2026-12-27 a projected gap of 1
   point between two of them was worth about 0.4 points in what they scored. A script fits how
   hard a kicker is pulled towards the average one, on 2013 to 2019, and tries it on 2020 to the

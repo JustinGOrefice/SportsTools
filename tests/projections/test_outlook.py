@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from sportstools.projections.base import PointsProjection, StatProjection
+from sportstools.projections.base import PointsProjection, SpreadShape, StatProjection
 from sportstools.projections.baseline import BaselineConfig
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.outlook import (
@@ -14,7 +14,12 @@ from sportstools.projections.outlook import (
     Projector,
     no_statistics_note,
 )
-from sportstools.projections.spread import BASELINE_SPREAD_SCALE, DEFAULT_SPREAD
+from sportstools.projections.spread import (
+    BASELINE_SPREAD_SCALE,
+    DEFAULT_SPREAD,
+    MIN_SAMPLES,
+    Sample,
+)
 from sportstools.sleeper.models import League, Player, ScoringSettings
 from tests.fakes import game, league_json, players_json, standard_dataset
 
@@ -162,6 +167,7 @@ class FixedSource:
     # points a catch scores.
     spread_scale = 1.5
     full_point_spread_scale = 1.5
+    spread_shape = SpreadShape.STEPS
 
     def __init__(self) -> None:
         self.teams: list[Mapping[str, str | None] | None] = []
@@ -199,6 +205,30 @@ def test_any_projection_source_can_stand_in_for_the_baseline() -> None:
     assert source.teams[1:] == [None] * 11
     # The runner on injured reserve is not expected to play.
     assert source.absent[0] == frozenset({"107"})
+
+
+class LineSource(FixedSource):
+    """A source whose spreads are read off a straight line."""
+
+    spread_shape = SpreadShape.LINE
+
+
+def test_the_projector_gives_a_source_s_spreads_its_shape(monkeypatch: pytest.MonkeyPatch) -> None:
+    past = [
+        Sample("WR", size, size + way * miss)
+        for size, miss in ((6.0, 2.0), (9.0, 4.0))
+        for way in (1, -1)
+        for _ in range(MIN_SAMPLES)
+    ]
+    monkeypatch.setattr("sportstools.projections.outlook.backtest", lambda *_: past)
+
+    def spread(source: FixedSource) -> float:
+        projector = Projector(standard_dataset(), source=source)
+        return projector.spread_model(ScoringSettings({}), 2026, WEEK).spread("WR", 9.0)
+
+    # Both sizes are in one step, and the line goes through each.
+    assert spread(FixedSource()) == pytest.approx(1.5 * math.sqrt(10.0))
+    assert spread(LineSource()) == pytest.approx(1.5 * 4.0)
 
 
 class CatchSource(FixedSource):

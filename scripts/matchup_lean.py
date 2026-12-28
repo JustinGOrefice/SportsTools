@@ -9,8 +9,15 @@ deals the same made-up leagues, and looks at what the chance rests on:
 
 - how far players missed for the spread stated: every player projected, those who start, and
   the starters in the lower and the upper half of the five-point steps that
-  `src/sportstools/projections/spread.py` gives one spread each. Beside it, the same with a
-  spread read off a line between the steps;
+  `src/sportstools/projections/spread.py` gives one spread each, and players by the size of
+  their projections. Beside it, the same with each other shape a spread can have there
+  (`SpreadShape`), under the same spread setting;
+- which shape tells best how far players miss, and which multiple of its spreads fits the
+  lineups and the start/sit calls best. A shape is graded by its loss as a forecast of the
+  squared miss: the logarithm of the spread's square plus the squared miss over it, which on
+  average is least for spreads of the right size. Each shape's spreads are widened by the
+  multiple that fits the half it is not graded on: one multiple for all positions together,
+  as a spread setting would be, in the rows by position too;
 - how much of a projected difference between two starters of one position was there in their
   scores, how far the lowest, middle and highest projected third of them finished from their
   projections, and whether that goes with how the last game went;
@@ -25,8 +32,13 @@ Every margin is 95% and counts each week as one unit. The margin on how far a ch
 chance takes what was fitted as given, so it leaves out how far that fit could be off. It
 changes no setting: that is the owner's decision.
 
+--set tries a setting of the usage model at another value, such as one that
+`scripts/refit_usage_model.py` finds. The seasons such a value was fitted on are no test of
+it, so each change's figure is given for the second half alone as well.
+
     uv run python scripts/matchup_lean.py
     uv run python scripts/matchup_lean.py --seed 2 --ppr 1
+    uv run python scripts/matchup_lean.py --set wr_usage_decay=0.8
 
 It reads nflverse's public statistics (CC BY 4.0) into the tool's cache directory, as the
 weekly commands do. It reads no fantasy league, and prints only totals, never a player.
@@ -35,12 +47,12 @@ weekly commands do. It reads no fantasy league, and prints only totals, never a 
 import argparse
 import math
 import random
-from bisect import bisect_right
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import UTC, datetime
+from functools import partial
 from itertools import pairwise
 from pathlib import Path
 
@@ -72,18 +84,18 @@ from sportstools.backtest.scores import (
 )
 from sportstools.config import load_settings
 from sportstools.lineup.confidence import chance_to_outscore
-from sportstools.projections.model import FITTED_SEASONS
-from sportstools.projections.models import PLAYER_POSITIONS, Dataset
+from sportstools.projections.base import SpreadShape
+from sportstools.projections.model import FITTED_SEASONS, ModelConfig, UsageModel
+from sportstools.projections.models import KICKER, PLAYER_POSITIONS, Dataset
 from sportstools.projections.nflverse import ATTRIBUTION, SNAP_FIRST_SEASON, load_dataset
 from sportstools.projections.outlook import Projector
-from sportstools.projections.sources import MODEL, source_factory
 from sportstools.projections.spread import (
     BUCKET_EDGES,
-    MIN_SAMPLES,
     Sample,
     SpreadModel,
     backtest,
     backtest_weeks,
+    spread_settings,
 )
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.models import ScoringSettings
@@ -106,6 +118,16 @@ SHAPE_LEAST = 100
 
 # The fewest games a player has before his last one, for an average to set that one against.
 PAST_GAMES = 3
+
+# The edges of the sizes of projection whose misses are given apart.
+SIZE_EDGES = (0.0, 2.5, 5.0, 7.5, 10.0, 15.0, 20.0)
+
+# What the report calls each shape tried beside the one in use.
+SHAPES: Mapping[SpreadShape, str] = {
+    SpreadShape.BETWEEN: "between steps",
+    SpreadShape.FINER: "between halves",
+    SpreadShape.LINE: "straight line",
+}
 
 # The positions whose projected differences are corrected in the changes tried.
 RECEIVERS = ("WR",)
@@ -147,41 +169,6 @@ def tell(when: When, gap: float, spread: float, finished: float) -> Told:
     return Told(when, chance_to_outscore(gap, spread, 0.0, 0.0), gap, spread, outcome)
 
 
-class SmoothSpread:
-    """The typical miss read off a line between the five-point steps.
-
-    `SpreadModel` gives every projection in a step the step's typical miss. This takes the
-    same past misses, puts each step's mean square miss at the step's average projection and
-    reads a projection off the straight line between two of those, flat past either end.
-    A step with too few misses is left out, and a position with none has `SpreadModel`'s.
-    """
-
-    def __init__(self, samples: Iterable[Sample]) -> None:
-        kept = list(samples)
-        self._steps = SpreadModel(kept)
-        grouped: dict[tuple[str, int], list[Sample]] = defaultdict(list)
-        for sample in kept:
-            grouped[sample.position, bisect_right(BUCKET_EDGES, sample.projected)].append(sample)
-        self._points: dict[str, list[tuple[float, float]]] = defaultdict(list)
-        for (position, _), group in sorted(grouped.items()):
-            if len(group) >= MIN_SAMPLES:
-                size = sum(sample.projected for sample in group) / len(group)
-                square = sum((s.actual - s.projected) ** 2 for s in group) / len(group)
-                self._points[position].append((size, square))
-
-    def spread(self, position: str, projected: float) -> float:
-        points = self._points.get(position)
-        if not points:
-            return self._steps.typical_miss(position, projected)
-        if projected <= points[0][0]:
-            return math.sqrt(points[0][1])
-        for (low, at_low), (high, at_high) in pairwise(points):
-            if projected <= high:
-                share = (projected - low) / (high - low)
-                return math.sqrt(at_low + share * (at_high - at_low))
-        return math.sqrt(points[-1][1])
-
-
 @dataclass(frozen=True)
 class Game:
     """Two made-up lineups that play each other, as places in the table's players."""
@@ -197,8 +184,8 @@ class Table:
     `players`, so another projection or spread for each can be put in."""
 
     players: tuple[GradedPlayer, ...]
-    # Each player's spread read off the line between the steps.
-    smooth: tuple[float, ...]
+    # Each player's spread under each other shape, with the same setting on it.
+    shaped: Mapping[SpreadShape, tuple[float, ...]]
     games: tuple[Game, ...]
     # Each start/sit call's starter and alternative.
     calls: tuple[tuple[int, int], ...]
@@ -224,13 +211,14 @@ class Table:
 def merge(tables: Iterable[Table]) -> Table:
     """Several tables as one, each one's players after those of the tables before it."""
     players: list[GradedPlayer] = []
-    smooth: list[float] = []
+    shaped: dict[SpreadShape, list[float]] = defaultdict(list)
     games: list[Game] = []
     calls: list[tuple[int, int]] = []
     for table in tables:
         past = len(players)
         players += table.players
-        smooth += table.smooth
+        for shape, spreads in table.shaped.items():
+            shaped[shape] += spreads
         games += [
             Game(
                 game.when,
@@ -240,30 +228,38 @@ def merge(tables: Iterable[Table]) -> Table:
             for game in table.games
         ]
         calls += [(past + starter, past + other) for starter, other in table.calls]
-    return Table(tuple(players), tuple(smooth), tuple(games), tuple(calls))
+    kept = {shape: tuple(spreads) for shape, spreads in shaped.items()}
+    return Table(tuple(players), kept, tuple(games), tuple(calls))
 
 
-def smooth_spreads(
-    dataset: Dataset, season: int, scoring: ScoringSettings, weeks: Sequence[WeekReplay]
-) -> list[float]:
-    """Each replayed player's spread off the line between the steps, from the same past
-    misses as his own spread: those of the weeks before, this season and last."""
-    projector = Projector(dataset, source=source_factory(MODEL)(dataset))
+def shaped_spreads(
+    dataset: Dataset,
+    season: int,
+    scoring: ScoringSettings,
+    weeks: Sequence[WeekReplay],
+    config: ModelConfig | None = None,
+) -> dict[SpreadShape, tuple[float, ...]]:
+    """Each replayed player's spread under each other shape, from the same past misses as his
+    own spread and with the same setting: those of the weeks before, this season and last."""
+    projector = Projector(dataset, source=UsageModel(dataset, config))
+    scales = spread_settings(projector.source, scoring)
     past: dict[When, list[Sample]] = {}
-    found = []
+    found: dict[SpreadShape, list[float]] = {shape: [] for shape in SHAPES}
     for week in weeks:
         before = backtest_weeks(dataset.schedule, season, week.week)
         for when in before:
             if when not in past:
                 past[when] = backtest(projector.source, dataset, scoring, [when])
-        model = SmoothSpread(sample for when in before for sample in past[when])
-        found += [model.spread(player.position, player.projected) for player in week.players]
-    return found
+        samples = [sample for when in before for sample in past[when]]
+        for shape, spreads in found.items():
+            model = SpreadModel(samples, scales=scales, shape=shape)
+            spreads += [model.spread(player.position, player.projected) for player in week.players]
+    return {shape: tuple(spreads) for shape, spreads in found.items()}
 
 
 def dealt(
     weeks: Sequence[WeekReplay],
-    smooth: Sequence[float],
+    shaped: Mapping[SpreadShape, tuple[float, ...]],
     leagues: int,
     seed: int,
     teams: int = DEFAULT_TEAMS,
@@ -291,17 +287,19 @@ def dealt(
                 Game((week.season, week.week), first, second)
                 for first, second in zip(lineups[0::2], lineups[1::2], strict=False)
             ]
-    return Table(tuple(players), tuple(smooth), tuple(games), tuple(calls))
+    return Table(tuple(players), shaped, tuple(games), tuple(calls))
 
 
-def season_table(season: int, ppr: float, leagues: int, seed: int, cache_dir: Path) -> Table:
+def season_table(  # noqa: PLR0913 - each is a choice on the command line
+    season: int, ppr: float, leagues: int, seed: int, *, cache_dir: Path, config: ModelConfig
+) -> Table:
     """One season replayed and dealt."""
     scoring = standard_scoring(ppr)
     loaded = load_dataset(seasons_to_load([season]), cache_dir / "nflverse", FileCache(cache_dir))
     dataset = season_window(loaded, season)
-    weeks = replay_season(dataset, season, scoring, source=source_factory(MODEL))
-    smooth = smooth_spreads(dataset, season, scoring, weeks)
-    return dealt(weeks, smooth, leagues, seed, DEFAULT_TEAMS)
+    weeks = replay_season(dataset, season, scoring, source=partial(UsageModel, config=config))
+    shaped = shaped_spreads(dataset, season, scoring, weeks, config)
+    return dealt(weeks, shaped, leagues, seed, DEFAULT_TEAMS)
 
 
 def tell_games(
@@ -534,7 +532,7 @@ def redraw(table: Table, seed: int) -> Redrawn | None:
             by_position.get(player.position, [0.0]),
         )
         scored.append(player.projected + player.spread * rng.choice(pool))
-    fewer = Table(table.players, table.smooth, table.games, table.calls[::CALL_SHARE])
+    fewer = Table(table.players, table.shaped, table.games, table.calls[::CALL_SHARE])
     games = fit_spread_scale(tell_games(fewer, table.points, table.spreads, scored=scored))
     calls = fit_spread_scale(tell_calls(fewer, table.points, table.spreads, scored=scored))
     return None if games is None or calls is None else Redrawn(games.scale, calls.scale)
@@ -555,18 +553,21 @@ class Change:
     name: str
     # Positions whose projections are read off their line.
     positions: tuple[str, ...] = ()
-    # Whether the spread runs smoothly between the steps, with no setting on it.
-    smooth: bool = False
+    # The shape the spreads are given in place of the one in use.
+    shape: SpreadShape | None = None
     # Whether every lineup's spread is widened by the multiple that fits.
     widen: bool = False
 
 
 CHANGES = (
     Change("as it is"),
-    Change("spreads read between the steps", smooth=True),
+    Change("spreads read between the steps", shape=SpreadShape.BETWEEN),
+    Change("spreads read between half steps", shape=SpreadShape.FINER),
+    Change("spreads read off a straight line", shape=SpreadShape.LINE),
     Change("each lineup's spread widened to fit", widen=True),
     Change("receivers' differences narrowed", RECEIVERS),
-    Change("receivers', and spreads between steps", RECEIVERS, smooth=True),
+    Change("receivers', and spreads between steps", RECEIVERS, SpreadShape.BETWEEN),
+    Change("receivers', and spreads off the line", RECEIVERS, SpreadShape.LINE),
     Change("receivers, tight ends and kickers", CATCHERS_AND_KICKERS),
 )
 
@@ -594,7 +595,7 @@ def tried(
     widened = []
     for half, other in (halves, halves[::-1]):
         lines = {position: fitted_line(other, position) for position in change.positions}
-        spreads = half.smooth if change.smooth else half.spreads
+        spreads = half.spreads if change.shape is None else half.shaped[change.shape]
         widen = _widening(other) if change.widen else 1.0
         told += teller(half, corrected(half, lines), spreads, widen)
         widened.append(widen)
@@ -627,14 +628,28 @@ def check_lines(tables: Mapping[str, Table]) -> list[str]:
 
 
 def miss_lines(table: Table) -> list[str]:
-    """How far players missed for their spread, as it is and read between the steps."""
+    """How far players missed for their spread, as it is and under each other shape."""
     starts = {place: float(times) for place, times in table.starts.items()}
 
     def those(within: Callable[[float], bool]) -> dict[int, float]:
         return {p: w for p, w in starts.items() if within(table.players[p].projected)}
 
+    def sized(low: float, high: float) -> dict[int, float]:
+        """Every player projected from `low` to under `high`, kickers left out: their misses
+        hardly grow with the projection."""
+        return {
+            place: 1.0
+            for place, player in enumerate(table.players)
+            if player.position != KICKER and low <= player.projected < high
+        }
+
     groups: tuple[tuple[str, Mapping[int, float]], ...] = (
         ("every player projected", dict.fromkeys(range(len(table.players)), 1.0)),
+        *(
+            (f"  for {low:g} to {high:g}, but kickers", sized(low, high))
+            for low, high in pairwise(SIZE_EDGES)
+        ),
+        (f"  for {SIZE_EDGES[-1]:g} or more", sized(SIZE_EDGES[-1], math.inf)),
         ("starters", starts),
         ("  in the lower half of a step", those(lower_half)),
         ("  in the upper half of a step", those(upper_half)),
@@ -645,14 +660,113 @@ def miss_lines(table: Table) -> list[str]:
     )
     lines = [
         "How far players missed, over the spread stated (1 is a spread of the right size):",
-        f"  {'':<34}{'as it is':<16}read between the steps",
+        f"  {'':<34}" + "".join(f"{one:<16}" for one in ("as it is", *SHAPES.values())).rstrip(),
     ]
     for name, weights in groups:
-        now = miss_size(table, table.spreads, weights)
-        smooth = miss_size(table, table.smooth, weights)
-        if now is not None and smooth is not None:
-            lines.append(f"  {name:<34}{now!s:<16}{smooth}")
+        found = [
+            miss_size(table, spreads, weights)
+            for spreads in (table.spreads, *(table.shaped[shape] for shape in SHAPES))
+        ]
+        if None not in found:
+            lines.append(f"  {name:<34}" + "".join(f"{one!s:<16}" for one in found).rstrip())
     return lines
+
+
+def everyone(table: Table) -> dict[int, float]:
+    """Each player who has a spread, counted once."""
+    return {place: 1.0 for place, player in enumerate(table.players) if player.spread > 0.0}
+
+
+def starters(table: Table) -> dict[int, float]:
+    """The same players, each counted as often as he starts."""
+    starts = table.starts
+    return {place: float(starts[place]) for place in everyone(table) if starts[place]}
+
+
+def multiple(table: Table, spreads: Sequence[float], weights: Mapping[int, float]) -> float:
+    """The multiple of the spreads with the least loss (`miss_loss`) for these players."""
+    total = sum(weights.values())
+    squares = (
+        weight * (table.players[place].miss / spreads[place]) ** 2
+        for place, weight in weights.items()
+    )
+    return math.sqrt(sum(squares) / total) if total else 1.0
+
+
+def miss_loss(miss: float, spread: float) -> float:
+    """The loss of a spread as a forecast of the squared miss. On average the least is that of
+    the true typical miss, however the misses are shaped."""
+    return 2.0 * math.log(spread) + (miss / spread) ** 2
+
+
+def shape_gain(
+    halves: tuple[Table, Table],
+    shape: SpreadShape,
+    counted: Callable[[Table], dict[int, float]],
+    positions: Collection[str] = PLAYER_POSITIONS,
+) -> Figure | None:
+    """The average loss of a shape's spreads on the first of two halves less that of the
+    spreads in use, for the players at `positions`. Below 0 the shape tells better how far
+    players miss. Both are widened by the multiple that fits the second half over every
+    position together, whichever are graded, so a position's figure also holds how well that
+    one multiple suits it."""
+    graded, other = halves
+    weights = counted(other)
+    in_use = multiple(other, other.spreads, weights)
+    tried_at = multiple(other, other.shaped[shape], weights)
+    rows = []
+    for place, weight in counted(graded).items():
+        player = graded.players[place]
+        if player.position not in positions:
+            continue
+        loss = miss_loss(player.miss, tried_at * graded.shaped[shape][place])
+        loss -= miss_loss(player.miss, in_use * player.spread)
+        rows.append((_when(player), weight * loss, weight))
+    return share(rows)
+
+
+def gain_lines(halves: Mapping[str, Table]) -> list[str]:
+    """`shape_gain` for each shape, on each half: over every position, then for each."""
+    first, second = halves.values()
+    names = [f"{name}, {who}" for name in halves for who in ("everyone", "starters")]
+    lines = [
+        "How much better each shape tells how far players miss: its loss less that of the shape in",
+        "use, in thousandths, each widened to fit all of the other half (below 0 it is better):",
+        f"  {'':<16}" + "".join(f"{name:<26}" for name in names).rstrip(),
+    ]
+    for shape, called in SHAPES.items():
+        for name, positions in (
+            (called, PLAYER_POSITIONS),
+            *((f"  {position}", (position,)) for position in PLAYER_POSITIONS),
+        ):
+            found = [
+                shape_gain(pair, shape, counted, positions)
+                for pair in ((first, second), (second, first))
+                for counted in (everyone, starters)
+            ]
+            cells = (
+                "none" if one is None else _signed(one.value, one.margin, 1_000.0) for one in found
+            )
+            lines.append(f"  {name:<16}" + "".join(f"{cell:<26}" for cell in cells).rstrip())
+    return lines
+
+
+def fit_line(name: str, shape: SpreadShape | None, halves: Mapping[str, Table]) -> str:
+    """The multiple of one shape's spreads that fits the lineups and the calls best, by half."""
+    cells = []
+    for teller in TELLERS.values():
+        for half in halves.values():
+            spreads = half.spreads if shape is None else half.shaped[shape]
+            cells.append(_fit(fit_spread_scale(teller(half, half.points, spreads, 1.0))))
+    return f"  {name:<16}" + "".join(f"{cell:<22}" for cell in cells).rstrip()
+
+
+def fit_heading(halves: Mapping[str, Table]) -> list[str]:
+    names = [f"{what}, {name}" for what in ("lineups", "calls") for name in halves]
+    return [
+        "The multiple of each shape's spreads that fits best (and those that fit about as well):",
+        f"  {'':<16}" + "".join(f"{name:<22}" for name in names).rstrip(),
+    ]
 
 
 def slope_lines(tables: Mapping[str, Table]) -> list[str]:
@@ -719,9 +833,10 @@ def change_lines(halves: tuple[Table, Table], name: str) -> list[str]:
     """What each change does to one of `TELLERS`: the chance to win, or the start/sit calls."""
     lines = [
         f"The {name} with each change, tried on the half it was not fitted on: given, came",
-        "true and the difference in points, how far the change moved it, and the log loss",
-        "less today's, in ten-thousandths:",
+        "true and the difference in points, that difference on the second half alone, how far",
+        "the change moved it, and the log loss less the first row's, in ten-thousandths:",
     ]
+    second = {player.season for player in halves[1].players}
     today: list[Told] = []
     for change in CHANGES:
         told, widened = tried(change, halves, TELLERS[name])
@@ -729,6 +844,8 @@ def change_lines(halves: tuple[Table, Table], name: str) -> list[str]:
         if band is None:
             continue
         row = f"  {change.name:<42}{_percent(band)}"
+        late = summarize([one for one in told if one.when[0] in second])
+        row += "   " + ("none" if late is None else _signed(late.difference, late.margin, 100.0))
         if today:
             both = list(zip(today, told, strict=True))
             moved = _difference(
@@ -755,6 +872,20 @@ def _seasons(first: int, last: int) -> str:
     return str(first) if first == last else f"{first} to {last}"
 
 
+def setting(text: str) -> tuple[str, float]:
+    """One of the usage model's settings and its value, given as name=value."""
+    known = [item.name for item in fields(ModelConfig)]
+    name, _, value = text.partition("=")
+    if name not in known:
+        raise argparse.ArgumentTypeError(f"unknown setting {name}: use {', '.join(known)}")
+    try:
+        return name, float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"{text} is not a setting and its value, such as limit=0.3"
+        ) from None
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     latest = default_seasons(datetime.now(UTC).astimezone().date())[1]
@@ -764,6 +895,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--ppr", type=float, default=PPR, help="points for each reception")
     parser.add_argument("--leagues", type=int, default=LEAGUES, help="made-up leagues a week")
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED, help="deals the leagues")
+    parser.add_argument(
+        "--set",
+        type=setting,
+        action="append",
+        default=[],
+        metavar="NAME=VALUE",
+        help="try a setting of the usage model at another value; can be given more than once",
+    )
     parser.add_argument("--workers", type=int, default=WORKERS, help="seasons replayed at a time")
     parser.add_argument("--cache-dir", type=Path, help="where nflverse's files are kept")
     args = parser.parse_args(argv)
@@ -771,33 +910,46 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.error("--fit-last must be from --first and before --last")
     if args.leagues < 1 or args.workers < 1:
         parser.error("--leagues and --workers must be at least 1")
+    changed = dict(args.set)
+    config = ModelConfig(**changed)
     cache_dir = args.cache_dir or load_settings().cache_dir
     seasons = range(args.first, args.last + 1)
     with ProcessPoolExecutor(args.workers) as pool:
         jobs = [
-            pool.submit(season_table, season, args.ppr, args.leagues, args.seed, cache_dir)
+            pool.submit(
+                season_table,
+                *(season, args.ppr, args.leagues, args.seed),
+                cache_dir=cache_dir,
+                config=config,
+            )
             for season in seasons
         ]
         found = {season: job.result() for season, job in zip(seasons, jobs, strict=True)}
         early = merge(found[season] for season in seasons if season <= args.fit_last)
         late = merge(found[season] for season in seasons if season > args.fit_last)
         whole = merge((early, late))
-        tables = {
-            _seasons(args.first, args.last): whole,
+        halves = {
             _seasons(args.first, args.fit_last): early,
             _seasons(args.fit_last + 1, args.last): late,
         }
+        tables = {_seasons(args.first, args.last): whole, **halves}
         before = [
             pool.submit(check_lines, tables),
             pool.submit(miss_lines, whole),
+            pool.submit(gain_lines, halves),
             pool.submit(slope_lines, tables),
             pool.submit(third_lines, whole),
             pool.submit(last_game_lines, tables),
+        ]
+        fits = [
+            pool.submit(fit_line, name, shape, halves)
+            for shape, name in ((None, "in use"), *SHAPES.items())
         ]
         after = [pool.submit(change_lines, (early, late), name) for name in TELLERS]
         draws = [pool.submit(redraw, whole, one) for one in range(REDRAWS)]
         redrawn = [one for one in (job.result() for job in draws) if one is not None]
         parts = [job.result() for job in before]
+        parts.append([*fit_heading(halves), *(job.result() for job in fits)])
         parts.append(shape_lines(redrawn))
         parts += [job.result() for job in after]
     weeks = len({_when(player) for player in whole.players})
@@ -805,6 +957,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"The usage model, {describe_ppr(args.ppr)}, {_seasons(args.first, args.last)}: {weeks} "
         f"weeks, {args.leagues} made-up leagues a week of {DEFAULT_TEAMS} teams, seed {args.seed}."
     )
+    if changed:
+        settings = ", ".join(f"{name} {value:g}" for name, value in changed.items())
+        print(f"Tried with {settings}, in place of today's.")
     for lines in filter(None, parts):
         print("\n" + "\n".join(lines))
     print(f"\n{ATTRIBUTION}")

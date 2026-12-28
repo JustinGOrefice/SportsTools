@@ -12,6 +12,7 @@ far a source's past projections missed: see `spread.py`.
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import Protocol
 
 
@@ -45,6 +46,26 @@ class PointsProjection:
     sd: float
 
 
+class SpreadShape(StrEnum):
+    """How the spread of a player on offence or a kicker follows the size of his projection.
+
+    Every source uses `STEPS`. The others are there to be tried beside it with
+    `scripts/matchup_lean.py`, and changing a source's `spread_shape` puts one in use. That
+    is the owner's decision (ROADMAP.md, Phase 7, "Fitting the usage model's settings
+    again"). A team defence and an individual defender have the steps under each, which
+    their own spread settings were measured with.
+    """
+
+    # One typical miss for each group of `BUCKET_EDGES` in `spread.py`.
+    STEPS = "steps"
+    # Read off a line from each group's average to the next one's, flat past either end.
+    BETWEEN = "between"
+    # The same, with groups half as wide (`FINER_EDGES`).
+    FINER = "finer"
+    # Read off one straight line through every past squared miss at the position.
+    LINE = "line"
+
+
 class ProjectionSource(Protocol):
     """Anything that projects players' stat lines for a week."""
 
@@ -55,6 +76,10 @@ class ProjectionSource(Protocol):
     @property
     def full_point_spread_scale(self) -> float:
         """The same for a player whose catch scores a full point: see `spread.py`."""
+
+    @property
+    def spread_shape(self) -> SpreadShape:
+        """How its players' spreads follow the size of a projection: see `spread.py`."""
 
     def project_week(
         self,

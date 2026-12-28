@@ -39,7 +39,7 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from sportstools.projections.base import StatProjection
+from sportstools.projections.base import SpreadShape, StatProjection
 from sportstools.projections.baseline import Baseline, FindGame
 from sportstools.projections.models import (
     PLAYER_POSITIONS,
@@ -102,8 +102,13 @@ MODELLED_STATS = frozenset(
 class ModelConfig:
     """The model's settings, as fitted on the seasons in `FITTED_SEASONS`."""
 
-    # How much less each game counts than the one after it, for a player's usage.
-    usage_decay: float = 0.6
+    # How much less each game counts than the one after it, for a player's usage. Each
+    # position has its own, all at the one value fitted for every position together
+    # (ROADMAP.md, Phase 7, "Fitting the usage model's settings again").
+    qb_usage_decay: float = 0.6
+    rb_usage_decay: float = 0.6
+    wr_usage_decay: float = 0.6
+    te_usage_decay: float = 0.6
     # A further discount on games from the season before, for usage and efficiency.
     last_season: float = 0.5
     # The weight of the position's average share of the team's chances, in games.
@@ -135,6 +140,16 @@ class ModelConfig:
     # The share of an absent teammate's chances handed to the players left, the share that
     # fitted best. The rest is handed to nobody the model projects.
     handoff: float = 0.4
+
+    def usage_decay(self, position: str) -> float:
+        """How much less each game counts than the one after it, for the usage of a player at
+        `position`, one of `MODELLED_POSITIONS`."""
+        return {
+            "QB": self.qb_usage_decay,
+            "RB": self.rb_usage_decay,
+            "WR": self.wr_usage_decay,
+            "TE": self.te_usage_decay,
+        }[position]
 
 
 # A team's game: the season, the week and the team.
@@ -279,6 +294,7 @@ class UsageModel:
     # scores half a point or less and for one whose catch scores a full point.
     spread_scale = MODEL_SPREAD_SCALE
     full_point_spread_scale = MODEL_FULL_POINT_SPREAD_SCALE
+    spread_shape = SpreadShape.STEPS
 
     def __init__(self, dataset: Dataset, config: ModelConfig | None = None) -> None:
         self.dataset = dataset
@@ -384,9 +400,8 @@ class UsageModel:
             usage = usages.get(player_id)
             if usage is None or not handoff:
                 continue
-            fresh = handoff * self.config.usage_decay ** self._missed(
-                player_id, usage.team, season, week
-            )
+            decay = self.config.usage_decay(usage.simple.position)
+            fresh = handoff * decay ** self._missed(player_id, usage.team, season, week)
             for name, chances in usage.chances.items():
                 pools[(usage.team, usage.simple.position)][name] += fresh * chances
             sources[(usage.team, usage.simple.position)].append(player_id)
@@ -556,7 +571,7 @@ class UsageModel:
             position=simple.position,
             history=history,
             team_totals=[self._totals[(log.season, log.week, log.team)] for log in history],
-            usage=self._weights(seasons, week.season, config.usage_decay),
+            usage=self._weights(seasons, week.season, config.usage_decay(simple.position)),
             steady=self._weights(seasons, week.season, 1.0),
         )
         snap_share = self._snap_share(simple.position, history, player.usage, averages)

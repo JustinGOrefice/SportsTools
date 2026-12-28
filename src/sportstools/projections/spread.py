@@ -11,10 +11,11 @@ calibration, and each source's spread setting holds what that check found for it
 import bisect
 import math
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
-from sportstools.projections.base import ProjectionSource
+from sportstools.projections.base import ProjectionSource, SpreadShape
 from sportstools.projections.models import (
     DEFENDER_POSITIONS,
     PLAYER_POSITIONS,
@@ -32,6 +33,15 @@ MIN_SAMPLES = 30
 
 # The spread when there is too little history to measure one, in fantasy points.
 DEFAULT_SPREAD = 6.0
+
+# The edges of `SpreadShape.FINER`'s groups, half as wide as the steps.
+FINER_EDGES = (2.5, 5.0, 7.5, 10.0, 12.5, 15.0, 17.5, 20.0)
+
+# For the straight line. A past projection weighs one over its size, since the squared misses
+# of the bigger ones vary more, and one of less than this many points weighs as one of it.
+LINE_LEAST_SIZE = 1.0
+# The least spread the line gives, in fantasy points, so that it never reaches zero.
+LINE_LEAST_SPREAD = 1.0
 
 # The first week of a season to test against, so every projection has some games behind it.
 #
@@ -164,6 +174,77 @@ def _typical_miss(misses: Sequence[float]) -> float:
     return math.sqrt(sum(miss * miss for miss in misses) / len(misses))
 
 
+# What a projection of a size has missed by at one position, squared.
+Curve = Callable[[float], float]
+
+
+def _between(samples: Iterable[Sample], edges: Sequence[float]) -> Curve | None:
+    """The mean squared miss of each group between `edges`, put at the group's average
+    projection, with a straight line from each to the next and flat past either end. A group
+    with too little history is left out. None when every one is."""
+    groups: dict[int, list[Sample]] = defaultdict(list)
+    for sample in samples:
+        groups[bisect.bisect_right(edges, sample.projected)].append(sample)
+    points = [
+        (
+            sum(sample.projected for sample in group) / len(group),
+            sum((sample.actual - sample.projected) ** 2 for sample in group) / len(group),
+        )
+        for _, group in sorted(groups.items())
+        if len(group) >= MIN_SAMPLES
+    ]
+    if not points:
+        return None
+
+    def curve(projected: float) -> float:
+        if projected <= points[0][0]:
+            return points[0][1]
+        for (low, at_low), (high, at_high) in pairwise(points):
+            if projected <= high:
+                return at_low + (projected - low) / (high - low) * (at_high - at_low)
+        return points[-1][1]
+
+    return curve
+
+
+def _line(samples: Sequence[Sample]) -> Curve | None:
+    """The straight line that fits the squared misses best by least squares, for their
+    projections. It is read no further than the smallest and the biggest of them, and no lower
+    than `LINE_LEAST_SPREAD` squared. None with too little history."""
+    if len(samples) < MIN_SAMPLES:
+        return None
+    rows = [
+        (
+            1.0 / max(sample.projected, LINE_LEAST_SIZE),
+            sample.projected,
+            (sample.actual - sample.projected) ** 2,
+        )
+        for sample in samples
+    ]
+    total = sum(weight for weight, _, _ in rows)
+    middle = sum(weight * size for weight, size, _ in rows) / total
+    typical = sum(weight * square for weight, _, square in rows) / total
+    across = sum(weight * (size - middle) ** 2 for weight, size, _ in rows)
+    along = sum(weight * (size - middle) * (square - typical) for weight, size, square in rows)
+    steep = along / across if across else 0.0
+    smallest = min(size for _, size, _ in rows)
+    biggest = max(size for _, size, _ in rows)
+
+    def curve(projected: float) -> float:
+        size = min(max(projected, smallest), biggest)
+        return max(typical + steep * (size - middle), LINE_LEAST_SPREAD**2)
+
+    return curve
+
+
+def _curve(shape: SpreadShape, samples: Sequence[Sample]) -> Curve | None:
+    """How the squared miss at one position follows the projection, under a shape other than
+    the steps. None with too little history."""
+    if shape is SpreadShape.LINE:
+        return _line(samples)
+    return _between(samples, FINER_EDGES if shape is SpreadShape.FINER else BUCKET_EDGES)
+
+
 class SpreadModel:
     """The typical miss (root mean square) by position and projection size.
 
@@ -171,6 +252,9 @@ class SpreadModel:
     samples came from. `scales` gives a position its own setting in its place, which follows
     what a catch scores a player there (`spread_settings`). The projector passes both, and
     without them a spread is the typical miss itself.
+
+    `shape` is how the typical miss follows the size at the players' positions, the source's
+    `spread_shape`. A position with too little history for it has the steps.
 
     A position with too little history of its own borrows the typical miss of every player
     together. Team defences and individual defenders are left out of that, so they do not move
@@ -182,9 +266,11 @@ class SpreadModel:
         samples: Iterable[Sample],
         scale: float = 1.0,
         scales: Mapping[str, float] | None = None,
+        shape: SpreadShape = SpreadShape.STEPS,
     ) -> None:
         self.scale = scale
         self.scales = dict(scales or {})
+        kept: dict[str, list[Sample]] = defaultdict(list)
         by_group: dict[tuple[str, int], list[float]] = defaultdict(list)
         by_position: dict[str, list[float]] = defaultdict(list)
         everything: list[float] = []
@@ -194,6 +280,9 @@ class SpreadModel:
             by_position[sample.position].append(miss)
             if sample.position in PLAYER_POSITIONS:
                 everything.append(miss)
+                if shape is not SpreadShape.STEPS:
+                    kept[sample.position].append(sample)
+        self._curves = {position: _curve(shape, group) for position, group in kept.items()}
         self.samples = sum(len(misses) for misses in by_position.values())
         self._by_group = {
             key: _typical_miss(misses)
@@ -222,7 +311,11 @@ class SpreadModel:
 
         A size group with too little history borrows from the nearest group of the same
         position that has enough, then from the whole position, then from every player.
+        Under a shape other than the steps, a position with a curve is read off it.
         """
+        curve = self._curves.get(position)
+        if curve is not None:
+            return math.sqrt(curve(projected))
         bucket = self._bucket(projected)
         nearest_first = sorted(
             range(len(BUCKET_EDGES) + 1), key=lambda other: (abs(other - bucket), other)
