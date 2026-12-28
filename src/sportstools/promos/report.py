@@ -15,8 +15,17 @@ from sportstools.bets.bankroll import Standing
 from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, FairChance, family
 from sportstools.odds.maths import EVEN_MONEY, Hedge, american_from_decimal
 from sportstools.odds.metered import Spent
-from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OUTRIGHTS, SPREADS, Usage
+from sportstools.odds.models import (
+    BOOK_NAMES,
+    MONEYLINE,
+    OUTRIGHTS,
+    SPREADS,
+    TOTALS,
+    Event,
+    Usage,
+)
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
+from sportstools.promos import sgp_plus
 from sportstools.promos.early_win import (
     GAMES_MEASURED,
     LONG_UNDERDOG,
@@ -210,8 +219,7 @@ def game(leg: Leg, zone: tzinfo | None, now: datetime | None = None) -> str:
         # A futures event has no teams: it is the competition, dated by when it is played,
         # which can be in another year.
         return f"{event.title or event.sport}, played from {when(event.kickoff, zone, now)}"
-    teams = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
-    return f"{teams}, {when(event.kickoff, zone)}"
+    return f"{_teams(event)}, {when(event.kickoff, zone)}"
 
 
 def bonus_bets(promotion: NoSweat | BetAndGet | ParlayInsurance) -> str:
@@ -332,8 +340,7 @@ def limits(promotion: AnyPromotion) -> list[str]:
         parts.append(f"{priced} {promotion.max_odds:+g} or shorter")
     if isinstance(promotion, ParlayBoost | ParlayInsurance) and promotion.min_leg_odds is not None:
         parts.append(f"each leg {promotion.min_leg_odds:+g} or longer")
-    if isinstance(promotion, ParlayBoost | ProfitBoost) and promotion.parlay_type != "any":
-        parts.append(PARLAY_TYPES[promotion.parlay_type])
+    parts += _parlays_taken(promotion)
     if promotion.futures:
         parts.append(f"a futures bet on who wins {', '.join(promotion.sports)}")
     elif (
@@ -364,6 +371,19 @@ def _sports_limit(promotion: AnyPromotion) -> str | None:
     if promotion.sports != (type(promotion).model_fields["sport"].default,):
         return f"sport: {promotion.sports[0]}"
     return None
+
+
+def _parlays_taken(promotion: AnyPromotion) -> list[str]:
+    """Which parlays a boost takes, as limits to list: none of them for one that takes any
+    parlay of the usual kinds."""
+    if not isinstance(promotion, ParlayBoost | ProfitBoost):
+        return []
+    parts = []
+    if promotion.parlay_type != "any":
+        parts.append(PARLAY_TYPES[promotion.parlay_type])
+    if promotion.sgp_plus:
+        parts.append(f"{sgp_plus.NAMES[promotion.book]} taken too")
+    return parts
 
 
 # How `limits` names a parlay type other than "any".
@@ -720,16 +740,31 @@ def _not_cash(promotion: AnyPromotion) -> list[str]:
 
 
 def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
-    """For a parlay boost: same-game parlays to look up, and the price each needs."""
+    """For a parlay boost: same-game parlays to look up, and the price each needs, then any
+    SGP+ or SGPx, numbered on from them."""
     if not recommendation.same_game:
         return []
-    lines = [
-        "  Same-game parlays to look up in the app: the book sets its own price for these, "
-        "which the tool cannot see.",
-    ]
-    for number, parlay in enumerate(recommendation.same_game, start=1):
-        lines.append(f"    {number}. {pair_name(parlay)}")
-        lines += _parlay_lines(parlay, now)
+    numbered = list(enumerate(recommendation.same_game, start=1))
+    alone = [each for each in numbered if not each[1].others]
+    several = [each for each in numbered if each[1].others]
+    lines = []
+    if alone:
+        lines.append(
+            "  Same-game parlays to look up in the app: the book sets its own price for these, "
+            "which the tool cannot see."
+        )
+        lines += _numbered(alone, now)
+    if several:
+        name = sgp_plus.NAMES[recommendation.promotion.book]
+        lines.append(
+            f"  {name} to look up in the app: a same-game parlay from one game with a leg from "
+            "one or more others, all in one bet, whose price the book sets too."
+        )
+        lines += _numbered(several, now)
+        lines.append(
+            "    Separate games are unlinked, so the same-game parlay's fair chance and the "
+            f"other legs' multiply. {COUNTS_EVERY_LEG}"
+        )
     lines += _link_notes(recommendation.same_game)
     if pushing := [
         number
@@ -776,24 +811,55 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
     return lines
 
 
+# Said beside an SGP+ or SGPx. How a promotion counts its legs was not found in what could be
+# read of the books' rules, so the owner chose on 2026-12-28 to count every one.
+COUNTS_EVERY_LEG = (
+    "Every leg counts towards the number of legs the promotion asks for, whichever game it is "
+    "from. The books' rules that could be read do not say so: check that the app shows the "
+    "boost before you place one."
+)
+
+
+def _numbered(parlays: Sequence[tuple[int, SameGameParlay]], now: datetime) -> list[str]:
+    lines = []
+    for number, parlay in parlays:
+        lines.append(f"    {number}. {pair_name(parlay)}")
+        lines += _parlay_lines(parlay, now)
+    return lines
+
+
 def _if_not_combined(recommendation: Recommendation) -> list[str]:
     """What to do when the app will not put a moneyline and a spread in one parlay.
 
-    The next parlay may do. But a boost on three legs or more, in a sport whose player
-    props were not measured, has only one kind of parlay from a game: its moneyline, its
-    spread and its total. Then no other listed for the sport would do either, so this says
-    so, with what the boost is worth there.
+    A parlay listed without the two will do, and this says which. Failing that, the next
+    may do, since an app can refuse one game's and take another's. But a boost on three legs
+    or more, in a sport whose player props were not measured, has only one kind of parlay
+    from a game: its moneyline, its spread and its total. Then no other of one game listed
+    for the sport would do either, so this says so, with what the boost is worth there.
     """
     promotion = recommendation.promotion
     linked: dict[str, list[SameGameParlay]] = {}
     for parlay in recommendation.same_game:
-        if parlay.linked:
+        if parlay.linked and not parlay.others:
             linked.setdefault(parlay.event.sport, []).append(parlay)
     lines = []
     if isinstance(promotion, ParlayBoost) and promotion.boost_for(2) is None:
         for sport in [sport for sport in linked if sport not in PROP_SPORTS]:
             lines.append(_only_three_legs(promotion, sport, linked.pop(sport)))
-    if linked:
+    # A spread beside another game's moneyline is no such pair: the two are not linked.
+    apart = [
+        number
+        for number, parlay in enumerate(recommendation.same_game, start=1)
+        if not parlay.linked
+    ]
+    if apart:
+        first = ", ".join(str(number) for number in apart[:-1])
+        which = f"{first} or {apart[-1]}, which do" if first else f"{apart[0]}, which does"
+        lines.append(
+            "    If the app will not combine a game's moneyline with its spread, try parlay "
+            f"{which} not have both from one game."
+        )
+    elif linked or any(parlay.linked and parlay.others for parlay in recommendation.same_game):
         lines.append("    If the app will not combine a moneyline with a spread, try the next one.")
     return lines
 
@@ -805,14 +871,20 @@ def _only_three_legs(promotion: ParlayBoost, sport: str, parlays: Sequence[SameG
     best = max(parlays, key=lambda parlay: parlay.expected_value)
     found = at_likely_price(promotion, best)
     made = "makes" if found.expected_value > 0.0 else "loses"
+    name = sgp_plus.NAMES[promotion.book]
+    several = (
+        ""
+        if promotion.sgp_plus
+        else f" If the promotion takes {name}, enter that with it and the tool lists those too."
+    )
     return (
         f"    In {where} three legs from one game are always its moneyline, its spread and its "
         "total, since no player prop was measured there. The moneyline and the spread count as "
         "two legs but pay about what one does, so three legs pay about what two do: at the "
         f"price expected, the best of these {made} {money(abs(found.expected_value))} on "
         f"average on a {money(found.stake)} stake. If the app will not combine a moneyline with "
-        f"a spread, the tool has no other same-game parlay for this boost in {where}: it prices "
-        "none with a player prop there, and none across several games (SGP+ or SGPx)."
+        f"a spread, the tool has no other parlay of one game for this boost in {where}: it "
+        f"prices none with a player prop there.{several}"
     )
 
 
@@ -914,7 +986,7 @@ def _link_notes(parlays: Sequence[SameGameParlay]) -> list[str]:
             # With a prop listed beside them, it says which parlays it means.
             multiplied = (
                 "a side with the total has a fair chance of the two legs' chances multiplied"
-                if any(parlay.has_prop for parlay in mine)
+                if any(parlay.has_prop or parlay.others for parlay in mine)
                 else "each fair chance is the two legs' chances multiplied"
             )
             said = f"In {where} a game's side and its total {unlinked} {multiplied}.{beyond}"
@@ -980,7 +1052,8 @@ def _unlinked(sport: str) -> tuple[str, str]:
     )
 
 
-# Each player prop market a same-game parlay pairs, as it is read out.
+# Each player prop market on the Pennsylvania markets list, as it is read out. The NFL's are
+# those a same-game parlay pairs, and an SGP+ can take any of them from another game.
 PROP_NAMES = {
     "player_pass_yds": "passing yards",
     "player_pass_attempts": "pass attempts",
@@ -991,6 +1064,12 @@ PROP_NAMES = {
     "player_reception_yds": "receiving yards",
     "player_receptions": "receptions",
     "player_anytime_td": "anytime touchdown",
+    "player_points": "points",
+    "player_rebounds": "rebounds",
+    "player_assists": "assists",
+    "player_threes": "threes",
+    "player_points_rebounds_assists": "points, rebounds and assists",
+    "player_goal_scorer_anytime": "anytime goal scorer",
 }
 
 
@@ -999,28 +1078,49 @@ def _can_push(parlay: SameGameParlay) -> bool:
     moneyline with a spread on one is never listed, but a spread or a total on one with the
     other is."""
     return any(
-        leg.outcome.point is not None and leg.outcome.point.is_integer() for leg in parlay.legs
+        leg.outcome.point is not None and leg.outcome.point.is_integer() for leg in parlay.every_leg
     )
 
 
 def pair_name(parlay: SameGameParlay) -> str:
     """The parlay as it would be read out: Chiefs -3.5 + Over 47.5, or Over 47.5 + Pat Passer
-    passing yards: Over 265.5."""
+    passing yards: Over 265.5. A total from another game says which game it is in."""
+    return " + ".join([_own_legs(parlay), *(_from_another_game(leg) for leg in parlay.others)])
+
+
+def _own_legs(parlay: SameGameParlay) -> str:
     return " + ".join(_named(leg) for leg in parlay.legs)
 
 
+def _from_another_game(leg: Leg) -> str:
+    named = _named(leg)
+    return f"{named} in {_teams(leg.event)}" if family(leg.market) == TOTALS else named
+
+
+def _teams(event: Event) -> str:
+    return f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
+
+
 def _named(leg: Leg) -> str:
-    """A leg without its price or its book, and for a prop with its market's name."""
+    """A leg without its price or its book, and for a prop with its market's name, so that a
+    player's assists and rebounds at one number are told apart. A market with no name in
+    `PROP_NAMES` is named by The Odds API's key for it."""
     bare = _bare(leg)
-    name = PROP_NAMES.get(family(leg.market))
     player = leg.outcome.description
-    if name is None or not player:
+    if not player:
         return bare
+    market = family(leg.market)
+    name = PROP_NAMES.get(market) or market.removeprefix("player_").replace("_", " ")
     return bare.replace(f"{player}:", f"{player} {name}:", 1)
 
 
 def _parlay_lines(parlay: SameGameParlay, now: datetime, indent: str = "       ") -> list[str]:
-    seen = min(leg.updated for leg in parlay.legs)
+    seen = min(leg.updated for leg in parlay.every_leg)
+    where = [game(parlay.legs[0], now.tzinfo)]
+    if parlay.others:
+        # Each game with what is taken in it, as the app has them picked.
+        where = [f"{where[0]}: {_own_legs(parlay)}"]
+        where += [f"{game(leg, now.tzinfo)}: {_named(leg)}" for leg in parlay.others]
     apart = f"Apart, the legs make {american(parlay.separate_price)}"
     if parlay.linked:
         # The book prices linked legs as one, nowhere near what they multiply to.
@@ -1032,7 +1132,7 @@ def _parlay_lines(parlay: SameGameParlay, now: datetime, indent: str = "       "
     ):
         apart += f", or about {american(parlay.likely_price)} with their link counted"
     return [
-        f"{indent}{game(parlay.legs[0], now.tzinfo)}",
+        *(f"{indent}{line}" for line in where),
         (
             f"{indent}Fair chance {parlay.probability:.1%}. {apart}. Worth taking at "
             f"{at_least(parlay.break_even)} or longer. Prices seen {age(now - seen)} ago."
@@ -1069,6 +1169,8 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
         lines.append(f"    {MEASURED_ON[parlay.event.sport]}")
     if parlay.share < 1.0:
         lines.append(f"    {_narrow_note(parlay.event.sport)}")
+    if parlay.others:
+        lines.append(f"    {COUNTS_EVERY_LEG}")
     if not found.qualifies:
         lines.append(
             f"  {american(found.price)} is outside this promotion's odds limits, so the boost "
@@ -1091,21 +1193,35 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
 
 
 LOG_IT = "If you place it, log it with:"
+# Said in its place of a bet in more than one sport. The command can name only one, and leaves
+# the legs to be matched, so `exposure` misses an NFL leg of a bet logged under another sport,
+# and reads a college team's name in one logged under the NFL as an NFL team's.
+LOG_IT_ON_THE_PAGE = (
+    "It has legs in more than one sport. If you place it, log it with Log this bet on the "
+    "Promotions page, which knows each leg's game and sport. This command puts the whole bet "
+    "in one sport, so the log and exposure can have the other legs wrong:"
+)
+
+
+def how_to_log(parlay: SameGameParlay) -> str:
+    """What to say before `log_command`."""
+    sports = {event.sport for event in parlay.events}
+    return LOG_IT if len(sports) == 1 else LOG_IT_ON_THE_PAGE
 
 
 def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     """The command that logs a same-game parlay once it is placed at the price checked."""
     parlay = found.parlay
     event = parlay.event
-    teams = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
-    kickoff = event.kickoff.astimezone(PENNSYLVANIA).replace(tzinfo=None)
+    teams = " + ".join(_teams(each) for each in parlay.events)
+    kickoff = _first_kickoff(parlay).astimezone(PENNSYLVANIA).replace(tzinfo=None)
     words = [
         "uv run sportstools bets add",
         f"--book {promotion.book}",
         f"--event {shlex.quote(teams)}",
         f"--kickoff {kickoff.isoformat(timespec='minutes')}",
         "--market parlay",
-        f"--legs {len(parlay.legs)}",
+        f"--legs {len(parlay.every_leg)}",
         f"--pick {shlex.quote(pair_name(parlay))}",
         f"--odds {american(found.price)}",
         f"--boost {boost_for(promotion, parlay):g}",
@@ -1120,6 +1236,11 @@ def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     return " ".join(words)
 
 
+def _first_kickoff(parlay: SameGameParlay) -> datetime:
+    """When the first of its games kicks off, by which the bet has to be placed."""
+    return min(event.kickoff for event in parlay.events)
+
+
 def same_game_note(promotion: str) -> str:
     """What the log notes beside a same-game parlay. It names the promotion, since two at one
     book can list the same parlay, each with a boost of its own."""
@@ -1130,22 +1251,22 @@ def log_values(found: SameGameCheck, promotion: ParlayBoost) -> dict[str, object
     """The bet `log_command` logs, as the bet log's fields, with its legs matched.
 
     The page logs it without the command line, and it knows each leg's game, so the legs
-    go in at once: the log then knows they are on one game, which gets no closing price.
+    go in at once: the log then knows which are on one game, and that the bet gets no closing
+    price for it.
     """
     parlay = found.parlay
     event = parlay.event
-    game = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
     return {
         "book": promotion.book,
         "sport": event.sport,
-        "event": game,
+        "event": " + ".join(_teams(each) for each in parlay.events),
         # The command gives the kickoff to the minute, so the page does too.
-        "kickoff": event.kickoff.astimezone(PENNSYLVANIA).replace(second=0, microsecond=0),
+        "kickoff": _first_kickoff(parlay).astimezone(PENNSYLVANIA).replace(second=0, microsecond=0),
         "market": "parlay",
-        "leg_count": len(parlay.legs),
+        "leg_count": len(parlay.every_leg),
         "legs": [
             {
-                "event": game,
+                "event": _teams(leg.event),
                 "event_id": leg.event.event_id,
                 "kickoff": leg.event.kickoff,
                 "market": leg.market,
@@ -1153,7 +1274,9 @@ def log_values(found: SameGameCheck, promotion: ParlayBoost) -> dict[str, object
                 "player": leg.outcome.description,
                 "point": leg.outcome.point,
             }
-            for leg in parlay.legs
+            # A leg in another sport than the bet's says which.
+            | ({} if leg.event.sport == event.sport else {"sport": leg.event.sport})
+            for leg in parlay.every_leg
         ],
         "selection": pair_name(parlay),
         "odds": float(american_from_decimal(found.price)),

@@ -90,9 +90,9 @@ from sportstools.promos.players import Players
 from sportstools.promos.prune import prune_promotions
 from sportstools.promos.report import (
     DEFAULT_MAX_GAME_CREDITS,
-    LOG_IT,
     PromoReport,
     check_lines,
+    how_to_log,
     log_command,
     over_the_cap,
     render_cost,
@@ -1081,7 +1081,7 @@ def check_same_game(report: PromoReport, number: int, price: float) -> str:
     promotion, checked = same_game_price(report, number, price)
     lines = check_lines(checked, promotion, report.generated)
     if checked.worth_taking:
-        lines += ["", LOG_IT, f"  {log_command(checked, promotion)}"]
+        lines += ["", how_to_log(checked.parlay), f"  {log_command(checked, promotion)}"]
     return "\n".join(lines)
 
 

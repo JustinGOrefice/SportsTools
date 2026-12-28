@@ -199,8 +199,11 @@ def test_an_nba_parlay_says_how_it_was_measured_and_credits_the_data() -> None:
     assert not any("Away Team +6.5 + Over" in line for line in lines)
     said = notes(lines)
     assert said[:4] == [LINKED, FOUND, NO_NARROW_WIN, MEASURED]
-    # A boost on two legs has others to try when the app refuses three.
-    assert said[-1] == TRY_THE_NEXT
+    # A boost on two legs has another to try when the app refuses three, named by number.
+    assert said[-1] == (
+        "    If the app will not combine a game's moneyline with its spread, try parlay 1, which "
+        "does not have both from one game."
+    )
 
 
 def test_the_lean_leaves_out_a_spread_with_the_over_that_would_be_worth_more(
@@ -240,9 +243,9 @@ def three_legs_only(sport: str, made: str) -> str:
         "total, since no player prop was measured there. The moneyline and the spread count as "
         "two legs but pay about what one does, so three legs pay about what two do: at the "
         f"price expected, the best of these {made} on average on a $10.00 stake. If the app "
-        "will not combine a moneyline with a spread, the tool has no other same-game parlay "
-        f"for this boost in {sport}: it prices none with a player prop there, and none across "
-        "several games (SGP+ or SGPx)."
+        "will not combine a moneyline with a spread, the tool has no other parlay of one game "
+        f"for this boost in {sport}: it prices none with a player prop there. If the promotion "
+        "takes SGP+, enter that with it and the tool lists those too."
     )
 
 

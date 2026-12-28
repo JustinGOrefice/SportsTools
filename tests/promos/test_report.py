@@ -321,7 +321,17 @@ def test_limits_say_a_parlay_s_odds_are_its_whole_price_and_which_parlays_it_tak
     across = promotion("parlay_boost", boost=30, legs=3, max_stake=10, parlay_type="across_games")
     either = promotion("profit_boost", boost=25, max_stake=10, min_odds=-200, parlays=True)
     single = promotion("profit_boost", boost=25, max_stake=10, min_odds=-200)
+    several = promotion(
+        "parlay_boost",
+        book="draftkings",
+        boost=25,
+        min_legs=3,
+        max_stake=10,
+        parlay_type="same_game",
+        sgp_plus=True,
+    )
 
+    assert limits(several) == ["same-game parlays only", "SGPx taken too"]
     assert limits(same_game) == ["same-game parlays only"]
     assert limits(across) == ["parlays across games only, no same-game parlays"]
     assert limits(either) == ["the whole bet, single or parlay, at -200 or longer"]

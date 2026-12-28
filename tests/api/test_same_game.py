@@ -389,6 +389,54 @@ def test_a_parlay_logged_is_known_when_the_page_is_loaded_or_the_price_checked_a
     assert again["log"] is None
 
 
+SGP_PLUS = """
+[[promotion]]
+name = "SGP+ boost"
+book = "fanduel"
+kind = "parlay_boost"
+boost = 30
+legs = 3
+max_stake = 25
+parlay_type = "same_game"
+sgp_plus = true
+expires = 2026-12-20
+"""
+
+
+def test_an_sgp_plus_is_listed_checked_and_logged_with_its_legs_by_game(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi, command_line: Any
+) -> None:
+    settings.promos_file.write_text(SGP_PLUS, encoding="utf-8")
+    text = json.dumps(game()).replace("Kansas City Chiefs", "Miami Dolphins")
+    other = json.loads(text.replace("Dallas Cowboys", "Buffalo Bills")) | {"id": "another-game"}
+    odds_api.routes[EVENTS_PATH] = [event_json(), event_json("another-game")]
+    odds_api.routes[ODDS_PATH] = [game(), other]
+
+    first = read_prices(client)["same_game"][0]
+    asked = {"promotion": "SGP+ boost", "pair": first["pair"]}
+    checked = check(client, price="+650", **asked).json()
+    response = log(client, odds=650, stake=25, **asked)
+
+    assert first["pair"].count(" + ") == 2
+    assert checked["worth_taking"] is True
+    assert response.status_code == 200
+    (logged,) = read_log(settings.bets_file)
+    assert logged.leg_count == 3
+    ids = [leg.event_id for leg in logged.legs]
+    # Two legs on one game and one on the other, so it gets no closing price.
+    assert sorted(ids.count(each) for each in set(ids)) == [1, 2]
+    assert same_game(logged)
+    assert SAME_GAME_CLOSE in flat(response.json()["lines"])
+    # It is known when the page is loaded again.
+    assert client.get("/api/promos").json()["same_game"][0]["logged"] == LOGGED
+
+    # And the command the check prints logs the same bet.
+    settings.bets_file.unlink()
+    command_line(*shlex.split(checked["log"]["command"])[3:])
+    (typed,) = read_log(settings.bets_file)
+    assert logged.model_dump(exclude={"legs"}) == typed.model_dump(exclude={"legs"})
+
+
 def test_only_the_parlay_logged_is_said_to_be_in_the_log(
     client: TestClient, odds_api: FakeOddsApi
 ) -> None:

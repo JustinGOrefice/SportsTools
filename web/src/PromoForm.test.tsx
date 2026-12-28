@@ -435,6 +435,35 @@ describe("adding a promotion", () => {
     });
   });
 
+  it("sends that a boost takes SGP+ or SGPx, but not beside parlays across games only", async () => {
+    await openPage({ "POST /api/promos": added });
+    pick("Kind", "parlay_boost");
+    type("Name", "SGP(x)");
+    type("Boost, in percent", "25");
+    type("Legs", "3");
+    type("Stake up to, in dollars", "10");
+    fireEvent.click(screen.getByLabelText("It also takes SGP+ or SGPx"));
+    add();
+    await screen.findByText("Added to the promotions file:");
+
+    expect(sent(1)).toMatchObject({ parlay_type: "any", sgp_plus: true });
+
+    pick("Kind", "profit_boost");
+    expect(screen.queryByLabelText("It also takes SGP+ or SGPx")).toBeNull();
+    type("Name", "Single or parlay");
+    type("Boost, in percent", "25");
+    type("Stake up to, in dollars", "10");
+    fireEvent.click(screen.getByLabelText("It also takes a parlay"));
+    fireEvent.click(screen.getByLabelText("It also takes SGP+ or SGPx"));
+    pick("Parlays it takes", "across_games");
+    expect(screen.queryByLabelText("It also takes SGP+ or SGPx")).toBeNull();
+    add();
+    await screen.findAllByText("Added to the promotions file:");
+
+    expect(sent(3)).toMatchObject({ parlays: true, parlay_type: "across_games" });
+    expect(sent(3)).not.toHaveProperty("sgp_plus");
+  });
+
   it("sends parlay insurance", async () => {
     await openPage({ "POST /api/promos": added });
     pick("Kind", "parlay_insurance");

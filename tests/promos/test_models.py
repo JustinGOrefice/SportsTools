@@ -47,6 +47,7 @@ def test_the_example_file_shows_every_kind() -> None:
         BoostedPrice,
         ParlayBoost,
         ParlayBoost,
+        ParlayBoost,
         ParlayInsurance,
         EarlyWin,
     ]
@@ -517,6 +518,11 @@ def test_a_profit_boost_takes_no_parlays_unless_told() -> None:
     ("settings", "problem"),
     [
         ({"parlay_type": "same_game"}, "parlay_type is for a boost that takes parlays"),
+        ({"sgp_plus": True}, "sgp_plus is for a boost that takes parlays: add parlays = true"),
+        (
+            {"parlays": True, "sgp_plus": True, "parlay_type": "across_games"},
+            "an SGP+ or SGPx holds a same-game parlay",
+        ),
         (
             {
                 "parlays": True,
@@ -568,6 +574,10 @@ def test_a_schedule_with_gaps_boosts_only_the_numbers_it_gives() -> None:
         ({"min_legs": 3}, "give boost with legs or min_legs, or boost_by_legs"),
         ({"boost": 5, "min_legs": 1}, "min_legs: Input should be greater than or equal to 2"),
         ({"boost": 5, "legs": 3, "parlay_type": "sgp"}, "parlay_type: Input should be 'any'"),
+        (
+            {"boost": 5, "legs": 3, "sgp_plus": True, "parlay_type": "across_games"},
+            "an SGP+ or SGPx holds a same-game parlay",
+        ),
         ({"boost_by_legs": {}}, "boost_by_legs: give a boost for at least one number of legs"),
         ({"boost_by_legs": {1: 5}}, "boost_by_legs.1.[key]: Input should be greater than or equal"),
         ({"boost_by_legs": {2: 0}}, "boost_by_legs.2: Input should be greater than 0"),
