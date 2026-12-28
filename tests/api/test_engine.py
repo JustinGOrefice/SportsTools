@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from sportstools.api import engine as engine_module
-from sportstools.api.engine import Engine, NotConfiguredError, NotFoundError, current_time
+from sportstools.api.engine import Engine, NotConfiguredError, NotFoundError
 from sportstools.projections.history import PastSeasons
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import DATASET_MAX_AGE, DUE_MAX_AGE
@@ -201,10 +201,6 @@ def test_the_engine_reads_sleeper_and_nflverse_itself(
     nflverse = tmp_path / "cache" / "nflverse"
     assert loaded == [([2025, 2026], nflverse), ([2026], nflverse)]
     assert len(made) == 2
-
-
-def test_the_clock_has_a_time_zone() -> None:
-    assert current_time().tzinfo is not None
 
 
 def test_the_engine_reads_past_results_for_pushes_from_nflverse_itself(

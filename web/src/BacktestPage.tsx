@@ -98,12 +98,23 @@ export function CalibrationChart({ bands }: { bands: BandPoint[] }) {
   );
 }
 
+// Eastern time with its zone, as the service writes every other time, and not the browser's.
+const EASTERN: Intl.DateTimeFormatOptions = {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZone: "America/New_York",
+  timeZoneName: "short",
+};
+
 function When({ time }: { time: string }) {
   const date = new Date(time);
   // A time the browser cannot read is shown as it came.
   const text = Number.isNaN(date.getTime())
     ? time
-    : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    : date.toLocaleString(undefined, EASTERN);
   return <time dateTime={time}>{text}</time>;
 }
 

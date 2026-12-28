@@ -20,6 +20,7 @@ import httpx
 from pydantic import TypeAdapter, ValidationError
 
 from sportstools import __version__
+from sportstools.clock import EASTERN
 from sportstools.sleeper.cache import Cache, MemoryCache
 from sportstools.sleeper.models import (
     BracketMatch,
@@ -351,7 +352,7 @@ class SleeperClient:
             logger.warning(
                 "Could not fetch Sleeper's player list again (%s); using the copy from %s",
                 error,
-                datetime.fromtimestamp(older[0], UTC).isoformat(timespec="minutes"),
+                f"{datetime.fromtimestamp(older[0], EASTERN):%Y-%m-%d %H:%M %Z}",
             )
             self._players_refresh_failed = True
             return older

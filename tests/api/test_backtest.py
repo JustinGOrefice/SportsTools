@@ -114,6 +114,17 @@ def test_a_run_shows_the_tables_the_command_line_prints(
     assert client.get("/api/backtest").json() == page
 
 
+def test_a_run_goes_by_the_day_in_eastern_time(client: TestClient, recorder: Seasons) -> None:
+    # 10 PM Eastern on 31 August, which is September, when a season starts, on a clock in UTC.
+    recorder.now = datetime(2026, 9, 1, 2, tzinfo=UTC)
+
+    run = client.post(RUN, headers=FROM_APP).json()["run"]
+
+    assert recorder.seasons == [[2023, 2024, 2025]]
+    assert "Seasons 2024 and 2025: " in run["setup"][0]
+    assert run["generated"] == "2026-08-31T22:00:00-04:00"
+
+
 def test_a_run_replays_the_projection_source_in_the_settings(
     recorder: Seasons, tmp_path: Path
 ) -> None:

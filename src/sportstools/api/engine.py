@@ -23,7 +23,7 @@ import threading
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from sportstools.api import promo_form, reports
 from sportstools.api.reports import PriceState
@@ -73,6 +73,7 @@ from sportstools.betting import (
     split_promotions,
     stake_plan,
 )
+from sportstools.clock import current_time
 from sportstools.config import Settings
 from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
 from sportstools.draft.follow import DraftReport, draft_reports, read_again
@@ -477,11 +478,6 @@ def _renewed_from(
     following = client.leagues(user.user_id, str(season + 1))
     start = {league.previous_league_id for league in following if league.league_id == league_id}
     return [league for league in dynasty if league.league_id in start]
-
-
-def current_time() -> datetime:
-    """The time now, in the local time zone."""
-    return datetime.now(UTC).astimezone()
 
 
 class Engine:
@@ -1334,7 +1330,7 @@ class Engine:
         if not self._backtesting.acquire(blocking=False):
             raise CannotError("A backtest is already running. This page shows it once it is done.")
         try:
-            now = self._clock()
+            now = self._now()
             dataset = self._datasets(seasons_to_load(default_seasons(now.date())))
             try:
                 report = backtest(standard_rules(), Choices(), self.settings, dataset, now)
@@ -1347,7 +1343,8 @@ class Engine:
         return self.backtest()
 
     def _now(self) -> datetime:
-        """The time now in Eastern time, which the betting reports show, as the books do."""
+        """The time now in Eastern time, which every page shows, as the books do. How long
+        something is kept is counted on `_clock`, which no clock change puts an hour out."""
         return self._clock().astimezone(PENNSYLVANIA)
 
     def _price_state(
@@ -1447,7 +1444,7 @@ class Engine:
             client.players(),
             season,
             week,
-            self._clock(),
+            self._now(),
             self.settings.status_max_age,
             history=self._past,
         )

@@ -67,6 +67,10 @@ scripts/serve.sh                  # the web app at http://127.0.0.1:8000 (needs 
 uv run sportstools password       # set the password the web app asks for on your network
 ```
 
+Every report, page and notification gives its times in Eastern time, whatever time zone the
+computer or the server is set to, and a command that goes by today's date goes by the day
+there. Only the [backups](#backups) go by UTC.
+
 `--league <id or part of the name>` shows one league, and `--username` overrides the
 setting. `--week 15` on `projections`, `start-sit`, `waivers`, `values`, `trade`, `alerts`,
 `matchups` and `exposure` looks at a later week, and on `review` at that week alone. Those eight
@@ -478,7 +482,7 @@ current lineup first, then each call, under a line on how old its injury statuse
 With made-up players, and some rows left out:
 
 ```
-Injury statuses are current: Sleeper's player list was fetched Fri Dec 18, 10:00 AM UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.
+Injury statuses are current: Sleeper's player list was fetched Fri Dec 18, 5:00 AM EST, 2 h 0 min ago. Sleeper asks for it at most once a day.
 
 Synthetic League (2026), week 15: Synthetic Squad
   Projected points: 55.3 now, 65.5 with these changes (+10.2).
@@ -4994,6 +4998,7 @@ src/sportstools/   the package
   places.py         where each league tool's notes send you next, on the command line or
                     in the web app
   cli.py            the command line
+  clock.py          the time now, for the command line, the service and its login
   config.py         the settings, read from the environment and `.env`
 web/                the web app: React and TypeScript, built by Vite
 deploy/             the hosted copy's compose file, its Caddy site and the client

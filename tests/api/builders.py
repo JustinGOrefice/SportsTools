@@ -160,7 +160,7 @@ ON_NETWORK = "https://192.0.2.10:8443"
 
 def make_login(store: Store | None = None, clock: Callable[[], datetime] = lambda: NOW) -> Login:
     """The login for the made-up password, at a time the test sets."""
-    return Login(parse_hash(PASSWORD_HASH), store, clock=clock, zone=UTC)
+    return Login(parse_hash(PASSWORD_HASH), store, clock=clock)
 
 
 def network_client(

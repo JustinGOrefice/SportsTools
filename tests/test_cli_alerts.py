@@ -6,14 +6,24 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
-from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json, set_week, standard_dataset
+from tests.fakes import (
+    AFTER_THE_CHANGE,
+    BEFORE_THE_CHANGE,
+    LEAGUE_ID,
+    USER_ID,
+    FakeSleeper,
+    kicking_off,
+    league_json,
+    set_week,
+    standard_dataset,
+)
 
 # Every synthetic game in week 15 kicks off at 18:00 UTC on 20 December 2026.
 FRIDAY = datetime(2026, 12, 18, 12, tzinfo=UTC)
 FETCHED = datetime(2026, 12, 18, 9, 30, tzinfo=UTC)
 
 NOTES = (
-    "Injury statuses come from Sleeper's player list as of Fri Dec 18, 9:30 AM UTC. It is "
+    "Injury statuses come from Sleeper's player list as of Fri Dec 18, 4:30 AM EST. It is "
     "fetched at most once a day, as Sleeper asks, so check the latest news before kickoff.\n"
     "A starter whose game has kicked off is locked, so he is not checked.\n"
 )
@@ -77,13 +87,38 @@ def test_alerts_flag_starters_who_will_not_play(
         "  RB          Hurt Runner is on a bye: SEA has no game this week.\n"
         "              You could start: Rush Carrier (RB, DAL).\n"
         "  WR          Flex Option is listed Questionable: check that he is active before "
-        "kickoff. His game kicks off Sun Dec 20, 6:00 PM UTC.\n"
+        "kickoff. His game kicks off Sun Dec 20, 1:00 PM EST.\n"
         "              If he sits, you could start: Wade Receiver (WR, MIA).\n"
         "\n"
         f"{NOTES}"
         "`sportstools start-sit` says which bench player to start, from the projections.\n"
         f"{ATTRIBUTION}"
     )
+
+
+def test_alerts_give_eastern_times_on_a_clock_in_utc(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # As on a server. The kickoff is after the clocks go back and the player list was read
+    # before, so an offset fixed when the command runs would put one of them an hour out.
+    monkeypatch.setattr(cli, "current_time", lambda: BEFORE_THE_CHANGE)
+    roster = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0]
+    roster["starters"] = ["101", "102", "108", "106", "105"]
+
+    code = main(
+        ["alerts", "--league", LEAGUE_ID],
+        settings=settings,
+        client=sleeper.client(clock=BEFORE_THE_CHANGE.timestamp),
+        dataset=kicking_off(standard_dataset(), 15, AFTER_THE_CHANGE),
+    )
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "His game kicks off Sun Nov 1, 8:20 PM EST." in out
+    assert "Sleeper's player list as of Fri Oct 30, 12:00 PM EDT." in out
 
 
 def test_alerts_skip_a_team_with_no_game_in_the_playoffs(

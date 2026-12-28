@@ -33,7 +33,7 @@ and these sends kept to it, and named it.
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sportstools.promos.report import when
 from sportstools.push.notify import Notification, Notifier, Sent
@@ -107,7 +107,8 @@ def _keep(store: Store, sent: Sent, answered: datetime) -> str:
     asked: dict[str, tuple[datetime, bool]] = {}
     for endpoint, wait in sent.busy:
         name = device_name(endpoint)
-        until = minute_up(answered + (RETRY if wait is None else wait))
+        # Counted in UTC, as the watches' waits are (`wait_end`).
+        until = minute_up(answered.astimezone(UTC) + (RETRY if wait is None else wait))
         writes.append(Write(wait_tag(name, until), answered, wait_prefix(name), wait is None))
         asked[name] = (until, wait is not None)
     if not writes:

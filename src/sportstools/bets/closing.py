@@ -20,7 +20,7 @@ import math
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sportstools.bets.models import OVER_UNDER, TEAM_MARKETS, Bet, Leg
 from sportstools.bets.steps import Steps
@@ -327,11 +327,13 @@ def rescheduled(bets: Sequence[Bet], moves: Iterable[Move]) -> list[Bet]:
 
 def due(bets: Iterable[Bet], now: datetime, window: timedelta = CLOSING_WINDOW) -> list[Target]:
     """The bets and legs whose games kick off within the window, and have not started."""
+    # In UTC, so a window over a clock change is as long as it says.
+    end = now.astimezone(UTC) + window
     return [
         target
         for bet in bets
         for target in targets(bet, now)
-        if (kickoff := target.pick.kickoff) is not None and now < kickoff <= now + window
+        if (kickoff := target.pick.kickoff) is not None and now < kickoff <= end
     ]
 
 

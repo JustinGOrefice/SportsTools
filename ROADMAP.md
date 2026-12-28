@@ -3297,6 +3297,33 @@ the kickers' harder pull (#354) and SGP+ and SGPx; and at about 5:04 AM #357, wi
 the kickers' later values count. Neither brought a new service, a setting on the server, a
 dependency or a change to the store's schema.
 
+Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
+the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
+
+- The league pages, the league commands and the login's end date used the time zone of the
+  computer they ran on. The server's image sets none, so there a 1 PM kickoff would read as 6 PM
+  UTC and a Sunday night game as Monday. That is from the code: the server was not looked at. On
+  the owner's computer the zone came as an offset fixed when the command ran, so in the week the
+  clocks change a kickoff after the change was an hour out, and Windows spelled it "Eastern
+  Standard Time" where the betting pages say "EST".
+- One clock (`clock.py`) replaces the three that the service, its login and the command line had,
+  and the service and the command line each turn it into Eastern time in one place.
+- The day is Eastern too. `backtest` and `age-curves` choose their seasons by it, so on a
+  computer set to UTC the last evening of August or January no longer counts as the next month.
+- The Backtest page gave the time of a run in the browser's own zone. It now gives Eastern time,
+  with its zone. No other page words a time itself.
+- Claude's choices: the clock itself runs on UTC, so that a login still lasts exactly 30 days, and
+  what the service keeps for some minutes or hours is kept that long, across a clock change; the
+  two warnings that say when an older copy of the player list or the schedule was kept, which gave
+  it in UTC, give it in Eastern time, as `2026-12-28 05:04 EST`; and the backups stay in UTC, which
+  they say.
+- Python counts between two times in one zone by the clock's hands alone, so three lengths of time
+  were an hour out over a clock change, and are counted in UTC now: how long a push service may
+  hold a notification, which could end an hour before the kickoff it was of use until; a wait that
+  a push service asks for; and the window of `bets close --within`. Two are left, where an hour
+  matters little: the day that `bets close --watch` looks back for a game that moved, and the 3
+  days that a game's statistics are waited for.
+
 ### Phase 5: Odds and promotion maximizer
 
 - An odds client for the chosen provider. To stay inside a free quota, odds are fetched on
@@ -7309,7 +7336,7 @@ Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277)
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
-#361 (#372), #362 (#374) and #363 (#373), filed on 2026-12-28. Two closed
+#361 (#372), #362 (#374), #363 (#373) and #364 (#375), filed on 2026-12-28. Two closed
 on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190 and
 #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
@@ -7968,6 +7995,7 @@ src/sportstools/
   push/          web push, the lineup alerts before each round of kickoffs and the weekly
                  digest
   cli.py         the command line
+  clock.py       the time now, for the command line, the service and its login
   config.py      settings from the environment and `.env`
   weekly.py      which week or season it is, and one week's lineup, waiver, value, trade,
                  alert, matchup, playoff and exposure work, shared by the CLI and the

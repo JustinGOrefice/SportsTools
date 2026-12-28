@@ -26,6 +26,8 @@ describe("the backtest page", () => {
     expect(screen.getByText(/^A run reads no league/).textContent).not.toContain("`");
     expect(screen.getByText(/from the app\./)).toBeTruthy();
     expect(document.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-17T12:00:00Z");
+    // In Eastern time, wherever the browser is.
+    expect(document.querySelector("time")?.textContent).toMatch(/^Dec 17, 2026, 7:00\sAM EST$/);
     expect(screen.getByText("Seasons 2024 to 2025, 20 made-up leagues of 12 teams.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Start/sit calls: 4,321 graded" })).toBeTruthy();
     expect(screen.getByRole("img", { name: /^Calibration chart/ })).toBeTruthy();

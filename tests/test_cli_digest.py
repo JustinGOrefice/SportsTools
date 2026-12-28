@@ -14,6 +14,7 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset
 from sportstools.projections.sources import BASELINE
+from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import command, notify
 from sportstools.push.command import Leagues
 from sportstools.push.digest import NOTHING
@@ -24,6 +25,7 @@ from tests.fakes import (
     LEAGUE_ID,
     USER_ID,
     FakeSleeper,
+    kicking_off,
     league_json,
     set_week,
     standard_sleeper,
@@ -136,6 +138,32 @@ def test_send_sends_it_once_now_to_each_device(
     }
     # Sent by hand, it is not kept as sent, so the watch still sends its own.
     assert store(settings).sent_at("digest-2026-15") is None
+
+
+def test_send_holds_it_the_true_time_to_a_kickoff_after_the_clocks_go_back(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Noon on Saturday 31 October 2026 in Pennsylvania, on a clock in UTC as on a server, and
+    # Monday night's kickoff in Eastern time, as a schedule just downloaded gives it.
+    saturday = datetime(2026, 10, 31, 16, tzinfo=UTC)
+    monday = datetime(2026, 11, 2, 20, 15, tzinfo=PENNSYLVANIA)
+    monkeypatch.setattr(cli, "current_time", lambda: saturday)
+    store(settings).save_device(PHONE, saturday)
+
+    code = main(
+        ["digest", "--send"],
+        settings=settings,
+        client=sleeper.client(),
+        dataset=kicking_off(later_weeks(), 15, monday),
+    )
+
+    assert code == 0
+    (request,) = push_service.requests
+    # 57 hours and 15 minutes, with the hour that comes twice on Sunday.
+    assert request.headers["TTL"] == "206100"
 
 
 def test_send_says_when_nothing_was_sent(

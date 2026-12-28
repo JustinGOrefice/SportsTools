@@ -1326,7 +1326,7 @@ def test_a_failed_download_falls_back_to_an_older_schedule(
     assert len(nflverse.calls) == 2
     assert (
         "Could not download nflverse's schedule again (Failed to download); "
-        "using the copy from 1970-01-01T00:00+00:00"
+        "using the copy from 1969-12-31 19:00 EST"
     ) in caplog.text
 
 

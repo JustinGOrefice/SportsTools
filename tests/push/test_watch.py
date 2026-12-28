@@ -3,7 +3,7 @@ Sleeper, nflverse and the devices, and, where a test needs one, a store in the t
 folder. Every league, team and player here is made up."""
 
 from collections.abc import Callable, Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -13,6 +13,7 @@ from sportstools.api.notifications import TEST, TEST_LIFE
 from sportstools.lineup.alerts import AlertReport, GameWeek, Problem, TeamAlerts, find_alerts
 from sportstools.projections.models import Game, Schedule
 from sportstools.projections.nflverse import NflverseError
+from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push.at_once import send_at_once
 from sportstools.push.notify import NO_DEVICES, Notification, Notifier, Sent
 from sportstools.push.watch import (
@@ -31,7 +32,9 @@ from sportstools.push.watch import (
     owed_tag,
     read_kept,
     read_waits,
+    ready_after,
     round_tag,
+    wait_end,
     wait_prefix,
     wait_tag,
     week_tag,
@@ -5320,3 +5323,55 @@ def test_a_device_is_kept_by_a_short_digest_of_its_endpoint() -> None:
 def test_a_notification_lasts_until_its_kickoff() -> None:
     assert expires(SUNDAY, SUNDAY - LEAD) == LEAD
     assert expires(SUNDAY, SUNDAY + LEAD) == timedelta(0)
+
+
+@pytest.mark.parametrize(
+    ("now", "kickoff", "left"),
+    [
+        # Saturday noon to Monday 8:15 PM, over the 25 hours of 1 November 2026.
+        (
+            datetime(2026, 10, 31, 12, tzinfo=PENNSYLVANIA),
+            datetime(2026, 11, 2, 20, 15, tzinfo=PENNSYLVANIA),
+            timedelta(hours=57, minutes=15),
+        ),
+        # The same over the 23 hours of 14 March 2027.
+        (
+            datetime(2027, 3, 13, 12, tzinfo=PENNSYLVANIA),
+            datetime(2027, 3, 15, 20, 15, tzinfo=PENNSYLVANIA),
+            timedelta(hours=55, minutes=15),
+        ),
+    ],
+)
+def test_a_notification_lasts_the_true_time_to_a_kickoff_after_a_clock_change(
+    now: datetime, kickoff: datetime, left: timedelta
+) -> None:
+    # Both in the one zone, as a watch's clock and a schedule just downloaded give them, where
+    # Python takes one from the other by the clock's hands.
+    held = expires(kickoff, now)
+
+    assert held == left
+
+
+@pytest.mark.parametrize(
+    ("now", "ends"),
+    [
+        # Thursday 5:15 PM to Sunday 4:15 PM, once the clocks have gone back.
+        (
+            datetime(2026, 10, 29, 17, 15, tzinfo=PENNSYLVANIA),
+            datetime(2026, 11, 1, 21, 15, tzinfo=UTC),
+        ),
+        # The same to 6:15 PM, once they have gone forward.
+        (
+            datetime(2027, 3, 11, 17, 15, tzinfo=PENNSYLVANIA),
+            datetime(2027, 3, 14, 22, 15, tzinfo=UTC),
+        ),
+    ],
+)
+def test_a_wait_over_a_clock_change_ends_when_the_push_service_asked(
+    now: datetime, ends: datetime
+) -> None:
+    until = wait_end(now, timedelta(0), timedelta(days=3))
+    ready = ready_after(now, timedelta(0), timedelta(days=3))
+
+    assert until == ends
+    assert ready == ends

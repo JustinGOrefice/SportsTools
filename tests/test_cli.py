@@ -444,8 +444,8 @@ SUNDAY_NIGHT = datetime(2026, 12, 20, 23, tzinfo=UTC)
 # The player list in these tests was fetched two hours before Friday noon.
 FETCHED = FRIDAY - timedelta(hours=2)
 CURRENT_STATUSES = (
-    "Injury statuses are current: Sleeper's player list was fetched Fri Dec 18, 10:00 AM "
-    "UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.\n"
+    "Injury statuses are current: Sleeper's player list was fetched Fri Dec 18, 5:00 AM "
+    "EST, 2 h 0 min ago. Sleeper asks for it at most once a day.\n"
     "\n"
 )
 
@@ -845,7 +845,7 @@ def test_start_sit_writes_the_html_report(
     assert capsys.readouterr().out.endswith(f"{START_SIT_FOOTER}\nWrote the report to {target}\n")
     page = target.read_text(encoding="utf-8")
     assert "<title>Start/sit and waiver report: week 15 of 2026</title>" in page
-    assert "Generated 2026-12-18 12:00 UTC." in page
+    assert "Generated 2026-12-18 07:00 EST." in page
     assert "<h2>Synthetic League</h2>" in page
     assert "<h2>Commissioner Only</h2>" in page
     assert "Start Tad Ender (TE, DET) at FLEX, which is empty now (+10.0)" in page
@@ -1432,10 +1432,3 @@ def test_start_sit_only_asks_for_trending_players_when_it_writes_the_page(
     assert code == 0
     assert "Waiver targets" not in capsys.readouterr().out
     assert not any("trending" in request for request in sleeper.requests)
-
-
-def test_the_current_time_carries_a_time_zone() -> None:
-    now = cli.current_time()
-
-    assert now.tzinfo is not None
-    assert abs((datetime.now(UTC) - now).total_seconds()) < 60

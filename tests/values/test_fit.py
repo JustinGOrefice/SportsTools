@@ -166,3 +166,17 @@ def test_the_age_curves_command_refuses_a_season_still_being_played(
     assert capsys.readouterr().err == (
         "error: --last must be 2025 or earlier: the 2026 regular season is not over.\n"
     )
+
+
+def test_the_age_curves_command_goes_by_the_day_in_eastern_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # 9 PM Eastern on 31 January, which is February on a clock in UTC.
+    FakeNflverse(monkeypatch)
+    monkeypatch.setattr(cli, "current_time", lambda: datetime(2026, 2, 1, 2, tzinfo=UTC))
+
+    code = main(["age-curves", "--last", "2025"], settings=settings(tmp_path))
+
+    err = capsys.readouterr().err
+    assert code == 2
+    assert "--last must be 2024 or earlier" in err
