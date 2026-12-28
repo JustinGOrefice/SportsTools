@@ -5741,12 +5741,15 @@ closed, as the three sections after this one record.
 #### A fresher injury report for the alerts
 
 The sources were checked on 2026-12-18 for an injury report fresher than Sleeper's daily
-player list. None that is free and documented updates more often than once a day:
+player list. None that is free and documented was found to have a newer one out before the
+alerts' check for the 1 PM games, at noon on a Sunday:
 
 - Sleeper asks for its player list, which carries the injury statuses, to be fetched at
   most once a day.
-- nflverse's injury reports are rebuilt about once a day. On 2026-12-17 the file was last
-  rebuilt at 17:01 UTC, and it already held that week's practice reports.
+- nflverse's injury reports are rebuilt at 2 AM Eastern, and in season since 2026-12-11 again at
+  noon, so the newer one comes as the alerts check. (The check of 2026-12-18 recorded "about once
+  a day", corrected on 2026-12-27.) On 2026-12-17 the file was last rebuilt at 17:01 UTC, and it
+  already held that week's practice reports.
 - SportsDataIO prices its licences on request. Its free trial's data is scrambled on
   purpose, so it cannot be used for real, and its free personal tier has only last
   season's data.
@@ -5763,7 +5766,7 @@ Left out of the injuries:
 - The day a player on injured reserve will be back, which no documented source gives.
   Only the first week he may play and the chance that he does are counted.
 - An injury report fresher than Sleeper's daily player list, for the alerts. No free
-  documented source updates more often, as above.
+  documented source was found to have one in time, as above.
 - Who takes over in practice. The share goes by the chances each teammate already
   expects, so a backup who has not played yet gets none of it.
 
@@ -6921,7 +6924,7 @@ rough order of value for the effort:
    ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). An injury report
    fresher than Sleeper's daily list was looked for on 2026-12-18
    ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)): no free documented
-   source updates more often, so the alerts keep the daily list.
+   source was found to have one in time, so the alerts keep the daily list.
 
    The web app gained an Alerts page the same day, and a count of each league's alerts on
    its leagues page, which Phase 4 records.
@@ -7564,34 +7567,39 @@ Two rules follow from it:
 #### Read again on 2026-12-27
 
 Sleeper updated its terms on 2026-12-22. The owner read them again, and asked for the
-alternatives to its API to be researched. The quotes below came through a page-reading tool,
-so check them in a browser before anything rests on them.
+alternatives to its API to be researched. The quotes from the terms were checked against the
+page's own text, and the earlier versions were read from the Internet Archive's copies.
 
 What the terms say now:
 
 - Section 12.3: "No third-party is authorized to access, use, scrape, crawl, query, or retrieve
   any data or content from the Services", "except pursuant to a separate written agreement
-  executed by Sleeper, or other approval given by Sleeper, expressly authorizing that access".
-  The approval "must be obtained independently and directly from Sleeper".
-- Section 12.1 binds the user too: no automated reading "without the express written consent of
-  Sleeper", and none by hand "at a scale, frequency, or systematic pattern inconsistent with
-  ordinary individual human use". It counts a "tool not developed or expressly authorized by
-  Sleeper" as a third party. Another item bars copying "information about or regarding other
-  people that use our Services" and names no exception.
+  executed by Sleeper, or other approval given by Sleeper, expressly authorizing that access". A
+  user's own permission is not enough, since Sleeper's "must be obtained independently and
+  directly from Sleeper".
+- Section 12.1 binds the user too. "Without the express written consent of Sleeper" there is to be
+  no automated reading, and none by hand "at a scale, frequency, or systematic pattern
+  inconsistent with ordinary individual human use". It counts a "tool not developed or expressly
+  authorized by Sleeper" as a third party. Another item bars copying the Services and what is
+  posted there, "information about or regarding other people that use our Services" included, and
+  names no exception.
 - Section 12.2 lets Sleeper suspend or end an account that gave a third party access.
 - The terms still do not mention the API, and its documentation does not mention the terms.
 
 Whether the documentation is the approval that section 12.3 asks for:
 
-- **For it.** The third-party clause is not new. Other projects' public notes describe it as
-  section 11.3 of the terms of 2026-07-14 and 2026-10-06. The reading of 2026-12-10 did not
-  record it. Sleeper has changed its API documentation twice since July: on 2026-08-11 to say
-  that the API is "free to use for non-commercial purposes", and on 2026-10-21 to give an address
-  for commercial use. So it repeated the offer while the clause was in force.
-- **Against it.** The approval has to be express and come directly from Sleeper, and section 21.1
-  says that the terms replace all earlier "representations" and "arrangements of any nature".
-- One project asked Sleeper this in July and August 2026, and its notes show no answer. No report
-  was found of a tool that was blocked, refused or approved.
+- **For it.** The clause is not new. It came with the terms of 2026-07-14, as section 11.3, when a
+  signed agreement was the only exception. Those of 2026-07-24 added "or other approval given by
+  Sleeper", and the clause has read the same since. The reading of 2026-12-10 went by the terms of
+  2026-11-17, which had it too, and did not record it. Sleeper has reworded the introduction to its
+  API documentation twice since July: on 2026-08-11 to limit "free to use" to "non-commercial
+  purposes", and on 2026-10-21 to give an address for commercial use. So it kept the offer for
+  non-commercial use while the clause was in force.
+- **Against it.** The approval has to authorize the access expressly, and the documentation does
+  not mention the terms or the clause. Section 21.1 says that the terms replace all earlier
+  "representations" and "arrangements of any nature" on the same subject.
+- One project asked Sleeper this on 2026-07-21 and again on 2026-08-11. Its notes end that day,
+  with no answer by then. No report was found of a tool that was blocked, refused or approved.
 
 So the owner's reading of 2026-12-10 can be argued for and is not confirmed. The owner has a draft
 of an email that asks Sleeper, and chose on 2026-12-27 to go on reading the documented API
@@ -7602,14 +7610,14 @@ What could take the API's place:
 | Alternative | What it keeps | What it lacks or costs |
 |-------------|---------------|------------------------|
 | League data entered by hand | Lineups and start/sit from the owner's own team. The opponent's starters give the matchup odds, and the names already taken give basic waiver help | 10 to 30 minutes a week, an estimate. Trades, playoff odds and a guillotine league's survival need every team's roster. The terms limit copying by hand too, so the email asks about it |
-| [MyFantasyLeague](https://api.myfantasyleague.com/2026/api_info), from 2027 | The only host found with a documented API and all three of the owner's formats, guillotine among them | About $265 a year for three leagues at 2026 prices, every league-mate moving, and rosters and picks entered by hand. Its API page allows "almost any" use and its general terms bar data gathering, so it has to be asked first. No field was found for each team's remaining waiver budget |
+| [MyFantasyLeague](https://api.myfantasyleague.com/2026/api_info), from 2027 | The only host found with a documented API and all three of the owner's formats, guillotine among them | About $265 a year for three leagues at 2026 prices, every league-mate moving, and rosters and picks entered by hand. Its API page allows use in "almost any way" but forbids "Harvesting league and/or user data", and its general terms bar data gathering, so it has to be asked first |
 | [Fleaflicker](https://www.fleaflicker.com/api-docs/index.html), from 2027 | The redraft and dynasty leagues, free, with a documented API | No guillotine league was found. Neither its documentation nor its terms say what use of the API is allowed |
-| nflverse, for the player list and the calendar only | Names, positions, teams, injury reports, reserve lists, depth charts and the week, under CC BY 4.0. It has been built twice a day in season since 2026-12-11, at 2 AM and noon Eastern | Nothing about a league, no trending adds, and no promise that a game's inactives are in it before kickoff. Some of its fields come from Sleeper |
+| nflverse, for the player list and the calendar only | Names, positions, teams, injury reports, reserve lists, depth charts and the week, under CC BY 4.0. It has been built twice a day in season since 2026-12-11, at 2 AM and noon Eastern | Nothing about a league, no trending adds, and no promise that a game's inactives are in it before kickoff. Some of its fields come from Sleeper, and its depth charts from ESPN |
 
-- Not usable: ESPN and CBS, where no official API was found, and Disney's terms bar automated
-  access to ESPN. Yahoo's terms bar use in connection with gambling. No transactions were
-  found in what is documented of Fantrax's API, and its terms could not be read. No service was
-  found that has Sleeper's approval and gives a user their own league back.
+- Not usable: ESPN and CBS, where searches found no official API, and Disney's terms bar automated
+  access to ESPN. Yahoo's terms bar use in connection with gambling. Fantrax's own pages on its
+  API and its terms could not be read. No service was found that has Sleeper's approval and gives
+  a user their own league back.
 - If Sleeper refuses, the order is Claude's suggestion: stop the watches, take the player list
   and the calendar from nflverse, read a league file that the owner keeps by hand, and move the
   leagues only if their members want to. None of it is built, and it gets an issue of its own
@@ -8158,13 +8166,19 @@ When to move a service off its free tier:
 
 - [Sleeper API documentation](https://docs.sleeper.com/)
 - [Sleeper General Terms of Use](https://support.sleeper.com/en/articles/5486620-general-terms-of-use)
+- The Internet Archive's copies of Sleeper's terms of
+  [2026-07-14](https://web.archive.org/web/20260724043901/https://support.sleeper.com/en/articles/5486620-general-terms-of-use),
+  [2026-07-24](https://web.archive.org/web/20260817224635/https://support.sleeper.com/en/articles/5486620-general-terms-of-use) and
+  [2026-11-17](https://web.archive.org/web/20261122005519/https://support.sleeper.com/en/articles/5486620-general-terms-of-use)
 - The changes to Sleeper's API documentation of
   [2026-08-11](https://github.com/blitzstudios/slate/commit/4168cf4) and
-  [2026-10-21](https://github.com/blitzstudios/slate/commit/bbd724c), and two projects' notes on
-  its earlier terms: [July](https://github.com/Prometheus-Frameworks/TIBER-Ops/issues/37) and
-  [October 2026](https://github.com/Lolindhir/fantasy-app/issues/190)
-- MyFantasyLeague's [API page](https://api.myfantasyleague.com/2026/api_info) and
-  [terms](https://home.myfantasyleague.com/terms.html), Fleaflicker's
+  [2026-10-21](https://github.com/blitzstudios/slate/commit/bbd724c), and
+  [one project's notes](https://github.com/Prometheus-Frameworks/TIBER-Ops/issues/37) on asking
+  Sleeper
+- MyFantasyLeague's [API page](https://api.myfantasyleague.com/2026/api_info),
+  [terms](https://home.myfantasyleague.com/terms.html) and
+  [prices](https://home.myfantasyleague.com/), nflverse's
+  [build times](https://status.nflverse.com/), Fleaflicker's
   [API documentation](https://www.fleaflicker.com/api-docs/index.html) and
   [terms](https://www.fleaflicker.com/terms),
   [Disney's terms](https://disneytermsofuse.com/english/) for ESPN, and
