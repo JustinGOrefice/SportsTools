@@ -21,6 +21,9 @@ season is his points a team game over that replacement rate, for every game, or 
 table by rank also has what he added in the games he played alone, which is how the values
 count him: a team starts someone else in the games he misses.
 
+Kickers are valued without the spread the tool counts for them, which goes by how far their
+projections moved and not by these scores: `kicker_spread.py` checks theirs.
+
 --without-spread values the players on their carried rates alone, as the values did until the
 spread around them was counted. The spread makes every edge larger, so set the two side by side
 at margins that leave about as many pairs, not at the same margin.

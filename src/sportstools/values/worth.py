@@ -45,10 +45,10 @@ may do, and not what his carried rate alone would: a team starts him in the seas
 out better than a replacement player and leaves him out in the others, so a player carried to
 less than the replacement player still counts for the chance that he beats him. The spread
 around the carried rate is fitted on past seasons (`ages.py`), as a share of the replacement
-player's rate. Kickers have none, and count what their carried rate adds, or nothing. Later
-seasons are not discounted. The replacement
-player's rate is found as above, from every player's points a game. His projected seasons
-are the sum of those chances: the seasons he is expected to play after this one, up to the
+player's rate: how far players' scores ended from it, or for kickers how far their projections
+moved, since most of a kicker's good season is luck. Later seasons are not discounted. The
+replacement player's rate is found as above, from every player's points a game. His projected
+seasons are the sum of those chances: the seasons he is expected to play after this one, up to the
 oldest age at which a player at his position has had a season that counts. A cap on the
 seasons counted, where one is set, limits the value and not the projected seasons.
 

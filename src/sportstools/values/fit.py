@@ -89,6 +89,7 @@ def render_fit(found: Fit, first: int, last: int) -> str:
         "",
         "Spread: how far players near the starters were from the points a game carried to each",
         "season ahead, over a replacement player's. The last one goes for every later season.",
+        "Kickers' goes by how far their projections moved: scripts/kicker_spread.py fits it.",
         "",
         "Position  " + "  ".join(f"{ahead:>5}" for ahead in range(1, SPREAD_SEASONS + 1)),
         *(
