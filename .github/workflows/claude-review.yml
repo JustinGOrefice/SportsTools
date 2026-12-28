@@ -54,7 +54,7 @@ jobs:
             Review this pull request. The PR branch is checked out in the
             working directory; read the diff with `gh pr diff` and open the
             surrounding code where you need context. Follow the conventions in
-            AGENTS.md and README.md.
+            AGENTS.md, README.md and wiki/.
 
             Look for, in order of importance:
             - Bugs: wrong behaviour, unhandled errors, edge cases, races
