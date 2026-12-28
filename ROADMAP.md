@@ -12,12 +12,9 @@ The short answer to what to work on, checked against the open issues on 2026-12-
 issues" below has the detail. A pull request that finishes, adds or unblocks an item here
 changes this list too.
 
-**Ready to build.** Nothing waits on a decision. The order is Claude's suggestion.
+**Ready to build.** Nothing waits on a decision.
 
-1. **Why the chance to win a matchup runs a little high**
-   ([#336](https://github.com/JustinGOrefice/SportsTools/issues/336)). Research: the links between
-   players in one game are ruled out. Changing a fitted setting is the owner's decision.
-2. **A spread for later-season values** that keeps the stash and drop calls as good as now
+1. **A spread for later-season values** that keeps the stash and drop calls as good as now
    ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)). Research: the one tried on
    2026-12-17 made them worse.
 
@@ -25,6 +22,7 @@ changes this list too.
 
 | Item | What is needed |
 |------|----------------|
+| The chance to win a matchup, which runs a little high ([#336](https://github.com/JustinGOrefice/SportsTools/issues/336)) | The reasons were found on 2026-12-27 ("Other features", item 2). Whether to try putting them right when the usage model is fitted again after week 18, which Claude suggests, to widen only a lineup's spread now, or to leave it |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
 | What a bonus bet is worth ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)) | How narrow the margin has to be before the owner's own results replace the 70%. The rest was settled on 2026-12-26: one standard error, on settled bets only |
 | SGP+ and SGPx ([#223](https://github.com/JustinGOrefice/SportsTools/issues/223)) | Each book's rules, which the owner may have to read in a browser, since the books' pages refused an automated reader |
@@ -6868,7 +6866,7 @@ performance review's issue, #33, is closed.
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
 | [#223](https://github.com/JustinGOrefice/SportsTools/issues/223) | Nothing yet. The owner split SGP+ and SGPx from #188 on 2026-12-22 | First, each book's rules for SGP+ and SGPx, how many games and legs one holds, how a promotion's leg count reads them and how a void or pushed leg settles, and whether each promotion that names them counts one as a parlay. Then a way for a promotion to take them, beside `parlay_type`'s `any`, `same_game` and `across_games`; each game's same-game parlay priced as now, from its sport's links, multiplied across games, which are unlinked; a rule for which to list, with a cap on the games; the report, the price check, and a logged bet that keeps its legs by game | Nothing waits on a decision of the owner's: NBA games have their links since #236, for the moneyline, the spread and the total. But the books' Pennsylvania terms and house rules refused an automated reader on 2026-12-10, when the owner read them in a browser ("Sportsbook terms"), so reading their SGP+ and SGPx rules may need the owner too |
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
-| [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | Nothing yet. Filed on 2026-12-26 from what the check of #76 found (#323). The links between two players in one game are ruled out as the cause (#330) | What makes the chance to win run a little high: favourites were given 62.3% and won 61.5% | Changing a fitted setting is the owner's decision once the figures are in |
+| [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide ("Other features", item 2) | Putting it right, as the owner decides | Whether to try both when the usage model is fitted again after week 18, which Claude suggests, to widen only a lineup's spread now, or to leave it |
 
 ## Other features worth building
 
@@ -6971,8 +6969,70 @@ rough order of value for the effort:
    spread of each game's gap came out 0.1% narrower on average. A quarterback and his receivers
    are on the two teams of one matchup in only a few games, and on opposite teams their
    links cancel. So the links are not why the chance runs a little high, and no setting was
-   changed. What does is still to be found
-   ([#336](https://github.com/JustinGOrefice/SportsTools/issues/336)).
+   changed.
+
+   What does was found on 2026-12-27
+   ([#336](https://github.com/JustinGOrefice/SportsTools/issues/336)), with
+   `scripts/matchup_lean.py` on the same 241 weeks and made-up leagues, half-point scoring and
+   the usage model. Every margin counts each week as one unit:
+
+   - **Receivers projected high run too high.** Between two starting receivers a projected
+     difference of 1 point was worth 0.85 ± 0.07 points, 0.85 in 2013 to 2019 and 0.86 in 2020
+     to 2026. Running backs (1.01 ± 0.06) and quarterbacks (1.06 ± 0.12) were in line, and tight
+     ends came out at 0.90 ± 0.10. Only the third of the receivers' starts projected highest
+     fell short, by 0.62 ± 0.30 points. It goes with the last game: with the projection held
+     level, a receiver finished 0.07 ± 0.02 points lower for each point his last game was above
+     his average, in both halves of the seasons, and running backs and quarterbacks did not. So
+     the usage model seems to lean on a receiver's last game too hard. `usage_decay` is one
+     setting for every position, and a value of the receivers' own has not been tried.
+   - **Starters miss further than their spreads say**, by 3% ± 1%. A spread covers a five-point
+     step of the projection, and players in the upper half of a step miss 1.07 times as far as it
+     says, those in the lower half 0.99 times. Starters sit high in the 5 to 10 step.
+     `MODEL_SPREAD_SCALE`, 0.99, is about a third of it. With spreads read off a line between the
+     steps' averages, and no setting, starters missed 1.01 ± 0.01 times as far.
+   - **Why the start/sit calls look right all the same.** One player's score has a peak and a
+     long upper tail, so a call between two comes out right more often than a normal curve says:
+     with every projection and spread made right, the calls fit best at 0.95 times their
+     spreads. A sum of eight has hardly any of that, and lineups fit best at 1.00. In the calls
+     it hides the two faults above, and in the chance to win nothing does. So a setting fitted on
+     calls is a little narrow for lineups.
+
+   Each change was fitted on one half of the seasons and tried on the other. The margins on how
+   far it moves the chance leave out how far the fit itself could be off:
+
+   | Change | The chance to win, won less given | The start/sit calls, right less stated |
+   |---|---|---|
+   | As it is | -0.8 ± 0.7 | 0.0 ± 0.4 |
+   | Spreads read between the steps | -0.6 ± 0.7 | +0.3 ± 0.4 |
+   | Receivers' differences narrowed | -0.3 ± 0.7 | +0.6 ± 0.4 |
+   | Both | -0.1 ± 0.7 | +0.8 ± 0.4 |
+   | Every lineup's spread widened, by 1.08 and 1.05 | -0.2 ± 0.7 | not used there |
+
+   None of them is clearly a better forecast of who wins. The log loss came out lower with each,
+   by 0.0004 ± 0.0004 for the receivers, but a margin that counts how far the fit could be off as
+   well holds 0. In scratch code, lineups set with the receivers narrowed scored 0.01 ± 0.02
+   points more, which is nothing. Seed 2 gave the same
+   reasons from a smaller lean (-0.4 ± 0.7), and no points a reception the same as half a point
+   (-0.8 ± 0.7). With a full point, whose setting is 1.03, the chance is in line as it is (-0.3 ±
+   0.7), though the receivers' slope is the same (0.87 ± 0.07).
+
+   Checked in scratch code that is not kept, and ruled out: chance (with 120 leagues a week and
+   every pairing, -0.8 ± 0.4), scores that rise and fall together across a week's games, ties,
+   empty slots, the flex slot, the closing betting lines, and players who took the field without
+   a statistic. The runs of 2026-12-26 above used nflverse's ids in place of Sleeper's, which is
+   why their seed 2 came out at -0.6: with those ids this replay gives it too.
+
+   Claude suggests trying both when the usage model is fitted again after week 18 (Phase 7,
+   "Fitting the usage model's settings again"): a `usage_decay` of the receivers' own, and
+   spreads that run between the steps, each kept only if it does better on the seasons it was not
+   fitted on. The spread settings are fitted again then anyway. No setting was changed: that is
+   the owner's decision.
+
+   Three things found on the way, none of them a reason for the lean by more than about 0.1
+   points. Kickers are projected too far apart: 1 point between two was worth 0.39 ± 0.17, and
+   the third projected highest fell 1.74 ± 0.32 short. In scratch code, starters with fewer than
+   four past games fell about 1.5 points short, and the backtest does not cut a questionable
+   player's projection as the weekly commands do.
 
    The game against the median and best-ball leagues followed on 2026-12-24
    ([#251](https://github.com/JustinGOrefice/SportsTools/issues/251), under #76). None of

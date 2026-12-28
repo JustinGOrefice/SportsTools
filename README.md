@@ -3730,11 +3730,20 @@ Projections against results, for players projected for 5 points or more
   +0.23 ± 0.04 with the other quarterback (2,263), but with those links the check still
   came out at -0.8 ± 0.7 and 1.07: a quarterback and his receivers are on the two teams
   of one matchup in only a few games. So the links are not why the chance runs a little
-  high, and no setting was changed (ROADMAP.md, Other features, item 2).
+  high. `scripts/matchup_lean.py` takes the check apart, and on 2026-12-27 it found two
+  reasons over the same weeks. Receivers projected high run too high: a projected difference
+  of 1 point between two starting receivers was worth 0.85 ± 0.07, where running backs and
+  quarterbacks were in line. And the players who start miss about 3% further than their
+  spreads say, because one spread covers five points of projection and starters sit high in
+  the 5 to 10 step. With both put right the check comes out at -0.1 ± 0.7. With a full point
+  for each reception, which has a spread setting of its own, the chance was in line as it is
+  (-0.3 ± 0.7). No setting was changed (ROADMAP.md, Other features, item 2).
 
   ```bash
   uv run python scripts/position_links.py                  # 2013 to the last season, 20 leagues a week
   uv run python scripts/position_links.py --seed 2 --least 1000
+  uv run python scripts/matchup_lean.py                    # the same weeks, about 2 minutes
+  uv run python scripts/matchup_lean.py --seed 2 --ppr 1
   ```
 - **Scores.** The Brier score and the log loss put one number on all the calls, to compare
   one projection model with another. The best-fitting spread is the one multiplier on
