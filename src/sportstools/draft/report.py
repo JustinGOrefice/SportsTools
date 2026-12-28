@@ -112,8 +112,8 @@ FORECAST_NOTE = (
     "game over the last three seasons, the latest counting most, with his share of the games, "
     "his age past 27, whether his team is new, and at QB, RB and TE his place on Sleeper's "
     "depth chart. A rookie goes by the pick he was taken with in the NFL draft, and the same "
-    "chart. Kickers, defences and individual defenders go by the projections, with each kicker "
-    "held near the average one."
+    "chart. Kickers, defences and individual defenders go by the projections, which hold each "
+    "kicker near the average one."
 )
 
 # What the check in `scripts/draft_forecast.py` found, on 2014 to 2025.

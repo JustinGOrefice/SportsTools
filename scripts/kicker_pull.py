@@ -2,19 +2,22 @@
 """Fit how hard a kicker's projection is pulled towards the average kicker's (#349).
 
 Both projection sources take kickers from the baseline
-(`src/sportstools/projections/baseline.py`), which pulls every position towards its average
-by the weight of one game and moves the result by up to 10% for the points the betting lines
-expect of the team. Kickers differ from each other less than their recent games do, so the
-gaps between their projections come out too wide. This fits two settings of the kickers' own
-on the seasons from --fit-first to --fit-last and tries them on those after, to --last:
+(`src/sportstools/projections/baseline.py`). Until 2026-12-27 it pulled them towards their
+average by the weight of one game, as it does the players on offence, and it moves their kicks
+made by up to 10% for the points the betting lines expect of the team. Kickers differ from each
+other less than their recent games do, so the gaps between their projections came out too wide.
+This fits two settings of the kickers' own on the seasons from --fit-first to --fit-last and
+tries them on those after, to --last:
 
 - the pull alone, in games of the average kicker, with the 10% as it is;
-- the pull and the most the expected points may move the projection, together.
+- the pull and the most the expected points may move the kicks made, together.
 
-Each is fitted by the typical miss (the root of the average squared miss) over every kicker
-with a projection who played, each week projected from only what was known before it, as
-`sportstools backtest` replays it. On the seasons it was not fitted on, each is set against
-today's settings:
+Each week is projected from only what was known before it, as `sportstools backtest` replays
+it. The kickers counted are those who played and had tried a kick in the games the projection
+rests on. nflverse also lists men as kickers who never try one, and score nothing: --everyone
+counts them too. Each setting is fitted by the typical miss (the root of the average squared
+miss), and set against what kickers had before, a pull of 1 and 10%, on the seasons it was
+fitted on and on those it was not. The second are the test:
 
 - the average squared miss with the change less without it. It does better when that is below
   zero by more than its margin, the owner's test for a setting. The two together are set
@@ -23,12 +26,14 @@ today's settings:
 - what the kickers ranked highest and lowest each week were projected and scored;
 - how far the kickers missed for the spread stated, where 1 is a spread of the right size, and
   whether a call between two of them, every two of a week, was right as often as it said. The
-  spreads are the usage model's, measured again from each setting's own past misses.
+  spreads are the usage model's in a league that pays half a point a catch or less, measured
+  again from each setting's own past misses.
 
 Every margin is 95% and counts each week as one unit. It changes no setting: that is the
-owner's decision.
+owner's decision. The owner chose the pull of 12 it found on 2026-12-27.
 
     uv run python scripts/kicker_pull.py
+    uv run python scripts/kicker_pull.py --everyone
     uv run python scripts/kicker_pull.py --fit-first 2020 --fit-last 2023
 
 It takes about 40 seconds. It reads nflverse's public statistics (CC BY 4.0) into the tool's
@@ -57,20 +62,21 @@ from sportstools.config import load_settings
 from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.projections.baseline import Baseline, BaselineConfig
 from sportstools.projections.model import FITTED_SEASONS
-from sportstools.projections.models import Dataset
+from sportstools.projections.models import KICKER, Dataset, GameLog
 from sportstools.projections.nflverse import ATTRIBUTION, load_dataset
 from sportstools.projections.spread import MODEL_FULL_POINT_SPREAD_SCALE, MODEL_SPREAD_SCALE
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.models import ScoringSettings
 
-KICKER = "K"
 FIT_FIRST, FIT_LAST = FITTED_SEASONS
 WORKERS = 8
-# No points for a reception, which a kicker does not make.
+# No points for a reception, which a kicker hardly ever makes.
 PPR = 0.0
+# A kick tried, made or not, by Sleeper's stat names.
+KICKS_TRIED = ("fga", "xpa")
 
 # The pulls tried, in games of the average kicker, and the most the points expected of the
-# team may move a projection, either way. Each list holds today's setting.
+# team may move the kicks made, either way. Each list holds the settings in use and before.
 PULLS = (0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 12.0, 16.0, 20.0, 30.0, 50.0)
 LIMITS = (0.0, 0.025, 0.05, 0.075, 0.1, 0.15, 0.2)
 
@@ -86,20 +92,24 @@ class Setting:
     """The kickers' own settings in the baseline."""
 
     # The weight of the average kicker, in games.
-    pull: float = BaselineConfig().prior_games
-    # The most the points expected of the team move a projection, either way.
-    limit: float = round(BaselineConfig().matchup_high - 1.0, 6)
+    pull: float
+    # The most the points expected of the team move the kicks made, either way.
+    limit: float
 
     def config(self) -> BaselineConfig:
         return BaselineConfig(
-            prior_games=self.pull, matchup_low=1.0 - self.limit, matchup_high=1.0 + self.limit
+            kicker_prior_games=self.pull,
+            matchup_low=1.0 - self.limit,
+            matchup_high=1.0 + self.limit,
         )
 
     def __str__(self) -> str:
         return f"a pull of {self.pull:g}, the team's points {self.limit:.1%} at most"
 
 
-TODAY = Setting()
+# What kickers had until 2026-12-27, which each change is set against, and what they have now.
+BEFORE = Setting(1.0, 0.1)
+IN_USE = Setting(BaselineConfig().kicker_prior_games, round(BaselineConfig().matchup_high - 1.0, 6))
 
 
 class KickerSource(Baseline):
@@ -121,10 +131,18 @@ def only_kickers(dataset: Dataset) -> Dataset:
     )
 
 
+def had_kicked(logs: Sequence[GameLog], season: int, week: int) -> bool:
+    """Whether a kicker had tried a kick in the games his projection for a week rests on. `logs`
+    are his games of that season and the one before, oldest first."""
+    past = [log for log in logs if log.when < (season, week)][-BaselineConfig().max_games :]
+    return any(log.stats.get(name, 0.0) > 0.0 for log in past for name in KICKS_TRIED)
+
+
 def replayed(
-    dataset: Dataset, season: int, scoring: ScoringSettings, setting: Setting
+    dataset: Dataset, season: int, scoring: ScoringSettings, setting: Setting, *, everyone: bool
 ) -> list[GradedPlayer]:
-    """Every kicker projected and played in a season's finished weeks, with `setting`."""
+    """The kickers projected and played in a season's finished weeks, with `setting`: those who
+    `had_kicked`, or with `everyone` all of them."""
     config = setting.config()
     weeks = replay_season(
         dataset,
@@ -133,11 +151,16 @@ def replayed(
         source=lambda window: KickerSource(window, config),
         positions=(KICKER,),
     )
-    return [player for week in weeks for player in week.players]
+    return [
+        player
+        for week in weeks
+        for player in week.players
+        if everyone or had_kicked(dataset.logs[player.player_id], season, week.week)
+    ]
 
 
 def season_misses(
-    window: Dataset, season: int, settings: Sequence[Setting]
+    window: Dataset, season: int, settings: Sequence[Setting], *, everyone: bool = False
 ) -> dict[Setting, list[float]]:
     """How far each kicker `replayed` gives was from his projection, with each of the settings.
     It measures no spread, which the fit has no use for and which takes most of the time."""
@@ -147,7 +170,7 @@ def season_misses(
             player_id: log
             for player_id, logs in window.logs.items()
             for log in logs
-            if log.when == (season, week)
+            if log.when == (season, week) and (everyone or had_kicked(logs, season, week))
         }
         for week in graded_weeks(window, season)
     }
@@ -166,12 +189,15 @@ def season_misses(
 
 
 def season_kickers(
-    window: Dataset, season: int, settings: Sequence[Setting]
+    window: Dataset, season: int, settings: Sequence[Setting], *, everyone: bool = False
 ) -> dict[Setting, list[GradedPlayer]]:
     """One season replayed with each of the settings, from the kickers' games of it and of the
     season before."""
     scoring = standard_scoring(PPR)
-    return {setting: replayed(window, season, scoring, setting) for setting in settings}
+    return {
+        setting: replayed(window, season, scoring, setting, everyone=everyone)
+        for setting in settings
+    }
 
 
 def _when(player: GradedPlayer) -> When:
@@ -191,10 +217,10 @@ def typical_miss(misses: Sequence[float]) -> float:
 
 
 def best(misses: Mapping[Setting, float]) -> Setting:
-    """The setting with the smallest typical miss, or of those that tie the nearest today's."""
+    """The setting with the smallest typical miss, or of those that tie the nearest `BEFORE`."""
     return min(
         misses,
-        key=lambda one: (misses[one], abs(one.pull - TODAY.pull), abs(one.limit - TODAY.limit)),
+        key=lambda one: (misses[one], abs(one.pull - BEFORE.pull), abs(one.limit - BEFORE.limit)),
     )
 
 
@@ -312,7 +338,7 @@ def fit_lines(misses: Mapping[Setting, float]) -> list[str]:
     """The typical miss at each pull and limit, a row for each pull."""
     limits = sorted({setting.limit for setting in misses})
     lines = [
-        "Typical miss at each pull (down) and the most the team's points may move a projection:",
+        "Typical miss at each pull (down) and the most the team's points may move the kicks:",
         f"  {'':>5}" + "".join(f"{limit:>8.1%}" for limit in limits),
     ]
     lines += [
@@ -327,15 +353,22 @@ def _signed(figure: Difference) -> str:
     return f"{figure.value:+.3f}{margin}"
 
 
+def set_line(change: Difference, *, test: bool) -> str:
+    """What a change did, with the verdict only where the seasons are a test of it."""
+    if not test:
+        return f"squared miss {_signed(change)}"
+    verdict = "better" if better(change) else "not better by more than the margin"
+    return f"squared miss {_signed(change)}, {verdict}"
+
+
 def setting_lines(
-    name: str, players: Sequence[GradedPlayer], today: Sequence[GradedPlayer]
+    name: str, players: Sequence[GradedPlayer], before: Sequence[GradedPlayer], *, test: bool
 ) -> list[str]:
-    """What one setting did on some seasons, against today's on the same kickers."""
+    """What one setting did on some seasons, against what kickers had `before`, on the same
+    kickers."""
     lines = [f"  {name}: typical miss {typical_miss([player.miss for player in players]):.3f}"]
-    if players is not today:
-        change = set_against(today, players)
-        verdict = "better" if better(change) else "not better by more than the margin"
-        lines[0] += f", squared miss {_signed(change)}, {verdict}"
+    if players is not before:
+        lines[0] += f", {set_line(set_against(before, players), test=test)}"
     lines.append(f"    a projected gap of 1 point was worth {slope(players)}")
     lines.append(f"    missed {miss_size(players)} times the spread stated")
     told = summarize(calls(players))
@@ -356,13 +389,6 @@ def setting_lines(
     return lines
 
 
-def added_line(alone: Sequence[GradedPlayer], both: Sequence[GradedPlayer]) -> str:
-    """What the second setting adds to the first."""
-    change = set_against(alone, both)
-    verdict = "better" if better(change) else "not better by more than the margin"
-    return f"  The two against the pull alone: squared miss {_signed(change)}, {verdict}"
-
-
 def _seasons(first: int, last: int) -> str:
     return str(first) if first == last else f"{first} to {last}"
 
@@ -376,23 +402,30 @@ def report(
 ) -> list[str]:
     """The fit on one run of seasons and the test on the other."""
     grid = [Setting(pull, limit) for pull in PULLS for limit in LIMITS]
-    misses = {setting: typical_miss(found) for setting, found in miss(fitted, grid).items()}
-    alone = best({one: size for one, size in misses.items() if one.limit == TODAY.limit})
+    found = miss(fitted, grid)
+    if not any(found.values()):
+        return [f"No kicker to fit on in {_seasons(fitted[0], fitted[-1])}."]
+    misses = {setting: typical_miss(each) for setting, each in found.items()}
+    alone = best({one: size for one, size in misses.items() if one.limit == BEFORE.limit})
     both = best(misses)
-    chosen = {"Today": TODAY, "The pull alone": alone, "The pull and the limit": both}
+    chosen = {"Before": BEFORE, "The pull alone": alone, "The pull and the limit": both}
     lines = [f"Kickers, fitted on {_seasons(fitted[0], fitted[-1])}.", "", *fit_lines(misses), ""]
     lines += [f"{name}: {setting}." for name, setting in chosen.items()]
+    lines.append(f"In use: {IN_USE}.")
     settings = sorted(set(chosen.values()))
-    for name, seasons in (("Fitted", fitted), ("Not fitted", tested)):
-        found = replay(seasons, settings)
-        today = found[TODAY]
-        weeks = len(by_week(today))
-        lines += ["", f"{name}, {_seasons(seasons[0], seasons[-1])}: {weeks} weeks, "]
-        lines[-1] += f"{len(today):,} projections."
+    for name, seasons, test in (("Fitted", fitted, False), ("Not fitted", tested, True)):
+        kickers = replay(seasons, settings)
+        before = kickers[BEFORE]
+        heading = f"{name}, {_seasons(seasons[0], seasons[-1])}: "
+        if not before:
+            lines += ["", f"{heading}no kicker to try the settings on."]
+            continue
+        lines += ["", f"{heading}{len(by_week(before))} weeks, {len(before):,} projections."]
         for label, setting in chosen.items():
-            lines += setting_lines(label, found[setting], today)
+            lines += setting_lines(label, kickers[setting], before, test=test)
         if both != alone:
-            lines.append(added_line(found[alone], found[both]))
+            added = set_against(kickers[alone], kickers[both])
+            lines.append(f"  The two against the pull alone: {set_line(added, test=test)}")
     return lines
 
 
@@ -402,6 +435,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--fit-first", type=int, default=FIT_FIRST, help="the first season fitted")
     parser.add_argument("--fit-last", type=int, default=FIT_LAST, help="the last season fitted")
     parser.add_argument("--last", type=int, default=latest, help="the last season tried")
+    parser.add_argument(
+        "--everyone",
+        action="store_true",
+        help="count the kickers who had tried no kick too",
+    )
     parser.add_argument("--workers", type=int, default=WORKERS, help="seasons replayed at a time")
     parser.add_argument("--cache-dir", type=Path, help="where nflverse's files are kept")
     args = parser.parse_args(argv)
@@ -414,15 +452,19 @@ def main(argv: Sequence[str] | None = None) -> None:
     loaded = load_dataset(seasons_to_load(seasons), cache_dir / "nflverse", FileCache(cache_dir))
     kickers = only_kickers(loaded)
     windows = {season: season_window(kickers, season) for season in seasons}
-    with ProcessPoolExecutor(args.workers) as pool:
+    # More workers than seasons have nothing to do, and Windows takes 61 at most.
+    with ProcessPoolExecutor(min(args.workers, len(seasons))) as pool:
 
         def over[Row](
-            one_season: Callable[[Dataset, int, Sequence[Setting]], dict[Setting, list[Row]]],
+            one_season: Callable[..., dict[Setting, list[Row]]],
         ) -> Over[Row]:
             def run(
                 seasons: Sequence[int], settings: Sequence[Setting]
             ) -> dict[Setting, list[Row]]:
-                jobs = [pool.submit(one_season, windows[at], at, settings) for at in seasons]
+                jobs = [
+                    pool.submit(one_season, windows[at], at, settings, everyone=args.everyone)
+                    for at in seasons
+                ]
                 merged: dict[Setting, list[Row]] = {setting: [] for setting in settings}
                 for job in jobs:
                     for setting, rows in job.result().items():

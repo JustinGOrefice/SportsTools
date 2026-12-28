@@ -620,7 +620,7 @@ def test_how_good_a_player_on_reserve_is_does_not_go_by_what_his_league_pays() -
             assert later(key, "IR", a_catch)[1] == pytest.approx((points - 6) / 4 * whole)
 
 
-def test_a_kicker_keeps_a_quarter_of_his_difference_and_a_spare_one_goes_last() -> None:
+def test_kickers_and_defences_go_by_the_projections_and_a_spare_one_goes_last() -> None:
     found = league("RB", "K", "DEF")
     others = [
         projected("k1", "K", 10.0),
@@ -636,7 +636,7 @@ def test_a_kicker_keeps_a_quarter_of_his_difference_and_a_spare_one_goes_last() 
         context(players, TOTALS | {"last": [rushing(20)]}), found, own_values(found, *others)
     )
 
-    assert (values["k1"].rate, values["k2"].rate) == (pytest.approx(8.5), pytest.approx(7.5))
+    assert (values["k1"].rate, values["k2"].rate) == (10.0, 6.0)
     assert (values["d1"].rate, values["d2"].rate) == (9.0, 5.0)
     assert values["star"].rate > 5
     assert values["last"].value < values["k2"].value == 0

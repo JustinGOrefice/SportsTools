@@ -12,14 +12,11 @@ The short answer to what to work on, checked against the open issues on 2026-12-
 issues" below has the detail. A pull request that finishes, adds or unblocks an item here
 changes this list too.
 
-**Ready to build.** Nothing waits on a decision. The order is Claude's suggestion.
+**Ready to build.** It waits on no decision.
 
-1. **A spread for later-season values** that keeps the stash and drop calls as good as now
-   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)). Research: the one tried on
-   2026-12-17 made them worse.
-2. **Kickers projected too far apart** ([#349](https://github.com/JustinGOrefice/SportsTools/issues/349)).
-   Fit a pull towards the average of the kickers' own. Changing the setting is the owner's
-   decision once the figures are in.
+- **A spread for later-season values** that keeps the stash and drop calls as good as now
+  ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)). Research: the one tried on
+  2026-12-17 made them worse.
 
 **Needs the owner first**
 
@@ -173,7 +170,8 @@ against past seasons ([#76](https://github.com/JustinGOrefice/SportsTools/issues
 evening they went to the server (Phase 4). The web app's Draft page
 ([#332](https://github.com/JustinGOrefice/SportsTools/issues/332)) and the forecast its board
 ranks players by before a season ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331))
-came after that and are not on it yet.
+came after that and are not on it yet, and nor is the kickers' harder pull towards their average
+([#349](https://github.com/JustinGOrefice/SportsTools/issues/349)).
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -410,7 +408,8 @@ Built so far, on 2026-12-10, in `src/sportstools/projections/`:
 - The baseline's settings were compared on 25 weeks, from week 4 of 2025 to week 13 of
   2026, with half a point per reception. They matter little: for players projected for 5
   points or more, the typical miss was between 6.8 and 6.9 points whatever the setting. The
-  adjustment for expected team points helped only when it was limited to 10%.
+  adjustment for expected team points helped only when it was limited to 10%. Since 2026-12-27
+  kickers have a harder pull of their own towards their average (Phase 7, Kickers).
 
 What the baseline leaves out:
 
@@ -5493,7 +5492,10 @@ win a matchup runs a little high ([#336](https://github.com/JustinGOrefice/Sport
 
 A trial run on 2026-12-26 is a guide only, since 2026 had not finished: nflverse's public
 results for 2013 to 2026 through 2026's week 15, one pass, with nflverse's own ids standing in for
-DynastyProcess's table and none of the owner's leagues. It took about 35 minutes.
+DynastyProcess's table and none of the owner's leagues. It took about 35 minutes. Its misses count
+kickers, from before their harder pull of 2026-12-27 (Kickers, below), which cuts the typical miss
+of 2020 to 2026 by about 0.01 on its own. So set no later run's misses against these: the script
+prints today's settings on the same players in each run.
 
 - Fitted on 2013 to 2019, 11 of the 16 settings moved: `usage_decay` 0.6 to 0.7,
   `share_prior` 0.1 to 0.2, `snap_prior` 0.25 to 0.1, `snap_weight` 0.5 to 0.8, `count_prior`
@@ -5769,6 +5771,57 @@ Left out of the injuries:
   documented source was found to have one in time, as above.
 - Who takes over in practice. The share goes by the chances each teammate already
   expects, so a backup who has not played yet gets none of it.
+
+#### Kickers
+
+Kickers were projected too far apart: the best ones too high and the rest too low
+([#349](https://github.com/JustinGOrefice/SportsTools/issues/349), found on 2026-12-27
+while looking into #336). Both sources take a kicker from the baseline, which pulled every
+player towards the average for his position by the weight of one game. Kickers differ from each
+other less than their recent games do, so they need a heavier pull. The owner chose on
+2026-12-27 to give them one of their own, 12 games (`kicker_prior_games` in
+`projections/baseline.py`). It was fitted on 2013 to 2019 and tried on 2020 to 2026, through
+2026's week 15, with `scripts/kicker_pull.py`. Margins are 95% and count each week as one unit.
+
+| 2020 to 2026, 3,567 projections in 122 weeks | A pull of 1 | A pull of 12 |
+| --- | --- | --- |
+| Typical miss, in points | 4.73 | 4.61 |
+| What a projected gap of 1 point was worth | 0.37 ± 0.11 | 0.79 ± 0.19 |
+| Calls between two kickers: stated, right | 60.4%, 54.3% | 56.1%, 55.2% |
+| The 3 ranked first each week: projected, scored | 10.7, 9.0 ± 0.5 | 9.3, 9.1 ± 0.5 |
+| The ones ranked 21 and lower: projected, scored | 6.3, 7.3 ± 0.3 | 6.9, 7.1 ± 0.3 |
+
+- **The test.** The average squared miss was 1.11 ± 0.34 lower on those seasons, which the pull
+  was not fitted on. On 2013 to 2019 it was 0.95 ± 0.28 lower.
+- **Not exactly 12.** On 2013 to 2019 anything from 8 to 20 missed by about as little, and 14 as
+  little as 12. The later seasons alone would pick about 20.
+- **Who is counted.** Only kickers who had tried a kick in the games a projection rests on. One
+  man nflverse lists as a kicker never tried one: 32 games in 2014 to 2016, no points in any.
+  With him counted the fit picks 8, and leaving out any other one kicker hardly moves it. Leaving
+  him out was thought of after the later seasons had been looked at, so 12 against 8 is less sure
+  than either against 1. On those seasons 12 did better than 8, by 0.08 ± 0.05.
+- **Gaps are still a little too wide**, by the 0.79 above. Halving how far the points expected of
+  his team may move a kicker, to 5%, would bring that to 0.96 ± 0.25, but the kickers would not be
+  missed by less (a squared miss 0.03 ± 0.08 higher on the later seasons). So it was left out, by
+  the owner's rule of 2026-12-24 for a setting.
+- **The gaps, not the order.** The kickers a manager would pick hardly change: over every choice
+  between two kickers of a week the ones picked at a pull of 8 scored 0.02 ± 0.03 points more.
+- **Checked from scratch.** A version written without the project's code gave the same figures for
+  pulls of 1 and 8. The change does better in each of the 14 seasons, and under nine ways to
+  score a kicker, field goal yards among them.
+- **What it moves.** The edge of the best kicker over the 13th, on 2013 to 2025: 25 points over
+  the last 9 weeks of a season at a pull of 1, and 10 at 12. In a dynasty league between seasons
+  the best kicker's value in the later ones goes from about 97 points to 9, at 27 years old. So
+  the waiver targets, the bids, the values and the trades count kickers for less.
+- **Unchanged.** Kickers missed 1.03 ± 0.03 times the spread stated, so the spread settings stay,
+  and the links of a team defence with the kickers in its game would move by about 0.01. No other
+  position's projection moves.
+- **A man who only kicks off** is projected higher the harder the pull, near the average, though
+  he scores nothing. He nearly always ranks at the bottom of the week's kickers, so he is unlikely
+  to be suggested. There were 10 such games in 2020 to 2026.
+
+The checks of single seasons, scorings, orders and links were run in scratch code that is not kept,
+at a pull of 8.
 
 #### Team defences
 
@@ -6801,13 +6854,21 @@ until the first game of the season drafted for kicks off.
   not, so on the charts the fit read they took places among the running backs that they never have
   on the board.
 - A league's scoring goes in by what it would have paid each player for his last three seasons,
-  against half a point a catch, held towards what it paid his position by 50 points. A kicker
-  keeps a quarter of his difference from the average kicker. That, listing kickers and defences
-  past the ones a league starts after everyone else, listing players who add less than 5 points in
-  all by this season's points over the replacement player (without which a dynasty league's
-  defenders just short of a starting place came after hundreds of others), and setting kickers and
-  defences against the last of them where a league starts every one there is, are Claude's choices
-  and were not checked on past seasons.
+  against half a point a catch, held towards what it paid his position by 50 points. That,
+  listing kickers and defences past the ones a league starts after everyone else, listing players
+  who add less than 5 points in all by this season's points over the replacement player (without
+  which a dynasty league's defenders just short of a starting place came after hundreds of
+  others), and setting kickers and defences against the last of them where a league starts every
+  one there is, are Claude's choices and were not checked on past seasons.
+- A kicker goes by his projection as it is. Until 2026-12-27 the board kept a quarter of his
+  difference from the average kicker, another choice of Claude's. Set against what kickers went on
+  to score a game, in 2013 to 2026, 0.28 ± 0.13 of the difference lasted to the next season, so a
+  quarter was about right. With the harder pull of
+  [#349](https://github.com/JustinGOrefice/SportsTools/issues/349) in the projections (Phase 7,
+  Kickers) 0.96 ± 0.44 of what is left lasts, so the quarter was taken out, as the owner chose
+  that day. The best kicker's edge over the 13th is 11.4 points a season, where it was 10.2 and
+  would have been 2.8 with both. The share is loosely measured: on 2020 to 2026 alone it is
+  0.56 ± 0.50. Margins count each season as one unit.
 - The NFL picks come from DynastyProcess's id table and nflverse's rosters.
 
 ## Suggested order against the calendar
@@ -6872,7 +6933,7 @@ Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277)
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
-filed that day, and #345 (#346), filed on 2026-12-27. Two closed on 2026-12-26 with no pull
+filed that day, and #345 (#346) and #349 (#352), filed on 2026-12-27. Two closed on 2026-12-26 with no pull
 request: #7, since what is left of it is in #83, #188, #190 and #223, and #77, as not planned. The
 rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
@@ -6892,7 +6953,6 @@ performance review's issue, #33, is closed.
 | [#223](https://github.com/JustinGOrefice/SportsTools/issues/223) | Nothing yet. The owner split SGP+ and SGPx from #188 on 2026-12-22 | First, each book's rules for SGP+ and SGPx, how many games and legs one holds, how a promotion's leg count reads them and how a void or pushed leg settles, and whether each promotion that names them counts one as a parlay. Then a way for a promotion to take them, beside `parlay_type`'s `any`, `same_game` and `across_games`; each game's same-game parlay priced as now, from its sport's links, multiplied across games, which are unlinked; a rule for which to list, with a cap on the games; the report, the price check, and a logged bet that keeps its legs by game | Nothing waits on a decision of the owner's: NBA games have their links since #236, for the moneyline, the spread and the total. But the books' Pennsylvania terms and house rules refused an automated reader on 2026-12-10, when the owner read them in a browser ("Sportsbook terms"), so reading their SGP+ and SGPx rules may need the owner too |
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
-| [#349](https://github.com/JustinGOrefice/SportsTools/issues/349) | Nothing yet. Filed on 2026-12-27 from what #336 found: 1 point between two kickers' projections is worth 0.45 ± 0.07 in their scores, over every kicker | A pull towards the average of the kickers' own, fitted on 2013 to 2019 and tried on 2020 to 2026 | Changing the setting, once the figures are in |
 
 ## Other features worth building
 
@@ -7054,9 +7114,9 @@ rough order of value for the effort:
    changed.
 
    Three things found on the way, none of them a reason for the lean by more than about 0.1
-   points. Kickers are projected too far apart: 1 point between two was worth 0.39 ± 0.17, and
-   the third projected highest fell 1.74 ± 0.32 short
-   ([#349](https://github.com/JustinGOrefice/SportsTools/issues/349)). In scratch code, starters
+   points. Kickers were projected too far apart: 1 point between two was worth 0.39 ± 0.17, and
+   the third projected highest fell 1.74 ± 0.32 short, which a harder pull has since put mostly
+   right ([#349](https://github.com/JustinGOrefice/SportsTools/issues/349); Phase 7, Kickers). In scratch code, starters
    with fewer than four past games fell about 1.5 points short, and the backtest does not cut a
    questionable player's projection as the weekly commands do.
 
@@ -8130,6 +8190,7 @@ Settled by the owner on 2026-12-27:
 | Whether to go on reading Sleeper's documented API before Sleeper has answered in writing ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | Yes, within the rules in "Legal and compliance". "Read again on 2026-12-27" has why it is asked |
 | Which seasons the share of a player on reserve goes by, on the draft board ([#345](https://github.com/JustinGOrefice/SportsTools/issues/345)) | 2021 to 2025, which give 29%. All ten from 2016 on gave 23% |
 | What ranks the players on the draft board before a season ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)) | The forecast in `draft/forecast.py`, for rookies and veterans, on the draft board only. The values and the trade analyzer keep their figures. "Player values" has what it rests on |
+| How hard a kicker's projection is pulled towards the average kicker's ([#349](https://github.com/JustinGOrefice/SportsTools/issues/349)) | By 12 games, where it was 1, and the draft board keeps his whole difference, where it kept a quarter. Phase 7, "Kickers", has the figures |
 
 Still open:
 

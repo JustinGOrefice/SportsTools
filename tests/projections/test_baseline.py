@@ -93,6 +93,31 @@ def test_a_short_history_is_pulled_towards_the_position_average() -> None:
     assert projections["regular"].stats["rec_yd"] == pytest.approx((80.0 + 60.0) / 3)
 
 
+def test_a_kicker_is_pulled_by_a_weight_of_the_kickers_own() -> None:
+    kicks = {
+        "new": [log(2, "KC", "DAL", xpm=6.0)],
+        "regular": [log(1, "DAL", "KC", xpm=2.0), log(2, "DAL", "KC", xpm=1.0)],
+    }
+    catches = {f"wr-{key}": [log(2, "KC", "DAL", rec=6.0)] for key in kicks}
+    positions = dict.fromkeys(kicks, "K") | dict.fromkeys(catches, "WR")
+    config = BaselineConfig(decay=1.0, last_season=1.0, prior_games=0.0, kicker_prior_games=2.0)
+    baseline = Baseline(dataset(kicks | catches, weeks(3), positions), config)
+
+    # The kickers average 3 extra points a game over their three games.
+    for projections in (baseline.project_week(2026, 3), baseline.project_average(2026, 3)):
+        assert projections["new"].stats["xpm"] == pytest.approx((6.0 + 2 * 3.0) / 3)
+        assert projections["regular"].stats["xpm"] == pytest.approx((3.0 + 2 * 3.0) / 4)
+        assert projections["wr-new"].stats["rec"] == pytest.approx(6.0)
+
+
+def test_the_weight_of_each_positions_average() -> None:
+    """The kickers' was fitted by `scripts/kicker_pull.py`, and the owner chose it (#349)."""
+    config = BaselineConfig()
+
+    assert config.prior_weight("K") == 12.0
+    assert {config.prior_weight(position) for position in ("QB", "RB", "WR", "TE")} == {1.0}
+
+
 def test_the_position_average_is_kept_apart_by_position() -> None:
     logs = {
         "wr": [log(1, "KC", "DAL", rec_yd=50.0)],

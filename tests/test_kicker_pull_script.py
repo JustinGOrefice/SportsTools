@@ -6,6 +6,7 @@ import importlib.util
 import math
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -45,19 +46,31 @@ def kickers(script: ModuleType, everyone: Dataset) -> Any:
     return script.only_kickers(everyone)
 
 
+def tried(dataset: Dataset) -> Dataset:
+    """The dataset with an extra point tried in every game."""
+    logs = {
+        player_id: [replace(log, stats={**log.stats, "xpa": 1.0}) for log in games]
+        for player_id, games in dataset.logs.items()
+    }
+    return replace(dataset, logs=logs)
+
+
 def kicker(player_id: str, projected: float, actual: float, **fields: Any) -> GradedPlayer:
     return graded(player_id, "K", projected=projected, actual=actual, **fields)
 
 
-def test_todays_setting_is_the_baselines_and_is_among_those_tried(script: ModuleType) -> None:
-    config = script.TODAY.config()
+def test_the_setting_in_use_is_the_baselines_and_is_among_those_tried(script: ModuleType) -> None:
+    config = script.IN_USE.config()
     default = BaselineConfig()
 
-    assert config.prior_games == default.prior_games
+    assert config.kicker_prior_games == default.kicker_prior_games
     assert config.matchup_low == pytest.approx(default.matchup_low)
     assert config.matchup_high == pytest.approx(default.matchup_high)
-    assert script.TODAY.pull in script.PULLS
-    assert script.TODAY.limit in script.LIMITS
+    # Kickers were pulled as hard as every other position before.
+    assert script.BEFORE.pull == default.prior_games
+    for setting in (script.IN_USE, script.BEFORE):
+        assert setting.pull in script.PULLS
+        assert setting.limit in script.LIMITS
 
 
 def test_only_the_kickers_are_kept(kickers: Dataset, everyone: Dataset) -> None:
@@ -66,7 +79,7 @@ def test_only_the_kickers_are_kept(kickers: Dataset, everyone: Dataset) -> None:
     assert kickers.schedule is everyone.schedule
 
 
-def test_today_a_kicker_gets_the_usage_models_projection_and_spread(script: ModuleType) -> None:
+def test_in_use_a_kicker_gets_the_usage_models_projection_and_spread(script: ModuleType) -> None:
     # Long enough that the kickers' spreads rest on their own past misses alone.
     everyone = season_dataset(weeks=14)
     scoring = standard_scoring(script.PPR)
@@ -76,7 +89,8 @@ def test_today_a_kicker_gets_the_usage_models_projection_and_spread(script: Modu
         for player in week.players
     ]
 
-    found = script.replayed(script.only_kickers(everyone), 2026, scoring, script.TODAY)
+    kickers = script.only_kickers(everyone)
+    found = script.replayed(kickers, 2026, scoring, script.IN_USE, everyone=True)
 
     assert [player.player_id for player in found] == [player.player_id for player in expected]
     for one, other in zip(found, expected, strict=True):
@@ -84,14 +98,34 @@ def test_today_a_kicker_gets_the_usage_models_projection_and_spread(script: Modu
         assert one.spread == pytest.approx(other.spread)
 
 
-def test_the_fit_misses_by_as_much_as_the_replay(script: ModuleType, kickers: Dataset) -> None:
-    settings = [script.TODAY, script.Setting(8.0, 0.05)]
+def never_kicked(dataset: Dataset, player_id: str) -> Dataset:
+    """The dataset with one kicker who tried a kick only in 2026's week 4."""
+    logs = {
+        **dataset.logs,
+        player_id: [
+            replace(log, stats={"xpa": 1.0} if log.when == (2026, 4) else {})
+            for log in dataset.logs[player_id]
+        ],
+    }
+    return replace(dataset, logs=logs)
 
-    misses = script.season_misses(kickers, 2026, settings)
-    replayed = script.season_kickers(kickers, 2026, settings)
+
+@pytest.mark.parametrize(("all_of_them", "projected"), [(True, 24), (False, 20)])
+def test_the_fit_misses_by_as_much_as_the_replay(
+    script: ModuleType, kickers: Dataset, all_of_them: bool, projected: int
+) -> None:
+    """Both count a kicker once he has tried a kick, or all along with `everyone`."""
+    settings = [script.BEFORE, script.Setting(8.0, 0.05)]
+    player_id = min(kickers.logs)
+    dataset = never_kicked(tried(kickers), player_id)
+
+    misses = script.season_misses(dataset, 2026, settings, everyone=all_of_them)
+    replayed = script.season_kickers(dataset, 2026, settings, everyone=all_of_them)
 
     for setting in settings:
-        assert misses[setting]
+        weeks = [player.week for player in replayed[setting] if player.player_id == player_id]
+        assert weeks == ([1, 2, 3, 4, 5, 6] if all_of_them else [5, 6])
+        assert len(misses[setting]) == projected
         assert sorted(misses[setting]) == pytest.approx(
             sorted(player.miss for player in replayed[setting])
         )
@@ -101,7 +135,7 @@ def test_a_harder_pull_brings_the_projections_together(
     script: ModuleType, kickers: Dataset
 ) -> None:
     light, hard = script.Setting(1.0, 0.1), script.Setting(50.0, 0.1)
-    found = script.season_kickers(kickers, 2026, [light, hard])
+    found = script.season_kickers(kickers, 2026, [light, hard], everyone=True)
 
     def width(players: Sequence[GradedPlayer]) -> float:
         points = [player.projected for player in players if player.week == 6]
@@ -110,7 +144,7 @@ def test_a_harder_pull_brings_the_projections_together(
     assert width(found[hard]) < 0.5 * width(found[light])
 
 
-def test_the_best_setting_misses_least_and_a_tie_goes_to_the_nearest_todays(
+def test_the_best_setting_misses_least_and_a_tie_goes_to_the_nearest_before(
     script: ModuleType,
 ) -> None:
     near, far = script.Setting(2.0, 0.1), script.Setting(8.0, 0.1)
@@ -182,24 +216,25 @@ def test_a_weeks_kickers_are_grouped_by_rank(script: ModuleType) -> None:
 
 
 def test_a_change_is_better_only_past_its_margin(script: ModuleType) -> None:
-    today = [kicker("1", 8.0, 10.0, week=week) for week in (5, 6, 7)]
+    before = [kicker("1", 8.0, 10.0, week=week) for week in (5, 6, 7)]
     closer = [kicker("1", 9.0, 10.0, week=week) for week in (5, 6, 7)]
     mixed = [
         kicker("1", projected, 10.0, week=week)
         for week, projected in ((5, 10.0), (6, 7.0), (7, 8.0))
     ]
 
-    change = script.set_against(today, closer)
+    change = script.set_against(before, closer)
 
     assert change.value == pytest.approx(-3.0)
     assert script.better(change)
-    assert not script.better(script.set_against(today, mixed))
-    assert not script.better(script.set_against(today[:1], closer[:1]))  # one week, no margin
+    assert not script.better(script.set_against(before, mixed))
+    assert not script.better(script.set_against(before[:1], closer[:1]))  # one week, no margin
 
 
 def test_the_report_fits_on_some_seasons_and_tries_on_the_others(script: ModuleType) -> None:
     """The fit is asked only for the seasons it is fitted on, and picks the setting that
-    misses least there though the seasons after it favour today's."""
+    misses least there though the seasons after it favour what was there before. Only those
+    after are a test, so only they are given a verdict."""
     asked: list[tuple[str, tuple[int, ...]]] = []
     chosen = script.Setting(8.0, 0.1)
     both = script.Setting(8.0, 0.05)
@@ -211,7 +246,7 @@ def test_the_report_fits_on_some_seasons_and_tries_on_the_others(script: ModuleT
 
     def replay(seasons: Sequence[int], settings: Sequence[Any]) -> dict[Any, list[GradedPlayer]]:
         asked.append(("try", tuple(seasons)))
-        off = {script.TODAY: 1.0, chosen: 2.0, both: 3.0}
+        off = {script.BEFORE: 1.0, chosen: 2.0, both: 3.0}
         return {
             setting: [
                 kicker(str(at), 8.0 + at, 8.0 + at - off[setting], season=season, week=week)
@@ -230,8 +265,26 @@ def test_the_report_fits_on_some_seasons_and_tries_on_the_others(script: ModuleT
     assert "The pull and the limit: a pull of 8, the team's points 5.0% at most." in lines
     assert "Fitted, 2013 to 2014: 4 weeks, 12 projections." in lines
     assert "Not fitted, 2015: 2 weeks, 6 projections." in lines
-    assert "squared miss +3.000 ± 0.000, not better by more than the margin" in text
-    assert "The two against the pull alone: squared miss +5.000 ± 0.000" in text
+    assert "In use: a pull of 12, the team's points 10.0% at most." in lines
+    in_the_fit, in_the_test = text.split("Not fitted, 2015")
+    assert "squared miss +3.000 ± 0.000\n" in in_the_fit
+    assert "better" not in in_the_fit
+    assert "squared miss +3.000 ± 0.000, not better by more than the margin" in in_the_test
+    assert "The two against the pull alone: squared miss +5.000 ± 0.000, not" in in_the_test
+
+
+def test_seasons_with_no_kicker_are_said_to_have_none(script: ModuleType) -> None:
+    def none(seasons: Sequence[int], settings: Sequence[Any]) -> dict[Any, list[Any]]:
+        return {setting: [] for setting in settings}
+
+    def some(seasons: Sequence[int], settings: Sequence[Any]) -> dict[Any, list[float]]:
+        return {setting: [1.0] for setting in settings}
+
+    assert script.report(none, none, [2013, 2014], [2015]) == [
+        "No kicker to fit on in 2013 to 2014."
+    ]
+    lines = script.report(some, none, [2013, 2014], [2015])
+    assert lines[-1] == "Not fitted, 2015: no kicker to try the settings on."
 
 
 def test_a_run_reads_the_data_once_and_prints_its_source(
@@ -245,7 +298,7 @@ def test_a_run_reads_the_data_once_and_prints_its_source(
         """A pool whose jobs run at once, in this process."""
 
         def __init__(self, workers: int) -> None:
-            assert workers == 2
+            assert workers == 2  # no more than the seasons
 
         def __enter__(self) -> HerePool:
             return self
@@ -253,22 +306,22 @@ def test_a_run_reads_the_data_once_and_prints_its_source(
         def __exit__(self, *_: object) -> None:
             pass
 
-        def submit(self, job: Any, *given: Any) -> Any:
-            result = job(*given)
+        def submit(self, job: Any, *given: Any, **named: Any) -> Any:
+            result = job(*given, **named)
             return type("Done", (), {"result": staticmethod(lambda: result)})
 
     loads: list[Sequence[int]] = []
 
     def load(seasons: Sequence[int], *_: object) -> Dataset:
         loads.append(seasons)
-        return everyone
+        return tried(everyone)
 
     monkeypatch.setattr(script, "ProcessPoolExecutor", HerePool)
     monkeypatch.setattr(script, "load_dataset", load)
-    monkeypatch.setattr(script, "PULLS", (1.0, 8.0))
+    monkeypatch.setattr(script, "PULLS", (1.0, 12.0))
     monkeypatch.setattr(script, "LIMITS", (0.05, 0.1))
 
-    given = "--fit-first 2025 --fit-last 2025 --last 2026 --workers 2"
+    given = "--fit-first 2025 --fit-last 2025 --last 2026 --workers 99"
     script.main([*given.split(), "--cache-dir", str(tmp_path)])
 
     printed = capsys.readouterr().out
