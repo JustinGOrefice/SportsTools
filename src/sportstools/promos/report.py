@@ -1154,8 +1154,17 @@ def how_to_check(recommendation: Recommendation) -> list[str]:
     ]
 
 
-def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> list[str]:
-    """What a price offered for a same-game parlay is worth with the boost."""
+def check_lines(
+    found: SameGameCheck,
+    promotion: ParlayBoost,
+    now: datetime,
+    standing: Standing | None = None,
+) -> list[str]:
+    """What a price offered for a same-game parlay is worth with the boost.
+
+    A stake over the bankroll rules is marked as the report's other bets are. Whether the
+    price is worth taking is said all the same, since it is of the price and not the stake.
+    """
     parlay = found.parlay
     lines = [
         kept_under(f"{promotion.name}: {describe(promotion)}"),
@@ -1180,6 +1189,7 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
     boost = boost_for(promotion, parlay)
     lines += [
         f"  Stake: {money(found.stake)}, with the {boost:g}% boost",
+        *_over_the_rules("This stake", found.stake, standing),
         f"  Expected value: {money(found.expected_value)}",
     ]
     if found.worth_taking:
