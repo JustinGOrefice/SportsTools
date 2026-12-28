@@ -298,6 +298,27 @@ def refusal(*problems: str) -> str:
             ["Fill in Boost, in percent and Legs."],
         ),
         (
+            {"kind": "profit_boost", "boost": 25, "max_stake": 10, "sgp_plus": True},
+            [
+                "It also takes SGP+ or SGPx is for a boost that takes parlays: tick It also takes "
+                "a parlay."
+            ],
+        ),
+        (
+            {
+                "kind": "parlay_boost",
+                "boost": 25,
+                "legs": 3,
+                "max_stake": 10,
+                "parlay_type": "across_games",
+                "sgp_plus": True,
+            },
+            [
+                "An SGP+ or SGPx holds a same-game parlay, which Parlays across games only leaves "
+                "out: untick It also takes SGP+ or SGPx, or change Parlays it takes."
+            ],
+        ),
+        (
             {"kind": "parlay_boost", "max_stake": 10, "boost_by_legs": {}},
             ["Fill in the boost for one number of legs at least."],
         ),

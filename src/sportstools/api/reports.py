@@ -1230,7 +1230,7 @@ def same_game_check(
 
 def _log_out(checked: SameGameCheck, promotion: ParlayBoost) -> LogOut:
     return LogOut(
-        text=promos_report.LOG_IT,
+        text=promos_report.how_to_log(checked.parlay),
         command=promos_report.log_command(checked, promotion),
         odds=american(checked.price),
         stake=f"{checked.stake:.2f}",

@@ -2861,7 +2861,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   excludes them, and `"any"`, the default, takes both. A profit boost for "a single,
   parlay or same-game parlay" takes `parlays = true`: the tool weighs the best single
   against the best parlay of 2 to 4 legs at the same boost, its odds limits are the whole
-  bet's price, the single keeps its hedge, and it takes `parlay_type` too. `promos --list`
+  bet's price, the single keeps its hedge, and it takes `parlay_type` too. `sgp_plus = true`
+  says that a boost also takes SGP+ or SGPx (below). `promos --list`
   and the web app's Promotions page show each of these limits.
   ([#139](https://github.com/JustinGOrefice/SportsTools/issues/139))
 - **Same-game parlays to look up.** The tool cannot see a book's own price for several
@@ -2905,14 +2906,37 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   the spread, times the total's, since on 2006 to 2025 the margin and the total were again
   measured as unlinked, and `scripts/same_game_three_legs.py` measures it again
   ([#127](https://github.com/JustinGOrefice/SportsTools/issues/127)). `ROADMAP.md` has the
-  figures. A book may refuse to combine a moneyline with a spread; if the app refuses a
-  parlay, try the next. Four or five legs need a prop among them, and six or more are not
+  figures. A book may refuse to combine a moneyline with a spread: the report names the
+  parlays listed that do not have both from one game, or says to try the next where they all
+  do. Four or five legs need a prop among them, and six or more are not
   listed. Only NFL, college basketball, college football and NBA games are listed, because
   the links between a same-game parlay's legs were measured only for those: see below for
   the college games and the NBA. A promotion for another sport, such as an NHL same-game
   boost, says so: a boost for same-game parlays alone says it in place of "none fits", and
   one that takes any parlay says it beside the parlay across games it recommends
   ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)).
+- **SGP+ and SGPx.** FanDuel's SGP+ and DraftKings' SGPx put a same-game parlay and legs from
+  other games in one bet. For a boost with `sgp_plus = true`, or with "It also takes SGP+ or
+  SGPx" ticked on the Promotions page, the report lists up to three after the same-game
+  parlays, numbered on from them, each built on another game's same-game parlay. Where all
+  of those worth taking have a moneyline beside a spread from that game, which an app may
+  refuse, the best without the two is listed as well if it is worth taking, in place of the
+  last where there are three. It can be on a game already used. The same-game parlay is
+  chanced as above for its sport.
+  Each other leg comes from a game of its own, and since separate games are unlinked, the
+  chances multiply. The bet has three to five legs, and its whole price is held to the
+  promotion's odds limits. The same price check is for these too, and the form under it logs
+  the bet with each leg on its game. The `bets add` command it prints leaves the legs to be
+  matched and names one sport, so log a bet with legs in more than one sport from the form. Like any
+  same-game parlay it gets no closing price.
+  Every leg counts towards the number the promotion asks for, whichever game it is from. The
+  books' rules that could be read do not say so, so check that the app shows the boost before
+  you place one. It is worth most for a boost that takes no parlay across games, or on a day
+  with few games: on made-up NBA prices, a 25% boost on 3 legs makes about $0.80 on average on
+  a $10 stake this way and about $0.90 on a parlay across three games, where three legs of
+  one game make less than either (below). Two same-game parlays in one bet are not listed,
+  because the second gave away more to the book than it added.
+  ([#223](https://github.com/JustinGOrefice/SportsTools/issues/223))
 - **A boost on 3 legs or more outside the NFL.** Player props were measured only for the
   NFL, so in the NBA and the college sports three legs from one game are always its
   moneyline, its spread and its total. The moneyline and the spread count as two legs but
@@ -2921,7 +2945,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   is worth at the price expected: on made-up prices of -110 a side, a 25% boost on three
   NBA legs makes about $0.50 on average on a $10 stake, and the same boost on two legs
   about $0.80. If the app refuses the moneyline beside the spread, the tool has no other
-  same-game parlay for such a boost there.
+  parlay of one game for such a boost there. If the promotion takes SGP+ or SGPx, the list
+  has one of those without the two whenever the tool finds one worth taking.
 - **College basketball and college football.** Their same-game parlays are a game's
   moneyline, spread and total, two or three legs as above, with no player props: how a
   prop goes with its game was measured only for the NFL. `scripts/college_same_game.py`

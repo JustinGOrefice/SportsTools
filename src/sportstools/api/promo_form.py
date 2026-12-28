@@ -54,6 +54,7 @@ BOXES = {
     "max_extra": Box("Extra winnings up to, in dollars", DOLLARS),
     "parlays": Box("It also takes a parlay"),
     "parlay_type": Box("Parlays it takes", "any, same-game only or across games only"),
+    "sgp_plus": Box("It also takes SGP+ or SGPx"),
     "refund": Box("Refund, in percent", SHARE),
     "refund_as": Box("Refund paid in", "bonus bets or cash"),
     "bonus_bet_value": Box("Bonus bets counted at, in percent", SHARE),
@@ -106,6 +107,13 @@ WHOLE = {
     models.KICKOFF_ORDER: "First day of games is after Last day of games.",
     models.PARLAY_TYPE_ALONE: (
         "Parlays it takes is for a boost that takes parlays: tick It also takes a parlay."
+    ),
+    models.SGP_PLUS_ALONE: (
+        "It also takes SGP+ or SGPx is for a boost that takes parlays: tick It also takes a parlay."
+    ),
+    models.SGP_PLUS_ACROSS: (
+        "An SGP+ or SGPx holds a same-game parlay, which Parlays across games only leaves out: "
+        "untick It also takes SGP+ or SGPx, or change Parlays it takes."
     ),
     models.FUTURES_PARLAY: "A futures bet is one outcome: untick It also takes a parlay.",
     models.WAGERING_OR_PLAYTHROUGH: (
