@@ -29,6 +29,10 @@ when it kicks off that day. A prop on a player in none of the week's lineups is 
 under his name as well as on its game, when it is tied to a game still to finish and no
 starter of the week has his name.
 
+A parlay rides on each player one of its matched legs names, by the same rules and in that
+leg's own game, and is listed under him once, however many of its legs are on him. Its stake
+is on every leg, so it is counted apart from the props on him alone.
+
 Each starter is weighed by how far the chance to win his matchup moves with his score: the
 chance when he scores one spread below the points he counts for, and when he scores one
 above, as `matchups` works the chance out. In a league that cuts the lowest score each week,
@@ -38,7 +42,7 @@ the chance to survive the week's cut moves with his score.
 
 import re
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 
 from sportstools.bets.models import Bet
@@ -147,17 +151,20 @@ class GameStakes:
 
 @dataclass(frozen=True)
 class PlayerStakes:
-    """One player who rides in more than one place: the week's lineups and the props on him."""
+    """One player who rides in more than one place: the week's lineups, the props on him and
+    the parlays with a leg on him."""
 
     player: PlayerOutlook
     mine: tuple[Stake, ...]
     theirs: tuple[Stake, ...]
     # The open props on him.
     bets: tuple[Bet, ...] = ()
+    # The open parlays with a matched leg on him.
+    parlays: tuple[Bet, ...] = ()
 
     @property
     def places(self) -> int:
-        return len(self.mine) + len(self.theirs) + len(self.bets)
+        return len(self.mine) + len(self.theirs) + len(self.bets) + len(self.parlays)
 
     @property
     def weight(self) -> float:
@@ -173,15 +180,26 @@ class PlayerStakes:
     def to_win(self) -> float:
         return sum(to_win(bet) for bet in self.bets)
 
+    @property
+    def parlays_staked(self) -> float:
+        """The owner's own money on the parlays with a leg on him, which is on every leg."""
+        return sum(bet.cash_staked for bet in self.parlays)
+
+    @property
+    def parlays_to_win(self) -> float:
+        return sum(to_win(bet) for bet in self.parlays)
+
 
 @dataclass(frozen=True)
 class Unstarted:
-    """A player in none of the week's lineups, with the open props on him in one game."""
+    """A player in none of the week's lineups, with the open props on him in one game and the
+    open parlays with a leg on him there."""
 
-    # His name as the first prop on him gives it.
+    # His name as the first prop or leg on him gives it.
     name: str
     game: Game
-    bets: tuple[Bet, ...]
+    bets: tuple[Bet, ...] = ()
+    parlays: tuple[Bet, ...] = ()
 
     @property
     def staked(self) -> float:
@@ -190,6 +208,15 @@ class Unstarted:
     @property
     def to_win(self) -> float:
         return sum(to_win(bet) for bet in self.bets)
+
+    @property
+    def parlays_staked(self) -> float:
+        """The owner's own money on the parlays with a leg on him, which is on every leg."""
+        return sum(bet.cash_staked for bet in self.parlays)
+
+    @property
+    def parlays_to_win(self) -> float:
+        return sum(to_win(bet) for bet in self.parlays)
 
 
 @dataclass(frozen=True)
@@ -207,14 +234,15 @@ class Exposure:
     generated: datetime
     # The games still to finish that something rides on, the earliest first.
     games: tuple[GameStakes, ...]
-    # The players in two places or more, lineups and props, the most widely held first.
+    # The players in two places or more, the most widely held first: lineups, props and
+    # parlays with a leg on them.
     players: tuple[PlayerStakes, ...]
     left_out: tuple[LeftOut, ...]
     # Every open bet. None when the bets were not read.
     open_bets: tuple[Bet, ...] | None
     # The note after the report's own: what the source of the projections does not know.
     source_note: str = ""
-    # The players in no lineup with props on them, by game, the earliest first.
+    # The players in no lineup with props or legs on them, by game, the earliest first.
     unstarted: tuple[Unstarted, ...] = ()
     # What to say of the projections while nflverse has no statistics of the season yet.
     season_notes: Sequence[str] = ()
@@ -413,7 +441,9 @@ def _named(games: Mapping[Game, Sequence[Stake]]) -> Named:
 
 
 def _players(
-    games: Sequence[GameStakes], props: Mapping[str, Sequence[Bet]]
+    games: Sequence[GameStakes],
+    props: Mapping[str, Sequence[Bet]],
+    parlays: Mapping[str, Sequence[Bet]],
 ) -> tuple[PlayerStakes, ...]:
     mine: dict[str, list[Stake]] = {}
     theirs: dict[str, list[Stake]] = {}
@@ -429,6 +459,7 @@ def _players(
             tuple(mine.get(key, ())),
             tuple(theirs.get(key, ())),
             tuple(props.get(key, ())),
+            tuple(parlays.get(key, ())),
         )
         for key, player in found.items()
     ]
@@ -454,8 +485,30 @@ class _Placed:
     spanning: dict[Game, list[Spanning]]
     # The props on a starter, by his player id.
     props: dict[str, list[Bet]]
-    # The props on a player in no lineup, by his name's key and the game.
-    unstarted: dict[tuple[str, Game], list[Bet]]
+    # The parlays with a leg on a starter, by his player id.
+    parlays: dict[str, list[Bet]]
+    # The players in no lineup with props or legs on them, by the name's key and the game.
+    unstarted: dict[tuple[str, Game], Unstarted]
+
+
+def _place_legs(
+    bet: Bet, week: Sequence[Game], placed: _Placed, named: Named, started: Collection[str]
+) -> None:
+    """List a parlay under each player a matched leg is on, by the leg's own game when that is
+    still to finish. A second leg on him adds nothing."""
+    for leg, game in zip(bet.legs, _leg_games(bet, week), strict=True):
+        if leg.player is None or game not in placed.on_game:
+            continue
+        key = name_key(leg.player)
+        found = [player for player, his in named.get(key, {}).values() if his == game]
+        if len(found) == 1:
+            held = placed.parlays.setdefault(found[0].player_id, [])
+            if bet not in held:
+                held.append(bet)
+        elif key not in started:
+            listed = placed.unstarted.get((key, game), Unstarted(leg.player, game))
+            if bet not in listed.parlays:
+                placed.unstarted[key, game] = replace(listed, parlays=(*listed.parlays, bet))
 
 
 def _place(
@@ -470,7 +523,7 @@ def _place(
     `named` holds the starters who may still score, and `started` the name keys of every
     starter of the week.
     """
-    placed = _Placed({game: [] for game in to_finish}, {game: [] for game in to_finish}, {}, {})
+    placed = _Placed({game: [] for game in to_finish}, {game: [] for game in to_finish}, {}, {}, {})
     for bet in bets:
         game = game_of(bet, week)
         on_player = player_of(bet, named, game)
@@ -478,8 +531,10 @@ def _place(
             player, game = on_player
             placed.props.setdefault(player.player_id, []).append(bet)
         elif game in placed.on_game and _in_no_lineup(bet, started):
-            key = (name_key(bet.player or ""), game)
-            placed.unstarted.setdefault(key, []).append(bet)
+            name = bet.player or ""
+            listed = placed.unstarted.get((name_key(name), game), Unstarted(name, game))
+            placed.unstarted[name_key(name), game] = replace(listed, bets=(*listed.bets, bet))
+        _place_legs(bet, week, placed, named, started)
         if game in placed.on_game:
             placed.on_game[game].append(bet)
         elif game is None:
@@ -544,10 +599,7 @@ def tally(report: MatchupReport, schedule: Schedule, bets: Sequence[Bet] | None)
     games.sort(key=lambda item: (item.game.kickoff is None, item.game.kickoff or now))
     order = {item.game: index for index, item in enumerate(games)}
     alone = sorted(
-        (
-            Unstarted(found[0].player or "", game, tuple(found))
-            for (_, game), found in placed.unstarted.items()
-        ),
+        placed.unstarted.values(),
         key=lambda item: (order[item.game], name_key(item.name)),
     )
     return Exposure(
@@ -555,7 +607,7 @@ def tally(report: MatchupReport, schedule: Schedule, bets: Sequence[Bet] | None)
         report.week,
         now,
         tuple(games),
-        _players(games, placed.props),
+        _players(games, placed.props, placed.parlays),
         tuple(left_out),
         open_bets,
         report.source_note,

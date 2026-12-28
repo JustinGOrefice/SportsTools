@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import tzinfo
 
 from sportstools.bets.bankroll import HELPLINE
+from sportstools.bets.models import Bet
 from sportstools.bets.report import bet_lines, count, open_line, pick
 from sportstools.bets.steps import COMMANDS, Steps
 from sportstools.exposure.tally import (
@@ -101,7 +102,9 @@ def _notes(pointers: Pointers) -> tuple[str, ...]:
         "from the game's own bets, and once in the open bets above.",
         f"{pointers.named_prop} counts on him too when he starts in one of the week's lineups "
         "in the bet's game, matched by his full name. A prop on a player in no lineup is "
-        f"listed under his name as well as on its game. {pointers.name_player}",
+        "listed under his name as well as on its game. A parlay is listed the same way under "
+        "each player one of its matched legs is on, once, with its money apart from the bets on "
+        f"him alone, since it is on every leg. {pointers.name_player}",
     )
 
 
@@ -217,30 +220,45 @@ def _both(stake: Stake) -> str:
 
 
 def player_line(stakes: PlayerStakes) -> str:
-    """A player in more than one place: where he starts for the owner and against him, and
-    the props on him."""
+    """A player in more than one place: where he starts for the owner and against him, the
+    props on him and the parlays with a leg on him."""
     sides = []
     if stakes.mine:
         sides.append(f"for you in {_leagues(stakes.mine)}")
     if stakes.theirs:
         sides.append(f"against you in {_leagues(stakes.theirs)}")
-    if stakes.bets:
-        ids = _listing([f"#{bet.id}" for bet in stakes.bets])
-        sides.append(
-            f"{count(len(stakes.bets), 'open bet')} on him ({ids}): {money(stakes.staked)} of "
-            f"your own money, to win {money(stakes.to_win)}"
-        )
+    sides += _bets_on_him(stakes)
     return f"{describe(stakes.player)}: {'; '.join(sides)}"
 
 
 def unstarted_line(item: Unstarted) -> str:
-    """A player in no lineup, with the props on him in one game."""
-    ids = _listing([f"#{bet.id}" for bet in item.bets])
+    """A player in no lineup, with the props on him in one game and the parlays with a leg on
+    him there."""
     game = f"{item.game.away} at {item.game.home}"
-    return (
-        f"{item.name}, in no lineup, in {game}: {count(len(item.bets), 'open bet')} on him "
-        f"({ids}): {money(item.staked)} of your own money, to win {money(item.to_win)}"
-    )
+    return f"{item.name}, in no lineup, in {game}: {'; '.join(_bets_on_him(item))}"
+
+
+def _bets_on_him(stakes: PlayerStakes | Unstarted) -> list[str]:
+    """The props on a player, and apart from them the parlays with a leg on him, whose money is
+    not on him alone."""
+    said = []
+    if stakes.bets:
+        said.append(
+            f"{count(len(stakes.bets), 'open bet')} on him ({_numbers(stakes.bets)}): "
+            f"{money(stakes.staked)} of your own money, to win {money(stakes.to_win)}"
+        )
+    if stakes.parlays:
+        whose = "its" if len(stakes.parlays) == 1 else "their"
+        said.append(
+            f"{count(len(stakes.parlays), 'open parlay')} with a leg on him "
+            f"({_numbers(stakes.parlays)}): {money(stakes.parlays_staked)} of your own money on "
+            f"all {whose} legs, to win {money(stakes.parlays_to_win)} if every leg wins"
+        )
+    return said
+
+
+def _numbers(bets: Sequence[Bet]) -> str:
+    return _listing([f"#{bet.id}" for bet in bets])
 
 
 def sections(exposure: Exposure, *, steps: Steps) -> list[tuple[str, list[str]]]:

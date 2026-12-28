@@ -1068,6 +1068,35 @@ def test_exposure_sends_a_parlay_still_to_match_to_the_bets_page(
     )
 
 
+def test_exposure_lists_a_parlay_under_the_player_a_leg_is_on(
+    recorder: Recorder, client: TestClient, tmp_path: Path
+) -> None:
+    with_rival(recorder)
+    leg = {
+        "event": "Dallas Cowboys at Kansas City Chiefs",
+        "event_id": "made-up-game",
+        "kickoff": ON_KC.kickoff,
+        "market": "player_pass_yds",
+        "selection": "Over",
+        "point": 250.5,
+        "player": "Quinn Backer",
+    }
+    legs = [leg, leg | {"market": "player_pass_tds", "point": 1.5}]
+    write_log(
+        make_settings(tmp_path).bets_file, [bet(**UNMATCHED_PARLAY.model_dump() | {"legs": legs})]
+    )
+
+    body = client.get(EXPOSURE).json()
+
+    players = [part for part in body["sections"] if part["title"] == exposure_report.PLAYERS]
+    # The page shows the engine's words as they are.
+    line = item(
+        "Quinn Backer (QB, KC): for you in Synthetic League (18.2); 1 open parlay with a leg on "
+        "him (#2): $20.00 of your own money on all its legs, to win $52.80 if every leg wins"
+    )
+    assert players == [{"title": exposure_report.PLAYERS, "items": [line]}]
+
+
 def test_exposure_without_a_bet_log_says_no_bet_is_open(
     recorder: Recorder, client: TestClient
 ) -> None:
