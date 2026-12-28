@@ -29,8 +29,7 @@ many players at his position the league starts. Later seasons are not discounted
 What they cannot say:
 
 - A forecast is an average over very different seasons. Nobody's injuries, suspensions or
-  holdouts to come are in it, and one who is hurt now is marked down by his place on the chart
-  alone, so a receiver is not.
+  holdouts to come are in it. What a player who is hurt now loses is taken off in `preseason.py`.
 - The best rookies are few: nine running backs were taken in the first five picks from 2002 to
   2025. Rookies taken from the 13th pick to the 64th scored about a point a game more than said.
 - A player's college statistics, his age when drafted, his tests at the combine and the other

@@ -6694,46 +6694,82 @@ until the first game of the season drafted for kicks off.
   2026-12-26, of the 106 quarterbacks, running backs and tight ends who were out, on injured
   reserve or on the list of the physically unable, none was listed first and 85 were behind every
   fit player. It leaves the questionable where they were: 6 of 10 were listed first.
-- How much such a place should count was tried on opening weeks, with the players on reserve (2016
-  to 2025) or out of the first game (2010 to 2025) put last on their charts, against moving each
-  up past those he is forecast to outscore. On the charts that this changes, in points a game:
+- So a player who is ruled out is forecast as if he were fit: moved up the chart past those he is
+  forecast to outscore, as far as the first he is not. In the last 21 days before the season he
+  then keeps a share of that for this season
+  ([#345](https://github.com/JustinGOrefice/SportsTools/issues/345)): 54% when he is out,
+  doubtful or suspended, and 23% on a reserve list. The shares are what the players said to score
+  4 or more a game as if fit, at all four positions, went on to score of it. Those on reserve are
+  from the opening weeks of 2016 to 2025, and the others from those of 2010 to 2025:
 
-  | Listed last while hurt | Players | Did | Said, listed last | Said, moved up |
+  | Hurt as the season opened | Players | Said, as if fit | Did | Share (90% interval) | Said 4 to 6 | 6 to 8 | 8 or more |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | On reserve | 81 | 7.0 | 1.6 | 23% (17% to 29%) | 27% | 16% | 22% |
+  | Out, doubtful or suspended | 103 | 7.6 | 4.1 | 54% (45% to 62%) | 55% | 63% | 48% |
+
+  The fit players said to score as much did 99% of it. Counting every hurt player, whatever he was
+  said, the shares are 18% and 60%. The 25 suspended did 47% on their own. From 2021 the rosters
+  list them as on reserve, with a code of their own, R40.
+- Those on reserve kept 12% in 2016 to 2020 (31 players) and 29% in 2021 to 2025 (50). So 23% may
+  be low for today, and what `Later` goes by for them, below, comes from the first of the two alone.
+- Until #345 a hurt player at the other three positions lost points only by his place at the back
+  of the chart, and a receiver lost none, as the chart is not used for them. How far each way
+  missed what those 184 did, in points a game, with the shares taken from the other seasons:
+
+  | Said 4 or more as if fit | Players | Did | Shares: said, missed by | The chart: said, missed by |
   | --- | --- | --- | --- | --- |
-  | On reserve | 204 | 0.8 | 2.0 | 3.2 |
-  | Of them, said 4 or more moved up | 49 | 1.7 | 3.5 | 7.7 |
-  | Out of the first game | 64 | 2.9 | 2.7 | 6.0 |
-  | Of them, said 4 or more moved up | 37 | 4.0 | 3.5 | 8.7 |
+  | Receivers on reserve | 35 | 1.8 | 1.4, 1.9 | 6.3, 4.6 |
+  | Receivers out, doubtful or suspended | 56 | 4.0 | 3.5, 2.8 | 6.6, 3.8 |
+  | The others on reserve | 46 | 1.5 | 1.7, 1.9 | 3.4, 3.0 |
+  | The others out, doubtful or suspended | 47 | 4.2 | 4.7, 3.2 | 3.7, 2.9 |
 
-  Moved up they were missed by 0.9 (standard error 0.1) and 1.6 (0.5) points a game more, and
-  their team-mates by as much either way. So near the season the chart is used as it stands. In a
-  12-team league that added 13 points more to the first 60 names (standard error 14) and 19 more
-  to the first 120 (13).
-- `Later` moves them up at any time, which is a judgement and not what the figures settle. Over the
-  startups of 2010 to 2020 `Later` by the chart as it stands picked 1.2 and 0.7 points a pick worse
-  with 8 and 12 teams and 0.4 better with 16 (standard errors 1.1, 1.0 and 0.7). The 163 hurt
-  players themselves added 7 points each, nearer to the 8 said listed last than to the 20 said
-  moved up. The 13 of them said to add 60 or more did 69 (standard error 38), against 27 and 109.
-  It moves them up because a chart that lists a star last for a few weeks says nothing of the
-  years after.
-- A tag can also be left from the season before. The 132 on such charts in 2017 to 2025 who had
-  ended the season before on reserve, and were said to score 4 or more moved up, did 7.3 points a
-  game. Moved up they were said to score 8.6, and listed last 3.8. So before the last 30 days they
-  are moved up. The 30 days are Claude's choice.
+  The chart was nearer in the last row only for its 11 quarterbacks, who did 3.3: the shares say 7.0
+  and the chart 2.1. For the 36 running backs and tight ends the two missed by 2.6 alike. The
+  quarterbacks are too few to go by apart.
+- In a 12-team league the shares added 31 points more than the chart alone to the first 60 names
+  (standard error 12) and 20 more to the first 120 (8). Used for receivers alone they added 33 (13)
+  and 14 (8) more. Startups drafted level: from 0.2 points a pick worse to 0.3 better (standard
+  errors 0.4 to 0.9).
+- His team-mates go by the chart as it stands. The 202 whom that moves up were said 3.6 points a
+  game and did 3.5. With the hurt player moved up they were said 2.1, and missed by about as much.
+  Drafted that way the first 60 names added 20 points more (standard error 21) and the first 120
+  added 14 fewer (8), so neither way is clearly better.
+- `Later` counts a hurt player as if he were fit, but for the lesser ones on a reserve list in the
+  same 21 days. Over the five seasons after, set against what `Later` said in a 12-team league:
+
+  | As the season opened, 2010 to 2020 | Players | Said | Did | Added anything |
+  | --- | --- | --- | --- | --- |
+  | Out, doubtful or suspended, said 4 or more a game as if fit | 79 | 55 | 35 | 21 |
+  | On reserve (2016 on), said under 6 | 335 | 6 | 0.4 | 3 |
+  | On reserve, said 6 to 8 | 6 | 49 | 1 | 1 |
+  | On reserve, said 8 or more | 7 | 57 | 49 | 3 |
+
+  Fit players said 4 or more did 76% of what it said and those in the first row 64%, which is not
+  far enough apart to take more off: a share for them drafted startups 0.2 to 1.2 points a pick
+  worse (standard errors 0.6 to 0.9). On reserve it counts nothing under 6 points a game at half a
+  point a catch, all from 10 on and a part between. That missed the 348 by 1.7 points and not by
+  7.7, and drafted the startups the same. Where it begins and ends rests on the 13 said 6 or more,
+  and is a judgement: the three who added anything of the seven were said between 8.5 and 9.8, and
+  the two said 10 or more added nothing.
+- An injury counts from 21 days before the season's first game, which leaves out most of training
+  camp. The figures are for tags as the season opened, and one in the middle of August may mean
+  less. A tag can also be left from the season before. The 223 who had ended the season before on
+  reserve, and were said to score 4 or more as if fit, did 6.7 points a game in 2017 to 2025, where
+  that said 7.9. So before the 21 days everyone counts as fit.
+- The 21 days, the 6 and the 10 points, and counting a suspended player as one who is out are
+  Claude's choices. Hurt kickers and individual defenders are not marked down, and were not
+  measured.
 - Moved up, a player does not always get his own place back. One his team lists first though a
   team-mate is forecast to score more goes behind that one, as Sleeper's list no longer says that
   he was first. On the opening weeks of 2014 to 2025 the first player listed was forecast below a
-  team-mate on 188 of 1,140 charts.
-- Other rules were tried. Moving a hurt player to just before the first he would outscore took him
-  past better players listed behind that one, and cut the forecast of a top rookie on Sleeper's
-  list by a third. Giving him the lower of his forecasts with and without a place could put a
-  third-string player above a better one who was hurt. Giving nobody on such a chart a place added
-  20 points more to the first 60 names (standard error 23) and 17 fewer to the first 120 (16), and
-  missed the hurt players by more than the chart as it stands (2.5 against 1.9 for those on
-  reserve, and 3.4 against 2.1).
-- The chart is not used for receivers, so nothing marks a hurt one down. The 81 who were hurt as a
-  season opened and were said to score 4 or more were said 6.5 and did 3.2. All of these checks
-  were made in scratch code that is not kept.
+  team-mate on 188 of 1,140 charts. The other way round, one listed behind a team-mate he is
+  forecast to outscore counts as ahead of him once he is ruled out, so 54% of that can be more than
+  he was forecast while fit, above all for a quarterback.
+- Other ways of moving him up were tried. Moving a hurt player to just before the first he would
+  outscore took him past better players listed behind that one, and cut the forecast of a top rookie
+  on Sleeper's list by a third. Giving him the lower of his forecasts with and without a place could
+  put a third-string player above a better one who was hurt. All of these checks were made in
+  scratch code that is not kept.
 - Sleeper goes on naming an NFL team for some players years after they stopped playing. One who
   came into the NFL three or more seasons ago, has not played in the last three and is on no depth
   chart is left off the board. On 2026-12-27 the list still gave a team to 46 who came and had not
@@ -6812,9 +6848,10 @@ deployed: Phase 4 records what went to the server.
 Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277), #290
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
-(#330) and #333 (#334), the last five filed and closed on 2026-12-26, and #332 (#343) and #331
-(#344), filed that day. Two closed that day with no pull request: #7, since what is left of it is in #83, #188,
-#190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
+(#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
+filed that day, and #345 (#346), filed on 2026-12-27. Two closed on 2026-12-26 with no pull
+request: #7, since what is left of it is in #83, #188, #190 and #223, and #77, as not planned. The
+rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
 performance review's issue, #33, is closed.
 

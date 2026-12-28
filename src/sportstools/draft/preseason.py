@@ -22,10 +22,11 @@ start in it. A rookie and a veteran stand on one scale in both.
 A kicker or a defence past the ones the league starts goes after every other player: nobody
 drafts a second one while others are left, though he is close to the replacement player.
 
-An injury is shown beside a player. In the last weeks before the season one who is ruled out
-goes by his place at the back of his team's depth chart, and his team-mates by theirs. Before
-that, and in the seasons after this one, he is moved up the chart past the team-mates he is
-forecast to outscore, as far as the first he is not.
+An injury is shown beside a player. Sleeper moves one who is ruled out to the back of his team's
+depth chart. He is forecast as if he were fit: moved up the chart past the team-mates he is
+forecast to outscore, as far as the first he is not. In the last weeks before the season he keeps
+the share of that which such players went on to score, and his team-mates go by the chart as it
+stands. The seasons after this one count him as fit, but for a lesser player on reserve.
 
 The league's values, and the trade analyzer that goes by them, are as they were: only the board
 uses these.
@@ -79,10 +80,25 @@ KICKER_KEEPS = 0.25
 # worth next to nothing, and his total says nothing of him beside another such player.
 LITTLE = 5.0
 
-# How long before the season's first game Sleeper's depth charts are used as they stand, with a
-# player who is ruled out at the back. Before that he may well be back in time, and a tag may be
-# left from the season before.
-NEAR = timedelta(days=30)
+# How long before the season's first game an injury counts, and Sleeper's depth charts are used as
+# they stand. Before that a player may well be back in time, as one hurt in training camp, and a
+# tag may be left from the season before.
+NEAR = timedelta(days=21)
+
+# The share of his forecast for the season that a player who is ruled out as it opens keeps, by
+# how he is: what those at every position who were forecast to score 4 or more a game went on to
+# score, out, doubtful or suspended from 2010 to 2025 and on reserve from 2016 to 2025.
+OUT_KEEPS = 0.54
+RESERVE_KEEPS = 0.23
+
+# The statuses that rule a player out for a while. Any other that rules him out is a reserve list.
+FOR_A_WHILE = frozenset({"out", "doubtful", "sus", "cov"})
+
+# What a player on reserve adds in later seasons counts for nothing where he would be forecast
+# this many points a game or fewer, at half a point a catch, if he were fit, in full from the
+# second figure on, and in proportion between them. Few of the lesser ones added anything again,
+# and three of the seven said 8 or more did. Where it ends is a judgement.
+RESERVE_LATER = (6.0, 10.0)
 
 # How many points at half a point a catch at his position's rate are mixed into what the
 # league's scoring made of a player's own statistics.
@@ -211,6 +227,14 @@ def _candidate(
     )
 
 
+def _is_ruled_out(player: Player) -> bool:
+    return (player.injury_status or "").casefold() in RULED_OUT
+
+
+def _is_on_reserve(player: Player) -> bool:
+    return _is_ruled_out(player) and (player.injury_status or "").casefold() not in FOR_A_WHILE
+
+
 def _listed(found: Mapping[str, Candidate], players: Mapping[str, Player]) -> dict[str, Listed]:
     """The candidates Sleeper's depth charts list at their own position. It lists some at
     another's, as a receiver who returns kicks, and such a place says nothing of theirs."""
@@ -227,7 +251,7 @@ def _listed(found: Mapping[str, Candidate], players: Mapping[str, Player]) -> di
                 player.team,
                 player.depth_chart_order,
                 FITTED[candidate.position].points(candidate),
-                hurt=(player.injury_status or "").casefold() in RULED_OUT,
+                hurt=_is_ruled_out(player),
             )
     return listed
 
@@ -298,9 +322,11 @@ class _Forecast:
     scales: Mapping[str, float]
     # Each player's points a team game in the league's scoring.
     points: Mapping[str, float]
-    # The same with the players who are ruled out moved up their charts, which the seasons after
-    # this one go by.
+    # The same if nobody were hurt, which the seasons after this one go by.
     if_fit: Mapping[str, float]
+    # The share of what he adds in later seasons that counts, for each player on reserve as the
+    # season comes near. All of it does for everyone else.
+    later_counts: Mapping[str, float]
 
     def later(self, player_id: str, starters: int, seasons: int) -> float:
         """What a player adds in the seasons after this one, in a league that starts `starters`
@@ -311,10 +337,16 @@ class _Forecast:
         scale = self.scales[candidate.position]
         if not scale:
             return 0.0
-        added = FITTED[candidate.position].added_later(
-            self.if_fit[player_id] / scale, candidate, starters
-        )
-        return scale * math.fsum(added[:seasons])
+        points = self.if_fit[player_id] / scale
+        added = FITTED[candidate.position].added_later(points, candidate, starters)
+        return self.later_counts.get(player_id, 1.0) * scale * math.fsum(added[:seasons])
+
+
+def _reserve_later(points: float) -> float:
+    """The share of what a player on reserve adds in later seasons that counts, by the points a
+    game he would be forecast at half a point a catch if he were fit."""
+    nothing, whole = RESERVE_LATER
+    return min(max((points - nothing) / (whole - nothing), 0.0), 1.0)
 
 
 def _forecast(
@@ -331,17 +363,31 @@ def _forecast(
                 found[player_id] = candidate
     usual, scales = _scales(found, past.totals, league.scoring, season)
 
-    def points(placed: Mapping[str, int]) -> dict[str, float]:
+    def at_half(placed: Mapping[str, int]) -> dict[str, float]:
+        """Each player's points a game at half a point a catch."""
         return {
-            player_id: scales[player_id]
-            * FITTED[candidate.position].points(replace(candidate, place=placed.get(player_id)))
+            player_id: FITTED[candidate.position].points(
+                replace(candidate, place=placed.get(player_id))
+            )
             for player_id, candidate in found.items()
         }
 
+    def paid(points: Mapping[str, float]) -> dict[str, float]:
+        """The same in the league's scoring."""
+        return {player_id: scales[player_id] * points[player_id] for player_id in points}
+
     listed = _listed(found, context.players)
-    if_fit = points(places(listed, as_if_fit=True))
-    now = points(places(listed)) if _is_near(context, season) else if_fit
-    return _Forecast(found, usual, now, if_fit)
+    fit = at_half(places(listed, as_if_fit=True))
+    if_fit = paid(fit)
+    if not _is_near(context, season):
+        return _Forecast(found, usual, if_fit, if_fit, {})
+    ruled_out = {key for key in found if _is_ruled_out(context.players[key])}
+    on_reserve = {key for key in ruled_out if _is_on_reserve(context.players[key])}
+    now = paid(at_half(places(listed))) | {
+        key: if_fit[key] * (RESERVE_KEEPS if key in on_reserve else OUT_KEEPS) for key in ruled_out
+    }
+    later_counts = {key: _reserve_later(fit[key]) for key in on_reserve}
+    return _Forecast(found, usual, now, if_fit, later_counts)
 
 
 def _outlook(player: Player) -> PlayerOutlook:

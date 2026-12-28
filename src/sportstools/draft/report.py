@@ -19,7 +19,14 @@ from sportstools.draft.follow import (
 )
 from sportstools.draft.forecast import MOST_STARTERS
 from sportstools.draft.forecast import POSITIONS as FORECAST
-from sportstools.draft.preseason import LITTLE, NEAR, Preseason
+from sportstools.draft.preseason import (
+    LITTLE,
+    NEAR,
+    OUT_KEEPS,
+    RESERVE_KEEPS,
+    RESERVE_LATER,
+    Preseason,
+)
 from sportstools.lineup.report import describe
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.nflverse import ATTRIBUTION
@@ -119,13 +126,16 @@ SURE_NOTE = (
 
 INJURIES_NOTE = (
     "Each league's own scoring, starting slots and number of teams go in. An injury is shown "
-    "beside a player, but not how long he will be out, so look into it yourself. Sleeper moves a "
-    "player who is ruled out to the back of his team's depth chart. In the last "
-    f"{NEAR.days} days before the season that lowers the forecast of a hurt quarterback, running "
-    "back or tight end and raises that of those behind him. Before that he is moved up past the "
-    "team-mates he is forecast to outscore, as far as the first he is not. Nothing is taken off "
-    "for a hurt receiver, as the chart is not used there. A kicker or a defence past those the "
-    "league starts is listed after everyone else."
+    "beside a player, but not how long he will be out, so look into it yourself. In the last "
+    f"{NEAR.days} days before the season a quarterback, running back, receiver or tight end who "
+    f"is out, doubtful or suspended keeps {OUT_KEEPS:.0%} of his forecast as if he were fit, and "
+    f"one on a reserve list {RESERVE_KEEPS:.0%}, as such players went on to score about that much "
+    "of it. Before that he keeps all of it, and a hurt kicker or defender always does. Sleeper "
+    "moves a player who is ruled out to the back of his team's depth chart, and he is forecast as "
+    "if he were ahead of the lesser players right in front of him. So a starter with a team-mate "
+    "forecast to score more can drop behind him, and a backup forecast to score more than the "
+    "starter can rise. A kicker or a defence past those the league starts is listed after "
+    "everyone else."
 )
 
 UNSIGNED_NOTE = (
@@ -150,7 +160,11 @@ def forecast_later_note(seasons: int) -> str:
         "ran too high for the players it put highest: by about 40% for quarterbacks, by 5% to "
         "20% for running backs and receivers, and by up to 40% for the few tight ends. Receivers "
         "taken in the first 12 NFL picks were said to add about 60% more than they did, or worse. "
-        "At any time of the year it moves a player who is ruled out up the chart in the same way. "
+        "A hurt player counts there as if he were fit, but in the last "
+        f"{NEAR.days} days before the season a quarterback, running back, receiver or tight end "
+        f"on a reserve list who would be forecast under {RESERVE_LATER[1]:.0f} points a game if "
+        "he were fit, at half a point a catch, counts for less, and under "
+        f"{RESERVE_LATER[0]:.0f} for nothing. "
         "Total is the two together, and the players are listed by it, but for those under "
         f"{LITTLE:.0f} points, who are listed by this season's points over the replacement "
         "player. This season counts nothing for a player who would not start in it, not less."
