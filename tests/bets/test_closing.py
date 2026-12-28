@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -33,6 +33,7 @@ from sportstools.bets.models import Bet
 from sportstools.bets.steps import COMMANDS
 from sportstools.odds.maths import fair_probabilities
 from sportstools.odds.models import BookOdds, Event, Market, Outcome
+from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import KICKOFF, NOW, bet, settled
 from tests.odds.fakes import EVENT_ID
 from tests.promos.builders import (
@@ -92,6 +93,36 @@ def test_a_bet_is_due_when_its_game_kicks_off_inside_the_window() -> None:
     assert due([soon, later], NOW, timedelta(hours=4)) == [Target(soon), Target(later)]
     assert due([soon], KICKOFF) == []
     assert due([soon], NOW - timedelta(hours=2)) == []
+
+
+@pytest.mark.parametrize(
+    ("now", "kickoff", "minutes"),
+    [
+        # From 11:00 PM on the night the clocks go forward to 1:30 PM, 13 and a half hours on.
+        (
+            datetime(2027, 3, 13, 23, tzinfo=PENNSYLVANIA),
+            datetime(2027, 3, 14, 13, 30, tzinfo=PENNSYLVANIA),
+            810,
+        ),
+        # From 11:00 PM on the night they go back to 1:00 PM, 15 hours on.
+        (
+            datetime(2026, 10, 31, 23, tzinfo=PENNSYLVANIA),
+            datetime(2026, 11, 1, 13, tzinfo=PENNSYLVANIA),
+            900,
+        ),
+    ],
+)
+def test_the_window_is_as_long_as_it_says_over_a_clock_change(
+    now: datetime, kickoff: datetime, minutes: int
+) -> None:
+    game = bet(kickoff=kickoff)
+    target = Target(game)
+
+    inside = due([game], now, timedelta(minutes=minutes))
+    outside = due([game], now, timedelta(minutes=minutes - 1))
+
+    assert inside == [target]
+    assert outside == []
 
 
 def test_the_next_bet_due_is_the_one_that_kicks_off_first() -> None:

@@ -647,6 +647,8 @@ def test_an_older_player_list_is_used_when_sleeper_cannot_give_a_new_one(
     # The statuses are as old as the copy, not as new as the failed fetch.
     assert client.players_as_of == datetime(1970, 1, 2, tzinfo=UTC)
     assert "Could not fetch Sleeper's player list again" in caplog.text
+    # In Eastern time, as every report gives a time: midnight in UTC is the evening before.
+    assert "; using the copy from 1970-01-01 19:00 EST" in caplog.text
     assert sleeper.requests == ["/players/nfl", "/players/nfl"]
 
 

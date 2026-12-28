@@ -1,6 +1,12 @@
-"""The clock that the command line, the web service and its login read."""
+"""The clock that the command line, the web service and its login read, and the zone of the
+times they show."""
 
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
+
+# US Eastern time, as `PENNSYLVANIA` in `promos/models.py` is, for the code that module is built
+# on, such as the Sleeper client, which cannot import it from there.
+EASTERN = ZoneInfo("America/New_York")
 
 
 def current_time() -> datetime:

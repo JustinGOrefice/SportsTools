@@ -15,8 +15,8 @@ from http import HTTPStatus
 from pathlib import Path
 from types import ModuleType
 from typing import Any
-from zoneinfo import ZoneInfo
 
+from sportstools.clock import EASTERN
 from sportstools.projections.defence import allowed
 from sportstools.projections.models import (
     DEFENDER_POSITIONS,
@@ -51,9 +51,6 @@ DUE_MAX_AGE = 5 * 60
 # rarely change within a week, but the NFL moves late-season games, so an older copy could
 # name the wrong time.
 SCHEDULE_FALLBACK_MAX_AGE = 7 * 24 * 60 * 60
-
-# nflverse gives kickoff times in US Eastern time.
-EASTERN = ZoneInfo("America/New_York")
 
 # nflverse's team abbreviations that differ from Sleeper's. Its schedules and injury reports
 # name a team that has since moved as it was then: the Rams STL to 2015, the Chargers SD to
@@ -533,6 +530,7 @@ def kickoff(row: Row) -> datetime | None:
         moment = datetime.fromisoformat(f"{row.get('gameday')}T{row.get('gametime')}")
     except ValueError:
         return None
+    # nflverse gives kickoff times in US Eastern time.
     return moment.replace(tzinfo=EASTERN)
 
 
@@ -1053,7 +1051,7 @@ def load_schedule(season: int, cache_dir: Path, cache: Cache) -> Schedule:
         logger.warning(
             "Could not download nflverse's schedule again (%s); using the copy from %s",
             error,
-            datetime.fromtimestamp(older[0], UTC).isoformat(timespec="minutes"),
+            f"{datetime.fromtimestamp(older[0], EASTERN):%Y-%m-%d %H:%M %Z}",
         )
         return older[1]
     schedule = Schedule(

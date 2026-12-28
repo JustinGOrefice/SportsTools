@@ -3304,9 +3304,14 @@ the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/is
 - The Backtest page gave the time of a run in the browser's own zone. It now gives Eastern time,
   with its zone. No other page words a time itself.
 - Claude's choices: the clock itself runs on UTC, so that a login still lasts exactly 30 days, and
-  what the service keeps for some minutes or hours is kept that long, across a clock change; and
-  the backups, and the two warnings that say when an older copy of the player list or the schedule
-  was kept, stay in UTC, which they say.
+  what the service keeps for some minutes or hours is kept that long, across a clock change; the
+  two warnings that say when an older copy of the player list or the schedule was kept, which gave
+  it in UTC, give it in Eastern time, as `2026-12-28 05:04 EST`; and the backups stay in UTC, which
+  they say.
+- A length of time that runs over a clock change is counted in UTC, since Python counts between two
+  times in one zone by the clock's hands alone. Three were an hour out: how long a push service may
+  hold a notification, which could end an hour before the kickoff it was of use until; a wait that
+  a push service asks for; and the window of `bets close --within`.
 
 ### Phase 5: Odds and promotion maximizer
 

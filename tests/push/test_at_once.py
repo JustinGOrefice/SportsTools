@@ -2,7 +2,7 @@
 to the waits push services asked for, against stand-in push services. The devices are made
 up."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
 
@@ -171,6 +171,37 @@ def test_a_wait_a_push_service_asks_for_is_kept_where_the_watches_read_it(
     assert [str(request.url) for request in services.requests] == [LAPTOP.endpoint]
     after = send_at_once(notifier(store, services), NOTE, TTL, clock=Clock(until))
     assert after.reached == 2
+
+
+@pytest.mark.parametrize(
+    ("sent_at", "until", "named"),
+    [
+        # The clocks go back in the 12 hours, so they end at 8:00 AM and not at 9:00 AM.
+        (
+            datetime(2026, 10, 31, 21, tzinfo=PENNSYLVANIA),
+            datetime(2026, 11, 1, 13, tzinfo=UTC),
+            "Sun Nov 1, 8:00 AM EST",
+        ),
+        # They go forward, so it is 10:00 AM: at 9:00 AM an hour is left of the wait.
+        (
+            datetime(2027, 3, 13, 21, tzinfo=PENNSYLVANIA),
+            datetime(2027, 3, 14, 14, tzinfo=UTC),
+            "Sun Mar 14, 10:00 AM EDT",
+        ),
+    ],
+)
+def test_a_wait_over_a_clock_change_is_kept_as_long_as_the_push_service_asked(
+    store: Store, sent_at: datetime, until: datetime, named: str
+) -> None:
+    services = PushServices(phone=429)
+    services.headers[PHONE.endpoint] = {"Retry-After": str(12 * 60 * 60)}
+
+    sent = send_at_once(notifier(store, services), NOTE, TTL, to=[PHONE], clock=Clock(sent_at))
+
+    tags = store.sent_tags(WAITS)
+    tag = wait_tag(PHONE_NAME, until)
+    assert f"Nothing more is sent to 1 device until {named}, as its push service" in sent.text
+    assert tags == [tag]
 
 
 def test_a_wait_that_ends_partway_through_a_minute_is_kept_to_the_minute_after(

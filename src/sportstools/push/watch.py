@@ -573,8 +573,10 @@ def ready_after(now: datetime, late: timedelta, wait: timedelta | None) -> datet
     """When a device whose push service asked the watch to wait at a try at `now` may be sent
     a copy: at the first try, RETRY apart from `now`, that is no sooner than `wait`, counted
     from `late` after `now`, when the send was over, and at the next try when it asked for no
-    time. Rounded up to a whole second (`whole`), as the next try is."""
-    return whole(now + max(math.ceil((late + (wait or timedelta(0))) / RETRY), 1) * RETRY)
+    time. Rounded up to a whole second (`whole`), as the next try is. Counted in UTC, as
+    `wait_end` is."""
+    tries = max(math.ceil((late + (wait or timedelta(0))) / RETRY), 1)
+    return whole(now.astimezone(UTC) + tries * RETRY)
 
 
 def minute_up(moment: datetime) -> datetime:
@@ -603,10 +605,12 @@ def wait_end(now: datetime, late: timedelta, wait: timedelta | None) -> datetime
     whole second (`whole`), as the store keeps it. So `digest --send`, the web app's test and
     the other watch keep to the wait the push service asked for, and not to the try this
     watch sends the device a copy at (`ready_after`), as Claude chose. A 429 that asks for no
-    time asks for no wait of its own, and leaves one that ends at the next try, as before."""
+    time asks for no wait of its own, and leaves one that ends at the next try, as before.
+    Counted in UTC: a time in a zone moves by the clock's hands alone, so a wait over a clock
+    change would end an hour out."""
     if wait is None:
         return ready_after(now, late, wait)
-    return whole(now + late + wait)
+    return whole(now.astimezone(UTC) + late + wait)
 
 
 @dataclass(frozen=True)
@@ -1684,5 +1688,6 @@ def _joined(*parts: str) -> str:
 
 def expires(until: datetime, now: datetime) -> timedelta:
     """How long a push service may hold a notification: until the kickoff after which it is
-    of no use."""
-    return max(until - now, timedelta(0))
+    of no use. Counted in UTC: of two times in one zone, Python takes the clock's hands alone,
+    which are an hour out over a clock change."""
+    return max(until.astimezone(UTC) - now.astimezone(UTC), timedelta(0))
