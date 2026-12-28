@@ -1,13 +1,15 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { betDetails, betsPage, item } from "./fixtures";
+import { SPORTS } from "./forms";
 import { links } from "./router";
 import { bodiesSent, open, Refusal, serve } from "./testing";
 import type { BetChanged, BetItem, BetsPage, Match } from "./types";
 
-const A_BET: Match = { kind: "bet", line: false, player: false, leg: null, legs: null };
-const A_LEG: Match = { kind: "leg", line: false, player: false, leg: 1, legs: null };
+const NFL = "americanfootball_nfl";
+const A_BET: Match = { kind: "bet", line: false, player: false, leg: null, legs: null, sport: null };
+const A_LEG: Match = { kind: "leg", line: false, player: false, leg: 1, legs: null, sport: NFL };
 
 const SPREAD = "6. KC -6.5 -110 at FanDuel";
 const PROP = "5. over (player_pass_yds) -110 at FanDuel";
@@ -88,6 +90,8 @@ describe("matching a bet to its game", () => {
     expect(card(SPREAD).queryByLabelText("Line")).toBeNull();
     expect(card(SPREAD).queryByLabelText("Player")).toBeNull();
     expect(card(SPREAD).queryByLabelText("Legs")).toBeNull();
+    // A bet has its sport already.
+    expect(card(SPREAD).queryByLabelText("Sport")).toBeNull();
   });
 
   it("looks the game up by team and day, says what the service said and reloads the log", async () => {
@@ -187,6 +191,51 @@ describe("matching a bet to its game", () => {
       point: -10.5,
       legs: 2,
     });
+  });
+
+  it("matches a leg in another sport than the parlay's, and keeps the sport for the next one", async () => {
+    const { table } = await openLog({ "POST /api/bets/4/leg": legMatched });
+    expect(card(PARLAY).getByLabelText("Sport")).toHaveProperty("value", NFL);
+
+    type(PARLAY, "Sport", "basketball_nba");
+    type(PARLAY, "Team", "celtics");
+    type(PARLAY, "Pick", "celtics");
+    type(PARLAY, "Legs", "3");
+    table["/api/bets"] = log(A_BET, { ...A_LEG, leg: 2, legs: 3 });
+    fireEvent.click(card(PARLAY).getByRole("button", { name: "Match leg 1" }));
+
+    await card(PARLAY).findByText("Match leg 2 of 3");
+    expect(sent(1)).toEqual({
+      game: "celtics",
+      market: "h2h",
+      pick: "celtics",
+      sport: "basketball_nba",
+      legs: 3,
+    });
+    expect(card(PARLAY).getByLabelText("Sport")).toHaveProperty("value", "basketball_nba");
+
+    // Back in the parlay's own sport, the leg names none.
+    type(PARLAY, "Sport", NFL);
+    type(PARLAY, "Team", "lions");
+    type(PARLAY, "Pick", "lions");
+    fireEvent.click(card(PARLAY).getByRole("button", { name: "Match leg 2" }));
+
+    // The first post, the log again, then this one.
+    await waitFor(() => {
+      expect(sent(3)).toEqual({ game: "lions", market: "h2h", pick: "lions" });
+    });
+  });
+
+  it("starts from the parlay's own sport, listed or not", async () => {
+    const boxing = "boxing_boxing";
+    await openLog({ "/api/bets": log(A_BET, { ...A_LEG, legs: 2, sport: boxing }) });
+
+    const sport = card(PARLAY).getByLabelText("Sport");
+    expect(sport).toHaveProperty("value", boxing);
+    expect(within(sport).getAllByRole("option").map((each) => each.textContent)).toEqual([
+      boxing,
+      ...SPORTS.map(([, name]) => name),
+    ]);
   });
 
   it("says why in the service's words when a bet cannot be matched, and keeps what was typed", async () => {

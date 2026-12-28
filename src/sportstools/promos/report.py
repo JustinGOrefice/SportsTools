@@ -1194,12 +1194,14 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
 
 LOG_IT = "If you place it, log it with:"
 # Said in its place of a bet in more than one sport. The command can name only one, and leaves
-# the legs to be matched, so `exposure` misses an NFL leg of a bet logged under another sport,
-# and reads a college team's name in one logged under the NFL as an NFL team's.
+# the legs to `bets leg`. Until they are matched, `exposure` misses an NFL leg of a bet logged
+# under another sport, and reads a college team's name in one logged under the NFL as an NFL
+# team's.
 LOG_IT_ON_THE_PAGE = (
     "It has legs in more than one sport. If you place it, log it with Log this bet on the "
-    "Promotions page, which knows each leg's game and sport. This command puts the whole bet "
-    "in one sport, so the log and exposure can have the other legs wrong:"
+    "Promotions page, which matches each leg to its game and sport. This command puts the "
+    "whole bet in one sport, so exposure can have its games wrong until each leg is matched "
+    "with `sportstools bets leg`, giving --sport for a leg in another sport:"
 )
 
 

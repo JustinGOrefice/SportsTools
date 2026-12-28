@@ -3,18 +3,19 @@ import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Prose } from "./components";
-import { failure, Field, figure, words } from "./forms";
+import { failure, Field, figure, SPORTS, words } from "./forms";
 import type { BetChanged, Match } from "./types";
 
 // The forms under an open bet on the Bets page that get it ready for a closing price. One
 // matches it to its game: the bet itself, as `bets link` does for a bet logged in your own
-// words, or a parlay's next leg, as `bets leg` does. The game is looked up at the odds
-// provider, which costs no credits. The other names the player of a prop matched to its game
-// without one, as `bets player` does. The service says what the bet still needs, and these forms ask for no
-// more: they only gather what was typed, and the service checks it and says, in the command
-// line's words, what was matched or why it was not. Where the command line would name one of
-// its options, a refusal names one of this form's boxes by its label, from LINK_FORM and
-// LEG_FORM in src/sportstools/api/reports.py. A label renamed here is renamed there too:
+// words, or a parlay's next leg, as `bets leg` does, which also says which games the parlay
+// counts on. The game is looked up at the odds provider, which costs no credits. The other
+// names the player of a prop matched to its game without one, as `bets player` does. The
+// service says what the bet still needs, and these forms ask for no more: they only gather
+// what was typed, and the service checks it and says, in the command line's words, what was
+// matched or why it was not. Where the command line would name one of its options, a refusal
+// names one of this form's boxes by its label, from LINK_FORM and LEG_FORM in
+// src/sportstools/api/reports.py. A label renamed here is renamed there too:
 // tests/api/test_bet_matching.py fails until it is.
 
 type Sending = { status: "idle" } | { status: "sending" } | { status: "error"; message: string };
@@ -40,6 +41,8 @@ interface Draft {
   market: string;
   /** A player prop's market, by the odds provider's name for it. */
   other: string;
+  /** The leg's sport, by the odds provider's name for it. Empty until one is picked. */
+  sport: string;
   legs: string;
 }
 
@@ -51,6 +54,7 @@ const EMPTY: Draft = {
   point: "",
   market: "h2h",
   other: "",
+  sport: "",
   legs: "",
 };
 
@@ -70,8 +74,17 @@ function matchBody(match: Match, draft: Draft): Record<string, unknown> {
     market: prop ? words(draft.other) : draft.market,
     player: prop ? words(draft.player) : undefined,
     point: WITH_A_LINE.has(draft.market) ? figure(draft.point) : undefined,
+    // Left out, the leg is in the parlay's sport.
+    sport: draft.sport === match.sport ? undefined : words(draft.sport),
     legs: match.legs === null ? figure(draft.legs) : undefined,
   };
+}
+
+/** The sports a leg can be in: those listed, and the parlay's own if it is not among them. */
+function legSports(match: Match): [string, string][] {
+  const own = match.sport;
+  if (own === null || SPORTS.some(([value]) => value === own)) return SPORTS;
+  return [[own, own], ...SPORTS];
 }
 
 /** What the form is for, as its heading says it: the bet, or which leg of the parlay. */
@@ -123,9 +136,9 @@ export function MatchBet({
     const path = leg ? paths.leg(betId) : paths.link(betId);
     post<BetChanged>(path, matchBody(match, draft)).then(
       (changed) => {
-        // A parlay's next leg starts empty, in the same market.
+        // A parlay's next leg starts empty, in the same market and sport.
         setSending({ status: "idle" });
-        setDraft({ ...EMPTY, market: draft.market });
+        setDraft({ ...EMPTY, market: draft.market, sport: draft.sport });
         onMatched(changed);
       },
       (error: unknown) => {
@@ -140,6 +153,23 @@ export function MatchBet({
     <details className="bet-form match">
       <summary>{title(match)}</summary>
       <form onSubmit={submit}>
+        {leg && (
+          <Field id={`${id}-sport`} label="Sport">
+            <select
+              id={`${id}-sport`}
+              value={draft.sport === "" ? (match.sport ?? undefined) : draft.sport}
+              onChange={(event) => {
+                setDraft((now) => ({ ...now, sport: event.target.value }));
+              }}
+            >
+              {legSports(match).map(([value, name]) => (
+                <option key={value} value={value}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field id={`${id}-game`} label="Team" hint="Part of a team's name in the game, such as chiefs.">
           {text("game", { hinted: true })}
         </Field>

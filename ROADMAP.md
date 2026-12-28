@@ -170,7 +170,10 @@ ranks players by before a season
 later-season values, on 2026-12-27: a player's later seasons count how far he may score
 from his expected rate, rookie picks are on the new scale, and a stash has to add 60 points in
 place of 17 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1); "Player values"). All
-of that is on the server since the evening of 2026-12-27 (Phase 4).
+of that is on the server since the evening of 2026-12-27 (Phase 4). The kickers' two changes are
+since the morning of 2026-12-28: the harder pull towards their average
+([#349](https://github.com/JustinGOrefice/SportsTools/issues/349)) and the small spread that their
+later seasons count (Phase 7, Kickers).
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -1381,9 +1384,12 @@ in the owner's own words can still get a closing price:
   run one function each, which the service calls too, as `bets add` and `bets settle` do.
 - The engine says which bets have something left to match and what the form asks for
   (`bets/commands.py`, `to_match`): the line or the player a bet was logged without, and
-  a parlay's count of legs until it is known. A bet whose game has kicked off, a market
-  that never gets a closing price, a same-game parlay and a parlay with a leg whose game
-  started unread are offered no form, since matching would give them none.
+  a parlay's count of legs until it is known. A bet whose game has kicked off and a market
+  that never gets a closing price are offered no form, since matching would give them none.
+  Until 2026-12-28 a same-game parlay and a parlay with a leg whose game started unread were
+  offered none either. Their legs left unmatched then kept the exposure view and the stake
+  limits of the smart bets from counting them on those games, so an open parlay is now
+  offered its next leg until every one is matched.
 - A refusal names the form's boxes, as the Add a bet form's do (#153): "Fill in Pick with
   one of the teams.", "Fill in Legs with how many legs bet #2 has". The command line's are
   word for word as they were, and a test checks that each box named is on the form.
@@ -3277,6 +3283,11 @@ the store's schema. After each the web service was healthy within a minute and e
 as before. After the last, `values` run on the server gave the owner's rookie picks the same total
 as on the owner's computer. The Draft page has yet to follow a real draft on the server.
 
+Two more followed in the same way on the morning of 2026-12-28: at about 4:53 AM up to #355, with
+the kickers' harder pull (#354) and SGP+ and SGPx; and at about 5:04 AM #357, with the spread that
+the kickers' later values count. Neither brought a new service, a setting on the server, a
+dependency or a change to the store's schema.
+
 ### Phase 5: Odds and promotion maximizer
 
 - An odds client for the chosen provider. To stay inside a free quota, odds are fetched on
@@ -4788,8 +4799,11 @@ SGP+ and SGPx, a same-game parlay with legs from other games in one bet, were bu
 - **Checking and logging.** They are numbered on from the same-game parlays, so the price check,
   on the command line and in the web app, takes them by number. The web app's form logs the bet
   with each leg on its game. The printed `bets add` command leaves the legs to be matched, as
-  for any parlay, and names one sport, so for legs in more than one sport the price
-  check says to log it from the page. Two of its legs are on one game, so it gets no closing price.
+  for any parlay, and names one sport, so for legs in more than one sport the price check says
+  to log it from the page, or to match each leg with `bets leg`, giving `--sport` for one in
+  another sport. Two of its legs are on one game, so it gets no closing price. Every leg of one
+  typed in can be matched all the same since later that day, from the page and the command
+  line ("Phase 6").
 - A college boost on moneylines and totals that takes one reads the spreads as well, for a
   credit, since the pair it is built on needs its game's spread (`needs_spread`).
 - **Left out.** NBA and college player props, as before. It was tested on made-up games and
@@ -4929,6 +4943,16 @@ as a JSON list in one cell, and each leg's close is read before its own game. Th
 closing price is the product of its legs' closing prices at its book, and the same for the
 fair chance, which assumes the legs are independent; a same-game parlay, whose legs are
 not, gets none, and nor does one where a leg's line moved.
+
+Since 2026-12-28 every leg of a parlay typed in can be matched, as an SGP+ or SGPx needs:
+
+- Match leg stays under an open parlay until every leg is in, where it used to go once two
+  legs were on one game or a leg's game had started unread. What the log says of such a
+  parlay counts the legs left. No closing price is read for one, as before (`targets` and
+  `capturable` in `bets/closing.py`).
+- `bets leg --sport` and the form's Sport look a leg's game up in another sport than the
+  parlay's. The leg keeps its sport only when it differs, as one logged from the Promotions
+  page does.
 
 `bets link` and `bets leg` refused a game they could not match in `bets add`'s words, which
 told the owner to log the bet with `--event` or to give `--placed`, neither of which they
@@ -5930,8 +5954,8 @@ the average kicker by the weight of one game, as it does the players on offence.
 from each other less than their recent games do, so they need a heavier pull. Claude fitted one of
 their own on 2013 to 2019 and tried it on 2020 to 2026, through 2026's week 15, with
 `scripts/kicker_pull.py`. The owner chose the 12 games it found on 2026-12-27, on the figures below
-(`kicker_prior_games` in `projections/baseline.py`). It is not on the server yet. Margins are 95%
-and count each week as one unit.
+(`kicker_prior_games` in `projections/baseline.py`). It is on the server since 2026-12-28, and so
+is the spread below (Phase 4). Margins are 95% and count each week as one unit.
 
 | 2020 to 2026, 3,567 projections in 122 weeks | A pull of 1 | A pull of 12 |
 | --- | --- | --- |

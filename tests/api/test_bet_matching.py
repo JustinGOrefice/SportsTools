@@ -20,12 +20,14 @@ from sportstools import cli
 from sportstools.api.engine import Engine, sentence
 from sportstools.api.login import NOT_LOGGED_IN
 from sportstools.api.reports import LEG_FORM, LINK_FORM
+from sportstools.bets.bankroll import BankrollRules, standing
 from sportstools.bets.history import history_path, read_history
 from sportstools.bets.log import read_log, version
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.sleeper.cache import MemoryCache
+from sportstools.smart_bets.rules import plan_from_rules
 from tests.api.builders import (
     FROM_APP,
     Recorder,
@@ -36,7 +38,14 @@ from tests.api.builders import (
     network_client,
     on_the_page,
 )
-from tests.odds.fakes import API_KEY, EVENT_ID, OTHER_EVENT_ID, FakeOddsApi, standard_odds_api
+from tests.odds.fakes import (
+    API_KEY,
+    EVENT_ID,
+    OTHER_EVENT_ID,
+    FakeOddsApi,
+    event_json,
+    standard_odds_api,
+)
 
 # The Thursday before the fake games, which kick off on Sunday at 1:00 PM Eastern, and that
 # Sunday's evening, once they have kicked off.
@@ -64,10 +73,14 @@ PARLAY = {
 }
 CHIEFS = {"game": "chiefs", "market": "h2h", "pick": "chiefs"}
 LIONS = {"game": "lions", "market": "h2h", "pick": "lions"}
+RULES = BankrollRules(budget=500, max_stake=25, loss_limit=100)
 
 # What the page says matching a bet, or a parlay's first leg, asks for.
-A_BET = {"kind": "bet", "line": False, "player": False, "leg": None, "legs": None}
-A_LEG = {"kind": "leg", "line": False, "player": False, "leg": 1, "legs": None}
+A_BET = {
+    **{"kind": "bet", "line": False, "player": False},
+    **{"leg": None, "legs": None, "sport": None},
+}
+A_LEG = A_BET | {"kind": "leg", "leg": 1, "sport": "americanfootball_nfl"}
 
 
 @pytest.fixture
@@ -257,7 +270,7 @@ def test_a_parlay_s_legs_are_matched_one_at_a_time_as_on_the_command_line(
         (
             "Press Read closing prices within an hour of each leg's kickoff to read its "
             "closing price. 1 more leg to match before the parlay can get one. A parlay with two "
-            "legs on one game gets none."
+            "legs on one game gets none, but its legs still say which games it counts on."
         ),
     ]
     options = ("--game", "chiefs", "--market", "h2h", "--pick", "chiefs", "--legs", "2")
@@ -274,6 +287,84 @@ def test_a_parlay_s_legs_are_matched_one_at_a_time_as_on_the_command_line(
     parlay, _ = read_log(settings.bets_file)
     assert [each.event_id for each in parlay.legs] == [EVENT_ID, OTHER_EVENT_ID]
     assert matches(client)[1] is None
+
+
+def test_every_leg_of_a_typed_sgp_plus_is_offered_and_matched_as_on_the_command_line(
+    client: TestClient, settings: Settings, command_line: Callable[..., list[str]]
+) -> None:
+    add(client, **PARLAY, legs=3)
+    add(client, **PARLAY, legs=3)
+    first = ("--game", "chiefs", "--market", "h2h", "--pick", "chiefs")
+    total = ("--game", "chiefs", "--market", "totals", "--pick", "over", "--point", "44.5")
+    last = ("--game", "lions", "--market", "h2h", "--pick", "lions")
+
+    leg(client, 1, **CHIEFS)
+    same = leg(client, 1, game="chiefs", market="totals", pick="over", point=44.5)
+
+    lines = flat(same.json()["lines"])
+    assert lines[-1].endswith(
+        "1 of its 3 legs is still to be matched to a game. Match the rest under the bet so "
+        "exposure and your stake limits count all its games."
+    )
+    command_line("leg", "2", *first)
+    printed = [on_the_page(line) for line in command_line("leg", "2", *total)]
+    assert printed == [line.replace("#1", "#2") for line in lines]
+    # Two legs on one game leave the parlay no closing price, and its last leg is asked for.
+    third = A_LEG | {"leg": 3, "legs": 3}
+    assert matches(client) == {1: third, 2: third}
+
+    assert leg(client, 1, **LIONS).status_code == 200
+    command_line("leg", "2", *last)
+    assert matches(client) == {1: None, 2: None}
+    page, terminal = read_log(settings.bets_file)
+    assert page.legs == terminal.legs
+    assert [each.event_id for each in page.legs] == [EVENT_ID, EVENT_ID, OTHER_EVENT_ID]
+    # The stake limits of the smart bets count it once on each of its games.
+    held = plan_from_rules(standing(RULES, [page], THURSDAY))
+    assert held.limits is not None
+    assert held.limits.on_games == {EVENT_ID: 5.0, OTHER_EVENT_ID: 5.0}
+    assert held.part_matched == ()
+
+
+def test_a_leg_in_another_sport_is_matched_from_the_form_as_on_the_command_line(
+    client: TestClient,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    command_line: Callable[..., list[str]],
+) -> None:
+    nba = "basketball_nba"
+    hoops = event_json("hoops", home_team="Boston Celtics", away_team="New York Knicks")
+    odds_api.routes[f"/sports/{nba}/events"] = [hoops | {"sport_key": nba}]
+    add(client, **PARLAY, legs=2)
+    add(client, **PARLAY, legs=2)
+    celtics = {"game": "celtics", "market": "h2h", "pick": "celtics"}
+
+    refused = leg(client, 1, **celtics)
+    matched = leg(client, 1, **celtics, sport=nba)
+
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == (
+        "No listed game has a team called celtics. Check the name and Sport, or the leg goes "
+        "unmatched, and the parlay gets no closing price."
+    )
+    lines = flat(matched.json()["lines"])
+    assert lines[:2] == [
+        "Matched leg 1 of 2 of bet #1: Boston Celtics moneyline",
+        "    New York Knicks at Boston Celtics, Sun Dec 13, 1:00 PM EST",
+    ]
+    options = ("--game", "celtics", "--market", "h2h", "--pick", "celtics", "--sport", nba)
+    printed = [on_the_page(line) for line in command_line("leg", "2", *options)]
+    assert printed == [line.replace("#1", "#2") for line in lines]
+    # The next leg is in the parlay's sport again unless it is given one.
+    assert matches(client)[1] == A_LEG | {"leg": 2, "legs": 2}
+    assert leg(client, 1, **CHIEFS).status_code == 200
+    mixed, _ = read_log(settings.bets_file)
+    assert [(each.event_id, each.sport) for each in mixed.legs] == [
+        ("hoops", nba),
+        (EVENT_ID, None),
+    ]
+    # Matching is free: only the lists of games were read.
+    assert odds_api.used == 0
 
 
 @dataclass(frozen=True)
@@ -463,7 +554,7 @@ MATCH_FORMS = Path(__file__).parents[2] / "web" / "src" / "MatchForms.tsx"
 def test_the_boxes_a_refusal_names_are_on_the_forms_under_a_bet() -> None:
     form = MATCH_FORMS.read_text(encoding="utf-8")
 
-    boxes = {"Team", "Pick", "Player", "Line", "Legs", "Market", LINK_FORM.market}
+    boxes = {"Team", "Pick", "Player", "Line", "Legs", "Market", "Sport", LINK_FORM.market}
     boxes |= {fields.kickoff.name for fields in (LINK_FORM, LEG_FORM)}
     for box in boxes:
         assert f'label="{box}"' in form
