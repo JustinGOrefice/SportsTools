@@ -58,13 +58,18 @@ YOURS_TITLE = "Your players"
 HOLDER_TITLE = "Roster"
 
 
+# What a value is.
+REPLACEMENT_NOTE = (
+    "A player's value is the expected points he scores over the weeks shown, minus what the "
+    "replacement player at his position is expected to score. The replacement player is the best "
+    "one the league leaves out of its lineups when every team fills every starting slot."
+)
+
+
 def _notes(places: Places) -> tuple[str, ...]:
     """The notes, with the backtest named as `places` names it: a command, or a page."""
     return (
-        "A player's value is the expected points he scores over the weeks shown, minus what "
-        "the replacement player at his position is expected to score. The replacement player "
-        "is the best one the league leaves out of its lineups when every team fills every "
-        "starting slot.",
+        REPLACEMENT_NOTE,
         "Each league's own scoring, starting slots and number of teams go in. A week on a bye, "
         "or ruled out this week as out or doubtful, counts nothing. Injured reserve counts "
         "nothing until the first week a player may play again, and nothing in any week where "

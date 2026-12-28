@@ -55,7 +55,7 @@ describe("the draft page", () => {
       draftPage.following,
       draftPage.read,
       "Values for weeks 15 to 17, with 2 teams.",
-      "Not ranked: 1 rookie who has yet to play, with no value until #331.",
+      "Not ranked: 1 rookie who has yet to play, with no value.",
       "Not followed: the 2026 auction draft, whose picks go in no set order.",
       "You have no team in this league.",
       ...draftPage.notes,

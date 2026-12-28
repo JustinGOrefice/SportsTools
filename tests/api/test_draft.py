@@ -18,12 +18,13 @@ from sportstools.draft.report import (
     NO_GUESS_NOTE,
     NOBODY_LEFT,
     ROOKIES_NOTE,
+    SURE_NOTE,
     UNORDERED_NOTE,
+    forecast_rank_note,
     rank_note,
 )
 from sportstools.places import WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.values.report import ENDED_HOW
 from tests.api.builders import (
     NOW,
     Recorder,
@@ -36,6 +37,7 @@ from tests.draft.builders import (
     DRAFT_ID,
     a_rookie,
     draft_json,
+    past_seasons,
     pick_json,
     with_draft,
     with_rookie_draft,
@@ -117,7 +119,7 @@ def test_a_draft_under_way_shows_the_clock_and_who_is_left(
                 ],
             },
             "left_out": [
-                "Not ranked: 1 rookie who has yet to play, with no value until #331.",
+                "Not ranked: 1 rookie who has yet to play, with no value.",
             ],
             "valued": 3,
         }
@@ -291,12 +293,14 @@ def between_seasons(
     fake = dynasty_sleeper(calendar)
     recorder = ReviewRecorder(fake, options.get("dataset") or season_dataset())
     recorder.now = FIRST_GAME_2027 - timedelta(days=120)
-    return make_client(make_engine(recorder, make_settings(tmp_path))), fake
+    engine = make_engine(recorder, make_settings(tmp_path), past=past_seasons)
+    return make_client(engine), fake
 
 
 def test_a_rookie_draft_between_seasons(tmp_path: Path) -> None:
     client, fake = between_seasons(tmp_path, OFFSEASON)
     with_rookie_draft(fake)
+    a_rookie(fake)
 
     body = read(client)
 
@@ -305,10 +309,16 @@ def test_a_rookie_draft_between_seasons(tmp_path: Path) -> None:
     assert the_draft(body)["status"] == (
         "The 2027 rookie draft (linear, 2 teams, 2 rounds): not begun yet, 0 of 4 picks made."
     )
-    # Only the seasons to come count, so no player adds to this season's lineup.
-    assert the_draft(body)["best"]["header"] == ["", "Player", "Per game", "Seasons", "Later"]
-    assert ENDED_HOW in body["notes"]
-    assert ADDS_NOTE not in body["notes"]
+    best = the_draft(body)["best"]
+    assert best["header"] == ["", "Player", "Points", "Value", "Later", "Total", "Adds"]
+    assert [row[:2] for row in best["rows"][:2]] == [
+        ["1", "Sore Catcher (WR, BUF) [Out]"],
+        ["2", "New Face (WR, KC) [rookie, NFL pick 5]"],
+    ]
+    # The notes name the web app's own pages where the command line names its commands.
+    for note in (forecast_rank_note(2027, WEB_APP), SURE_NOTE, ADDS_NOTE, ATTRIBUTION):
+        assert note in body["notes"]
+    assert "sportstools" not in " ".join(body["notes"])
     assert (redraft["league"]["name"], redraft["reason"]) == (REDRAFT, NO_DRAFT)
 
 
@@ -321,10 +331,24 @@ def test_a_draft_before_the_season_counts_from_week_1(tmp_path: Path) -> None:
     # Only the league renewed for 2027 is left to look at: the other was for one season.
     (league,) = body["leagues"]
     assert league["league"]["league_id"] == RENEWED_ID
-    assert league["lead"][0].startswith("Values for weeks 1 to 17 and the seasons after this one")
-    best = the_draft(body)["best"]
-    assert best["header"][2:] == ["Points", "Value", "Plays", "Seasons", "Later", "Total", "Adds"]
+    assert league["lead"][0] == (
+        "Forecast for 2027, weeks 1 to 17, and the 5 seasons after it, with 2 teams."
+    )
+    # The schedule is out, so the bye of each player's team is known.
+    assert not [line for line in league["lead"] if "byes" in line]
     assert body["again"] == 30
+
+
+def test_a_redraft_league_before_its_season_has_no_later_seasons(tmp_path: Path) -> None:
+    client, fake = between_seasons(tmp_path, PRESEASON, dataset=with_2027(season_dataset()))
+    with_rookie_draft(fake)
+    listed = fake.routes[LEAGUES_2027][0]
+    listed["settings"] = listed["settings"] | {"type": 0}
+
+    best = the_draft(read(client))["best"]
+
+    assert best["header"] == ["", "Player", "Points", "Value", "Adds"]
+    assert {len(row) for row in best["rows"]} == {5}
 
 
 def test_next_season_s_leagues_come_before_one_not_renewed(tmp_path: Path) -> None:

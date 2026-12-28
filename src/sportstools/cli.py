@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from functools import cache
 from pathlib import Path
 from typing import TextIO
 
@@ -52,6 +53,7 @@ from sportstools.draft.follow import (
     read_again,
 )
 from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
+from sportstools.draft.forecast import SEASONS_AHEAD
 from sportstools.draft.report import render_boards
 from sportstools.draft.report import render_text as render_draft
 from sportstools.exposure.report import render_text as render_exposure
@@ -67,6 +69,7 @@ from sportstools.odds.models import FEATURED_MARKETS, SPORT_WIDE_MARKETS, ListsC
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL, KeepsPrices
 from sportstools.places import COMMANDS
+from sportstools.projections.history import PastSeasons, load_past_seasons
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import (
     ATTRIBUTION,
@@ -279,8 +282,8 @@ def build_parser() -> argparse.ArgumentParser:
         "draft",
         parents=[shared, one_league],
         help="follow your leagues' snake and linear drafts that are not over: whose pick it is, "
-        "your next pick, and the best players still there by each league's values, with what "
-        "each adds to your lineup",
+        "your next pick, and the best players still there, by a forecast until the season "
+        "begins and by each league's values after that, with what each adds to your lineup",
     )
     draft.add_argument(
         "--top",
@@ -298,12 +301,14 @@ def build_parser() -> argparse.ArgumentParser:
     # It looks from the week it is now.
     draft.set_defaults(week=None)
     for dynasty in (waivers, values, trade, draft):
+        # A draft before its season counts no more than the forecast goes on for.
+        most = f"; before a season, {SEASONS_AHEAD}, which is the most" if dynasty is draft else ""
         dynasty.add_argument(
             "--seasons",
             type=whole_number,
             metavar="N",
             help="in a dynasty league, count at most N seasons after this one (default: as "
-            "many as each player is projected to play)",
+            f"many as each player is projected to play{most})",
         )
     age_curves = commands.add_parser(
         "age-curves",
@@ -790,7 +795,14 @@ def week_context(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on
         later_cap=getattr(args, "seasons", None),
         over=over,
         ahead=chosen.ahead,
+        history=past_reader(settings),
     )
+
+
+def past_reader(settings: Settings) -> Callable[[int], PastSeasons]:
+    """Reads the seasons before one, for a draft held before it, once for every league."""
+    folder = settings.cache_dir
+    return cache(lambda season: load_past_seasons(season, folder / "nflverse", FileCache(folder)))
 
 
 def week_heading(state: NflState, schedule: ReadSchedule) -> str:

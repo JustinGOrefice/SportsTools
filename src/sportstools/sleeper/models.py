@@ -388,6 +388,10 @@ class DraftSettings(SleeperModel):
 
     rounds: int | None = None
     teams: int | None = None
+    # Who can be drafted. 0 is every player not on a roster, as Sleeper's app calls it on the
+    # drafts read so far. Any other says that some players cannot be, such as every one but
+    # the rookies: docs.sleeper.com does not list the numbers.
+    player_type: int | None = None
 
 
 class Draft(SleeperModel):

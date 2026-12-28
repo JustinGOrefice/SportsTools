@@ -18,6 +18,7 @@ from sportstools.api.login import LEAST_COST, Login, hash_password, parse_hash
 from sportstools.api.reports import BETS_PAGE
 from sportstools.bets.steps import COMMANDS, Steps
 from sportstools.config import Settings
+from sportstools.projections.history import PastSeasons
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper import SleeperClient
@@ -122,7 +123,8 @@ def make_engine(recorder: Recorder, settings: Settings, **stand_ins: Any) -> Eng
         datasets=recorder.datasets,
         schedules=recorder.schedules,
         clock=recorder.clock,
-        **stand_ins,
+        # Nothing is known of the players' earlier seasons unless a test says otherwise.
+        **({"past": PastSeasons} | stand_ins),
     )
 
 

@@ -349,7 +349,8 @@ nflverse's snap counts, which start in 2013, and nflverse's table of players to 
 them, and nflverse's injury reports, which start in 2009. A past week counts the players
 its report listed as out or doubtful before kickoff. The values and the waiver targets read
 nflverse's weekly rosters for this season, to know which week each player on injured reserve
-went on it. If a season's snap counts, injury reports, weekly rosters or team statistics cannot
+went on it. Before a season the draft board reads nflverse's season totals for the three before
+it, and each player's NFL draft pick from DynastyProcess's table. If a season's snap counts, injury reports, weekly rosters or team statistics cannot
 be loaded, the commands carry on without them. Without team statistics no team defence is
 projected, and the reviews do not grade one. nflverse publishes a game's snap counts some
 hours after its statistics, and without them only the individual defenders with statistics
@@ -2210,8 +2211,9 @@ The output holds your real league data, so it should not be committed or posted 
 `sportstools draft` follows each of your leagues' drafts that are not over, snake and linear,
 full drafts and a dynasty league's rookie drafts alike. For each it shows how many picks have
 been made, who is on the clock, your next pick and how many picks away it is, your picks so
-far, the latest picks, and the best players still there, ranked by the league's values as
-`sportstools values` gives them.
+far, the latest picks, and the best players still there. Before the season begins they are
+ranked by [a forecast of it](#the-forecast-before-a-season), rookies included, and after that by
+the league's values as `sportstools values` gives them.
 
 ```bash
 uv run sportstools draft                 # each draft as it stands now
@@ -2224,16 +2226,20 @@ uv run sportstools draft --watch         # read each draft again every 30 second
   go back the other way. A pick Sleeper already lists, a keeper's included, counts as made, and
   a draft with a pick made counts as under way, or paused where Sleeper says so.
   Sleeper does not document a third-round reversal, and the order does not read one.
-- **The values.** The same figures as `sportstools values`, so they rest on what the
-  projections rest on at the time: before a season, last season's games, as week 1 does
-  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). Between seasons a dynasty
-  league's rookie draft is read against the seasons to come alone. A player on a roster, or
-  picked already, is not among those still there.
+- **Who is listed.** Every player not on a roster and not picked yet. In a redraft league and a
+  dynasty startup that is everyone. In a dynasty league's yearly draft it is the rookies with
+  the veterans nobody kept. Where Sleeper says that a draft is limited, such as to rookies, the
+  board says so, and the list may hold players your draft room does not have. Before the season
+  the list leaves out players who have most likely stopped playing, since Sleeper does not say
+  who has: one with no NFL team who did not play last season, and one who came into the NFL three
+  or more seasons ago, has not played in the last three and is on no depth chart.
+- **The values, once the season has begun.** The same figures as `sportstools values`. A rookie
+  who has yet to play has none until he does, so he is counted and not ranked.
 - **Adds.** What your best lineup gains with a player over the weeks the values count, from the
   players you have already: your roster and your picks in this draft. A slot nobody of yours
   can fill counts as one a replacement player fills, so the first player at a position adds his
   whole value, and one who would only sit on your bench adds nothing. Bench players count
-  nothing as cover. Once no week of the season is left, there is no Adds.
+  nothing as cover.
 - **`--watch`** prints a draft again each time a pick is made or traded, or its status
   changes, and stops once every draft it follows is over, or when you press Ctrl+C. A failed
   read is tried again at the next look.
@@ -2242,15 +2248,82 @@ uv run sportstools draft --watch         # read each draft again every 30 second
 
 Left out so far:
 
-- Rookies who have yet to play an NFL game have no projection, so they have no value and are
-  only counted, not ranked ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)).
-  In a dynasty league's rookie draft that leaves most of the board unranked.
+- Rookie kickers and defenders, whom the forecast does not cover: they are only counted.
 - Auction drafts, and any other whose picks go in no set order, which are named and not
   followed.
 - A guess at who will still be there at your next pick: the tool has no figures on where
   players are taken.
 
 The output holds your real league data, so it should not be committed or posted anywhere.
+
+### The forecast before a season
+
+`sportstools values` goes by a player's last games, which says nothing of a rookie and little of
+a player who missed the season. So until the first game of the season drafted for kicks off, the
+draft board ranks players by a forecast of its own. With made-up players, in a dynasty league of
+two teams:
+
+```
+  Forecast for 2027, weeks 1 to 17, and the 5 seasons after it, with 2 teams.
+
+      Best still there                                   Points   Value    Later    Total    Adds
+   1. Sore Catcher (WR, BUF) [Out]                        231.3  +225.1     +4.3   +229.4  +170.6
+   2. New Face (WR, KC) [rookie, NFL pick 5]              196.5  +190.2     +7.5   +197.7  +135.7
+```
+
+- **A player who has played** goes by his points a game over the last three seasons, the latest
+  counting most, by the share of the games he played, by his age past 27, by whether his team is
+  new, and at quarterback, running back and tight end by his place on Sleeper's depth chart.
+- **A rookie** goes by the pick he was taken with in the NFL draft, and the same chart. The pick
+  is shown beside his name. One the table of picks does not have yet is marked, and counts as
+  undrafted until it does.
+- **Kickers, defences and individual defenders** go by the projections, as in `values`, but a
+  kicker keeps only a quarter of his difference from the average kicker, since little of it lasts
+  to the next season. A kicker or a defence past the ones your league starts is listed after
+  everyone else.
+- **Your league** goes in with its scoring, its starting slots and its number of teams: `Points`
+  covers the weeks it plays, and `Value` is what that is over the replacement player.
+- **A redraft league** counts this season alone. **A dynasty league**, in its startup and its
+  yearly draft alike, adds `Later`: what the player is expected to add over the replacement
+  player in the five seasons after this one, or in fewer with `--seasons`. This season then counts
+  nothing, not less, for a player who would not start in it. Rookies and veterans stand on the
+  same scale, in the order of `Total`, and those under 5 points in all are listed by this season's
+  points over the replacement player. A kicker's and an individual defender's `Later` is worked
+  out as `values` does it, and a team defence has none. Where a league starts more players at a
+  position than the later seasons were fitted for (32 quarterbacks, 48 running backs, 60 receivers
+  or 24 tight ends), the board says not to rely on `Later` there.
+- **An injury** is shown beside a player, but not how long he will be out, so look into it
+  yourself. Sleeper moves a player who is ruled out to the back of his team's depth chart. In the
+  last 30 days before the season's first game the chart is used as it stands, so a hurt
+  quarterback, running back or tight end is forecast to score less this season, and those behind
+  him more. Before that, and in `Later` at any time, he is moved up the chart past the team-mates
+  he is forecast to outscore, as far as the first he is not. The chart is not used for receivers,
+  so nothing is taken off for one who is hurt.
+
+`values`, `trade` and the web app's Values and Trades still go by last season's games until the
+new one begins, so their figures differ from the board's.
+
+A script fits the forecast, and checks it by forecasting each season from 2014 to 2025 with rows
+fitted on the seasons before it alone. It reads the rosters and depth charts of the season's
+opening week, which a draft held in the summer does not have yet:
+
+```bash
+uv run python scripts/draft_forecast.py
+```
+
+Averaged over the four positions, its order agreed with the season better than the order of last
+season's points a game did, in all 12 seasons (a rank correlation of 0.56 against 0.39, and 0.58
+against 0.45 without the rookies). In a 12-team redraft league the first 60 names added 122
+points more in all, with a standard error of 47, and the first 120 added 171 more, with one of
+35. It is still a forecast: players said to score 8 to 12 points a game were out by 3.5 on
+average, and rookies taken in the first 12 picks by 4.2, so read close values as even. In the
+drafts of 2014 to 2020 `Later` ran too high for the players it put highest: by about 40% for
+quarterbacks, by 5% to 20% for running backs and receivers, and by up to 40% for the few tight
+ends. Receivers taken in the first 12 NFL picks were said to add about 60% more than they did, or
+worse.
+The forecast has not been compared with where others draft players. ROADMAP.md's "Player values"
+has the rest. The script takes less than a minute once the statistics are cached, and prints only
+totals.
 
 ## Review
 
@@ -4756,7 +4829,8 @@ src/sportstools/   the package
   trades/           a trade's worth to both teams in it, from each team's lineups, and
                     its report
   draft/            a draft as it is held: the order of its picks, whose turn it is, and
-                    the players still there by the league's values, with its report
+                    the players still there, by a forecast until the season begins and by
+                    the league's values after that, with its report
   exposure/         what rides on each game across the leagues and the open bets
   review/           past weeks' lineups against the best there were and the tool's own,
                     the draft's picks against the going rate, the trades and the waiver
@@ -4800,7 +4874,8 @@ scripts/            `serve.sh`, which builds and runs the web app, `phone-cert.s
                     scripts that measured the figures README and ROADMAP cite
                     (`backtest_stash.py`, `same_game_*.py`, `prop_*.py`,
                     `narrow_win_prop.py`, `early_win.py`, `college_same_game.py`,
-                    `nba_same_game.py`, `rookie_picks.py`, `check_reseeding.py`)
+                    `nba_same_game.py`, `rookie_picks.py`, `draft_forecast.py`,
+                    `check_reseeding.py`)
 .github/            CI workflows, Dependabot, issue and PR templates, rulesets
 ```
 

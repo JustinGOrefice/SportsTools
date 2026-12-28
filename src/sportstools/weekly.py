@@ -76,6 +76,7 @@ from sportstools.lineup.survival import (
     week_weights,
 )
 from sportstools.places import Places
+from sportstools.projections.history import PastSeasons
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.outlook import PlayerOutlook, Projector
@@ -220,6 +221,9 @@ class Week:
     # Whether the season has yet to begin, so that `week` is its week 1 and a player may be
     # signed before it.
     ahead: bool = False
+    # Reads what is known of the players before a season, which only a draft held before one
+    # needs. Unless one is given, nothing is known of them.
+    history: Callable[[int], PastSeasons] = PastSeasons
 
     @property
     def shown(self) -> int | None:
@@ -946,9 +950,8 @@ def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
     return TeamValues(entry, values, mine, taken, outlooks=outlooks[0])
 
 
-def _begun(context: Week, league: League) -> bool:
-    """Whether a game of the league's season has kicked off."""
-    season = int(league.season)
+def season_begun(context: Week, season: int) -> bool:
+    """Whether a game of the season has kicked off."""
     return any(
         game.season == season
         and (game.played or (game.kickoff is not None and game.kickoff <= context.now))
@@ -964,7 +967,7 @@ def _rookie_picks(context: Week, league: League, rosters: Sequence[Roster]) -> L
     if context.later_cap is not None:
         return LeaguePicks({}, missing=(capped(context.later_cap),))
     names = team_names(context.client, league, rosters)
-    begun = _begun(context, league)
+    begun = season_begun(context, int(league.season))
 
     def standings(season: int) -> DraftStandings | None:
         return _draft_standings(context, league, rosters, names, season, begun=begun)

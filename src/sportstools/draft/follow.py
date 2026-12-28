@@ -1,7 +1,8 @@
 """The drafts of the owner's leagues that are not over, read from Sleeper (#333).
 
-A league's values are worked out once, as `sportstools values` works them out at the time, and
-each draft is then read again as often as it is followed: its picks, its traded picks and its
+A league's values are worked out once: for a draft held before its season begins, by the
+forecast in `preseason.py`, and after that as `sportstools values` works them out at the time.
+Each draft is then read again as often as it is followed: its picks, its traded picks and its
 status. Snake and linear drafts are followed, full drafts and a dynasty league's rookie drafts
 alike. An auction draft, or any other whose picks go in no set order, is named and left out,
 as the draft review leaves an auction out.
@@ -23,6 +24,7 @@ from sportstools.draft.board import (
     unvalued_rookies,
     valued_left,
 )
+from sportstools.draft.preseason import Preseason, preseason_values
 from sportstools.review.draft_review import is_rookie_draft
 from sportstools.sleeper.client import LIVE_DRAFT_MAX_AGE, SleeperClient
 from sportstools.sleeper.lineup import LeagueLineup, find_roster
@@ -59,7 +61,8 @@ class Board:
     # How many players with a value are still there, of whom `available` lists the first.
     valued: int
     # How many players in their first season, at a position the league starts, are still
-    # there with no value: they have yet to play, so they have no projection (#331).
+    # there with no value: they have yet to play, so they have no projection. Before a season
+    # they are kickers and defenders alone, since the forecast has the others.
     unvalued: int
 
     @property
@@ -78,7 +81,11 @@ class LeagueDrafts:
     unordered: Sequence[Draft] = ()
     # Why nothing is followed in the league, when nothing is.
     reason: str | None = None
+    # What its players are ranked by.
     values: LeagueValues | None = None
+    # What `values` rest on when the season drafted for has yet to begin. None once it has,
+    # when they are the league's own.
+    preseason: Preseason | None = None
     # Each roster's team name, by roster id.
     names: Mapping[int, str] = field(default_factory=dict)
     # The owner's roster in the league. None when Sleeper does not say which it is.
@@ -165,17 +172,19 @@ def league_drafts(context: Week, entry: LeagueLineup, top: int) -> LeagueDrafts:
     worth = team_values(context, entry)
     if worth.values is None:
         return LeagueDrafts(entry, unordered=unordered, reason=worth.over or NO_TEAM)
+    values, preseason = preseason_values(context, league, worth.values)
     rosters = context.client.rosters(league.league_id)
     roster = find_roster(rosters, context.user.user_id)
     found = LeagueDrafts(
         entry,
         unordered=unordered,
-        values=worth.values,
+        values=values,
+        preseason=preseason,
         names=team_names(context.client, league, rosters),
         roster_id=None if roster is None else roster.roster_id,
         rostered=rostered(rosters),
         mine=worth.mine,
-        rookies=_rookies(context.players, tuple(worth.values.replacements)),
+        rookies=_rookies(context.players, tuple(values.replacements)),
     )
     boards = [read_board(context.client, found, draft.draft_id, top) for draft in followed]
     return replace(found, boards=tuple(boards))

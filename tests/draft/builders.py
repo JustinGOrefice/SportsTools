@@ -4,11 +4,14 @@ Draft page. Nothing here is real league data.
 
 from typing import Any
 
+from sportstools.projections.history import Drafted, PastSeasons, SeasonTotal
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper
 from tests.offseason import RENEWED_ID, hold_draft, renew
 
 DRAFT_ID = "900000000000000009"
 RENEWED_DRAFT_ID = "700000000000000003"
+# The season the renewed league drafts for.
+NEXT_SEASON = 2027
 
 
 def draft_json(**overrides: Any) -> dict[str, Any]:
@@ -47,11 +50,40 @@ def with_rookie_draft(fake: FakeSleeper) -> None:
     fake.routes[f"/league/{OTHER_LEAGUE_ID}/drafts"] = [draft_json(status="complete")]
 
 
-def a_rookie(fake: FakeSleeper, player_id: str = "301") -> None:
+def past_seasons(season: int) -> PastSeasons:
+    """What nflverse would have of the made-up players before 2027: two seasons of Sore Catcher
+    and one of Deep Reserve and of some of those on a roster, with New Face, a rookie, taken
+    fifth. Nothing before another season."""
+    if season != NEXT_SEASON:
+        return PastSeasons(season)
+    return PastSeasons(
+        season,
+        {
+            "204": [
+                SeasonTotal(2026, "BUF", 17, {"rec": 100.0, "rec_yd": 1200.0, "rec_td": 8.0}),
+                SeasonTotal(2025, "BUF", 17, {"rec": 80.0, "rec_yd": 1000.0, "rec_td": 6.0}),
+            ],
+            "203": [SeasonTotal(2026, "MIA", 17, {"rec": 50.0, "rec_yd": 500.0, "rec_td": 4.0})],
+            "101": [SeasonTotal(2026, "KC", 17, {"pass_yd": 4000.0, "pass_td": 25.0})],
+            "105": [SeasonTotal(2026, "BUF", 17, {"pass_yd": 3000.0, "pass_td": 15.0})],
+            "102": [SeasonTotal(2026, "DAL", 17, {"rec": 60.0, "rec_yd": 500.0, "rush_td": 6.0})],
+            "107": [SeasonTotal(2026, "SEA", 9, {"rec": 20.0, "rec_yd": 200.0, "rush_td": 2.0})],
+            "103": [SeasonTotal(2026, "MIA", 17, {"rec": 60.0, "rec_yd": 800.0})],
+            "108": [SeasonTotal(2026, "GB", 17, {"rec": 40.0, "rec_yd": 500.0})],
+        },
+        {
+            "204": Drafted(2022, 40),
+            "301": Drafted(NEXT_SEASON, 5),
+            "303": Drafted(NEXT_SEASON, None),
+        },
+    )
+
+
+def a_rookie(fake: FakeSleeper, player_id: str = "301", **fields: Any) -> None:
     fake.routes["/players/nfl"][player_id] = {
         "player_id": player_id,
         "full_name": "New Face",
         "position": "WR",
         "team": "KC",
         "years_exp": 0,
-    }
+    } | fields

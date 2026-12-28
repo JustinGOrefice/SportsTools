@@ -1355,7 +1355,7 @@ export const draft: Draft = {
       ["2", "Deep Reserve (TE, MIA)", "11.6", "+11.6", "3 wk", "+0.0"],
     ],
   },
-  left_out: ["Not ranked: 1 rookie who has yet to play, with no value until #331."],
+  left_out: ["Not ranked: 1 rookie who has yet to play, with no value."],
   valued: 7,
 };
 
