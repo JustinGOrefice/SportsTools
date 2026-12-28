@@ -889,7 +889,7 @@ def _only_three_legs(promotion: ParlayBoost, sport: str, parlays: Sequence[SameG
 
 
 # Where each sport's sides and totals were measured, and the credit its data asks for. The
-# NFL's were measured on nflverse's schedules, as the README credits.
+# NFL's were measured on nflverse's schedules, as the Betting guide credits.
 MEASURED_ON = {
     NCAAB: (
         "College basketball was measured on CollegeBasketballData's betting lines, which are "

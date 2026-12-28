@@ -27,7 +27,7 @@ from sportstools.store import Store, StoreError, open_store
 
 NO_KEY = (
     "This service has no key to sign notifications with, so they cannot be turned on. "
-    "`sportstools push-key` makes one, as README.md's Lineup alerts says."
+    "`sportstools push-key` makes one; see the Fantasy Football guide's Lineup alerts section."
 )
 NO_STORE = "No data directory is set, so no device can be kept to send notifications to."
 SENT_BY_THE_WATCH = (

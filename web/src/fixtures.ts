@@ -881,7 +881,7 @@ export const settings: Settings = {
   login: "The service listens on this computer only, so it asks for no password.",
   notifications: {
     key: null,
-    text: "This service has no key to sign notifications with, so they cannot be turned on. `sportstools push-key` makes one, as README.md's Lineup alerts says.",
+    text: "This service has no key to sign notifications with, so they cannot be turned on. `sportstools push-key` makes one; see the Fantasy Football guide's Lineup alerts section.",
     devices: 0,
   },
 };

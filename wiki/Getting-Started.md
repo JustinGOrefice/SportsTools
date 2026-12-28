@@ -32,8 +32,6 @@ services.
 ## Explore more
 
 Use `uv run sportstools --help` for the complete command list. Start with
-[Using the CLI](Using-the-CLI) for report descriptions. To use the browser app, see
-[Web App](Web-App); for a server, see [Hosting](Hosting).
-
-The full setup and command reference, including environment variables, is in the
-[README quick start](https://github.com/JustinGOrefice/SportsTools#quick-start).
+[Using the CLI](Using-the-CLI) for the quick reference, [Fantasy Football](Fantasy-Football)
+for league reports, and [Betting](Betting) for promotions, prices and the bet log. To use the
+browser app, see [Web App](Web-App); for a server, see [Hosting](Hosting).

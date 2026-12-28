@@ -1,6 +1,6 @@
 #!/bin/sh
-# The client certificates that let a device reach SportsTools on the server (README.md,
-# Hosting). Caddy refuses any device without one, before a request reaches the service.
+# The client certificates that let a device reach SportsTools on the server (wiki/Hosting.md).
+# Caddy refuses any device without one, before a request reaches the service.
 #
 # Run it on your own computer, never on the server. It needs openssl (Git Bash has it).
 #

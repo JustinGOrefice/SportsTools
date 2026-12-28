@@ -809,8 +809,9 @@ allow bidding more than the budget because not all bids will hit."
   The football help's own page
   ([How does FAAB bidding work?](https://support.sleeper.com/en/articles/1876040-how-does-faab-bidding-work)),
   read on 2026-12-24, says the same of the order: "Waiver claim priority is determined first
-  by bid amount." The notes and the README say so. The pages do not say whether Sleeper
-  takes claims whose bids come to more than the budget, so nothing is said about that.
+  by bid amount." The notes and the Fantasy Football guide say so. The pages do not say
+  whether Sleeper takes claims whose bids come to more than the budget, so nothing is said
+  about that.
 - On 2026-12-22 the owner asked the notes to say what that order means for the list: a
   move lower in it that bids more than one above it is settled first.
 
@@ -826,7 +827,7 @@ is no longer counted as a rival
   does it show `co_owners`, which comes in the answer to a call that it documents. The owner
   chose on 2026-12-23 to keep using it.
 - The bid's line says "No other team with players and a manager has more than $5 left.",
-  and the notes and the README say the same.
+  and the notes and the Fantasy Football guide say the same.
 
 On 2026-12-24 the moves began to count a player's worth as cover for an injury
 ([#248](https://github.com/JustinGOrefice/SportsTools/issues/248), part of
@@ -1129,7 +1130,7 @@ A second part followed on 2026-12-11:
   ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
   `serve` takes `--tls-cert` and `--tls-key`, because a phone installs an app only over
   https. The certificate is the owner's to provide; `scripts/phone-cert.sh` makes one, as
-  README.md's "On a phone" describes
+  [the Web App guide's phone-install instructions](wiki/Web-App.md#on-a-phone) describe
   ([#73](https://github.com/JustinGOrefice/SportsTools/issues/73)).
 - SQLite, for the one thing the app stores: backtest runs, kept in the user data
   directory, outside the repository, so the Backtest page can show the last one. The
@@ -1591,11 +1592,11 @@ link or a leg is refused if its bet changed while its game was looked up. Since 
 CI runs the type check and the tests on Windows too, a required check the owner chose, so
 the `msvcrt` half is checked on each pull request as the `fcntl` half was.
 
-A change by hand to a file in the volume takes no lock, so since 2026-12-21 README.md's
-Hosting gives the steps for one: stop what writes the file (the service and the watch for
-the bet log, the service for the promotions, nothing for the bankroll rules), make a
-backup, copy the file out and edit it, send it in beside the file, check that the copy
-reads, rename it over the file, and start them again. The watch reads no game that kicks
+A change by hand to a file in the volume takes no lock, so since 2026-12-21 the
+[Hosting guide](wiki/Hosting.md) gives the steps for one: stop what writes the file (the
+service and the watch for the bet log, the service for the promotions, nothing for the
+bankroll rules), make a backup, copy the file out and edit it, send it in beside the file,
+check that the copy reads, rename it over the file, and start them again. The watch reads no game that kicks
 off while it is stopped, so the bet log is changed away from a kickoff with an open bet.
 The owner chose that day to keep the bankroll rules read-only in the app, so these steps
 are how they change. The checks were run on made-up files, and the steps have not yet been
@@ -2407,9 +2408,9 @@ stay the engine's ([#70](https://github.com/JustinGOrefice/SportsTools/issues/70
 [#88](https://github.com/JustinGOrefice/SportsTools/issues/88)). The review's HTML pages,
 which followed, show it the same way.
 
-The owner installed it on an Android phone over https on the night of 2026-12-11, with the
-steps that README.md now gives under "On a phone". A certificate authority whose name
-constraints named only the computer's address had its key deleted once the service's
+The owner installed it on an Android phone over https on the night of 2026-12-11, following
+the [Web App guide's phone-install steps](wiki/Web-App.md#on-a-phone). A certificate
+authority whose name constraints named only the computer's address had its key deleted once the service's
 certificate was signed, and Windows passed the port on to WSL. Chrome showed the page as not
 secure until it was allowed to find nearby devices. The app then installed, opened in a
 window of its own, and showed the Leagues, Alerts and Smart bets pages at the phone's width.
@@ -4096,8 +4097,8 @@ Parlay rules ([#139](https://github.com/JustinGOrefice/SportsTools/issues/139)) 
 on 2026-12-17, after the owner entered promotions whose terms the file could not state:
 
 - A parlay kind's `min_odds` and `max_odds` were already held to the whole parlay's price,
-  as "total bet odds +300 or longer" asks; `promos.example.toml`, the README and the
-  listed limits now say so.
+  as "total bet odds +300 or longer" asks; `promos.example.toml`, the
+  [Betting guide](wiki/Betting.md) and the listed limits now say so.
 - `min_legs` on a `parlay_boost` is "that many legs or more" at one boost, in place of
   `legs`. The search runs at that number and the next two, since each leg added gives
   more away to the book, and the report says what each was worth.
@@ -5218,8 +5219,9 @@ from the room before the loss limit. No figure from the log is recorded here. Tw
 came of it:
 
 - The first attempt left out `--sport`, and the lookup, which defaults to the NFL, said
-  that no listed game had the team. The README's example was an NFL bet and did not say
-  that another sport needs the option, or that a prop's pick should name the player. It
+  that no listed game had the team. The [Betting guide's bet-log example](wiki/Betting.md#bet-log)
+  was an NFL bet and did not say that another sport needs the option, or that a prop's pick
+  should name the player. It
   says both now.
 - With only a prop open, `bets report` still said to run `bets close` to read closing
   prices, which no bet in the log could be given. The report now says that when no open
@@ -6533,8 +6535,9 @@ once Sleeper shows a team without players nothing later counts on any measure, f
 trades too, and the review says from which week. A second run showed a pickup with no week
 on the roster in a week the team still had players: he had gone straight onto IR, and
 Sleeper's list of a week's roster leaves out the reserve and taxi lists, as the review of
-the lineups had found. The reports and the README now say that a week on IR counts as a
-week off the roster. The same gap would have made another team's IR and taxi players free
+the lineups had found. The reports and the [Fantasy Football guide](wiki/Fantasy-Football.md)
+now say that a week on IR counts as a week off the roster. The same gap would have made
+another team's IR and taxi players free
 agents of the week, so a player a later week lists on a roster, with no claim or free-agent
 move putting him there, now counts as rostered in the weeks between. No result of those
 runs is recorded here.
@@ -7952,8 +7955,9 @@ rough order of value for the effort:
    what each adds to the owner's lineup and no guess at who will last to his next pick; values
    resting on last season's games before a season, as week 1 does; and a command that can
    follow a draft as it happens. `sportstools draft` does that
-   ([#333](https://github.com/JustinGOrefice/SportsTools/issues/333)), as README.md's "Draft
-   assistant" describes, and the web app's Draft page shows the same and follows the draft
+   ([#333](https://github.com/JustinGOrefice/SportsTools/issues/333)), as the [Draft
+   assistant guide](wiki/Fantasy-Football.md#draft-assistant) describes, and the web app's
+   Draft page shows the same and follows the draft
    while it is open ([#332](https://github.com/JustinGOrefice/SportsTools/issues/332)). Since
    2026-12-27 the board ranks players by a forecast of its own until the season begins, rookies
    who have yet to play among them ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)), as
@@ -8604,9 +8608,10 @@ Settled by the owner on 2026-12-24:
 | Grading a finished week | Wait for every final game's statistics: look again every 5 minutes once nflreadpy's copy of a day is past, grade anyway after 3 days naming the game left out, and never say a player did not play when Sleeper gave him points. Claude recommended it; the 3 days are Claude's. Built in #342 (Phase 2) |
 
 Phase 2 has what week 1's projections rest on, Phase 4 the waivers in week 18 that the second
-replaces and the fix for week 18, Phase 7 the usage model's settings and its spreads, and
-README's "Between seasons" the dynasty values after a league's last week. "Open issues"
-lists the refit as left, under #75.
+replaces and the fix for week 18, and Phase 7 the usage model's settings and its spreads. The
+[Fantasy Football guide's "Between seasons" section](wiki/Fantasy-Football.md#between-seasons)
+describes the dynasty values after a league's last week. "Open issues" lists the refit as left,
+under #75.
 
 Settled by the owner on 2026-12-26:
 

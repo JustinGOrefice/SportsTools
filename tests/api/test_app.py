@@ -97,7 +97,8 @@ def test_settings_say_whether_a_key_is_set_and_never_send_it(
             "key": None,
             "text": (
                 "This service has no key to sign notifications with, so they cannot be turned "
-                "on. `sportstools push-key` makes one, as README.md's Lineup alerts says."
+                "on. `sportstools push-key` makes one; see the Fantasy Football guide's "
+                "Lineup alerts section."
             ),
             "devices": 0,
         },

@@ -717,7 +717,7 @@ def test_parlays_of_two_sports_have_each_sports_notes_in_the_order_listed() -> N
         ],
     }
     # Each sport's notes, with the credit for its data, come in the order its parlays do.
-    # The NFL's sources are in the README.
+    # The NFL's sources are in the Betting guide.
     assert notes(lines) == [line for sport in sports for line in said[sport]]
 
 

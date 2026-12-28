@@ -369,8 +369,8 @@ def test_the_partner_s_own_pick_is_taken_by_the_name_its_picks_are_listed_by(run
     assert gets in out
 
 
-# The trades README's "Naming a rookie pick" gives.
-README_TRADES = (
+# The Fantasy Football guide's "Naming a rookie pick" examples.
+FANTASY_FOOTBALL_GUIDE_TRADES = (
     trade(["Rush Carrier", "2027 1st from Rival"], "Wire Wonder"),
     trade("2028 2nd", "2027 1st from Team 3"),
     trade("2027 1.03", "Wire Wonder"),
@@ -379,10 +379,10 @@ README_TRADES = (
 
 @pytest.mark.parametrize(
     ("moves", "trades"),
-    [(MOVES, README_TRADES), (MOVES[2:], README_TRADES[1:])],
+    [(MOVES, FANTASY_FOOTBALL_GUIDE_TRADES), (MOVES[2:], FANTASY_FOOTBALL_GUIDE_TRADES[1:])],
     ids=["the rival's first traded to you", "no first traded"],
 )
-def test_the_readme_s_trades_of_picks_can_be_made(
+def test_the_fantasy_football_guide_trades_of_picks_can_be_made(
     run: Run, moves: tuple[Mapping[str, Any], ...], trades: tuple[list[str], ...]
 ) -> None:
     """The first gives the rival's 2027 first, which you have only where it was traded."""

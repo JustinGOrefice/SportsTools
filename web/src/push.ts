@@ -23,7 +23,7 @@ export interface TurnedOn {
 }
 
 export const NO_WORKER =
-  "The app's service worker is not running in this browser, so it cannot show notifications. Open the app over https, as the README's On a phone section says, and reload the page.";
+  "The app's service worker is not running in this browser, so it cannot show notifications. Open the app over https, as the Web App guide's On a phone section explains, and reload the page.";
 
 export const NOT_SUBSCRIBED = "This device does not have notifications turned on. Turn them on first.";
 

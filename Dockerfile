@@ -1,5 +1,5 @@
 # SportsTools's service with the web app it serves, for a server where a reverse proxy in front
-# of it serves https (README.md, Hosting; deploy/compose.yaml).
+# of it serves https (wiki/Hosting.md; deploy/compose.yaml).
 
 # The web app, built here so the server needs no Node of its own.
 FROM node:24-slim AS web
