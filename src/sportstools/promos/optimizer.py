@@ -115,6 +115,9 @@ BOOST_PAST_THE_LOG = (
 )
 # What it is told in place of that when same-game parlays to look up are all that fits.
 ONLY_SAME_GAME = "Only the same-game parlays below fit this promotion's limits."
+# And when some of those listed, or all, are SGP+ or SGPx.
+ONLY_WITH_SGP_PLUS = "Only the same-game parlays and {name} below fit this promotion's limits."
+ONLY_SGP_PLUS = "Only the {name} below fit this promotion's limits."
 
 # What a play on a whole number is told: a single, a parlay with such a leg, and a bet
 # with a hedge. See `_with_pushes`.
@@ -136,16 +139,26 @@ SAME_GAME_ONLY = (
     "It is for same-game parlays alone, whose price the book sets itself, so no parlay "
     "across games is recommended."
 )
-NO_SAME_GAME = (
-    "It is for same-game parlays alone, and none fits it: the tool lists same-game parlays "
-    "from NFL, college football, NBA and college basketball games for you to look up, of two "
-    "or three legs from a game's moneyline, spread and total, or in the NFL up to five with "
-    "player props among them."
+_SAME_GAME_LISTED = (
+    "the tool lists same-game parlays from NFL, college football, NBA and college basketball "
+    "games for you to look up, of two or three legs from a game's moneyline, spread and total, "
+    "or in the NFL up to five with player props among them."
 )
-# What a promotion that takes an SGP+ or SGPx is told when none is listed.
+NO_SAME_GAME = f"It is for same-game parlays alone, and none fits it: {_SAME_GAME_LISTED}"
+# The same two for one that takes SGP+ or SGPx as well.
+SAME_GAME_OR_PLUS = (
+    "It is for same-game parlays and {name} alone, whose price the book sets itself, so no "
+    "parlay of single legs across games is recommended."
+)
+NO_SAME_GAME_WITH_PLUS = (
+    "It is for same-game parlays and {name} alone, and no same-game parlay fits it: "
+    f"{_SAME_GAME_LISTED}"
+)
+# What a promotion that takes an SGP+ or SGPx is told when none is listed. The search can miss
+# one, so it does not say that none exists.
 NO_SGP_PLUS = (
-    "No {name} fits it. One needs a same-game parlay from one game, a leg from another, and a "
-    f"boost on three to {MOST_LEGS} legs."
+    "The tool found no {name} that fits it. One needs a same-game parlay from one game, a leg "
+    f"from another, and a boost on three to {MOST_LEGS} legs."
 )
 # Which same-game parlays of a game outside the NFL are not listed, as `same_game._measured`
 # and the bands of `SIDE_TOTAL_LINKS` have it: said beside the line that none fits, since
@@ -352,9 +365,23 @@ def _with_pushes(found: Recommendation) -> Recommendation:
 def _with_only_same_game(found: Recommendation) -> Recommendation:
     """The recommendation, saying that same-game parlays to look up are all that fits it,
     when they are and nothing else says why it has no play."""
-    if found.unhedged is None and found.same_game and not found.remarks:
-        return replace(found, remarks=(ONLY_SAME_GAME,))
-    return found
+    if found.unhedged is not None or not found.same_game or found.remarks:
+        return found
+    name = sgp_plus.NAMES[found.promotion.book]
+    several = [bool(parlay.others) for parlay in found.same_game]
+    if all(several):
+        said = ONLY_SGP_PLUS.format(name=name)
+    else:
+        said = ONLY_WITH_SGP_PLUS.format(name=name) if any(several) else ONLY_SAME_GAME
+    return replace(found, remarks=(said,))
+
+
+def _none_of_one_game(promotion: ParlayBoost) -> str:
+    """What a boost for same-game parlays alone, or with SGP+ or SGPx, says when no same-game
+    parlay fits it."""
+    if promotion.sgp_plus:
+        return NO_SAME_GAME_WITH_PLUS.format(name=sgp_plus.NAMES[promotion.book])
+    return NO_SAME_GAME
 
 
 def _with_unmeasured(found: Recommendation) -> Recommendation:
@@ -368,11 +395,9 @@ def _with_unmeasured(found: Recommendation) -> Recommendation:
     promotion = found.promotion
     if isinstance(promotion, EarlyWin):
         return _early_win_unmeasured(found, promotion)
-    if isinstance(promotion, ParlayBoost):
-        alone = promotion.parlay_type == "same_game"
-    elif isinstance(promotion, ProfitBoost) and promotion.parlays:
-        alone = False
-    else:
+    if not isinstance(promotion, ParlayBoost) and not (
+        isinstance(promotion, ProfitBoost) and promotion.parlays
+    ):
         return found
     unmeasured = [
         SPORT_NAMES.get(sport, sport) for sport in promotion.sports if sport not in MEASURED_SPORTS
@@ -380,13 +405,18 @@ def _with_unmeasured(found: Recommendation) -> Recommendation:
     if promotion.parlay_type == "across_games" or not unmeasured:
         return found
     sports = _and(unmeasured)
-    if alone and len(unmeasured) == len(promotion.sports):
+    if (
+        isinstance(promotion, ParlayBoost)
+        and promotion.parlay_type == "same_game"
+        and len(unmeasured) == len(promotion.sports)
+    ):
         # This takes the place of the line that says none fits, and any other is kept.
-        said = (
-            f"It is for same-game parlays alone, and the tool lists none for {sports}: "
-            f"{UNMEASURED}."
-        )
-        others = tuple(remark for remark in found.remarks if remark != NO_SAME_GAME)
+        kinds, none = "same-game parlays", "none"
+        if promotion.sgp_plus:
+            kinds, none = f"{kinds} and {sgp_plus.NAMES[promotion.book]}", "neither"
+        said = f"It is for {kinds} alone, and the tool lists {none} for {sports}: {UNMEASURED}."
+        replaced = _none_of_one_game(promotion)
+        others = tuple(remark for remark in found.remarks if remark != replaced)
         return replace(found, remarks=(said, *others))
     # A promotion with no play says why in place of the usual line, so it is kept.
     kept = found.remarks or (() if found.unhedged else (NO_FIT,))
@@ -1152,10 +1182,13 @@ def _parlay_recommendation(
     same_game = _same_game(promotion, legs, players)
     if promotion.parlay_type == "same_game":
         if same_game:
-            return Recommendation(promotion, remarks=(SAME_GAME_ONLY,), same_game=same_game)
+            only = SAME_GAME_ONLY
+            if promotion.sgp_plus:
+                only = SAME_GAME_OR_PLUS.format(name=sgp_plus.NAMES[promotion.book])
+            return Recommendation(promotion, remarks=(only,), same_game=same_game)
         # Another sport's parlays are fewer than an NFL game's, so this says which.
         fewer = tuple(LEFT_OUT[sport] for sport in promotion.sports if sport in LEFT_OUT)
-        return Recommendation(promotion, remarks=(NO_SAME_GAME, *fewer))
+        return Recommendation(promotion, remarks=(_none_of_one_game(promotion), *fewer))
     if not promotion.open_ended:
         ((count, _),) = promotion.schedule
         found_one = _or_too_long(promotion, legs, count, _best_parlay(promotion, legs, count))

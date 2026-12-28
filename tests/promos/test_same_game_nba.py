@@ -199,8 +199,11 @@ def test_an_nba_parlay_says_how_it_was_measured_and_credits_the_data() -> None:
     assert not any("Away Team +6.5 + Over" in line for line in lines)
     said = notes(lines)
     assert said[:4] == [LINKED, FOUND, NO_NARROW_WIN, MEASURED]
-    # A boost on two legs has others to try when the app refuses three.
-    assert said[-1] == TRY_THE_NEXT
+    # A boost on two legs has another to try when the app refuses three, named by number.
+    assert said[-1] == (
+        "    If the app will not combine a moneyline with a spread, try parlay 1, which does not "
+        "have both."
+    )
 
 
 def test_the_lean_leaves_out_a_spread_with_the_over_that_would_be_worth_more(

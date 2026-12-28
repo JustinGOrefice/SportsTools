@@ -37,11 +37,12 @@ from sportstools.promos.same_game import (
 NAMES = {FANDUEL: "SGP+", DRAFTKINGS: "SGPx"}
 
 # How many to show, each built on another game's same-game parlay, so that a game the book
-# will not combine leaves others to try.
+# will not combine leaves others to try. The last can share a game: see `candidates`.
 SHOWN = 3
-# The search is over the same-game parlays of this many games at most. One leg beside them is
-# tried from every other game, and two or three from the best leg of each of `KEPT` games by
-# each of a few measures. So it usually finds the best bet, and can miss it.
+# The search is over a few same-game parlays of each of this many games at most (`_games`).
+# One leg beside them is tried from every other game, and two or three from the best leg of
+# each of `KEPT` games by each of a few measures. So it usually finds the best bet, and can
+# miss it, or miss every one where a promotion's shortest and longest prices are close.
 GAMES = 12
 KEPT = 5
 
@@ -56,6 +57,10 @@ def candidates(
     """The SGP+ or SGPx to look up, up to `SHOWN`, each the best on its game's same-game
     parlay at any number of legs the promotion boosts, best first.
 
+    An app may refuse a moneyline beside a spread from the same game. Where every one of
+    those has the two, the best without them is listed in place of the last, if it is worth
+    taking, whichever game it is built on.
+
     None when the promotion does not take them or boosts no parlay of three to `MOST_LEGS`
     legs. The promotion's odds limits hold the whole bet's price, and its shortest leg each
     leg, as for any parlay.
@@ -67,12 +72,28 @@ def candidates(
     boost = max(boosts.values())
     allowed = [leg for leg in legs if floor is None or leg.price >= floor]
     pool = _pool(allowed, boost)
-    found = [
-        best
-        for parlays in _games(game_parlays(promotion, legs, players, boosts), boost)
-        if (best := _best(promotion, parlays, allowed, pool, boosts)) is not None
-    ]
-    return tuple(sorted(found, key=lambda parlay: -parlay.expected_value)[:SHOWN])
+
+    def search(games: Iterable[Sequence[SameGameParlay]]) -> list[SameGameParlay]:
+        found = [
+            best
+            for parlays in _games(games, boost)
+            if (best := _best(promotion, parlays, allowed, pool, boosts)) is not None
+        ]
+        return sorted(found, key=_most_first)
+
+    games = game_parlays(promotion, legs, players, boosts)
+    shown = search(games)[:SHOWN]
+    if shown and all(bet.linked for bet in shown):
+        apart = [[parlay for parlay in parlays if not parlay.linked] for parlays in games]
+        best = next(iter(search(parlays for parlays in apart if parlays)), None)
+        if best is not None and best.expected_value > 0.0:
+            shown = sorted([*shown[: SHOWN - 1], best], key=_most_first)
+    return tuple(shown)
+
+
+def _most_first(parlay: SameGameParlay) -> float:
+    """What sorts the parlay worth the most first."""
+    return -parlay.expected_value
 
 
 def _best(
@@ -127,8 +148,14 @@ def _with(
         value,
         parlay.link,
         parlay.share,
-        tuple(sorted(others, key=lambda leg: (leg.event.kickoff, leg.event.event_id))),
+        # By the teams and not the kickoff: the log knows a bet that was typed in by its
+        # words, and a game that moves to another time of the day must not change them.
+        tuple(sorted(others, key=lambda leg: (_teams(leg), leg.event.event_id))),
     )
+
+
+def _teams(leg: Leg) -> tuple[str, str]:
+    return leg.event.away_team or "", leg.event.home_team or ""
 
 
 def _games(

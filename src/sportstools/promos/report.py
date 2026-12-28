@@ -831,10 +831,11 @@ def _numbered(parlays: Sequence[tuple[int, SameGameParlay]], now: datetime) -> l
 def _if_not_combined(recommendation: Recommendation) -> list[str]:
     """What to do when the app will not put a moneyline and a spread in one parlay.
 
-    The next parlay may do. But a boost on three legs or more, in a sport whose player
-    props were not measured, has only one kind of parlay from a game: its moneyline, its
-    spread and its total. Then no other listed for the sport would do either, so this says
-    so, with what the boost is worth there.
+    A parlay listed without the two will do, and this says which. Failing that, the next
+    may do, since an app can refuse one game's and take another's. But a boost on three legs
+    or more, in a sport whose player props were not measured, has only one kind of parlay
+    from a game: its moneyline, its spread and its total. Then no other of one game listed
+    for the sport would do either, so this says so, with what the boost is worth there.
     """
     promotion = recommendation.promotion
     linked: dict[str, list[SameGameParlay]] = {}
@@ -845,8 +846,18 @@ def _if_not_combined(recommendation: Recommendation) -> list[str]:
     if isinstance(promotion, ParlayBoost) and promotion.boost_for(2) is None:
         for sport in [sport for sport in linked if sport not in PROP_SPORTS]:
             lines.append(_only_three_legs(promotion, sport, linked.pop(sport)))
-    if linked or any(parlay.linked and parlay.others for parlay in recommendation.same_game):
-        lines.append("    If the app will not combine a moneyline with a spread, try the next one.")
+    refused = "    If the app will not combine a moneyline with a spread, try"
+    apart = [
+        number
+        for number, parlay in enumerate(recommendation.same_game, start=1)
+        if not parlay.linked
+    ]
+    if apart:
+        first = ", ".join(str(number) for number in apart[:-1])
+        which = f"{first} or {apart[-1]}, which do" if first else f"{apart[0]}, which does"
+        lines.append(f"{refused} parlay {which} not have both.")
+    elif linked or any(parlay.linked and parlay.others for parlay in recommendation.same_game):
+        lines.append(f"{refused} the next one.")
     return lines
 
 
@@ -1038,7 +1049,8 @@ def _unlinked(sport: str) -> tuple[str, str]:
     )
 
 
-# Each player prop market a same-game parlay pairs, as it is read out.
+# Each player prop market on the Pennsylvania markets list, as it is read out. The NFL's are
+# those a same-game parlay pairs, and an SGP+ can take any of them from another game.
 PROP_NAMES = {
     "player_pass_yds": "passing yards",
     "player_pass_attempts": "pass attempts",
@@ -1049,6 +1061,12 @@ PROP_NAMES = {
     "player_reception_yds": "receiving yards",
     "player_receptions": "receptions",
     "player_anytime_td": "anytime touchdown",
+    "player_points": "points",
+    "player_rebounds": "rebounds",
+    "player_assists": "assists",
+    "player_threes": "threes",
+    "player_points_rebounds_assists": "points, rebounds and assists",
+    "player_goal_scorer_anytime": "anytime goal scorer",
 }
 
 
@@ -1081,12 +1099,15 @@ def _teams(event: Event) -> str:
 
 
 def _named(leg: Leg) -> str:
-    """A leg without its price or its book, and for a prop with its market's name."""
+    """A leg without its price or its book, and for a prop with its market's name, so that a
+    player's assists and rebounds at one number are told apart. A market with no name in
+    `PROP_NAMES` is named by The Odds API's key for it."""
     bare = _bare(leg)
-    name = PROP_NAMES.get(family(leg.market))
     player = leg.outcome.description
-    if name is None or not player:
+    if not player:
         return bare
+    market = family(leg.market)
+    name = PROP_NAMES.get(market) or market.removeprefix("player_").replace("_", " ")
     return bare.replace(f"{player}:", f"{player} {name}:", 1)
 
 
@@ -1169,6 +1190,19 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
 
 
 LOG_IT = "If you place it, log it with:"
+# Said in its place of a bet in two sports. The command can name only one, and leaves the legs
+# to be matched, so `exposure` reads a college team's name in it as an NFL team's.
+LOG_IT_ON_THE_PAGE = (
+    "It has legs in two sports. If you place it, log it with Log this bet on the Promotions "
+    "page, which knows each leg's game and sport. This command puts the whole bet in one, so "
+    "exposure can count it on the wrong games:"
+)
+
+
+def how_to_log(parlay: SameGameParlay) -> str:
+    """What to say before `log_command`."""
+    sports = {event.sport for event in parlay.events}
+    return LOG_IT if len(sports) == 1 else LOG_IT_ON_THE_PAGE
 
 
 def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:

@@ -4749,9 +4749,11 @@ SGP+ and SGPx, a same-game parlay with legs from other games in one bet, were bu
   leg, so two from one game and one from another are three. The guide for FanDuel counts them
   that way. The report and the price check say that the rules that could be read do not, and to
   check that the app shows the boost before placing one.
-- **What it is worth.** Worked out before it was built, on four made-up NBA games with the
-  spread and the total at -110 a side, for a 25% boost on three legs or more and a $10 stake. A
-  book's price for a same-game parlay is its own, so the second column has it 3% shorter:
+- **What it is worth.** Worked out before it was built, for a 25% boost on three legs or more
+  and a $10 stake, on four made-up NBA games with the spread and the total at -110 a side and
+  these moneylines: -260/+215 giving 6.5 points, -165/+140 giving 3.5, -360/+290 giving 8.5
+  and -140/+120 giving 2.5. A book's price for a same-game parlay is its own, so the second
+  column has it 3% shorter:
 
   | The bet | At the price expected | Its same-game part 3% shorter |
   | --- | --- | --- |
@@ -4773,15 +4775,26 @@ SGP+ and SGPx, a same-game parlay with legs from other games in one bet, were bu
   included, and each other leg is from a game of its own. The promotion's odds limits hold the
   whole bet's price, so they are not put on the same-game part alone, and a bet longer than the
   bet log takes is left out.
-- **The search.** One leg beside a same-game parlay is tried from every other game. Two or three
-  are tried from a short list of the best, longest and shortest legs, so the best bet can be
-  missed. Against trying every bet on random made-up slates of three to six games, with three or
+- **A moneyline beside a spread.** An app may refuse the two from one game, and on made-up NFL
+  and college basketball prices all three listed often had them. So where they all do, the best
+  without the two is listed in place of the last, if it is worth taking, and the report says
+  which parlays do not have both.
+- **The search.** It builds on a few same-game parlays of each game: of each number of legs,
+  the one worth the most, the one that gives the least away, the likeliest and the longest. One
+  leg beside them is tried from every other game, and two or three from a short list of the
+  best, longest and shortest legs. So the best bet can be missed, whatever its number of legs.
+  Against trying every bet on random made-up slates of three to six games, with three or
   four legs, it found the best in 94% of 932 with no odds limits, 93% of 930 with a shortest
   price and 87% of 1,551 with a longest. It never came back with none where there was one, and
-  fell short by less than a cent on average on a $10 stake, and by $0.55 at most.
+  fell short by less than a cent on average on a $10 stake, and by $0.55 at most. With a
+  shortest and a longest price within 500 points of each other, it came back with none on 183
+  of 8,411 slates that had one, so the report says that the tool found none, not that none
+  fits.
 - **Checking and logging.** They are numbered on from the same-game parlays, so the price check,
-  on the command line and in the web app, takes them by number, and the bet is logged with each
-  leg on its game. Two of its legs are on one game, so it gets no closing price.
+  on the command line and in the web app, takes them by number. The web app's form logs the bet
+  with each leg on its game. The printed `bets add` command leaves the legs to be matched, as
+  for any parlay, and names one sport, so for legs in two sports the report says to log it from
+  the page. Two of its legs are on one game, so it gets no closing price.
 - A college boost on moneylines and totals that takes one reads the spreads as well, for a
   credit, since the pair it is built on needs its game's spread (`needs_spread`).
 - **Left out.** NBA and college player props, as before. It was tested on made-up games and
@@ -7127,9 +7140,9 @@ Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277)
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
-filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223, SGP+ and SGPx. Two closed on 2026-12-26 with no pull
-request: #7, since what is left of it is in #83, #188, #190 and #223, and #77, as not planned. The
-rows below name them where they moved an open issue on.
+filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx. Two closed
+on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190 and
+#223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
 performance review's issue, #33, is closed.
 

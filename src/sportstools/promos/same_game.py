@@ -1357,6 +1357,10 @@ def worth(
 ) -> tuple[float, float] | None:
     """The shortest price worth taking for a parlay with this fair chance, and its expected
     value at its likely price, or None where it does not fit the promotion's odds limits."""
+    if likely <= 1.0:
+        # Short legs that nearly always win together come to less than the stake back once
+        # their link is counted, which is no price a book could offer.
+        return None
     low, high = promotion.min_price, promotion.max_price
     if low is not None and likely < low:
         # The book's own price is usually shorter still, so it would not qualify either.

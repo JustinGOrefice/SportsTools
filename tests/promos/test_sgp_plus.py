@@ -13,11 +13,16 @@ from sportstools.odds.models import Event, Market
 from sportstools.odds.the_odds_api import NBA, NCAAB, NFL
 from sportstools.promos import sgp_plus
 from sportstools.promos.models import AnyPromotion, ParlayBoost, ProfitBoost
-from sportstools.promos.optimizer import NO_SAME_GAME, Recommendation, recommend
+from sportstools.promos.optimizer import ONLY_SAME_GAME, Recommendation, recommend
+from sportstools.promos.players import Players
+from sportstools.promos.plays import same_game_play
 from sportstools.promos.report import (
     COUNTS_EVERY_LEG,
+    LOG_IT,
+    LOG_IT_ON_THE_PAGE,
     PromoReport,
     check_lines,
+    how_to_log,
     log_command,
     log_values,
     pair_name,
@@ -34,9 +39,11 @@ from sportstools.promos.same_game import (
 from tests.promos.builders import (
     KICKOFF,
     NOW,
+    UPDATED,
     book,
     event,
     moneyline,
+    points,
     price,
     promotion,
     spread,
@@ -47,9 +54,10 @@ from tests.test_betting import MAIN_LISTED
 LOCAL_NOW = NOW.astimezone(ZoneInfo("America/New_York"))
 NHL = "icehockey_nhl"
 NO_SGP_PLUS = (
-    "No SGP+ fits it. One needs a same-game parlay from one game, a leg from another, and a "
-    "boost on three to 5 legs."
+    "The tool found no SGP+ that fits it. One needs a same-game parlay from one game, a leg "
+    "from another, and a boost on three to 5 legs."
 )
+PLAYERS = Players([("Pat Passer", "Hosts 1", "QB")])
 
 
 def boost(**settings: object) -> ParlayBoost:
@@ -90,17 +98,32 @@ def game(number: int, *markets: Market, sport: str = NFL) -> Event:
     )
 
 
-def found_for(entry: AnyPromotion, *games: Event) -> Recommendation:
+def found_for(entry: AnyPromotion, *games: Event, players: Players | None = None) -> Recommendation:
     by_sport: dict[str, list[Event]] = {}
     for each in games:
         by_sport.setdefault(each.sport, []).append(each)
-    (found,) = recommend([entry], by_sport, LOCAL_NOW)
+    (found,) = recommend([entry], by_sport, LOCAL_NOW, players=players)
     return found
 
 
-def listed(entry: AnyPromotion, *games: Event) -> list[SameGameParlay]:
+def listed(
+    entry: AnyPromotion, *games: Event, players: Players | None = None
+) -> list[SameGameParlay]:
     """The SGP+ listed, without the same-game parlays listed before them."""
-    return [parlay for parlay in found_for(entry, *games).same_game if parlay.others]
+    found = found_for(entry, *games, players=players)
+    return [parlay for parlay in found.same_game if parlay.others]
+
+
+def report_on(found: Recommendation) -> list[str]:
+    return render_text(PromoReport(LOCAL_NOW, (found,))).splitlines()
+
+
+def with_props(each: Event, *props: Market) -> Event:
+    """The game with these player props at both books."""
+    return replace(
+        each,
+        books=tuple(replace(priced, markets=(*priced.markets, *props)) for priced in each.books),
+    )
 
 
 def test_a_pair_from_one_game_goes_with_a_leg_from_another() -> None:
@@ -152,14 +175,52 @@ def test_a_promotion_that_takes_one_says_when_none_fits(
 def test_a_same_game_boost_with_none_keeps_what_it_says_of_same_game_parlays() -> None:
     found = found_for(boost(parlay_type="same_game"), game(1))
 
-    assert found.remarks == (NO_SAME_GAME, NO_SGP_PLUS)
+    said, none = found.remarks
+    assert said.startswith(
+        "It is for same-game parlays and SGP+ alone, and no same-game parlay fits it: the tool "
+        "lists same-game parlays from NFL, "
+    )
+    assert none == NO_SGP_PLUS
+
+
+def test_a_same_game_boost_that_takes_one_does_not_say_it_is_for_one_game_alone() -> None:
+    entry = boost(parlay_type="same_game", book="draftkings")
+
+    assert found_for(entry, game(1), game(2)).remarks == (
+        "It is for same-game parlays and SGPx alone, whose price the book sets itself, so no "
+        "parlay of single legs across games is recommended.",
+    )
+
+
+def test_what_alone_fits_is_named_by_what_is_listed() -> None:
+    games = [game(1), game(2)]
+    # Two games have no parlay of three legs across games.
+    only_plus = found_for(boost(), *games)
+    markets = ["h2h", "spreads", "totals"]
+    both = found_for(boost(markets=markets, book="draftkings"), full(1), full(2))
+    neither = found_for(boost(markets=markets, sgp_plus=None), full(1))
+
+    assert all(parlay.others for parlay in only_plus.same_game)
+    assert only_plus.remarks == ("Only the SGP+ below fit this promotion's limits.",)
+    assert {bool(parlay.others) for parlay in both.same_game} == {True, False}
+    assert both.remarks == (
+        "Only the same-game parlays and SGPx below fit this promotion's limits.",
+    )
+    assert neither.same_game
+    assert neither.remarks == (ONLY_SAME_GAME,)
 
 
 def test_a_sport_with_no_same_game_parlays_says_only_that() -> None:
-    found = found_for(boost(sport=NHL), game(1, sport=NHL), game(2, sport=NHL))
+    games = [game(1, sport=NHL), game(2, sport=NHL)]
+    found = found_for(boost(sport=NHL), *games)
+    alone = found_for(boost(sport=NHL, parlay_type="same_game"), *games)
 
     assert not found.same_game
-    assert not any("SGP+ fits" in remark for remark in found.remarks)
+    assert NO_SGP_PLUS not in found.remarks
+    (said,) = alone.remarks
+    assert said.startswith(
+        "It is for same-game parlays and SGP+ alone, and the tool lists neither for the NHL: "
+    )
 
 
 def test_at_most_three_are_listed_each_on_another_games_parlay() -> None:
@@ -169,6 +230,58 @@ def test_at_most_three_are_listed_each_on_another_games_parlay() -> None:
     assert len({bet.event.event_id for bet in bets}) == sgp_plus.SHOWN
     values = [bet.expected_value for bet in bets]
     assert values == sorted(values, reverse=True)
+
+
+def full(number: int, home: int = -165, away: int = 140, point: float = -3.5) -> Event:
+    """A game with its moneyline as well, and the spread and the total at -110 a side."""
+    return game(
+        number,
+        moneyline(home, away),
+        spread(-110, -110, point),
+        total(-110, -110, 40.5 + number),
+    )
+
+
+def test_one_without_a_moneyline_beside_a_spread_is_listed_where_the_best_all_have_both() -> None:
+    entry = boost(markets=["h2h", "spreads", "totals"])
+    found = found_for(entry, full(1, -225, 185, -5.5), full(2), full(3))
+    bets = [parlay for parlay in found.same_game if parlay.others]
+
+    # The favourite's moneyline with the underdog's spread is worth the most in every game.
+    assert [bet.linked for bet in bets] == [True, True, False]
+    values = [bet.expected_value for bet in bets]
+    assert values == sorted(values, reverse=True)
+    assert values[-1] > 0.0
+    # The report names it, since the app may refuse the two others.
+    last = len(found.same_game)
+    assert (
+        "    If the app will not combine a moneyline with a spread, try parlay "
+        f"{last}, which does not have both."
+    ) in report_on(found)
+
+
+def test_every_one_can_have_both_where_no_other_is_priced() -> None:
+    # With no total, a game's only pair is its moneyline and its spread.
+    found = found_for(boost(markets=["h2h", "spreads"]), full(1), full(2), full(3))
+
+    assert len(found.same_game) == sgp_plus.SHOWN
+    assert all(bet.linked and bet.others for bet in found.same_game)
+    assert "    If the app will not combine a moneyline with a spread, try the next one." in (
+        report_on(found)
+    )
+
+
+def test_two_other_legs_are_never_from_one_game() -> None:
+    entry = boost(legs=4, markets=["h2h", "spreads", "totals"])
+    # Both teams' moneylines in the second game would look worth taking, and cannot both win.
+    short = game(2, moneyline(-300, 260), total(-104, -116, 42.5))
+    assert not listed(entry, game(1), short)
+
+    for legs in (4, 5):
+        bets = listed(boost(legs=legs), *(game(number) for number in range(1, 6)))
+        assert bets
+        for bet in bets:
+            assert len({each.event_id for each in bet.events}) == len(bet.others) + 1
 
 
 def test_the_odds_limits_hold_the_whole_bet_and_not_its_same_game_parlay() -> None:
@@ -248,9 +361,9 @@ def _every_value(entry: ParlayBoost, games: list[Event], count: int) -> list[flo
     for own in singles:
         rest = [each for other, each in singles.items() if other != own]
         for side in singles[own][:2]:
-            for points in singles[own][2:]:
+            for over_or_under in singles[own][2:]:
                 for others in _picks(rest, count - 2):
-                    chosen = [side, points, *others]
+                    chosen = [side, over_or_under, *others]
                     chance = math.prod(leg[0] for leg in chosen)
                     paid = math.prod(leg[1] for leg in chosen)
                     extra = (entry.boost or 0.0) / 100.0
@@ -300,12 +413,58 @@ def test_three_legs_of_one_game_go_in_a_bet_of_more_than_three() -> None:
     ]
     entry = boost(markets=["h2h", "spreads", "totals"], legs=None, min_legs=3)
 
-    bets = listed(entry, *games)
+    three_or_more = listed(entry, *games)
+    four = listed(boost(markets=["h2h", "spreads", "totals"], legs=4), *games)
+
+    assert three_or_more
+    assert all(3 <= len(bet.every_leg) <= 5 for bet in three_or_more)
+    # With two games, four legs are all three of one and one of the other.
+    assert [(len(bet.legs), len(bet.others)) for bet in four] == [(3, 1), (3, 1)]
+
+
+def test_a_player_prop_goes_in_the_same_game_part() -> None:
+    entry = boost(markets=["totals", "player_pass_yds"])
+    passing = points("Pat Passer", 250.5, -110, -110, "player_pass_yds")
+    games = [with_props(game(1), passing), game(2)]
+
+    bets = listed(entry, *games, players=PLAYERS)
 
     assert bets
-    for bet in bets:
-        assert len(bet.every_leg) > len(bet.legs)
-        assert 3 <= len(bet.every_leg) <= 5
+    assert all(bet.has_prop and bet.event.event_id == "game-1" for bet in bets)
+    assert "Pat Passer passing yards: " in pair_name(bets[0])
+
+
+def low_lines(sure: int, other: int) -> list[Market]:
+    """A quarterback's attempts and completions on low lines, each at these prices."""
+    return [
+        points("Pat Passer", 24.5, sure, other, "player_pass_attempts"),
+        points("Pat Passer", 14.5, sure, other, "player_pass_completions"),
+    ]
+
+
+@pytest.mark.parametrize("settings", [{"legs": 3, "min_odds": 300}, {"legs": 2}])
+def test_two_near_certain_props_that_go_together_make_no_parlay(
+    settings: dict[str, object],
+) -> None:
+    # Their link takes the pair's likely price under the stake itself, which is no price.
+    markets = ["totals", "player_pass_attempts", "player_pass_completions"]
+    entry = boost(markets=markets, **settings)
+    first = game(1)
+    fanduel, draftkings = first.books
+    first = replace(
+        first,
+        books=(
+            replace(fanduel, markets=(*fanduel.markets, *low_lines(-5000, 1600))),
+            replace(draftkings, markets=(*draftkings.markets, *low_lines(-900, 550))),
+        ),
+    )
+
+    found = found_for(entry, first, game(2), game(3), players=PLAYERS)
+
+    assert found.same_game
+    overs = {("Over", 24.5), ("Over", 14.5)}
+    for parlay in found.same_game:
+        assert not overs <= {(leg.outcome.name, leg.outcome.point) for leg in parlay.legs}
 
 
 def test_a_bet_longer_than_the_log_takes_is_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -386,6 +545,77 @@ def test_a_total_from_another_game_says_which() -> None:
     assert pair_name(bet).endswith(" 51.5 in Guests 2 at Hosts 2")
 
 
+@pytest.mark.parametrize(
+    ("market", "name"),
+    [
+        ("player_rebounds", "rebounds"),
+        ("player_assists_alternate", "assists"),
+        ("player_points_rebounds_assists", "points, rebounds and assists"),
+        # One with no name of its own is read off The Odds API's key.
+        ("player_double_double", "double double"),
+    ],
+)
+def test_a_prop_from_another_game_says_which_statistic(market: str, name: str) -> None:
+    entry = boost(sport=NBA, markets=["spreads", "totals", market])
+    guard = points("Jo Guard", 5.5, 130, -110, market)
+    # The prop is the only leg the second game has.
+    only = replace(
+        game(2, sport=NBA),
+        books=tuple(book(key, guard) for key in ("fanduel", "draftkings")),
+    )
+
+    (bet,) = listed(entry, game(1, spread(-110, -110, -4.5), total(-110, -110), sport=NBA), only)
+
+    assert pair_name(bet).endswith(f" + Jo Guard {name}: {bet.others[0].outcome.name} 5.5")
+    assert any(
+        line.startswith("       Guests 2 at Hosts 2, ") and f": Jo Guard {name}: " in line
+        for line in report_on(found_for(entry, bet.event, only))
+    )
+
+
+def test_a_game_that_moves_in_the_day_leaves_the_words_as_they_were() -> None:
+    entry = boost(legs=4)
+    games = [game(1), game(2, spread(-110, -110)), game(3, spread(-110, -110))]
+    moved = [*games[:1], replace(games[1], kickoff=games[1].kickoff + timedelta(hours=5)), games[2]]
+
+    names = [pair_name(listed(entry, *slate)[0]) for slate in (games, moved)]
+
+    assert " in " not in names[0]
+    # The log knows a bet that was typed in by these words.
+    assert names[0] == names[1]
+
+
+def test_a_leg_from_another_game_counts_in_the_notes() -> None:
+    # Only the second game's spread is on a whole number, and its prices are the oldest.
+    old = replace(spread(-110, -110, -3.0), updated=UPDATED - timedelta(minutes=40))
+    found = found_for(boost(), game(1), game(2, old))
+    lines = report_on(found)
+
+    (bet,) = found.same_game
+    assert pair_name(bet).endswith("3")
+    assert any(line.startswith("    A leg on a whole number, as in parlay 1, ") for line in lines)
+    assert any(line.endswith("Prices seen 52 min ago.") for line in lines)
+    # A spread names its team, so its game goes without saying.
+    assert " in Guests 2 at " not in pair_name(bet)
+
+
+def test_the_same_game_heading_is_left_out_with_nothing_under_it() -> None:
+    entry = boost(sport=NBA, legs=4, markets=["h2h", "spreads", "totals"])
+    games = [
+        game(number, moneyline(-240, 198), spread(-110, -110, -6.5), total(-110, -110), sport=NBA)
+        for number in (1, 2)
+    ]
+    found = found_for(entry, *games)
+    lines = report_on(found)
+
+    assert found.same_game
+    assert all(parlay.others for parlay in found.same_game)
+    assert not any(line.startswith("  Same-game parlays to look up") for line in lines)
+    assert any(line.startswith("  SGP+ to look up") for line in lines)
+    # What it says of three legs from one game is of parlays listed alone.
+    assert not any("three legs from one game are always" in line for line in lines)
+
+
 def test_the_price_check_and_the_log_have_every_leg_by_its_game() -> None:
     entry = boost(name="Weekend SGP+", sport=[NFL, NBA])
     # The pair can only be the NFL game's, which kicks off after the NBA game.
@@ -410,6 +640,7 @@ def test_the_price_check_and_the_log_have_every_leg_by_its_game() -> None:
         f"--kickoff {(KICKOFF + timedelta(hours=1)).astimezone(LOCAL_NOW.tzinfo):%Y-%m-%dT%H:%M}"
         in (command)
     )
+    assert values["kickoff"] == KICKOFF + timedelta(hours=1)
     assert values["event"] == "Guests 3 at Hosts 3 + Guests 1 at Hosts 1"
     assert values["leg_count"] == 3
     logged = values["legs"]
@@ -418,3 +649,9 @@ def test_the_price_check_and_the_log_have_every_leg_by_its_game() -> None:
     assert [leg["event"] for leg in logged][-1] == "Guests 1 at Hosts 1"
     # The leg in another sport than the bet's says which.
     assert [leg.get("sport") for leg in logged] == [None, None, NBA]
+    # The form says what the boost is on every leg, as the bet is logged with it.
+    assert any("with its 25% profit boost" in said for said in same_game_play(entry, found).says())
+    # The command names one sport, so a bet in two is better logged from the page.
+    assert how_to_log(bet) == LOG_IT_ON_THE_PAGE
+    (alone,) = listed(boost(), game(3), game(1, spread(-110, -110, -4.5)))
+    assert how_to_log(alone) == LOG_IT
