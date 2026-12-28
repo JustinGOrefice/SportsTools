@@ -4953,6 +4953,9 @@ Since 2026-12-28 every leg of a parlay typed in can be matched, as an SGP+ or SG
 - `bets leg --sport` and the form's Sport look a leg's game up in another sport than the
   parlay's. The leg keeps its sport only when it differs, as one logged from the Promotions
   page does.
+- A leg the parlay has already is refused, as when the form is sent again after its answer was
+  lost: the parlay would have filled up with one leg twice, and a leg can't be taken out. It is
+  known by its game, market, side, player and line, in the main market or the alternate one.
 
 `bets link` and `bets leg` refused a game they could not match in `bets add`'s words, which
 told the owner to log the bet with `--event` or to give `--placed`, neither of which they
