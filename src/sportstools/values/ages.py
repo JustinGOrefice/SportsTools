@@ -49,8 +49,9 @@ the misses, each counting with the games played in the later season, so it takes
 widely players vary and how far the carried rate is out on average. It is held as a share of
 the replacement player's points a game, so that it goes with a league's scoring and size, and
 a season further ahead than those fitted takes the last one's. Kickers have none: without it
-they were said to add more than they did, and it made that worse. Since their projections were
-pulled harder towards their average (#349) they are said to add less than they do.
+the best of them were said to add more than they did, and it made that worse. Since their
+projections were pulled harder towards their average (#349) they are said to add less than
+they do.
 
 The statistics are nflverse's (CC BY 4.0) and its player table's birth dates.
 """
