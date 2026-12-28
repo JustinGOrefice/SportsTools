@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 from datetime import date
 
 import pytest
@@ -288,15 +289,30 @@ def test_a_spread_needs_enough_players_a_replacement_and_a_curve() -> None:
     assert fit_spreads(enough, {}) == {}
 
 
-def test_kickers_have_no_spread_and_the_other_positions_a_growing_one() -> None:
+def test_every_position_has_a_growing_spread_and_kickers_the_smallest() -> None:
     found = fitted_curves()
 
-    assert found["K"].spreads == ()
-    for position in found.keys() - {"K"}:
-        spreads = found[position].spreads
-        assert len(spreads) == SPREAD_SEASONS
-        assert list(spreads) == sorted(spreads)
-        assert 0 < spreads[0] < spreads[-1] < 1
+    for curve in found.values():
+        assert len(curve.spreads) == SPREAD_SEASONS
+        assert list(curve.spreads) == sorted(curve.spreads)
+        assert 0 < curve.spreads[0] < curve.spreads[-1] < 1
+    # Theirs goes by how far their projections moved, and not by their scores.
+    others = [curve.spreads for position, curve in found.items() if position != "K"]
+    assert all(max(found["K"].spreads) < min(spreads) for spreads in others)
+
+
+def test_the_fit_leaves_kickers_spread_to_the_script() -> None:
+    curve = AgeCurve("K", {24: (1.0, 1.0, 1.0)}, 40)
+    lines = [
+        replace(line(f"p{number}", season, 24, 100.0), position="K")
+        for number in range(80)
+        for season in (2018, 2019, 2020)
+    ]
+
+    assert fit_spreads(lines, {"K": curve}) == {}
+    # The same seasons at a position it fits do give one.
+    receivers = [replace(line, position="WR") for line in lines]
+    assert set(fit_spreads(receivers, {"WR": replace(curve, position="WR")})) == {"WR"}
 
 
 def test_the_fitted_curves_rest_on_enough_player_seasons() -> None:

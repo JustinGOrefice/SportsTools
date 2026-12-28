@@ -1858,9 +1858,9 @@ is sorted by `Total`:
 - What he adds in a season is an average over how he may do, going by how far past players
   scored from the points a game carried to them. A team starts him in the seasons he turns out
   better than a replacement player and leaves him out in the others, so a player expected to
-  score less than the replacement player still counts for the chance that he beats him. A
-  kicker counts what he is expected to score alone, and his `Later` runs low: on past seasons
-  the best kickers went on to add more than it says (ROADMAP.md, Phase 7, Kickers).
+  score less than the replacement player still counts for the chance that he beats him. For a
+  kicker it goes by how far past kickers' projections moved instead, which is much less, since
+  most of a kicker's good season is luck.
 - `Seasons` is the sum of those chances, up to the oldest age at which a player at his
   position has had a season that counts in the data: QB 45, RB 37, WR 41, TE 37 and K 47.
 - The replacement player's points a game are found the same way as this season's
@@ -1893,7 +1893,8 @@ pooled with the ages either side, and split next season's points into three:
 
 The same fit takes the spread: how far the players near the starters of a 12-team league were,
 one to five seasons on, from the points a game carried to them, as a share of the replacement
-player's. The fifth season's goes for every season after it.
+player's. The fifth season's goes for every season after it. Kickers' spread is fitted apart,
+by the script below.
 
 Only the ages with at least 40 player-seasons of their own are kept: QB 22 to 34, RB 21 to
 31, WR 21 to 33, TE 22 to 29 and K 23 to 32. A younger player takes the youngest kept age.
@@ -1908,8 +1909,8 @@ uv run sportstools age-curves --first 2012 --last 2025 # on the recent seasons a
 
 It prints every position and age with its player-seasons, survival, growth,
 availability, their product and its standard error, marks the rows kept and gives the
-oldest age and the spread at each position, so a new season can be compared before
-`curves.py` is changed. `--last` has to be a season whose regular season is over, so a
+oldest age and the spread at each position but kickers', so a new season can be compared
+before `curves.py` is changed. `--last` has to be a season whose regular season is over, so a
 season still being played is refused. It downloads about 27 seasons of statistics from
 nflverse on the first run, then reads them from the cache.
 
@@ -1939,7 +1940,23 @@ time. `both` prints the same tables for each, then the pairs of players the two 
 opposite orders and how often the season-long rate was right. The usage model reads snap
 counts in the season valued and the one before it, and nflverse has them from 2013, so with it
 the first season is 2014. The seasons after 2019, which it was not fitted on, are the ones held
-out.
+out. It counts no spread for kickers.
+
+Another script fits the kickers' spread, how far a kicker's own projection moves from one season
+to the seasons after, and checks it on seasons it was not fitted on. It reads the same
+statistics, no league of yours, and prints only totals:
+
+```bash
+uv run python scripts/kicker_spread.py           # about 10 seconds
+uv run python scripts/kicker_spread.py --teams 8 # tried in a league of 8 teams
+```
+
+Its first row is the one in `curves.py`. For the check it fits the spread on the seasons to
+`--fit-last` (2012), values the kickers of the seasons after, and sets the later values with and
+without it against what they added in the next five seasons. It counts that two ways: with
+hindsight, and week by week, for a manager who starts a kicker only when his projection is among
+the best. On kickers valued in 2013 to 2020 the spread came closer both ways, with 12 teams and
+with 8 (ROADMAP.md, Phase 7, Kickers).
 
 ### Between seasons
 
@@ -4964,7 +4981,7 @@ scripts/            `serve.sh`, which builds and runs the web app, `phone-cert.s
                     (`backtest_stash.py`, `same_game_*.py`, `prop_*.py`,
                     `narrow_win_prop.py`, `early_win.py`, `college_same_game.py`,
                     `nba_same_game.py`, `rookie_picks.py`, `draft_forecast.py`,
-                    `check_reseeding.py`, `kicker_pull.py`)
+                    `check_reseeding.py`, `kicker_pull.py`, `kicker_spread.py`)
 .github/            CI workflows, Dependabot, issue and PR templates, rulesets
 ```
 

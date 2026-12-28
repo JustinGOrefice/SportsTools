@@ -135,6 +135,7 @@ def test_a_dynasty_league_counts_every_season_each_player_is_projected_to_play(
         "Values for weeks 15 to 17 and the seasons after this one, with 2 teams."
     )
     assert later_note(None) in body["notes"]
+    assert "for a kicker by how far past kickers' projections moved" in later_note(None)
     assert THIS_SEASON_NOTE not in body["notes"]
 
 

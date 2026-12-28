@@ -48,10 +48,12 @@ starters of a league of 12 teams (`SPREAD_STARTERS`). It is the root of the mean
 the misses, each counting with the games played in the later season, so it takes in both how
 widely players vary and how far the carried rate is out on average. It is held as a share of
 the replacement player's points a game, so that it goes with a league's scoring and size, and
-a season further ahead than those fitted takes the last one's. Kickers have none: without it
-the best of them were said to add more than they did, and it made that worse. Since their
-projections were pulled harder towards their average (#349) they are said to add less than
-they do.
+a season further ahead than those fitted takes the last one's.
+
+Kickers' spread is not fitted here. Most of what sets one kicker's season apart from another's
+is luck, which nobody can act on beforehand, so a spread taken from their scores would count
+seasons no manager could have picked. Theirs is how far their projections moved instead, which
+`scripts/kicker_spread.py` fits, since nothing here reads projections.
 
 The statistics are nflverse's (CC BY 4.0) and its player table's birth dates.
 """
@@ -85,7 +87,7 @@ FITTED = (*PLAYER_POSITIONS, *DEFENDER_POSITIONS)
 SPREAD_SEASONS = 5
 
 # How many players at each position start in the league the spread is fitted on, of 12 teams.
-# The players it is taken over are as many again. Kickers are left out.
+# The players it is taken over are as many again. Kickers' is fitted apart (see above).
 SPREAD_STARTERS = {"QB": 12, "RB": 30, "WR": 42, "TE": 12, "DL": 24, "LB": 24, "DB": 24}
 
 # A player's age in a season is his age on this day of the year it starts in.

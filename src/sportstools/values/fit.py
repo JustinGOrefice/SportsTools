@@ -1,7 +1,8 @@
 """Fit the age curves again from nflverse, for `sportstools age-curves`.
 
-The rows it prints are the ones `curves.py` holds, with each factor's standard error, so a
-new season can be added and the steps compared before they are changed.
+The rows it prints are the ones `curves.py` holds, but for the kickers' spread, with each
+factor's standard error, so a new season can be added and the steps compared before they are
+changed.
 """
 
 from datetime import date
@@ -89,6 +90,7 @@ def render_fit(found: Fit, first: int, last: int) -> str:
         "",
         "Spread: how far players near the starters were from the points a game carried to each",
         "season ahead, over a replacement player's. The last one goes for every later season.",
+        "Kickers' goes by how far their projections moved: scripts/kicker_spread.py fits it.",
         "",
         "Position  " + "  ".join(f"{ahead:>5}" for ahead in range(1, SPREAD_SEASONS + 1)),
         *(
