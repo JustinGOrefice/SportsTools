@@ -8,7 +8,7 @@ that installs on a phone.
 
 ## What's next
 
-The short answer to what to work on, checked against the open issues on 2026-12-27. "Open
+The short answer to what to work on, checked against the open issues on 2026-12-28. "Open
 issues" below has the detail. A pull request that finishes, adds or unblocks an item here
 changes this list too.
 
@@ -26,7 +26,6 @@ changes this list too.
 | Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
 | What a bonus bet is worth ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)) | How narrow the margin has to be before the owner's own results replace the 70%. The rest was settled on 2026-12-26: one standard error, on settled bets only |
-| SGP+ and SGPx ([#223](https://github.com/JustinGOrefice/SportsTools/issues/223)) | Each book's rules, which the owner may have to read in a browser, since the books' pages refused an automated reader |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
 | A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
@@ -41,6 +40,7 @@ changes this list too.
 | When a dynasty league is renewed | Check whether adds are open before its draft has a date ([#293](https://github.com/JustinGOrefice/SportsTools/issues/293)) |
 | When the 2027 schedule is out | Try week 1 on it ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) |
 | August 2027 | "The yearly re-read" of terms, licences and rules |
+| The next time an SGP+ or SGPx is built for a boost | See that the app shows the boost on one with three legs from two games. The tool counts every leg, as the owner chose on 2026-12-28, and no rule that could be read says so ("SGP+ and SGPx" in Phase 5) |
 | The next time King of the Court runs | Copy its terms from See Details, which everything else on it waits for ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)) |
 
 **Parked by the owner:** week 1's betting lines
@@ -322,7 +322,8 @@ Sizes are rough, for part-time work: S is a few days, M is one to two weeks, L i
 
 Phases 2, 3 and 6 are marked done since their issues closed as complete on 2026-12-12,
 Phase 7 since #9 closed on 2026-12-17, and Phase 5 since #7 closed on 2026-12-26, with the
-promotion work left in #83, #188, #190 and #223. What their sections below still list as left
+promotion work left in #83, #188 and #190, and in #223 until it was built on 2026-12-28. What
+their sections below still list as left
 is tracked in the open issues ("Open issues") or has no issue yet. Phases 4 and 8 stay in
 progress while #6 and #10 are open.
 
@@ -4731,6 +4732,74 @@ games, was Claude's choice in building it:
   [#223](https://github.com/JustinGOrefice/SportsTools/issues/223)). Measuring the NBA
   again on closing lines waits for a documented source of them to be allowed.
 
+SGP+ and SGPx, a same-game parlay with legs from other games in one bet, were built on
+2026-12-28 ([#223](https://github.com/JustinGOrefice/SportsTools/issues/223)):
+
+- **What was read.** The books' Pennsylvania pages refuse an automated reader, so on
+  2026-12-27 their rules were read as each filed them with the Massachusetts regulator
+  ("Sportsbook terms"). Pennsylvania's may differ. Neither names SGP+ or SGPx, gives a most
+  number of games or legs, or says how a promotion counts legs. Both say that a void leg comes
+  out of a same-game parlay, which is priced again on the legs left and stands, and DraftKings
+  says the same of a push. Two guides, not the books' own, say that one same-game parlay with a
+  single leg from another game is enough:
+  [OddsShopper's](https://www.oddsshopper.com/articles/betting-101/how-to-combine-same-game-parlays)
+  of 2026-07-19 for FanDuel and [ATS.io's](https://ats.io/sportsbooks/draftkings/sgpx) of
+  2026-12-07 for DraftKings.
+- **How legs are counted, decided by the owner.** On 2026-12-28 the owner chose to count every
+  leg, so two from one game and one from another are three. The guide for FanDuel counts them
+  that way. The report and the price check say that the rules that could be read do not, and to
+  check that the app shows the boost before placing one.
+- **What it is worth.** Worked out before it was built, for a 25% boost on three legs or more
+  and a $10 stake, on four made-up NBA games with the spread and the total at -110 a side and
+  these moneylines: -260/+215 giving 6.5 points, -165/+140 giving 3.5, -360/+290 giving 8.5
+  and -140/+120 giving 2.5. A book's price for a same-game parlay is its own, so the second
+  column has it 3% shorter:
+
+  | The bet | At the price expected | Its same-game part 3% shorter |
+  | --- | --- | --- |
+  | Three games, a leg from each | +$0.91 | +$0.91 |
+  | Two legs of one game and one of another | +$0.82 | +$0.48 |
+  | Two legs of one game and one from each of two others | +$0.73 | +$0.39 |
+  | Three legs of one game | +$0.56 | +$0.22 |
+  | Two legs from each of two games | +$0.56 | -$0.08 |
+
+  So on such prices it helps a boost that takes no parlay across games, as DraftKings' "SGP(x)"
+  boost does not, or a day with too few games for one. Two same-game parlays in one bet were
+  never worth more than one with a single leg, so they are not tried.
+- **How it is entered.** `sgp_plus = true` on a parlay boost, or on a profit boost that takes
+  parlays, beside `parlay_type`, which cannot then be `across_games`. The Promotions form has
+  a box for it.
+- **What is listed.** `src/sportstools/promos/sgp_plus.py` lists up to three, each on another
+  game's same-game parlay, of three to five legs, whichever number is worth the most. The
+  same-game part is any that the tool would list for its sport, player props in the NFL
+  included, and each other leg is from a game of its own. The promotion's odds limits hold the
+  whole bet's price, so they are not put on the same-game part alone, and a bet longer than the
+  bet log takes is left out.
+- **A moneyline beside a spread.** An app may refuse the two from one game, and on made-up NFL
+  and college basketball prices all three listed often had them. So where all of those worth
+  taking do, the best without the two is listed as well if it is worth taking, in place of the
+  last where there are three, and the report says which parlays do not have both from one game.
+- **The search.** It builds on a few same-game parlays of each game: of each number of legs,
+  the one worth the most, the one that gives the least away, the likeliest and the longest. One
+  leg beside them is tried from every other game, and two or three from a short list of the
+  best, longest and shortest legs. So the best bet can be missed, whatever its number of legs.
+  Against trying every bet on random made-up slates of three to six games, with three or
+  four legs, it found the best in 94% of 932 with no odds limits, 93% of 930 with a shortest
+  price and 87% of 1,551 with a longest. It never came back with none where there was one, and
+  fell short by less than a cent on average on a $10 stake, and by $0.55 at most. With a
+  shortest and a longest price within 500 points of each other, it came back with none on 57
+  of 6,453 slates that had one, and on 18 of those the best was worth taking. So the report
+  says that the tool found none, not that none fits.
+- **Checking and logging.** They are numbered on from the same-game parlays, so the price check,
+  on the command line and in the web app, takes them by number. The web app's form logs the bet
+  with each leg on its game. The printed `bets add` command leaves the legs to be matched, as
+  for any parlay, and names one sport, so for legs in more than one sport the price
+  check says to log it from the page. Two of its legs are on one game, so it gets no closing price.
+- A college boost on moneylines and totals that takes one reads the spreads as well, for a
+  credit, since the pair it is built on needs its game's spread (`needs_spread`).
+- **Left out.** NBA and college player props, as before. It was tested on made-up games and
+  prices only.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel
@@ -7136,16 +7205,16 @@ is built:
 ### Open issues
 
 Each open issue, with what has merged, what is left and what is parked or waits for the
-owner, checked on 2026-12-27. "What's next" at the top has the short list. Merged is not
+owner, checked on 2026-12-28. "What's next" at the top has the short list. Merged is not
 deployed: Phase 4 records what went to the server.
 
 Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277), #290
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
-filed that day, and #345 (#346) and #349 (#354), filed on 2026-12-27. Two closed on 2026-12-26 with no pull
-request: #7, since what is left of it is in #83, #188, #190 and #223, and #77, as not planned. The
-rows below name them where they moved an open issue on.
+filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx. Two closed
+on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190 and
+#223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
 performance review's issue, #33, is closed.
 
@@ -7157,10 +7226,9 @@ performance review's issue, #33, is closed.
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer: read on 2026-12-26 in a comment on the issue, all but DraftKings' help page on CSV files; the yearly re-read before each season | Sleeper's written answer on its documented API, which the owner is to ask for ("Read again on 2026-12-27"). Whether the owner accepts the reading of the fantasy contest rules, and whether a lineup this tool suggests counts as a third-party tool under DraftKings' terms, which its text does not answer. The yearly re-read is tracked in "The yearly re-read" under "Legal and compliance", as the owner chose on 2026-12-26 |
 | [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241), which once a dynasty league's championship is over follow Sleeper's rules for the offseason instead, with stashes listed in the renewed league once it allows moves (#285); the moved teams' old names mapped, and a spread setting for a full point a catch (#280); week 18 counted in no league whose settings do not put its playoffs in it, a league without playoffs taking week 17 as its last, and no week after a league's last graded in the reviews (#289); a league Sleeper lists as complete early read as over in every command and tab (#297); the check before a renewed league's draft run in keeper leagues as well as dynasty ones (#299); the full-point spread setting tested on seasons it was not fitted on, where no setting did better than 0.99 by more than the margin, and kept at 1.03 as the owner chose on 2026-12-25 ([#294](https://github.com/JustinGOrefice/SportsTools/issues/294)); the week-1 lean of players on a new team, tight ends and running backs, measured as the owner chose on 2026-12-23, where no group's multiple did better on 2020 to 2026 by more than its margin, so week 1's projections are unchanged (#322); a script kept in the repository that fits the usage model's settings again, on 2013 to 2019, and tests them on 2020 on, changing no setting itself (#324); a finished week graded only once every game's statistics are in, or 3 days after a game's kickoff without it, naming the game (#342) | A try on the 2027 schedule and its game lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change; running that script, which Claude suggests doing once the 2026 regular season is over, after week 18, and changing a setting only if it does better on the seasons it was not fitted on, as the owner chose on 2026-12-24, which Claude reads as by more than its margin; Claude suggests a change goes in a pull request of its own, with the spread settings fitted again on the changed model (Phase 7, "Fitting the usage model's settings again") | Box 2, what week 1 rests on: the owner chose betting lines on 2026-12-21 and said yes to a plan for them on 2026-12-23, then chose no paid plan of The Odds API on 2026-12-24. The free plan cannot give the data they need to work, so they are shelved and none of them is merged. Week 1 rests on last season's games, with a note ("Decisions"). |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233); odds past -100,000 or +100,000 refused as a typo where a bet is entered, a bet at absurd odds read in every view, and no bet past those odds recommended, a boosted price included (#282, #288) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. The owner chose on 2026-12-26 that the margin is one standard error and that only settled bonus bets count. How narrow it has to be is not settled |
-| [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219); same-game parlays of NBA games, measured for want of past lines with the free data already approved, a weaker method the owner said yes to, on Bet Better's win chances with a spread worked out from them and a typical total, which were Claude's choices in building it, and what a boost on 3 legs of one game is worth (#236); an NBA spread listed only with the total it leans to (#245); college football's favourite winning by less than the points, counted at 0.83 of its chance up to 14 points and whole past them, and college basketball's moneyline with the total where the favourite gives 10 to 15 points, at the link of -0.070 for winning (#246) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22 | NBA player props need past lines, or a measurement of their own, and paid data is parked by the owner. Measuring the NBA's links, and the college links as the owner said yes to on 2026-12-22, again on closing lines waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
+| [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219); same-game parlays of NBA games, measured for want of past lines with the free data already approved, a weaker method the owner said yes to, on Bet Better's win chances with a spread worked out from them and a typical total, which were Claude's choices in building it, and what a boost on 3 legs of one game is worth (#236); an NBA spread listed only with the total it leans to (#245); college football's favourite winning by less than the points, counted at 0.83 of its chance up to 14 points and whole past them, and college basketball's moneyline with the total where the favourite gives 10 to 15 points, at the link of -0.070 for winning (#246) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22, and were built there on 2026-12-28 | NBA player props need past lines, or a measurement of their own, and paid data is parked by the owner. Measuring the NBA's links, and the college links as the owner said yes to on 2026-12-22, again on closing lines waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
 | [#189](https://github.com/JustinGOrefice/SportsTools/issues/189) | The data sources recorded: SportsDataverse's play-by-play and Bet Better's pre-game win chance, NBA 2021-22 to mid-March 2026 (#207); Early Win on NBA moneylines, `kind = "early_win"` with a lead of 5 to 20 points, valued from the measured chance of leading by it and still losing, with its hedge, its report lines and the Promotions form (#216) | Nothing to build now. Other sports were not measured, so none is valued, and a lead under 5 or over 20 points is refused | Paid play-by-play, parked by the owner. Should Early Win be measured again once SportsDataverse's rollback copy of the NBA play-by-play is gone, what replaces it is the owner's to pick |
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
-| [#223](https://github.com/JustinGOrefice/SportsTools/issues/223) | Nothing yet. The owner split SGP+ and SGPx from #188 on 2026-12-22 | First, each book's rules for SGP+ and SGPx, how many games and legs one holds, how a promotion's leg count reads them and how a void or pushed leg settles, and whether each promotion that names them counts one as a parlay. Then a way for a promotion to take them, beside `parlay_type`'s `any`, `same_game` and `across_games`; each game's same-game parlay priced as now, from its sport's links, multiplied across games, which are unlinked; a rule for which to list, with a cap on the games; the report, the price check, and a logged bet that keeps its legs by game | Nothing waits on a decision of the owner's: NBA games have their links since #236, for the moneyline, the spread and the total. But the books' Pennsylvania terms and house rules refused an automated reader on 2026-12-10, when the owner read them in a browser ("Sportsbook terms"), so reading their SGP+ and SGPx rules may need the owner too |
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2); what putting them right needs, built and not in use: a usage decay for each position, three other shapes of spread, and the scripts that try them, with a trial run (#356) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
 
@@ -7982,6 +8050,9 @@ What could be read comes from related documents, not the Pennsylvania text:
 - The house rules that each book filed with the Massachusetts regulator prohibit betting as
   an agent or proxy for someone else. DraftKings' rules void "Syndicate Betting", defined as
   customers working together to place bets.
+- Read again on 2026-12-27 for same-game parlays, the same two house rules say that a void leg
+  comes out of one, which is priced again on the legs left and stands. Neither names SGP+ or
+  SGPx or says how a promotion counts its legs ("SGP+ and SGPx" in Phase 5).
 - None of these documents mentions hedging or arbitrage by name. FanDuel's house rules
   acknowledge "related or corresponding bets" on "the betting products of other third
   parties" and accept no liability when one side is voided.

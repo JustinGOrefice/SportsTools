@@ -287,9 +287,9 @@ def _recommended(recommendation: Recommendation) -> Iterator[Play]:
 
 def same_game_play(promotion: ParlayBoost, found: SameGameCheck) -> Play:
     """A same-game parlay at a price checked, for what the form that logs it says and for the
-    promotion's limits. What it is logged as is `report.log_values`: its legs are on one
-    game, which the log names once."""
-    return Play(promotion, "play", found.parlay.legs, found.stake)
+    promotion's limits. What it is logged as is `report.log_values`: two legs or more are on
+    one game, which the log names once."""
+    return Play(promotion, "play", found.parlay.every_leg, found.stake)
 
 
 def not_logged(recommendation: Recommendation) -> str | None:
