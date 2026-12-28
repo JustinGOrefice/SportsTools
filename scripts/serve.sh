@@ -4,8 +4,10 @@
 #   scripts/serve.sh              # then open http://127.0.0.1:8000
 #   scripts/serve.sh --port 9000  # takes every option of `sportstools serve`
 #
-# It needs uv and Node.js (see README.md). The web app's packages are installed on the
-# first run, and again whenever web/package-lock.json changes.
+# It needs uv and Node.js; see the Web App guide:
+# https://github.com/JustinGOrefice/SportsTools/wiki/Web-App
+# The web app's packages are installed on the first run, and again whenever
+# web/package-lock.json changes.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."

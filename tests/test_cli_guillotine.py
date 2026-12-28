@@ -380,7 +380,10 @@ def test_during_the_draft_playoffs_say_when_the_last_two_teams_play(
 def test_before_the_draft_playoffs_say_your_team_has_no_players(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """No team has a player before the draft, and none is called cut, as the CLI guide says."""
+    """No pre-draft team has players or is called cut.
+
+    This behavior is described in the Fantasy Football guide.
+    """
     fake = cutting(standard_sleeper(), 3, status="pre_draft")
     fake.routes[ROSTERS] = [cut_roster_json(1, USER_ID)] + [
         cut_roster_json(team) for team in range(2, 17)

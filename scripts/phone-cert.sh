@@ -14,8 +14,9 @@
 # A certificate authority on a phone can vouch for any site the phone visits. This one's
 # name constraints let it vouch for the one address and for no other address or name, and
 # its own key is deleted once the service's certificate is signed, so nothing more can
-# ever be signed with it. The certificates last a year. A new address, or a new year, needs a new run,
-# and the phone the new authority. See "On a phone" in README.md for the other steps.
+# ever be signed with it. The certificates last a year. A new address, or a new year, needs
+# a new run, and the phone the new authority. The other setup steps are in the Web App guide:
+# https://github.com/JustinGOrefice/SportsTools/wiki/Web-App#on-a-phone
 set -euo pipefail
 # Git Bash turns an argument that starts with a slash, such as `-subj /O=...`, into a Windows
 # path before a Windows program such as its openssl sees it. Every file the script gives
@@ -109,5 +110,6 @@ The authority vouches for $address only, and its key is deleted. Start the servi
 
   scripts/serve.sh --host 0.0.0.0 --port 8443 --tls-cert $dir/server.pem --tls-key $dir/server-key.pem
 
-then follow "On a phone" in README.md.
+then follow the Web App guide's "On a phone" section:
+https://github.com/JustinGOrefice/SportsTools/wiki/Web-App#on-a-phone
 EOF

@@ -133,9 +133,9 @@ jobs:
           fail-on-severity: moderate
           comment-summary-in-pr: never
 
-  # The image, the compose file and the Caddy site that README.md, Hosting, deploys to the
-  # server, run the way the server runs them: behind Caddy, which lets in only a device with
-  # one of the owner's client certificates. Only a test: it deploys nothing.
+  # The image, compose file and Caddy site described in wiki/Hosting.md run the way they do
+  # on the server: behind Caddy, which lets in only a device with one of the owner's client
+  # certificates. Only a test: it deploys nothing.
   deploy:
     name: Deploy test
     runs-on: ubuntu-latest
