@@ -4787,9 +4787,9 @@ SGP+ and SGPx, a same-game parlay with legs from other games in one bet, were bu
   four legs, it found the best in 94% of 932 with no odds limits, 93% of 930 with a shortest
   price and 87% of 1,551 with a longest. It never came back with none where there was one, and
   fell short by less than a cent on average on a $10 stake, and by $0.55 at most. With a
-  shortest and a longest price within 500 points of each other, it came back with none on 183
-  of 8,411 slates that had one, so the report says that the tool found none, not that none
-  fits.
+  shortest and a longest price within 500 points of each other, it came back with none on 57
+  of 6,453 slates that had one, and on 18 of those the best was worth taking. So the report
+  says that the tool found none, not that none fits.
 - **Checking and logging.** They are numbered on from the same-game parlays, so the price check,
   on the command line and in the web app, takes them by number. The web app's form logs the bet
   with each leg on its game. The printed `bets add` command leaves the legs to be matched, as

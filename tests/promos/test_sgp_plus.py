@@ -289,6 +289,20 @@ def test_a_losing_one_without_both_does_not_keep_out_one_worth_taking() -> None:
     assert len(bets) == len(set(map(pair_name, bets))) <= sgp_plus.SHOWN
 
 
+def test_one_without_both_is_found_where_none_with_both_fits_the_limits() -> None:
+    entry = boost(markets=["h2h", "spreads", "totals"], min_odds=300, max_odds=400)
+
+    bets = listed(entry, full(1, -450, 340, -9.5), full(2, -450, 340, -9.5))
+
+    # The favourite's moneyline with the underdog's spread takes every place in the search,
+    # and with a leg beside it pays more than +400.
+    (bet,) = bets
+    assert not bet.linked
+    assert bet.expected_value > 0.0
+    assert price(300) <= bet.likely_price
+    assert bet.break_even <= price(400)
+
+
 def test_one_without_both_is_left_out_where_it_would_lose() -> None:
     # A small boost pays for the likelier pair alone.
     entry = boost(boost=12, markets=["h2h", "spreads", "totals"])

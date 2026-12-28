@@ -2903,9 +2903,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   SGPx" ticked on the Promotions page, the report lists up to three after the same-game
   parlays, numbered on from them, each built on another game's same-game parlay. Where all
   of those worth taking have a moneyline beside a spread from that game, which an app may
-  refuse, the best without the two is listed as well, in place of the last where there are
-  three. It can be on a game already used. The same-game parlay is chanced as above for its
-  sport.
+  refuse, the best without the two is listed as well if it is worth taking, in place of the
+  last where there are three. It can be on a game already used. The same-game parlay is
+  chanced as above for its sport.
   Each other leg comes from a game of its own, and since separate games are unlinked, the
   chances multiply. The bet has three to five legs, and its whole price is held to the
   promotion's odds limits. The same price check is for these too, and the form under it logs
