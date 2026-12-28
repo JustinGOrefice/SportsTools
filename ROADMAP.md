@@ -7309,7 +7309,7 @@ Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277)
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
-#361 (#372), #362 (#373) and #363 (#374), filed on 2026-12-28. Two closed
+#361 (#372), #362 (#374) and #363 (#373), filed on 2026-12-28. Two closed
 on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190 and
 #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
