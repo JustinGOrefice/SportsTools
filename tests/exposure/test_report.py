@@ -27,6 +27,8 @@ from tests.exposure.test_tally import (
     COLLEGE_LEG,
     DOLPHINS_LEG,
     HOOPS_LEG,
+    QUINN,
+    RUNNER,
     matched,
     prop,
     wager,
@@ -220,6 +222,39 @@ def test_a_player_with_props_on_him() -> None:
     )
 
 
+def test_a_parlay_is_marked_as_one_under_each_player_a_leg_is_on() -> None:
+    teams = [team("Alpha League", [starter("Quinn Backer", "KC", 10.0)], [])]
+    bets = [
+        prop("Quinn Backer", id=1),
+        matched(CHIEFS_LEG | QUINN, CHIEFS_LEG | RUNNER, id=2),
+        matched(DOLPHINS_LEG, CHIEFS_LEG | QUINN, id=3, stake=5),
+        prop("Bench Runner", id=4, stake=10),
+        matched(CHIEFS_LEG | QUINN, HOOPS_LEG, id=5, bonus_bet=True),
+    ]
+
+    shown = dict(sections(tally(report(*teams), SCHEDULE, bets), steps=COMMANDS))
+
+    assert shown[PLAYERS] == [
+        (
+            "Quinn Backer (WR, KC): for you in Alpha League (10.0); 1 open bet on him (#1): "
+            "$20.00 of your own money, to win $18.18; 3 open parlays with a leg on him (#2, #3 "
+            "and #5): $15.00 of your own money on all their legs, to win $62.50 if every leg wins"
+        ),
+        (
+            "Bench Runner, in no lineup, in DAL at KC: 1 open bet on him (#4): $10.00 of your "
+            "own money, to win $9.09; 1 open parlay with a leg on him (#2): $10.00 of your own "
+            "money on all its legs, to win $25.00 if every leg wins"
+        ),
+    ]
+    # With no bet on him alone, the parlay is all there is to say.
+    (player,) = tally(report(*teams), SCHEDULE, bets[2:3]).players
+    line = player_line(player)
+    assert line == (
+        "Quinn Backer (WR, KC): for you in Alpha League (10.0); 1 open parlay with a leg on him "
+        "(#3): $5.00 of your own money on all its legs, to win $12.50 if every leg wins"
+    )
+
+
 def test_a_player_only_against_you_and_a_source_without_a_note() -> None:
     teams = [
         team(name, [], [starter("Rival", "KC", 10.0)]) for name in ("Alpha League", "Beta League")
@@ -284,10 +319,11 @@ def test_the_page_names_its_tabs_and_forms_where_the_command_line_names_commands
     assert page[-1] == (
         "A prop that names its player counts on him too when he starts in one of the week's "
         "lineups in the bet's game, matched by his full name. A prop on a player in no lineup "
-        "is listed under his name as well as on its game. On the Bets page, a prop logged "
-        "without its player is given one as it is matched to its game, or with Name its "
-        "player once it is, until its game kicks off. After that, Correct bet names the "
-        "player."
+        "is listed under his name as well as on its game. A parlay is listed the same way under "
+        "each player one of its matched legs is on, once, with its money apart from the bets on "
+        "him alone, since it is on every leg. On the Bets page, a prop logged without its "
+        "player is given one as it is matched to its game, or with Name its player once it is, "
+        "until its game kicks off. After that, Correct bet names the player."
     )
 
 

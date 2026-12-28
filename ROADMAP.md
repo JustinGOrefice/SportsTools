@@ -7793,8 +7793,9 @@ rough order of value for the effort:
      before the `player` column.
 
    Left out so far: a prop in the owner's own words, naming no team, on a player in no
-   lineup, which cannot be tied to a game without his team; and a parlay with a prop leg
-   that names a player but no team, which spans no game it can find.
+   lineup, which cannot be tied to a game without his team; and a parlay with no leg matched
+   to its game, whose words can name a player but no team, which then spans no game it can
+   find and is listed under no player.
 
    Since 2026-12-23 a parlay whose legs are matched to games goes by its legs, as those
    logged from the Promotions page do: each by its own game, kickoff and sport. Its words
@@ -7804,6 +7805,17 @@ rough order of value for the effort:
    leg is on, once, and its line says how many legs are on none or not matched yet. It is
    among the bets on one game alone only when every leg is on that game. The words are used
    only for a parlay with no leg matched.
+
+   Since 2026-12-28 a parlay is also listed under each player one of its matched legs is on
+   ([#363](https://github.com/JustinGOrefice/SportsTools/issues/363)). Only a bet's own player
+   was read before, and a parlay has none, so a starter with nothing but a parlay on him was
+   missing from the players in two places. Each leg goes by its own game, kickoff and sport,
+   and its player by the rules for a prop: a starter in that game, or a player in no lineup
+   under his name. A leg in another sport or week, on a game that is over, on a team, or on a
+   name two starters share is on no player. Two legs on one player list the parlay once. How
+   it reads was Claude's choice: the parlays with a leg on a player follow the bets on him
+   alone and are counted apart from them, "on all its legs", since their money is not on him
+   alone. A parlay counts as a place when the players are put in order, as a prop does.
 
    It was run against the owner's leagues and bet log on 2026-12-11, the Friday of week 14,
    on the command line and on the web page at a phone's width. The Thursday game, which

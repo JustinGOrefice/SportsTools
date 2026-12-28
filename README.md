@@ -1499,10 +1499,10 @@ Leagues left out
   "Rush Carrier (RB, DAL): 4.9 in Synthetic League (chance to survive the cut 2% to 12%)".
   The notes say so.
 - **Players in more than one lineup or bet** lists anyone in two places or more: the
-  week's lineups, yours or your opponents', and the props on him. Each shows the leagues
-  he starts in for you and against you, with the two chances in each, and his open bets
-  with your money on them. A prop on a player in no lineup is listed there too, under his
-  name and the game it is on.
+  week's lineups, yours or your opponents', the props on him and the parlays with a leg on
+  him. Each shows the leagues he starts in for you and against you, with the two chances in
+  each, and his open bets with your money on them. A prop on a player in no lineup is listed
+  there too, under his name and the game it is on, and so is a parlay with a leg on him.
 - **Bets.** An open bet counts on a game that kicks off on the bet's day when every team
   its game names, by nickname such as "Chiefs", plays in that game. A bet logged with
   `bets add --game` always does. One logged without a kickoff, or on another week or
@@ -1519,6 +1519,13 @@ Leagues left out
   NBA. One with no leg matched goes by its words: every team its game names must play this
   week, and it must kick off on the day of one of its games, so log it with the first or
   the last leg's kickoff.
+- **Players in a parlay.** A parlay is listed under each player one of its matched legs is
+  on, by that leg's own game and the rules for props below, and once for each player however
+  many legs are on him. Its money is on every leg and not on him alone, so it is counted
+  apart from the bets on him, as in "1 open parlay with a leg on him (#3): $5.00 of your own
+  money on all its legs, to win $12.50 if every leg wins". A leg on a game of another week or
+  sport, or on one that is over, is on no player here, and a parlay with no leg matched names
+  none.
 - **Props.** A prop logged with `--player` counts on its player as well as on its game,
   when he starts in one of the week's lineups in that game. His name is matched in full,
   whatever its case, punctuation or a suffix such as Jr. An NFL prop whose game is in your
