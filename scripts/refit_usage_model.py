@@ -22,17 +22,20 @@ typical miss (the root of the average squared miss) under the scoring asked.
   settings again with the values found so far, and stops early once a pass changes
   nothing.
 - **Test.** On the tested seasons, today's settings are graded against each setting moved
-  alone to its fitted value, and against every fitted value together: the average squared
-  miss with the change less without it, with a 95% margin that counts each week as one
-  unit. A change does better when it is below zero by more than the margin, the owner's
-  test for making it.
+  alone to its fitted value, against those that do better alone moved together, and against
+  every fitted value together: the average squared miss with the change less without it,
+  with a 95% margin that counts each week as one unit. A change does better when it is
+  below zero by more than the margin, the owner's test for making it. Those that do better
+  alone were picked on the tested seasons, so together they look a little better there than
+  they are. Two of them can put right the same thing, so each is also graded on top of the
+  others: with all of them against all but that one.
 
     uv run python scripts/refit_usage_model.py
     uv run python scripts/refit_usage_model.py --settings snap_weight,yards_prior --passes 1
 
-A pass replays the fitted seasons once for each step tried, about 3 seconds a season on a
-laptop, so a full pass over 2013 to 2019 takes about half an hour. --settings fits only
-those named, and runs of different settings can go side by side. It reads nflverse's
+A pass replays the fitted seasons once for each step tried, about 4 seconds a season, with
+--workers of them side by side. A full pass over 2013 to 2019 takes about 10 minutes.
+--settings fits only those named. It reads nflverse's
 public statistics (CC BY 4.0) into the tool's cache directory, as the weekly commands do.
 It reads no fantasy league, and prints only totals, never a player. The 2026 season is best
 tested once its regular season is over, after week 18.
@@ -41,7 +44,9 @@ tested once its regular season is over, after week 18.
 import argparse
 import math
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, fields, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -59,14 +64,18 @@ FIT_FIRST, FIT_LAST = FITTED_SEASONS
 MIN_POINTS = 5.0
 PPR = 0.5
 PASSES = 1
+WORKERS = 8
 # The 95% margin, in standard errors, and the units a margin needs.
 MARGIN = 1.96
 MIN_UNITS = 2
 
+# How much less each game counts than the one after it, which each position has its own of.
+USAGE_DECAYS = ("qb_usage_decay", "rb_usage_decay", "wr_usage_decay", "te_usage_decay")
+
 # The steps tried for each setting, around today's value, and the bounds a step beyond the
 # last may not pass. A weight or a share runs from 0 to 1; a prior or a strength from 0 up.
 STEPS: Mapping[str, tuple[float, ...]] = {
-    "usage_decay": (0.4, 0.5, 0.6, 0.7, 0.8),
+    **dict.fromkeys(USAGE_DECAYS, (0.4, 0.5, 0.6, 0.7, 0.8)),
     "last_season": (0.3, 0.4, 0.5, 0.6, 0.7),
     "share_prior": (0.05, 0.1, 0.2, 0.4),
     "snap_prior": (0.1, 0.25, 0.5, 1.0),
@@ -84,7 +93,7 @@ STEPS: Mapping[str, tuple[float, ...]] = {
     "handoff": (0.2, 0.3, 0.4, 0.5, 0.6),
 }
 FRACTIONS = frozenset(
-    {"usage_decay", "last_season", "snap_weight", "team_decay", "baseline_weight", "handoff"}
+    {*USAGE_DECAYS, "last_season", "snap_weight", "team_decay", "baseline_weight", "handoff"}
 )
 # How many steps beyond the last tried a fit may go, each way.
 MAX_BEYOND = 4
@@ -139,6 +148,51 @@ def replay_points(
                     scored[(week, player_id)],
                 )
     return found
+
+
+# The seasons a worker process replays, each with the one before it.
+_held: dict[int, Dataset] = {}
+
+
+def _hold(windows: Mapping[int, Dataset]) -> None:
+    """Gives a worker process its seasons as it starts, so they are handed over once."""
+    _held.update(windows)
+
+
+def _replay_held(season: int, config: ModelConfig, scoring: ScoringSettings) -> Points:
+    return replay_points(_held[season], [season], config, scoring)
+
+
+@contextmanager
+def replayer(
+    dataset: Dataset, seasons: Sequence[int], scoring: ScoringSettings, workers: int
+) -> Iterator[Replay]:
+    """`replay_points` over any of `seasons`, with up to `workers` of them side by side.
+
+    Each season stays with one worker process, so none holds more of the data than it needs.
+    With one worker the seasons are replayed in this process.
+    """
+    if workers == 1:
+        yield lambda asked, config: replay_points(dataset, asked, config, scoring)
+        return
+    shares: list[dict[int, Dataset]] = [{} for _ in range(min(workers, len(seasons)))]
+    for at, season in enumerate(seasons):
+        shares[at % len(shares)][season] = season_window(dataset, season)
+    pools = [ProcessPoolExecutor(1, initializer=_hold, initargs=(share,)) for share in shares]
+    pool_of = {season: pool for share, pool in zip(shares, pools, strict=True) for season in share}
+
+    def replay(asked: Sequence[int], config: ModelConfig) -> Points:
+        jobs = [
+            pool_of[season].submit(_replay_held, season, config, scoring)
+            for season in sorted(set(asked))
+        ]
+        return {key: points for job in jobs for key, points in job.result().items()}
+
+    try:
+        yield replay
+    finally:
+        for pool in pools:
+            pool.shutdown(cancel_futures=True)
 
 
 def graded_keys(points: Points, min_points: float) -> frozenset[Key]:
@@ -300,20 +354,36 @@ def test(
     seasons: Sequence[int],
     min_points: float,
 ) -> list[Test]:
-    """Each setting that moved, alone, then every fitted value together, on `seasons`."""
+    """What each change does on `seasons`: each setting that moved, alone; those that do better
+    alone, together, when they are some of several; each of those on top of the others; and
+    every fitted value together."""
     today = replay(seasons, ModelConfig())
     keys = graded_keys(today, min_points)
-    results = []
+    results: list[Test] = []
+
+    def grade(label: str, before: Points, after: Points) -> bool:
+        result = compare(label, before, after, keys)
+        if result is None:
+            return False
+        results.append(result)
+        return result.better
+
     moved = [item for item in found if item.value != item.today]
+    better: dict[str, float] = {}
     for item in moved:
         alone = replay(seasons, replace(ModelConfig(), **{item.name: item.value}))
-        result = compare(f"{item.name} {item.today:g} to {item.value:g}", today, alone, keys)
-        if result is not None:
-            results.append(result)
+        if grade(f"{item.name} {item.today:g} to {item.value:g}", today, alone):
+            better[item.name] = item.value
+    if len(better) > 1:
+        picked = replay(seasons, replace(ModelConfig(), **better))
+        if len(better) < len(moved):
+            grade(f"those {len(better)} that do better alone, together", today, picked)
+        for name in better:
+            others = {other: value for other, value in better.items() if other != name}
+            without = replay(seasons, replace(ModelConfig(), **others))
+            grade(f"{name} on top of {', '.join(others)}", without, picked)
     if len(moved) > 1:
-        together = compare("every fitted value", today, replay(seasons, fitted), keys)
-        if together is not None:
-            results.append(together)
+        grade("every fitted value", today, replay(seasons, fitted))
     return results
 
 
@@ -335,7 +405,10 @@ def report(
     for item in found:
         steps = ", ".join(f"{value:g} {miss:.4f}" for value, miss in sorted(item.tried))
         lines.append(f"  {item.name}: today {item.today:g}, fitted {item.value:g} ({steps})")
-    lines.append(f"Tested on {_range(tested_seasons)}, against today's settings:")
+    lines.append(
+        f"Tested on {_range(tested_seasons)}, against today's settings, or against those named "
+        "after 'on top of':"
+    )
     if not results:
         lines.append("  no setting moved, so nothing to test")
     for result in results:
@@ -363,6 +436,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--passes", type=int, default=PASSES, help="rounds of the settings")
     parser.add_argument("--ppr", type=float, default=PPR, help="points a reception")
     parser.add_argument("--min-points", type=float, default=MIN_POINTS, help="smallest projection")
+    parser.add_argument("--workers", type=int, default=WORKERS, help="seasons replayed at a time")
     parser.add_argument("--cache-dir", type=Path, help="where nflverse's files are kept")
     args = parser.parse_args(argv)
     if not args.fit_first <= args.fit_last < args.last:
@@ -373,6 +447,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.error(f"unknown setting {', '.join(unknown)}: use {', '.join(known)}")
     if args.passes < 1:
         parser.error("--passes must be at least 1")
+    if args.workers < 1:
+        parser.error("--workers must be at least 1")
     names = [name for name in known if name in names]
     cache_dir = args.cache_dir or load_settings().cache_dir
     fitted_seasons = list(range(args.fit_first, args.fit_last + 1))
@@ -383,23 +459,20 @@ def main(argv: Sequence[str] | None = None) -> None:
         FileCache(cache_dir),
     )
     scoring = standard_scoring(args.ppr)
-
-    def replay(seasons: Sequence[int], config: ModelConfig) -> Points:
-        return replay_points(dataset, seasons, config, scoring)
-
-    today = replay(fitted_seasons, ModelConfig())
-    keys = graded_keys(today, args.min_points)
-    print(f"Fitting on {_range(fitted_seasons)}:", flush=True)
-    config, found = fit(
-        names,
-        replay,
-        fitted_seasons,
-        keys,
-        passes=args.passes,
-        log=lambda line: print(line, flush=True),
-        known={ModelConfig(): typical_miss(today, keys) or math.inf},
-    )
-    results = test(found, config, replay, tested_seasons, args.min_points)
+    with replayer(dataset, [*fitted_seasons, *tested_seasons], scoring, args.workers) as replay:
+        today = replay(fitted_seasons, ModelConfig())
+        keys = graded_keys(today, args.min_points)
+        print(f"Fitting on {_range(fitted_seasons)}:", flush=True)
+        config, found = fit(
+            names,
+            replay,
+            fitted_seasons,
+            keys,
+            passes=args.passes,
+            log=lambda line: print(line, flush=True),
+            known={ModelConfig(): typical_miss(today, keys) or math.inf},
+        )
+        results = test(found, config, replay, tested_seasons, args.min_points)
     print("\n".join(report(found, results, fitted_seasons, tested_seasons, args.ppr)))
     print("\nPlayer statistics and schedules: nflverse (CC BY 4.0).")
 

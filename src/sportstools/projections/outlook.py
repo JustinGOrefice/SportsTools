@@ -159,7 +159,10 @@ class Projector:
             weeks = backtest_weeks(self.dataset.schedule, season, week)
             samples = backtest(self.source, self.dataset, scoring, weeks)
             self._spreads[key] = SpreadModel(
-                samples, self.source.spread_scale, spread_settings(self.source, scoring)
+                samples,
+                self.source.spread_scale,
+                spread_settings(self.source, scoring),
+                self.source.spread_shape,
             )
         return self._spreads[key]
 

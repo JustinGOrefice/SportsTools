@@ -36,7 +36,7 @@ changes this list too.
 | When | What |
 |------|------|
 | After week 18, about 2027-01-12 | Fit the usage model's settings again with the script kept for it, and look at what Sleeper's public state gives ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) |
-| With that fit | Put right the two reasons the chance to win a matchup runs a little high, as the owner chose on 2026-12-27: a `usage_decay` of the receivers' own, and spreads that run between the five-point steps ([#336](https://github.com/JustinGOrefice/SportsTools/issues/336); Phase 7, "Fitting the usage model's settings again") |
+| With that fit | Put right the two reasons the chance to win a matchup runs a little high, as the owner chose on 2026-12-27: a usage decay of the receivers' own, and spreads that run between the five-point steps. The code for both was built on 2026-12-28 and is not in use, and a trial run gives a first idea of the figures ([#336](https://github.com/JustinGOrefice/SportsTools/issues/336); Phase 7, "Fitting the usage model's settings again") |
 | From February 2027 | Fit the rookie picks, the age curves and the draft board's forecast (`scripts/draft_forecast.py`) again with the 2026 season ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)) |
 | When a dynasty league is renewed | Check whether adds are open before its draft has a date ([#293](https://github.com/JustinGOrefice/SportsTools/issues/293)) |
 | When the 2027 schedule is out | Try week 1 on it ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) |
@@ -5489,45 +5489,95 @@ more, by the typical miss under half a point for each reception.
 
 Two changes go with that run, as the owner chose on 2026-12-27, to put right why the chance to
 win a matchup runs a little high ([#336](https://github.com/JustinGOrefice/SportsTools/issues/336);
-"Other features", item 2, has the figures). How to try them is Claude's suggestion:
+"Other features", item 2, has the figures). What they need was built on 2026-12-28. Nothing in
+use changed: every projection and every spread is what it was. How to try them is Claude's
+suggestion:
 
-- **A `usage_decay` of the receivers' own.** The setting is one for every position today, so the
-  model and the script both need one by position first. Receivers projected high after a last
-  game above their average fall short, and running backs and quarterbacks do not. Tight ends may
-  lean the same way (-0.05 ± 0.03 points for each point, against the receivers' -0.07 ± 0.02).
-- **Spreads that run between the five-point steps.** `SmoothSpread` in
-  `scripts/matchup_lean.py` is one form of it. It is flat below the lowest step's average, where
-  it overstates how far players projected for under 5 points miss, so a finer step or a straight
-  line is worth trying beside it.
+- **A usage decay of the receivers' own.** `ModelConfig` had one `usage_decay` for every position.
+  Now each has its own (`qb_usage_decay`, `rb_usage_decay`, `wr_usage_decay` and
+  `te_usage_decay`), all still 0.6, and the script fits each.
+- **Spreads that run between the five-point steps.** `SpreadShape` in
+  `src/sportstools/projections/base.py` names three beside the steps in use: a line between the
+  steps' averages, the same with steps half as wide, and one straight line through every past
+  squared miss at a position. A source's `spread_shape` says which it uses. Team defences and
+  individual defenders keep the steps under each, as their own settings were measured with them.
 - **Then the spread settings**, fitted on the changed model. One fitted on the start/sit calls
   comes out about 5% narrow for a lineup, so look at `scripts/matchup_lean.py` as well as the
   calls. Each change is kept only if it does better on the seasons it was not fitted on.
 
-A trial run on 2026-12-26 is a guide only, since 2026 had not finished: nflverse's public
-results for 2013 to 2026 through 2026's week 15, one pass, with nflverse's own ids standing in for
-DynastyProcess's table and none of the owner's leagues. It took about 35 minutes. Its misses count
-kickers, from before their harder pull of 2026-12-27 (Kickers, below), which cuts the typical miss
-of 2020 to 2026 by about 0.01 on its own. So set no later run's misses against these: the script
-prints today's settings on the same players in each run.
+The run, in order:
 
-- Fitted on 2013 to 2019, 11 of the 16 settings moved: `usage_decay` 0.6 to 0.7,
-  `share_prior` 0.1 to 0.2, `snap_prior` 0.25 to 0.1, `snap_weight` 0.5 to 0.8, `count_prior`
-  4 to 6, `yards_prior` 3 to 1.5, `team_decay` 0.95 to 1, `team_prior` 4 to 8,
-  `defence_prior` 8 to 16, `score_total` 1 to 0.5 and `limit` 0.2 to 0.3. The typical miss on
-  those seasons went from 6.5015 to 6.4952, and most of that came from `snap_weight` (6.5009
-  to 6.4963). `last_season`, `score_prior`, `yards_total`, `baseline_weight` and `handoff`
-  stayed. `snap_weight` and `yards_prior` land where the 2026-12-24 check above put them,
-  about 0.85 and 1.4.
-- On 2020 to 2026, 25,794 players in 122 weeks, today's settings missed by 6.5291. Alone,
-  `snap_weight` at 0.8 did better by more than its margin, with a squared miss lower by
-  0.131 ± 0.053 (typical miss 6.5191), and `yards_prior` at 1.5 by 0.016 ± 0.015 (6.5279).
-  `limit` at 0.3 did worse by more than its margin, +0.019 ± 0.014. The other eight changes
-  were inside their margins either way. All 11 together did better, by 0.180 ± 0.083
-  (6.5153).
-- Read that way, the rule would move `snap_weight` to 0.8 and `yards_prior` to 1.5, and leave
-  the rest. Whether a change is judged alone or with the others is the owner's call when the
-  real run is in. Every change found is small: all 11 together cut the typical miss by 0.014
-  points, about 0.2%.
+1. `scripts/refit_usage_model.py` fits the 19 settings and tests them. Besides each setting alone
+   and all of them together, it now tests those that do better alone together, and each of those on
+   top of the others, since two settings can put right the same thing. A full pass takes about 10
+   minutes, where it took 35, since the seasons are replayed side by side.
+2. `scripts/matchup_lean.py --set name=value`, with a `--set` for each setting that does better,
+   shows what they do to the chance to win and to the calls, under each shape, before anything is
+   changed. It takes about 2 and a half minutes.
+3. The owner chooses the settings and the shape. They go into `ModelConfig` and
+   `UsageModel.spread_shape`, in a pull request of their own.
+4. The spread settings are fitted again on the changed model, with `sportstools backtest`,
+   `scripts/full_point_spread.py` and `scripts/matchup_lean.py`.
+
+A trial run on 2026-12-28 is a guide only, since 2026 had not finished: nflverse's public results
+for 2013 to 2026 through 2026's week 15, one pass, half a point a catch and none of the owner's
+leagues. It takes the place of a first one of 2026-12-26, made with one usage decay for every
+position and before the kickers' harder pull. No setting was changed.
+
+- **The fit.** On 2013 to 2019, 12 of the 19 settings moved: `rb_usage_decay` to 0.5,
+  `wr_usage_decay` and `te_usage_decay` to 0.8, `snap_prior` 0.25 to 0.1, `snap_weight` 0.5 to 0.8,
+  `count_prior` 4 to 6, `yards_prior` 3 to 1.5, `team_prior` 4 to 8, `score_total` 1 to 0.5,
+  `limit` 0.2 to 0.3, `baseline_weight` 0.2 to 0.3 and `handoff` 0.4 to 0.5. The typical miss on
+  those seasons went from 6.4956 to 6.4797. Receivers and tight ends want a longer memory than
+  running backs, which the one setting hid.
+- **The test.** On 2020 to 2026, 25,849 players in 122 weeks, today's settings missed by 6.5130.
+  Four changes did better alone by more than their margin, and are nearly all of what the twelve
+  do together:
+
+  | Change | Squared miss, less today's | On top of the other three |
+  | --- | --- | --- |
+  | `snap_weight` to 0.8 | -0.131 ± 0.053 | -0.078 ± 0.040 |
+  | `wr_usage_decay` to 0.8 | -0.071 ± 0.042 | -0.016 ± 0.032 |
+  | `baseline_weight` to 0.3 | -0.054 ± 0.034 | -0.014 ± 0.032 |
+  | `yards_prior` to 1.5 | -0.016 ± 0.015 | -0.014 ± 0.013 |
+  | Those four | -0.193 ± 0.075 | |
+  | All twelve | -0.214 ± 0.081 | |
+
+  So the receivers' own decay does better alone, but adds nothing clear once the snap share counts
+  for more, which mends some of the same fault. `rb_usage_decay` at 0.5 (+0.043 ± 0.023) and
+  `limit` at 0.3 (+0.019 ± 0.014) did worse by more than their margins. Every change is small: all
+  twelve cut the typical miss by 0.016 points, about 0.3%.
+- **The shapes.** Between projections of one position the squared miss grows in nearly a straight
+  line. So the steps are furthest out for the players who do not start: those projected for 2.5
+  to 5 points missed 1.17 times as far as their spreads said, and those for under 2.5 points 0.77
+  times. The straight line came within 0.03 of 1 for every size. It also told best how far players
+  miss, on both halves of the seasons, by the loss `scripts/matchup_lean.py` gives (in
+  thousandths, less the steps', below 0 better):
+
+  | Shape | 2013 to 2019: everyone, starters | 2020 to 2026: everyone, starters |
+  | --- | --- | --- |
+  | A line between the steps | -29.7 ± 6.2, -7.7 ± 3.1 | -21.3 ± 4.9, -4.3 ± 3.3 |
+  | The same, steps half as wide | -45.4 ± 7.9, -4.1 ± 3.6 | -41.3 ± 7.4, -3.7 ± 4.0 |
+  | One straight line | -51.4 ± 8.9, -8.9 ± 3.6 | -53.8 ± 10.6, -7.9 ± 3.7 |
+
+  How the line weighs its players was picked with every season in view, so its lead is a little
+  flattered. In scratch code, weighing them all alike, or the bigger projections less still, came
+  out level with it for starters and no better for everyone.
+- **The chance to win**, on 2013 to 2026, won less given, in points:
+
+  | | Today's settings | The four |
+  | --- | --- | --- |
+  | The steps in use | -0.8 ± 0.7 | -0.6 ± 0.6 |
+  | One straight line, with no setting on it | -0.4 ± 0.7 | -0.2 ± 0.6 |
+
+  So together they bring it into line. The receivers are better but not put right: a projected
+  difference of 1 point between two who start is worth 0.90 ± 0.07 with the four, where it was
+  0.85 ± 0.07, and 0.89 with their own decay alone.
+- **What the straight line costs.** The start/sit calls come out right more often than they say,
+  by 0.7 ± 0.4 points with the four and the line, where today's are level. With the four, the
+  line's spreads fit lineups best at 0.99 on 2013 to 2019 and 1.04 on 2020 to 2026, and the calls
+  at 0.96 and 0.93. One spread setting cannot suit both, so which it is fitted on is the owner's
+  decision with the rest.
 
 #### A spread setting for a full point a catch
 
@@ -7090,7 +7140,7 @@ performance review's issue, #33, is closed.
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
 | [#223](https://github.com/JustinGOrefice/SportsTools/issues/223) | Nothing yet. The owner split SGP+ and SGPx from #188 on 2026-12-22 | First, each book's rules for SGP+ and SGPx, how many games and legs one holds, how a promotion's leg count reads them and how a void or pushed leg settles, and whether each promotion that names them counts one as a parlay. Then a way for a promotion to take them, beside `parlay_type`'s `any`, `same_game` and `across_games`; each game's same-game parlay priced as now, from its sport's links, multiplied across games, which are unlinked; a rule for which to list, with a cap on the games; the report, the price check, and a logged bet that keeps its legs by game | Nothing waits on a decision of the owner's: NBA games have their links since #236, for the moneyline, the spread and the total. But the books' Pennsylvania terms and house rules refused an automated reader on 2026-12-10, when the owner read them in a browser ("Sportsbook terms"), so reading their SGP+ and SGPx rules may need the owner too |
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
-| [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
+| [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2); what putting them right needs, built and not in use: a usage decay for each position, three other shapes of spread, and the scripts that try them, with a trial run | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
 
 ## Other features worth building
 
@@ -7207,8 +7257,8 @@ rough order of value for the effort:
      fell short, by 0.62 ± 0.30 points. It goes with the last game: with the projection held
      level, a receiver finished 0.07 ± 0.02 points lower for each point his last game was above
      his average, in both halves of the seasons, and running backs and quarterbacks did not. So
-     the usage model seems to lean on a receiver's last game too hard. `usage_decay` is one
-     setting for every position, and a value of the receivers' own has not been tried.
+     the usage model seems to lean on a receiver's last game too hard. The usage decay was one
+     setting for every position then. Phase 7 has what a receivers' own does.
    - **Starters miss further than their spreads say**, by 3% ± 1%. A spread covers a five-point
      step of the projection, and players in the upper half of a step miss 1.07 times as far as it
      says, those in the lower half 0.99 times. Starters sit high in the 5 to 10 step.

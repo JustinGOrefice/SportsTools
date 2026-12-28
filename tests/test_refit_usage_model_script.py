@@ -5,17 +5,19 @@ replays in most tests are stand-ins whose projections follow one setting."""
 import importlib.util
 import math
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from concurrent.futures import Future
 from dataclasses import fields
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
 from sportstools.backtest.command import standard_scoring
 from sportstools.projections.model import FITTED_SEASONS, ModelConfig
 from sportstools.projections.models import Dataset, Game, GameLog, Schedule
+from tests.backtest.builders import season_dataset
 
 SCRIPT = Path(__file__).parents[1] / "scripts" / "refit_usage_model.py"
 
@@ -199,10 +201,52 @@ def test_the_test_grades_each_moved_setting_alone_then_together(script: ModuleTy
     assert [result.label for result in results] == [
         "snap_weight 0.5 to 0.6",
         "limit 0.2 to 0.3",
+        "snap_weight on top of limit",
+        "limit on top of snap_weight",
         "every fitted value",
     ]
     assert all(result.players == 4 for result in results)
     assert script.test(found[2:], ModelConfig(), replay, [2015], 5.0) == []
+
+
+def test_the_changes_that_do_better_alone_are_tried_together(script: ModuleType) -> None:
+    # Against 14 scored, today's settings project 10. The first two each bring that nearer,
+    # and the third takes it further away.
+    def replay(seasons: Sequence[int], config: ModelConfig) -> dict[Key, tuple[float, float]]:
+        projected = 20.0 * config.snap_weight + 5.0 * (config.handoff - 0.4)
+        projected -= 10.0 * (config.limit - 0.2)
+        return {key: (projected, 14.0) for key in KEYS if key[0] in seasons}
+
+    found = [
+        script.Fitted("snap_weight", 0.5, 0.6, ()),
+        script.Fitted("limit", 0.2, 0.3, ()),
+        script.Fitted("handoff", 0.4, 0.6, ()),
+    ]
+    fitted = ModelConfig(snap_weight=0.6, limit=0.3, handoff=0.6)
+    results = script.test(found, fitted, replay, [2014, 2015], 5.0)
+
+    assert [(result.label, result.better) for result in results] == [
+        ("snap_weight 0.5 to 0.6", True),
+        ("limit 0.2 to 0.3", False),
+        ("handoff 0.4 to 0.6", True),
+        ("those 2 that do better alone, together", True),
+        ("snap_weight on top of handoff", True),
+        ("handoff on top of snap_weight", True),
+        ("every fitted value", True),
+    ]
+    # Together they project 13, and the limit takes 1 off again.
+    assert [(result.before, result.after) for result in results[3:]] == [
+        pytest.approx(pair) for pair in ((4.0, 1.0), (3.0, 1.0), (2.0, 1.0), (4.0, 2.0))
+    ]
+    # With nothing left out, they are every fitted value, which is tested once.
+    both = [found[0], found[2]]
+    config = ModelConfig(snap_weight=0.6, handoff=0.6)
+    labels = [one.label for one in script.test(both, config, replay, [2014, 2015], 5.0)]
+    assert labels[2:] == [
+        "snap_weight on top of handoff",
+        "handoff on top of snap_weight",
+        "every fitted value",
+    ]
 
 
 def test_the_report_names_each_setting_and_each_verdict(script: ModuleType) -> None:
@@ -223,7 +267,10 @@ def test_the_report_names_each_setting_and_each_verdict(script: ModuleType) -> N
     assert lines == [
         "Usage model, 0.5 points a reception, fitted on 2013 to 2019:",
         "  snap_weight: today 0.5, fitted 0.6 (0.5 6.5000, 0.6 6.4000)",
-        "Tested on 2020 to 2026, against today's settings:",
+        (
+            "Tested on 2020 to 2026, against today's settings, or against those named after "
+            "'on top of':"
+        ),
         alone,
         together,
     ]
@@ -259,6 +306,67 @@ def test_replay_points_projects_each_finished_week_from_the_weeks_before(
     assert projected > 0
 
 
+class InlinePool:
+    """Runs each job where it is submitted, in place of one other process that holds what its
+    initializer gave it."""
+
+    started: ClassVar[list[InlinePool]] = []
+
+    def __init__(self, workers: int, initializer: Callable[..., None], initargs: Any) -> None:
+        assert workers == 1
+        self.start = (initializer, initargs)
+        self.closed = False
+        self.jobs: list[int] = []
+        self.started.append(self)
+
+    def submit(self, job: Callable[..., Any], season: int, *args: Any) -> Future[Any]:
+        self.jobs.append(season)
+        initializer, initargs = self.start
+        initializer(*initargs)
+        done: Future[Any] = Future()
+        done.set_result(job(season, *args))
+        return done
+
+    def shutdown(self, *, cancel_futures: bool) -> None:
+        self.closed = cancel_futures
+
+
+def test_seasons_replayed_side_by_side_give_what_one_process_gives(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(script, "ProcessPoolExecutor", InlinePool)
+    monkeypatch.setattr(InlinePool, "started", [])
+    monkeypatch.setattr(script, "_held", {})
+    dataset = season_dataset((2023, 2024, 2025, 2026))
+    seasons = [2024, 2025, 2026]
+    scoring = standard_scoring(0.5)
+    config = ModelConfig(wr_usage_decay=0.8)
+
+    with script.replayer(dataset, seasons, scoring, 1) as replay:
+        alone = replay(seasons, config)
+    assert InlinePool.started == []
+    with script.replayer(dataset, seasons, scoring, 2) as replay:
+        together = replay(seasons, config)
+        replay([2026], config)
+
+    assert len(alone) > 0
+    assert list(together.items()) == list(alone.items())
+    assert alone == script.replay_points(dataset, seasons, config, scoring)
+    # Each season stays with one worker, and no worker is left running.
+    assert [pool.jobs for pool in InlinePool.started] == [[2024, 2026, 2026], [2025]]
+    assert all(pool.closed for pool in InlinePool.started)
+
+
+def test_no_more_workers_start_than_there_are_seasons(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(script, "ProcessPoolExecutor", InlinePool)
+    monkeypatch.setattr(InlinePool, "started", [])
+    with script.replayer(season_dataset(), [2026], standard_scoring(0.5), 8):
+        started = len(InlinePool.started)
+    assert started == 1
+
+
 def test_main_fits_and_tests_the_settings_asked(
     script: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
@@ -284,6 +392,7 @@ def test_main_fits_and_tests_the_settings_asked(
         [
             *("--fit-first", "2014", "--fit-last", "2015", "--last", "2017"),
             *("--settings", "limit, snap_weight", "--ppr", "1", "--cache-dir", str(tmp_path)),
+            *("--workers", "1"),
         ]
     )
     assert loaded == [[2013, 2014, 2015, 2016, 2017]]
@@ -293,7 +402,7 @@ def test_main_fits_and_tests_the_settings_asked(
     assert "Fitting on 2014 to 2015:\n  pass 1, snap_weight: 0.6 (today 0.5)\n" in out
     assert "  snap_weight: today 0.5, fitted 0.6" in out
     assert "  limit: today 0.2, fitted 0.2" in out
-    assert "Tested on 2016 to 2017, against today's settings:" in out
+    assert "Tested on 2016 to 2017, against today's settings, or against those named" in out
     assert "  snap_weight 0.5 to 0.6: typical miss 2.0000 to 0.0000" in out
     assert out.endswith("nflverse (CC BY 4.0).\n")
 
@@ -305,6 +414,7 @@ def test_main_fits_and_tests_the_settings_asked(
         (["--fit-first", "2016", "--fit-last", "2015"], "the fitted seasons must come before"),
         (["--settings", "snap_weight,guess"], "unknown setting guess"),
         (["--passes", "0"], "--passes must be at least 1"),
+        (["--workers", "0"], "--workers must be at least 1"),
     ],
 )
 def test_main_refuses_choices_it_cannot_run(

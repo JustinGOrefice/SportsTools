@@ -61,7 +61,7 @@ from sportstools.backtest.scores import _weekly_margin, summarize
 from sportstools.config import load_settings
 from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.projections.baseline import Baseline, BaselineConfig
-from sportstools.projections.model import FITTED_SEASONS
+from sportstools.projections.model import FITTED_SEASONS, UsageModel
 from sportstools.projections.models import KICKER, Dataset, GameLog
 from sportstools.projections.nflverse import ATTRIBUTION, load_dataset
 from sportstools.projections.spread import MODEL_FULL_POINT_SPREAD_SCALE, MODEL_SPREAD_SCALE
@@ -118,6 +118,7 @@ class KickerSource(Baseline):
 
     spread_scale = MODEL_SPREAD_SCALE
     full_point_spread_scale = MODEL_FULL_POINT_SPREAD_SCALE
+    spread_shape = UsageModel.spread_shape
 
 
 def only_kickers(dataset: Dataset) -> Dataset:

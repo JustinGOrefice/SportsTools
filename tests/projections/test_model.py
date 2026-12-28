@@ -5,6 +5,7 @@ import pytest
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.model import (
     FITTED_SEASONS,
+    MODELLED_POSITIONS,
     MODELLED_STATS,
     ModelConfig,
     UsageModel,
@@ -18,7 +19,10 @@ from tests.fakes import game, log
 # A configuration that only shares out and averages, so each rule can be tested on its own.
 # Every record below is made up.
 PLAIN = ModelConfig(
-    usage_decay=1.0,
+    qb_usage_decay=1.0,
+    rb_usage_decay=1.0,
+    wr_usage_decay=1.0,
+    te_usage_decay=1.0,
     last_season=1.0,
     share_prior=0.0,
     snap_prior=0.0,
@@ -76,7 +80,7 @@ def test_usage_follows_the_latest_games() -> None:
         "1": [catches(week, 16.0 if week == 4 else 4.0) for week in range(1, 5)],
         "2": [catches(week, 14.0 if week == 4 else 26.0) for week in range(1, 5)],
     }
-    config = replace(PLAIN, usage_decay=0.5)
+    config = replace(PLAIN, wr_usage_decay=0.5)
 
     projection = UsageModel(dataset(logs, weeks(5)), config).project_week(2026, 5)["1"]
 
@@ -149,6 +153,27 @@ def test_the_position_average_is_kept_apart_by_position() -> None:
     assert projections["te"].stats["rec_yd"] == pytest.approx(35.0)
 
 
+@pytest.mark.parametrize("position", sorted(MODELLED_POSITIONS))
+def test_each_position_has_a_usage_decay_of_its_own(position: str) -> None:
+    logs = {
+        # 10 targets, then 20, against a teammate who makes the team's total 40 each week.
+        "1": [catches(1, 10.0), catches(2, 20.0)],
+        "2": [catches(1, 30.0), catches(2, 20.0)],
+    }
+    data = dataset(logs, weeks(3), {"1": position, "2": "K"})
+    own = f"{position.lower()}_usage_decay"
+    others = {f"{other.lower()}_usage_decay" for other in MODELLED_POSITIONS - {position}}
+
+    def targets(config: ModelConfig) -> float:
+        return UsageModel(data, config).project_week(2026, 3)["1"].stats["rec_tgt"]
+
+    assert targets(PLAIN) == pytest.approx(15.0)
+    # The latest game counts twice as much as the one before it.
+    assert targets(replace(PLAIN, **{own: 0.5})) == pytest.approx((20.0 + 0.5 * 10.0) / 1.5)
+    assert targets(replace(PLAIN, **dict.fromkeys(others, 0.5))) == pytest.approx(15.0)
+    assert ModelConfig(**{own: 0.7}).usage_decay(position) == 0.7
+
+
 def snaps(week: int, targets: float, share: float | None) -> GameLog:
     return GameLog(2026, week, "KC", "DAL", {"rec_tgt": targets}, share)
 
@@ -160,7 +185,7 @@ def test_the_snap_share_shows_a_change_of_role_before_the_targets_do() -> None:
         "2": [snaps(week, 25.0, 1.0) for week in range(1, 5)],
     }
     data = dataset(logs, weeks(5))
-    by_targets = replace(PLAIN, usage_decay=0.5)
+    by_targets = replace(PLAIN, wr_usage_decay=0.5)
     by_snaps = replace(by_targets, snap_weight=1.0)
 
     direct = UsageModel(data, by_targets).project_week(2026, 5)["1"]
@@ -505,7 +530,7 @@ def test_with_nobody_left_at_his_position_every_teammate_shares_his_chances() ->
 
 
 def test_less_is_handed_on_for_each_game_he_has_already_missed() -> None:
-    config = replace(PLAIN, usage_decay=0.5)
+    config = replace(PLAIN, wr_usage_decay=0.5)
     model = UsageModel(
         dataset(receivers({"2": range(1, 2), "1": range(1, 3)}), weeks(3), POSITIONS), config
     )
@@ -516,6 +541,18 @@ def test_less_is_handed_on_for_each_game_he_has_already_missed() -> None:
     # His teammates' usage in week 2 already shows his absence, so half as much is left.
     handed = covering["1"].stats["rec_tgt"] - alone["1"].stats["rec_tgt"]
     assert handed == pytest.approx(0.4 * 0.5 * alone["2"].stats["rec_tgt"])
+
+
+def test_an_absent_player_s_own_position_decides_how_fast_his_chances_are_handed_on() -> None:
+    data = dataset(receivers({"2": range(1, 2), "1": range(1, 3)}), weeks(3), POSITIONS)
+
+    def handed(config: ModelConfig) -> float:
+        projection = UsageModel(data, config).project_week(2026, 3, absent={"2"})["1"]
+        return projection.covering_stats["rec_tgt"]
+
+    # A tight end's decay changes nothing of what an absent receiver leaves.
+    assert handed(replace(PLAIN, te_usage_decay=0.5)) == pytest.approx(handed(PLAIN))
+    assert handed(replace(PLAIN, wr_usage_decay=0.5)) < handed(PLAIN)
 
 
 def test_the_injury_report_in_the_dataset_decides_who_is_absent_by_default() -> None:

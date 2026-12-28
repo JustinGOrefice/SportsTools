@@ -13,7 +13,7 @@ from sportstools.backtest.replay import (
     replay_season,
     season_window,
 )
-from sportstools.projections.base import StatProjection
+from sportstools.projections.base import SpreadShape, StatProjection
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.models import Dataset, Game, GameLog, Schedule
 from sportstools.projections.outlook import Projector
@@ -227,6 +227,7 @@ class Flat:
 
     spread_scale = 1.0
     full_point_spread_scale = 1.0
+    spread_shape = SpreadShape.STEPS
 
     def __init__(self, dataset: Dataset) -> None:
         self.dataset = dataset

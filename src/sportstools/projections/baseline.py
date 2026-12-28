@@ -19,7 +19,7 @@ from collections import defaultdict
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
-from sportstools.projections.base import StatProjection
+from sportstools.projections.base import SpreadShape, StatProjection
 from sportstools.projections.defence import DefenceModel
 from sportstools.projections.defenders import DefenderModel
 from sportstools.projections.models import (
@@ -78,6 +78,7 @@ class Baseline:
     # How much wider its spreads are than its typical past miss, whatever a catch scores.
     spread_scale = BASELINE_SPREAD_SCALE
     full_point_spread_scale = BASELINE_SPREAD_SCALE
+    spread_shape = SpreadShape.STEPS
 
     def __init__(self, dataset: Dataset, config: BaselineConfig | None = None) -> None:
         self.dataset = dataset
