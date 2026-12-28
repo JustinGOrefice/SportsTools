@@ -846,7 +846,7 @@ def _if_not_combined(recommendation: Recommendation) -> list[str]:
     if isinstance(promotion, ParlayBoost) and promotion.boost_for(2) is None:
         for sport in [sport for sport in linked if sport not in PROP_SPORTS]:
             lines.append(_only_three_legs(promotion, sport, linked.pop(sport)))
-    refused = "    If the app will not combine a moneyline with a spread, try"
+    # A spread beside another game's moneyline is no such pair: the two are not linked.
     apart = [
         number
         for number, parlay in enumerate(recommendation.same_game, start=1)
@@ -855,9 +855,12 @@ def _if_not_combined(recommendation: Recommendation) -> list[str]:
     if apart:
         first = ", ".join(str(number) for number in apart[:-1])
         which = f"{first} or {apart[-1]}, which do" if first else f"{apart[0]}, which does"
-        lines.append(f"{refused} parlay {which} not have both.")
+        lines.append(
+            "    If the app will not combine a game's moneyline with its spread, try parlay "
+            f"{which} not have both from one game."
+        )
     elif linked or any(parlay.linked and parlay.others for parlay in recommendation.same_game):
-        lines.append(f"{refused} the next one.")
+        lines.append("    If the app will not combine a moneyline with a spread, try the next one.")
     return lines
 
 
@@ -1190,12 +1193,13 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
 
 
 LOG_IT = "If you place it, log it with:"
-# Said in its place of a bet in two sports. The command can name only one, and leaves the legs
-# to be matched, so `exposure` reads a college team's name in it as an NFL team's.
+# Said in its place of a bet in more than one sport. The command can name only one, and leaves
+# the legs to be matched, so `exposure` misses an NFL leg of a bet logged under another sport,
+# and reads a college team's name in one logged under the NFL as an NFL team's.
 LOG_IT_ON_THE_PAGE = (
-    "It has legs in two sports. If you place it, log it with Log this bet on the Promotions "
-    "page, which knows each leg's game and sport. This command puts the whole bet in one, so "
-    "exposure can count it on the wrong games:"
+    "It has legs in more than one sport. If you place it, log it with Log this bet on the "
+    "Promotions page, which knows each leg's game and sport. This command puts the whole bet "
+    "in one sport, so the log and exposure can have the other legs wrong:"
 )
 
 

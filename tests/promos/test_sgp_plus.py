@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from sportstools import cli
+from sportstools.api.reports import same_game_check
 from sportstools.betting import promo_markets
 from sportstools.odds.models import Event, Market
 from sportstools.odds.the_odds_api import NBA, NCAAB, NFL
@@ -255,8 +257,65 @@ def test_one_without_a_moneyline_beside_a_spread_is_listed_where_the_best_all_ha
     # The report names it, since the app may refuse the two others.
     last = len(found.same_game)
     assert (
-        "    If the app will not combine a moneyline with a spread, try parlay "
-        f"{last}, which does not have both."
+        "    If the app will not combine a game's moneyline with its spread, try parlay "
+        f"{last}, which does not have both from one game."
+    ) in report_on(found)
+
+
+def test_a_losing_one_without_both_does_not_keep_out_one_worth_taking() -> None:
+    entry = boost(sport=NCAAB, markets=["h2h", "spreads", "totals"], min_odds=500)
+    games = [
+        game(
+            1,
+            moneyline(-900, 600),
+            spread(-105, -115, -13.5),
+            total(-105, -115, 140.5),
+            sport=NCAAB,
+        ),
+        game(
+            2,
+            moneyline(-175, 145),
+            spread(-110, -110, -3.5),
+            total(-105, -115, 141.5),
+            sport=NCAAB,
+        ),
+    ]
+
+    bets = listed(entry, *games)
+
+    # The best on the first game has no such pair, and loses money at the price expected.
+    assert any(not bet.linked and bet.expected_value < 0.0 for bet in bets)
+    assert any(not bet.linked and bet.expected_value > 0.0 for bet in bets)
+    assert len(bets) == len(set(map(pair_name, bets))) <= sgp_plus.SHOWN
+
+
+def test_one_without_both_is_left_out_where_it_would_lose() -> None:
+    # A small boost pays for the likelier pair alone.
+    entry = boost(boost=12, markets=["h2h", "spreads", "totals"])
+    bets = listed(entry, full(1), full(2), full(3))
+    apart = listed(boost(boost=12), full(1), full(2), full(3))
+
+    assert all(bet.linked and bet.expected_value > 0.0 for bet in bets)
+    assert apart
+    assert all(bet.expected_value < 0.0 for bet in apart)
+
+
+def test_a_spread_beside_another_games_moneyline_is_not_such_a_pair() -> None:
+    entry = boost(sport=NBA, markets=["h2h", "spreads", "totals"])
+    games = [
+        game(1, moneyline(-150, 120), spread(-115, -105, -2.5), total(-115, -105), sport=NBA),
+        game(2, moneyline(-260, 215), spread(-115, -105, -6.5), total(-110, -110), sport=NBA),
+    ]
+    found = found_for(entry, *games)
+    numbers = [n for n, parlay in enumerate(found.same_game, start=1) if parlay.others]
+
+    assert any(
+        {"h2h", "spreads"} <= {leg.market for leg in bet.every_leg} and not bet.linked
+        for bet in found.same_game
+    )
+    assert (
+        "    If the app will not combine a game's moneyline with its spread, try parlay "
+        f"{numbers[0]} or {numbers[1]}, which do not have both from one game."
     ) in report_on(found)
 
 
@@ -467,6 +526,26 @@ def test_two_near_certain_props_that_go_together_make_no_parlay(
         assert not overs <= {(leg.outcome.name, leg.outcome.point) for leg in parlay.legs}
 
 
+@pytest.mark.parametrize("takes_one", [True, None])
+def test_two_props_that_cannot_both_win_make_no_parlay(takes_one: bool | None) -> None:
+    # Many attempts beside few completions, each a long shot, have no chance left together.
+    entry = boost(
+        markets=["totals", "player_pass_attempts", "player_pass_completions"], sgp_plus=takes_one
+    )
+    first = with_props(
+        game(1),
+        points("Pat Passer", 45.5, 2500, -8000, "player_pass_attempts"),
+        points("Pat Passer", 12.5, -8000, 2500, "player_pass_completions"),
+    )
+
+    found = found_for(entry, first, game(2), players=PLAYERS)
+
+    assert found.same_game
+    never = {("Over", 45.5), ("Under", 12.5)}
+    for parlay in found.same_game:
+        assert not never <= {(leg.outcome.name, leg.outcome.point) for leg in parlay.legs}
+
+
 def test_a_bet_longer_than_the_log_takes_is_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
     games = (game(1), game(2))
     assert listed(boost(), *games)
@@ -651,7 +730,13 @@ def test_the_price_check_and_the_log_have_every_leg_by_its_game() -> None:
     assert [leg.get("sport") for leg in logged] == [None, None, NBA]
     # The form says what the boost is on every leg, as the bet is logged with it.
     assert any("with its 25% profit boost" in said for said in same_game_play(entry, found).says())
-    # The command names one sport, so a bet in two is better logged from the page.
+    # The command names one sport, so a bet in two is better logged from the page, and the
+    # command line and the web app both say so.
     assert how_to_log(bet) == LOG_IT_ON_THE_PAGE
+    page = same_game_check(found, entry, LOCAL_NOW)
+    assert page.log is not None
+    assert page.log.text == LOG_IT_ON_THE_PAGE
+    report = PromoReport(LOCAL_NOW, (found_for(entry, *games),))
+    assert LOG_IT_ON_THE_PAGE in cli.check_same_game(report, 1, price(650)).splitlines()
     (alone,) = listed(boost(), game(3), game(1, spread(-110, -110, -4.5)))
     assert how_to_log(alone) == LOG_IT

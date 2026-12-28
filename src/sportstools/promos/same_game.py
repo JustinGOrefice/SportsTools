@@ -1208,7 +1208,10 @@ def _margin(
 
 def _boosted_return(legs: Sequence[Leg], probability: float, boost: float) -> float:
     """What a dollar on the legs returns on average with the boost, at their likely price
-    and with no limit: how the search ranks a parlay it may still grow."""
+    and with no limit: how the search ranks a parlay it may still grow. Nothing for legs
+    whose link leaves no chance that they all win."""
+    if probability <= 0.0:
+        return 0.0
     price = valuation.parlay_price([leg.price for leg in legs])
     likely = min(math.prod(leg.fair_return for leg in legs) / probability, price)
     return probability * (1.0 + (likely - 1.0) * (1.0 + boost))

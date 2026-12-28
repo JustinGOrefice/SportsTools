@@ -201,8 +201,8 @@ def test_an_nba_parlay_says_how_it_was_measured_and_credits_the_data() -> None:
     assert said[:4] == [LINKED, FOUND, NO_NARROW_WIN, MEASURED]
     # A boost on two legs has another to try when the app refuses three, named by number.
     assert said[-1] == (
-        "    If the app will not combine a moneyline with a spread, try parlay 1, which does not "
-        "have both."
+        "    If the app will not combine a game's moneyline with its spread, try parlay 1, which "
+        "does not have both from one game."
     )
 
 

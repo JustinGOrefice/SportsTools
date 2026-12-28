@@ -4776,9 +4776,9 @@ SGP+ and SGPx, a same-game parlay with legs from other games in one bet, were bu
   whole bet's price, so they are not put on the same-game part alone, and a bet longer than the
   bet log takes is left out.
 - **A moneyline beside a spread.** An app may refuse the two from one game, and on made-up NFL
-  and college basketball prices all three listed often had them. So where they all do, the best
-  without the two is listed in place of the last, if it is worth taking, and the report says
-  which parlays do not have both.
+  and college basketball prices all three listed often had them. So where all of those worth
+  taking do, the best without the two is listed as well if it is worth taking, in place of the
+  last where there are three, and the report says which parlays do not have both from one game.
 - **The search.** It builds on a few same-game parlays of each game: of each number of legs,
   the one worth the most, the one that gives the least away, the likeliest and the longest. One
   leg beside them is tried from every other game, and two or three from a short list of the
@@ -4793,8 +4793,8 @@ SGP+ and SGPx, a same-game parlay with legs from other games in one bet, were bu
 - **Checking and logging.** They are numbered on from the same-game parlays, so the price check,
   on the command line and in the web app, takes them by number. The web app's form logs the bet
   with each leg on its game. The printed `bets add` command leaves the legs to be matched, as
-  for any parlay, and names one sport, so for legs in two sports the report says to log it from
-  the page. Two of its legs are on one game, so it gets no closing price.
+  for any parlay, and names one sport, so for legs in more than one sport the price
+  check says to log it from the page. Two of its legs are on one game, so it gets no closing price.
 - A college boost on moneylines and totals that takes one reads the spreads as well, for a
   credit, since the pair it is built on needs its game's spread (`needs_spread`).
 - **Left out.** NBA and college player props, as before. It was tested on made-up games and

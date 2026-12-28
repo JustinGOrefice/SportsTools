@@ -2890,8 +2890,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   measured as unlinked, and `scripts/same_game_three_legs.py` measures it again
   ([#127](https://github.com/JustinGOrefice/SportsTools/issues/127)). `ROADMAP.md` has the
   figures. A book may refuse to combine a moneyline with a spread: the report names the
-  parlays listed that do not have both, or says to try the next where they all do. Four or
-  five legs need a prop among them, and six or more are not
+  parlays listed that do not have both from one game, or says to try the next where they all
+  do. Four or five legs need a prop among them, and six or more are not
   listed. Only NFL, college basketball, college football and NBA games are listed, because
   the links between a same-game parlay's legs were measured only for those: see below for
   the college games and the NBA. A promotion for another sport, such as an NHL same-game
@@ -2902,13 +2902,15 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   other games in one bet. For a boost with `sgp_plus = true`, or with "It also takes SGP+ or
   SGPx" ticked on the Promotions page, the report lists up to three after the same-game
   parlays, numbered on from them, each built on another game's same-game parlay. Where all
-  of them have a moneyline beside a spread, which an app may refuse, the best without the two
-  is listed in place of the last. The same-game parlay is chanced as above for its sport.
+  of those worth taking have a moneyline beside a spread from that game, which an app may
+  refuse, the best without the two is listed as well, in place of the last where there are
+  three. It can be on a game already used. The same-game parlay is chanced as above for its
+  sport.
   Each other leg comes from a game of its own, and since separate games are unlinked, the
   chances multiply. The bet has three to five legs, and its whole price is held to the
   promotion's odds limits. The same price check is for these too, and the form under it logs
   the bet with each leg on its game. The `bets add` command it prints leaves the legs to be
-  matched and names one sport, so log a bet with legs in two sports from the form. Like any
+  matched and names one sport, so log a bet with legs in more than one sport from the form. Like any
   same-game parlay it gets no closing price.
   Every leg counts towards the number the promotion asks for, whichever game it is from. The
   books' rules that could be read do not say so, so check that the app shows the boost before

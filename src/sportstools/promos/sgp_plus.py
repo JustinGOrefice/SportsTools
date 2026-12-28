@@ -58,8 +58,8 @@ def candidates(
     parlay at any number of legs the promotion boosts, best first.
 
     An app may refuse a moneyline beside a spread from the same game. Where every one of
-    those has the two, the best without them is listed in place of the last, if it is worth
-    taking, whichever game it is built on.
+    those worth taking has the two, the best without them is listed as well if it is worth
+    taking, in place of the last where there are `SHOWN`. It can be on a game already used.
 
     None when the promotion does not take them or boosts no parlay of three to `MOST_LEGS`
     legs. The promotion's odds limits hold the whole bet's price, and its shortest leg each
@@ -83,7 +83,7 @@ def candidates(
 
     games = game_parlays(promotion, legs, players, boosts)
     shown = search(games)[:SHOWN]
-    if shown and all(bet.linked for bet in shown):
+    if shown and all(bet.linked or bet.expected_value <= 0.0 for bet in shown):
         apart = [[parlay for parlay in parlays if not parlay.linked] for parlays in games]
         best = next(iter(search(parlays for parlays in apart if parlays)), None)
         if best is not None and best.expected_value > 0.0:
