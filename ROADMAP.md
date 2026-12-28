@@ -173,10 +173,8 @@ The same evening they went to the server (Phase 4). The web app's Draft page
 ranks players by before a season
 ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)) came after that and are not on
 it yet. Nor is what followed on 2026-12-27: a player's later seasons count how far he may score
-from his expected rate, rookie picks are on the new scale, a stash has to add 60 points in
-place of 17 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1); "Player values"), and
-kickers are pulled harder towards their average
-([#349](https://github.com/JustinGOrefice/SportsTools/issues/349); Phase 7, "Kickers").
+from his expected rate, rookie picks are on the new scale, and a stash has to add 60 points in
+place of 17 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1); "Player values").
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -5786,8 +5784,8 @@ the average kicker by the weight of one game, as it does the players on offence.
 from each other less than their recent games do, so they need a heavier pull. Claude fitted one of
 their own on 2013 to 2019 and tried it on 2020 to 2026, through 2026's week 15, with
 `scripts/kicker_pull.py`. The owner chose the 12 games it found on 2026-12-27, on the figures below
-(`kicker_prior_games` in `projections/baseline.py`). Margins are 95% and count each week as one
-unit.
+(`kicker_prior_games` in `projections/baseline.py`). It is not on the server yet. Margins are 95%
+and count each week as one unit.
 
 | 2020 to 2026, 3,567 projections in 122 weeks | A pull of 1 | A pull of 12 |
 | --- | --- | --- |
