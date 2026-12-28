@@ -25,6 +25,7 @@ changes this list too.
 
 | Item | What is needed |
 |------|----------------|
+| Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
 | What a bonus bet is worth ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)) | How narrow the margin has to be before the owner's own results replace the 70%. The rest was settled on 2026-12-26: one standard error, on settled bets only |
 | SGP+ and SGPx ([#223](https://github.com/JustinGOrefice/SportsTools/issues/223)) | Each book's rules, which the owner may have to read in a browser, since the books' pages refused an automated reader |
@@ -249,7 +250,7 @@ primary source before the phase that depends on it.
 | No automated access to a sportsbook and no stored sportsbook credentials | The sportsbooks' terms of use, which § 1408a.4 has prohibit betting by automated software |
 | Each promotion is used within its own terms, which are entered with it. Hedge suggestions were held back until both books' terms had been read, which the owner did on 2026-12-10 | Hedging appears to be legal in regulated states, but a book's terms may restrict it |
 | Data comes from documented sources, within their terms and licences, with attribution where asked. Undocumented endpoints are used only if the provider's terms allow it | Sleeper's terms of use, the odds provider's terms, CollegeBasketballData's and CollegeFootballData's terms, and the CC BY 4.0 licences on nflverse's and Bet Better's data. SportsDataverse's files built from ESPN are used under their CC BY 4.0 licence, as nflverse's are, although ESPN's terms forbid the scripted collection behind them: the owner allowed them on 2026-12-21. "Phase 0 findings" records how each was read, and the owner's decisions on the sources for other sports |
-| Sleeper is read only through its documented API, for non-commercial use, without a login, under 1,000 calls a minute, with the player list fetched at most once a day and Sleeper credited wherever its trending data is shown | Sleeper's API documentation allows this much. Its Terms of Use prohibit automated access to its apps and website without written consent |
+| Sleeper is read only through its documented API, for non-commercial use, without a login, under 1,000 calls a minute, with the player list fetched at most once a day and Sleeper credited wherever its trending data is shown | Sleeper's API documentation allows this much. Its Terms of Use prohibit automated access to its apps and website without written consent, and only Sleeper can say whether the documentation is that consent ("Read again on 2026-12-27") |
 | No real data is committed: no league or league-mate names, no bet records and no provider responses. Test fixtures are synthetic | The repository is public, league-mates' data is theirs, and providers restrict redistribution |
 | No team, league or sportsbook logos, and nothing that implies affiliation | Trademarks |
 | No public picks, affiliate links or promotion of sportsbooks | Gambling advertising and affiliate rules, which a personal tool stays outside of |
@@ -266,7 +267,7 @@ issue of its own before any code changes. The next re-read is due in August 2027
 
 | Source | What to check | Last read |
 |--------|---------------|-----------|
-| Sleeper's General Terms of Use and API documentation | Personal, non-commercial use of the API, attribution, endpoints outside the documentation ("Phase 0 findings") | 2026-12-10, terms last updated 2026-11-17 |
+| Sleeper's General Terms of Use and API documentation | Personal, non-commercial use of the API, attribution, endpoints outside the documentation ("Phase 0 findings") | 2026-12-27, by the owner, with alternatives researched the same day; terms last updated 2026-12-22 ("Read again on 2026-12-27") |
 | The Odds API's terms | Personal use on the free plan, caching, redistribution ("Odds providers") | 2026-12-10, and again in Phase 5; terms last updated 2026-08-31 |
 | FanDuel's and DraftKings' Pennsylvania terms and house rules | Automated access, account sharing, hedging, arbitrage and misuse of promotions. Both sites refuse an automated reader, so the owner reads them in a browser ("Sportsbook terms") | 2026-12-10, by the owner |
 | nflverse's data licence and DynastyProcess's id table | CC BY 4.0 attribution for nflverse, the rankings' terms, and the id table's GPL-3.0 ("Projection sources") | 2026-12-10 |
@@ -5740,12 +5741,15 @@ closed, as the three sections after this one record.
 #### A fresher injury report for the alerts
 
 The sources were checked on 2026-12-18 for an injury report fresher than Sleeper's daily
-player list. None that is free and documented updates more often than once a day:
+player list. None that is free and documented was found to have a newer one out before the
+alerts' check for the 1 PM games, at noon on a Sunday:
 
 - Sleeper asks for its player list, which carries the injury statuses, to be fetched at
   most once a day.
-- nflverse's injury reports are rebuilt about once a day. On 2026-12-17 the file was last
-  rebuilt at 17:01 UTC, and it already held that week's practice reports.
+- nflverse's injury reports are rebuilt at 2 AM Eastern, and in season since 2026-12-11 again at
+  noon, so the newer one comes as the alerts check. (The check of 2026-12-18 recorded "about once
+  a day", corrected on 2026-12-27.) On 2026-12-17 the file was last rebuilt at 17:01 UTC, and it
+  already held that week's practice reports.
 - SportsDataIO prices its licences on request. Its free trial's data is scrambled on
   purpose, so it cannot be used for real, and its free personal tier has only last
   season's data.
@@ -5762,7 +5766,7 @@ Left out of the injuries:
 - The day a player on injured reserve will be back, which no documented source gives.
   Only the first week he may play and the chance that he does are counted.
 - An injury report fresher than Sleeper's daily player list, for the alerts. No free
-  documented source updates more often, as above.
+  documented source was found to have one in time, as above.
 - Who takes over in practice. The share goes by the chances each teammate already
   expects, so a backup who has not played yet gets none of it.
 
@@ -6879,7 +6883,7 @@ performance review's issue, #33, is closed.
 | [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238); a dynasty league's rookie picks in its values and in the trade analyzer (#243); worth today, and draft day against today, in the draft and trade reviews, with players already rostered left out of a carried-over draft's places (#253, #257); the next rookie draft's picks counted where the standings say they are likely to fall, until its order is set (#273); a rookie taken in a rookie draft who has yet to play counting his pick's worth (#275); snap counts taken from 2013 and the 2002-2007 supplemental picks left out of the rookie fit (#279); a pick found in a trade by the name it is listed under (#284); in a guillotine league, each later week weighted by the chance the team is still in the league then, in the values and the trade analyzer (#306); a player on injured reserve counted in the values and the trade analyzer from the week he may return, at the chance that he is back by each week, as the waiver wire counts him (#321); team defences projected and valued, this season only (#335); individual defenders projected and valued, with age curves of their own (#337) | A spread for later values that keeps the stash and drop calls as good as now | Nothing now. Tackles on kicks and punts stay in the tackles of team defences and individual defenders, and a week whose snap counts are not out counts the defenders with statistics, as the owner chose on 2026-12-26. Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
 | [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181), with the tests on Windows a required check (#225); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); removing a bet logged by mistake, which the command line asks about first, removing it only on `y` or `yes` then Enter, or with `--yes`, changing a settled bet's result, correcting a bet's details, matching it to its game and naming its player, each keeping the earlier row in the log's history (#213, #217, #218, #221, #228, #229); logging a bet the promotions recommend, or its hedge, from the Promotions page (#239); the pre-kickoff alert (#196, #208), whose alerts with no game last until the week's last kickoff, are kept as sent across restarts and reach a device turned on mid-week, and which sends a notification again to any device whose push service could not take it (#214, #215, #224); the weekly digest (#201), which follows the same rules for each device (#224); and the player list's daily fetch (#209); a device sent nothing while its push service asks it to wait, by the watches, `digest --send` and Send a test alike (#281); a main spread's or total's line corrected keeping its closing price, and `bets player` asking the reason on a settled bet (#283); Send a test and `digest --send` held back no longer than a push service's wait, since the watches keep the wait's end and not their next try (#301); the Matchup and Playoffs tabs' chances for a guillotine league (#304, #305) | A league's own page on a phone, and an iPhone | A look by the owner at both. A job that refreshes the projections is not needed, as the owner chose on 2026-12-26, since commands rebuild them once nflverse's data is 6 hours old. The owner settled two more on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177), which counts injury cover since #263 and no longer hangs on a team that lists a player twice, which no Sleeper roster does (#310); in a guillotine league, told by Sleeper's league type, the weeks it has left and the chance to survive the week's cut and to be the last team left, in place of the matchup and playoff odds, best ball included (#303, #304, #305, #307); the draft assistant's command (#334) and its page in the web app (#343), and the forecast its board ranks rookies and veterans by before a season (#331) | Where others draft players, on the draft board, if a provider permits it; the daily fantasy optimizer; Yahoo leagues through its documented API, as ESPN's is undocumented | Prop lines as projection input need a paid plan of The Odds API, since checking them needs past props, which only paid plans have ("Decisions", 2026-12-24). The daily fantasy optimizer waits for the owner to accept the reading of the rules on #11, and Yahoo leagues for the owner's word on its terms, read in a comment on #10, both on 2026-12-26. The weekly brief is not needed, as the owner chose that day, since the weekly digest (#201) covers it |
-| [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer: read on 2026-12-26 in a comment on the issue, all but DraftKings' help page on CSV files; the yearly re-read before each season | Whether the owner accepts that reading, and whether a lineup this tool suggests counts as a third-party tool under DraftKings' terms, which its text does not answer. The yearly re-read is tracked in "The yearly re-read" under "Legal and compliance", as the owner chose on 2026-12-26 |
+| [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer: read on 2026-12-26 in a comment on the issue, all but DraftKings' help page on CSV files; the yearly re-read before each season | Sleeper's written answer on its documented API, which the owner is to ask for ("Read again on 2026-12-27"). Whether the owner accepts the reading of the fantasy contest rules, and whether a lineup this tool suggests counts as a third-party tool under DraftKings' terms, which its text does not answer. The yearly re-read is tracked in "The yearly re-read" under "Legal and compliance", as the owner chose on 2026-12-26 |
 | [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241), which once a dynasty league's championship is over follow Sleeper's rules for the offseason instead, with stashes listed in the renewed league once it allows moves (#285); the moved teams' old names mapped, and a spread setting for a full point a catch (#280); week 18 counted in no league whose settings do not put its playoffs in it, a league without playoffs taking week 17 as its last, and no week after a league's last graded in the reviews (#289); a league Sleeper lists as complete early read as over in every command and tab (#297); the check before a renewed league's draft run in keeper leagues as well as dynasty ones (#299); the full-point spread setting tested on seasons it was not fitted on, where no setting did better than 0.99 by more than the margin, and kept at 1.03 as the owner chose on 2026-12-25 ([#294](https://github.com/JustinGOrefice/SportsTools/issues/294)); the week-1 lean of players on a new team, tight ends and running backs, measured as the owner chose on 2026-12-23, where no group's multiple did better on 2020 to 2026 by more than its margin, so week 1's projections are unchanged (#322); a script kept in the repository that fits the usage model's settings again, on 2013 to 2019, and tests them on 2020 on, changing no setting itself (#324); a finished week graded only once every game's statistics are in, or 3 days after a game's kickoff without it, naming the game (#342) | A try on the 2027 schedule and its game lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change; running that script, which Claude suggests doing once the 2026 regular season is over, after week 18, and changing a setting only if it does better on the seasons it was not fitted on, as the owner chose on 2026-12-24, which Claude reads as by more than its margin; Claude suggests a change goes in a pull request of its own, with the spread settings fitted again on the changed model (Phase 7, "Fitting the usage model's settings again") | Box 2, what week 1 rests on: the owner chose betting lines on 2026-12-21 and said yes to a plan for them on 2026-12-23, then chose no paid plan of The Odds API on 2026-12-24. The free plan cannot give the data they need to work, so they are shelved and none of them is merged. Week 1 rests on last season's games, with a note ("Decisions"). |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233); odds past -100,000 or +100,000 refused as a typo where a bet is entered, a bet at absurd odds read in every view, and no bet past those odds recommended, a boosted price included (#282, #288) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. The owner chose on 2026-12-26 that the margin is one standard error and that only settled bonus bets count. How narrow it has to be is not settled |
 | [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219); same-game parlays of NBA games, measured for want of past lines with the free data already approved, a weaker method the owner said yes to, on Bet Better's win chances with a spread worked out from them and a typical total, which were Claude's choices in building it, and what a boost on 3 legs of one game is worth (#236); an NBA spread listed only with the total it leans to (#245); college football's favourite winning by less than the points, counted at 0.83 of its chance up to 14 points and whole past them, and college basketball's moneyline with the total where the favourite gives 10 to 15 points, at the link of -0.070 for winning (#246) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22 | NBA player props need past lines, or a measurement of their own, and paid data is parked by the owner. Measuring the NBA's links, and the college links as the owner said yes to on 2026-12-22, again on closing lines waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
@@ -6920,7 +6924,7 @@ rough order of value for the effort:
    ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). An injury report
    fresher than Sleeper's daily list was looked for on 2026-12-18
    ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)): no free documented
-   source updates more often, so the alerts keep the daily list.
+   source was found to have one in time, so the alerts keep the daily list.
 
    The web app gained an Alerts page the same day, and a count of each league's alerts on
    its leagues page, which Phase 4 records.
@@ -7560,6 +7564,65 @@ Two rules follow from it:
 - No Sleeper login, token or session is ever used, because the Terms prohibit giving account
   access to a third-party tool.
 
+#### Read again on 2026-12-27
+
+Sleeper updated its terms on 2026-12-22. The owner read them again, and asked for the
+alternatives to its API to be researched. The quotes from the terms were checked against the
+page's own text, and the earlier versions were read from the Internet Archive's copies.
+
+What the terms say now:
+
+- Section 12.3: "No third-party is authorized to access, use, scrape, crawl, query, or retrieve
+  any data or content from the Services", "except pursuant to a separate written agreement
+  executed by Sleeper, or other approval given by Sleeper, expressly authorizing that access". A
+  user's own permission is not enough, since Sleeper's "must be obtained independently and
+  directly from Sleeper".
+- Section 12.1 binds the user too. "Without the express written consent of Sleeper" there is to be
+  no automated reading, and none by hand "at a scale, frequency, or systematic pattern
+  inconsistent with ordinary individual human use". It counts a "tool not developed or expressly
+  authorized by Sleeper" as a third party. Another item bars copying the Services and what is
+  posted there, "information about or regarding other people that use our Services" included, and
+  names no exception.
+- Section 12.2 lets Sleeper suspend or end an account that gave a third party access.
+- The terms still do not mention the API, and its documentation does not mention the terms.
+
+Whether the documentation is the approval that section 12.3 asks for:
+
+- **For it.** The clause is not new. It came with the terms of 2026-07-14, as section 11.3, when a
+  signed agreement was the only exception. Those of 2026-07-24 added "or other approval given by
+  Sleeper", and the clause has read the same since. The reading of 2026-12-10 went by the terms of
+  2026-11-17, which had it too, and did not record it. Sleeper has reworded the introduction to its
+  API documentation twice since July: on 2026-08-11 to limit "free to use" to "non-commercial
+  purposes", and on 2026-10-21 to give an address for commercial use. So it kept the offer for
+  non-commercial use while the clause was in force.
+- **Against it.** The approval has to authorize the access expressly, and the documentation does
+  not mention the terms or the clause. Section 21.1 says that the terms replace all earlier
+  "representations" and "arrangements of any nature" on the same subject.
+- One project asked Sleeper this on 2026-07-21 and again on 2026-08-11. Its notes end that day,
+  with no answer by then. No report was found of a tool that was blocked, refused or approved.
+
+So the owner's reading of 2026-12-10 can be argued for and is not confirmed. The owner has a draft
+of an email that asks Sleeper, and chose on 2026-12-27 to go on reading the documented API
+meanwhile, within the rules above. If Sleeper objects, the reading stops.
+
+What could take the API's place:
+
+| Alternative | What it keeps | What it lacks or costs |
+|-------------|---------------|------------------------|
+| League data entered by hand | Lineups and start/sit from the owner's own team. The opponent's starters give the matchup odds, and the names already taken give basic waiver help | 10 to 30 minutes a week, an estimate. Trades, playoff odds and a guillotine league's survival need every team's roster. The terms limit copying by hand too, so the email asks about it |
+| [MyFantasyLeague](https://api.myfantasyleague.com/2026/api_info), from 2027 | The only host found with a documented API and all three of the owner's formats, guillotine among them | About $265 a year for three leagues at 2026 prices, every league-mate moving, and rosters and picks entered by hand. Its API page allows use in "almost any way" but forbids "Harvesting league and/or user data", and its general terms bar data gathering, so it has to be asked first |
+| [Fleaflicker](https://www.fleaflicker.com/api-docs/index.html), from 2027 | The redraft and dynasty leagues, free, with a documented API | No guillotine league was found. Neither its documentation nor its terms say what use of the API is allowed |
+| nflverse, for the player list and the calendar only | Names, positions, teams, injury reports, reserve lists, depth charts and the week, under CC BY 4.0. It has been built twice a day in season since 2026-12-11, at 2 AM and noon Eastern | Nothing about a league, no trending adds, and no promise that a game's inactives are in it before kickoff. Some of its fields come from Sleeper, and its depth charts from ESPN |
+
+- Not usable: ESPN and CBS, where searches found no official API, and Disney's terms bar automated
+  access to ESPN. Yahoo's terms bar use in connection with gambling. Fantrax's own pages on its
+  API and its terms could not be read. No service was found that has Sleeper's approval and gives
+  a user their own league back.
+- If Sleeper refuses, the order is Claude's suggestion: stop the watches, take the player list
+  and the calendar from nflverse, read a league file that the owner keeps by hand, and move the
+  leagues only if their members want to. None of it is built, and it gets an issue of its own
+  before any code changes.
+
 ### Projection sources
 
 No source found is free, documented and at the statistic level all at once.
@@ -8064,6 +8127,7 @@ Settled by the owner on 2026-12-27:
 
 | Decision | Choice |
 |----------|--------|
+| Whether to go on reading Sleeper's documented API before Sleeper has answered in writing ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | Yes, within the rules in "Legal and compliance". "Read again on 2026-12-27" has why it is asked |
 | Which seasons the share of a player on reserve goes by, on the draft board ([#345](https://github.com/JustinGOrefice/SportsTools/issues/345)) | 2021 to 2025, which give 29%. All ten from 2016 on gave 23% |
 | What ranks the players on the draft board before a season ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)) | The forecast in `draft/forecast.py`, for rookies and veterans, on the draft board only. The values and the trade analyzer keep their figures. "Player values" has what it rests on |
 
@@ -8090,7 +8154,7 @@ When to move a service off its free tier:
 |------|------------|
 | A law, a tax rule or a provider's terms change | Re-read them every year before the season, as "The yearly re-read" under "Legal and compliance" tracks |
 | A data source changes or disappears | Adapters, synthetic fixtures and a second source identified in Phase 0 |
-| Sleeper treats its Terms of Use as covering the API | Call only documented endpoints, stay non-commercial and far below the rate limit, and stop if Sleeper objects |
+| Sleeper treats its Terms of Use as covering the API | Ask Sleeper for its written answer. Until then call only documented endpoints, stay non-commercial and far below the rate limit, and stop if Sleeper objects ("Read again on 2026-12-27") |
 | The baseline projection is weaker than a professional one | Measure them in the Phase 7 backtest, say in the reports what it checks and what it does not, and keep the FantasyPros API as the backup |
 | A free odds quota is too small for a feature's refresh rate | Fetch on demand, cache, show each price's age, and upgrade at the points listed under "Decisions" |
 | Confidence figures look precise but are miscalibrated | Measure their calibration in the Phase 7 backtest, say in each report what it checks and what it does not, and run it again as seasons are added |
@@ -8102,6 +8166,23 @@ When to move a service off its free tier:
 
 - [Sleeper API documentation](https://docs.sleeper.com/)
 - [Sleeper General Terms of Use](https://support.sleeper.com/en/articles/5486620-general-terms-of-use)
+- The Internet Archive's copies of Sleeper's terms of
+  [2026-07-14](https://web.archive.org/web/20260724043901/https://support.sleeper.com/en/articles/5486620-general-terms-of-use),
+  [2026-07-24](https://web.archive.org/web/20260817224635/https://support.sleeper.com/en/articles/5486620-general-terms-of-use) and
+  [2026-11-17](https://web.archive.org/web/20261122005519/https://support.sleeper.com/en/articles/5486620-general-terms-of-use)
+- The changes to Sleeper's API documentation of
+  [2026-08-11](https://github.com/blitzstudios/slate/commit/4168cf4) and
+  [2026-10-21](https://github.com/blitzstudios/slate/commit/bbd724c), and
+  [one project's notes](https://github.com/Prometheus-Frameworks/TIBER-Ops/issues/37) on asking
+  Sleeper
+- MyFantasyLeague's [API page](https://api.myfantasyleague.com/2026/api_info),
+  [terms](https://home.myfantasyleague.com/terms.html) and
+  [prices](https://home.myfantasyleague.com/), nflverse's
+  [build times](https://status.nflverse.com/), Fleaflicker's
+  [API documentation](https://www.fleaflicker.com/api-docs/index.html) and
+  [terms](https://www.fleaflicker.com/terms),
+  [Disney's terms](https://disneytermsofuse.com/english/) for ESPN, and
+  [Yahoo's fantasy football terms](https://legal.yahoo.com/us/en/yahoo/terms/product-atos/fantasy-football/general/index.html)
 - [Pennsylvania Gaming Control Board guidance on proxy wagering](https://gamingcontrolboard.pa.gov/sites/default/files/2026-09/PGCB%20Ltr%20to%20iGaming%20and%20Sports%20Wagering%20Holders-Operators%20RE%20Guidance%20on%20Monitoring%20Accounts%20for%20Proxy%20Wagering%20-%2010.3.2023.pdf)
 - 58 Pa. Code [§ 1401a.7](https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/058/chapter1401a/s1401a.7.html)
   and [§ 1408a.4](https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/058/chapter1408a/s1408a.4.html),
