@@ -6840,9 +6840,9 @@ deployed: Phase 4 records what went to the server.
 Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277), #290
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
-(#330) and #333 (#334), the last five filed and closed on 2026-12-26, and #332 (#343) and #331
-(#344), filed that day. Two closed that day with no pull request: #7, since what is left of it is in #83, #188,
-#190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
+(#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
+filed that day, and #345 (#346), filed on 2026-12-27. Two closed on 2026-12-26 with no pull
+request: #7, since what is left of it is in #83, #188, #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
 performance review's issue, #33, is closed.
 
