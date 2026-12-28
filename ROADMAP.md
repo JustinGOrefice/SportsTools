@@ -12,7 +12,15 @@ The short answer to what to work on, checked against the open issues on 2026-12-
 issues" below has the detail. A pull request that finishes, adds or unblocks an item here
 changes this list too.
 
-**Ready to build.** Nothing now: what is open waits for the owner or for a date, as below.
+**Ready to build.** Found on 2026-12-28 by a sweep of this file, the code and past pull requests:
+
+| Item | What to do |
+|------|------------|
+| Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit but still on the reserve list counts is for the owner, with the figures |
+| A push in the promotions ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | Count its chance before the bets are ranked, for the NFL's spreads and totals, as the smart bets do |
+| A backup or a watch that has stopped ([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)) | Say so on the Settings page, the last backup first. Whether an overdue one also sends a notification is for the owner |
+| An open reserve spot ([#367](https://github.com/JustinGOrefice/SportsTools/issues/367)) | Have `waivers` move an injured player there before it names a healthy one to drop |
+| Playoff weeks with no game ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | Stop `waivers` suggesting bids for a bye week, or for a team that is out. How a consolation game and the playoff weeks still ahead count is for the owner |
 
 **Needs the owner first**
 
@@ -20,6 +28,7 @@ changes this list too.
 |------|----------------|
 | Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
+| nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
 | A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
@@ -7310,6 +7319,12 @@ performance review's issue, #33, is closed.
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2); what putting them right needs, built and not in use: a usage decay for each position, three other shapes of spread, and the scripts that try them, with a trial run (#356) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
+| [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures |
+| [#366](https://github.com/JustinGOrefice/SportsTools/issues/366) | Nothing yet | A bye week that counts nothing in `waivers`, and a team that is out told so | Whether a consolation game counts, and whether playoff weeks still ahead are weighed by the chance the team is still playing then, in `waivers` alone or in `values` and `trade` too |
+| [#367](https://github.com/JustinGOrefice/SportsTools/issues/367) | Nothing yet | A pickup that uses an open reserve spot, with a line that says who to move there | Whether players listed Out or Doubtful count as well, by two settings that Sleeper sends and does not document |
+| [#368](https://github.com/JustinGOrefice/SportsTools/issues/368) | Nothing yet | The push chance in the promotions' picks and values, hedges, parlay legs and returned bonus bets included | Nothing |
+| [#369](https://github.com/JustinGOrefice/SportsTools/issues/369) | Nothing yet | A look at whether the off-server copies arrive, then the last backup, copy and check of each watch on the Settings page | Whether an overdue one also sends a notification |
+| [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
 
 ## Other features worth building
 
@@ -7814,8 +7829,9 @@ rough order of value for the effort:
      before the `player` column.
 
    Left out so far: a prop in the owner's own words, naming no team, on a player in no
-   lineup, which cannot be tied to a game without his team; and a parlay with a prop leg
-   that names a player but no team, which spans no game it can find.
+   lineup, which cannot be tied to a game without his team; and a parlay with no leg matched
+   to its game, whose words can name a player but no team, which then spans no game it can
+   find and is listed under no player.
 
    Since 2026-12-23 a parlay whose legs are matched to games goes by its legs, as those
    logged from the Promotions page do: each by its own game, kickoff and sport. Its words
@@ -7825,6 +7841,17 @@ rough order of value for the effort:
    leg is on, once, and its line says how many legs are on none or not matched yet. It is
    among the bets on one game alone only when every leg is on that game. The words are used
    only for a parlay with no leg matched.
+
+   Since 2026-12-28 a parlay is also listed under each player one of its matched legs is on
+   ([#363](https://github.com/JustinGOrefice/SportsTools/issues/363)). Only a bet's own player
+   was read before, and a parlay has none, so a starter with nothing but a parlay on him was
+   missing from the players in two places. Each leg goes by its own game, kickoff and sport,
+   and its player by the rules for a prop: a starter in that game, or a player in no lineup
+   under his name. A leg in another sport or week, on a game that is over, on a team, or on a
+   name two starters share is on no player. Two legs on one player list the parlay once. How
+   it reads was Claude's choice: the parlays with a leg on a player follow the bets on him
+   alone and are counted apart from them, "on all its legs", since their money is not on him
+   alone. A parlay counts as a place when the players are put in order, as a prop does.
 
    It was run against the owner's leagues and bet log on 2026-12-11, the Friday of week 14,
    on the command line and on the web page at a phone's width. The Thursday game, which
