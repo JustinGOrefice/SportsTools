@@ -221,6 +221,27 @@ def test_a_price_worth_taking_says_what_the_command_line_says_and_how_to_log_it(
     assert found["logged"] is None
 
 
+def test_a_stake_over_the_bankroll_rules_is_marked_as_the_command_line_marks_it(
+    client: TestClient, settings: Settings, command_line: Any
+) -> None:
+    settings.bankroll_file.write_text(
+        "budget = 500\nmax_stake = 5\nloss_limit = 100\n", encoding="utf-8"
+    )
+    read_prices(client)
+
+    found = check(client, pair=PAIR).json()
+
+    printed = command_line(
+        "promos", "--promotion", "Two-leg boost", "--same-game", "1", "--price", "+300"
+    )
+    lines = flat(found["lines"])
+    assert lines == printed[:-2]
+    assert "This stake is over your bankroll rules: the maximum stake allows $5.00." in lines
+    # It is marked, not hidden or cut down: the form still offers the whole stake.
+    assert found["worth_taking"] is True
+    assert found["log"]["stake"] == "6.67"
+
+
 def test_a_price_too_short_is_not_worth_taking_and_has_no_command(
     client: TestClient, command_line: Any
 ) -> None:

@@ -156,6 +156,26 @@ def test_a_price_worth_taking_comes_with_the_command_that_logs_it(
     assert "Sunday bonus bet" not in "\n".join(lines)
 
 
+def test_a_stake_over_the_bankroll_rules_is_marked_when_a_price_is_checked(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.bankroll_file.write_text(
+        "budget = 500\nmax_stake = 5\nloss_limit = 100\n", encoding="utf-8"
+    )
+    args = ["--promotion", "Two-leg boost", "--same-game", "1", "--price", "+300"]
+
+    status = run(settings, odds_api, *args)
+
+    lines = capsys.readouterr().out.splitlines()
+    assert status == 0
+    stake = lines.index("  Stake: $6.67, with the 50% boost")
+    assert lines[stake + 1] == (
+        "    This stake is over your bankroll rules: the maximum stake allows $5.00."
+    )
+    # It is marked, not hidden or cut down: the command still logs the whole stake.
+    assert "--stake 6.67" in lines[-1]
+
+
 def test_the_command_logs_the_parlay(
     odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

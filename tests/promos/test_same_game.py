@@ -2,11 +2,13 @@
 
 import math
 import shlex
+from dataclasses import replace
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from sportstools.bets.bankroll import BankrollRules, Standing, standing
 from sportstools.odds.consensus import FairChance
 from sportstools.odds.models import Event, Outcome
 from sportstools.odds.the_odds_api import NFL
@@ -526,10 +528,12 @@ def test_a_break_even_price_is_rounded_to_the_longer_side(decimal: float, text: 
     assert at_least(decimal) == text
 
 
-def checked(entry: ParlayBoost, odds: float) -> tuple[list[str], SameGameCheck]:
+def checked(
+    entry: ParlayBoost, odds: float, where: Standing | None = None
+) -> tuple[list[str], SameGameCheck]:
     (pair, *_) = pairs(entry)
     found = check(entry, pair, price(odds))
-    return check_lines(found, entry, LOCAL_NOW), found
+    return check_lines(found, entry, LOCAL_NOW, where), found
 
 
 def test_a_price_worth_taking_shows_its_stake_and_value() -> None:
@@ -567,6 +571,63 @@ def test_a_price_outside_the_limits_says_the_boost_would_not_apply() -> None:
     assert lines[-1] == (
         "  +450 is outside this promotion's odds limits, so the boost would not apply."
     )
+
+
+def stands(max_stake: float, loss_limit: float = 100, at_risk: float = 0) -> Standing:
+    """A budget of $100 with this much of it on open bets."""
+    rules = BankrollRules(budget=100, max_stake=max_stake, loss_limit=loss_limit)
+    return replace(standing(rules, [], LOCAL_NOW), at_risk=at_risk)
+
+
+@pytest.mark.parametrize(
+    ("where", "binds"),
+    [
+        (stands(max_stake=5), "the maximum stake allows $5.00"),
+        (stands(max_stake=50, at_risk=85), "the budget allows $15.00"),
+        (stands(max_stake=50, loss_limit=60, at_risk=40), "the loss limit allows $20.00"),
+    ],
+)
+def test_a_stake_over_the_bankroll_rules_is_marked_in_the_check_and_not_cut_down(
+    where: Standing, binds: str
+) -> None:
+    lines, found = checked(boost(), 290, where)
+
+    # As for the report's other bets, the mark is under the stake and the rest is as it was.
+    assert lines[-4:] == [
+        "  Stake: $25.00, with the 50% boost",
+        f"    This stake is over your bankroll rules: {binds}.",
+        "  Expected value: $7.28",
+        "  Worth taking at this price.",
+    ]
+    assert found.worth_taking
+
+
+def test_a_checked_stake_within_the_rules_or_with_no_rules_carries_no_mark() -> None:
+    entry = boost()
+
+    held, _ = checked(entry, 290, stands(max_stake=25))
+    free, _ = checked(entry, 290)
+
+    text = "\n".join(held)
+    assert held == free
+    assert "over your bankroll rules" not in text
+
+
+def test_a_price_not_worth_taking_is_marked_too() -> None:
+    lines, _ = checked(boost(), 150, stands(max_stake=5))
+
+    assert lines[-3] == (
+        "    This stake is over your bankroll rules: the maximum stake allows $5.00."
+    )
+    verdict = lines[-1].startswith("  Not worth taking: ")
+    assert verdict
+
+
+def test_a_price_outside_the_limits_has_no_stake_to_mark() -> None:
+    lines, _ = checked(boost(max_odds=400), 450, stands(max_stake=5))
+
+    text = "\n".join(lines)
+    assert "over your bankroll rules" not in text
 
 
 def test_the_log_command_logs_the_parlay_as_placed() -> None:

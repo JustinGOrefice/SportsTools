@@ -3835,6 +3835,14 @@ That was built the same day:
   the page knows it is in the log and does not log it twice. One logged with the command is
   known by its words and the day of its game, since its legs are not matched yet. One logged
   by a version of the tool from before this has another note, and is not known.
+- **The check and the bankroll rules** ([#362](https://github.com/JustinGOrefice/SportsTools/issues/362)).
+  Until 2026-12-28 the check gave a stake and never said when it was over the rules, though
+  the report's other bets had been marked since 2026-12-11: the warning came only once the
+  bet was logged. Now the check, of an SGP+ too, has the same line under its stake, on the
+  command line and in the web app, with the rule that binds. The stake is not cut down, as
+  the owner decided for the others, and the bet can still be logged. "Worth taking at this
+  price." stays below the mark, which was Claude's choice: it is said of the price, as the
+  list says it of each parlay, and the report leaves the value of a marked bet as it is.
 
 A moneyline with a spread from one game
 ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)) was added on 2026-12-17:
