@@ -45,8 +45,8 @@ MOVES = (
     pick_json(2028, 1, 3, 2, before=3),
 )
 # What a pick of each round is worth in a league of three teams, and the least and the most.
-FIRST_ROUND = "   +23.1     +8.2    +44.6"
-SECOND_ROUND = "    +5.0     +3.9     +6.1"
+FIRST_ROUND = "  +110.8    +80.3   +152.4"
+SECOND_ROUND = "   +65.9    +61.0    +71.3"
 THEIR_PICKS = (
     "Rival Manager's picks: 2027 2nd; 2027 2nd from Synthetic Squad; 2028 1st; 2028 1st from "
     "Team 3; 2028 2nd; 2029 1st; 2029 2nd."
@@ -129,7 +129,7 @@ YOURS = [
     f"2028 2nd                                 {SECOND_ROUND}",
     f"2029 1st                                 {FIRST_ROUND}",
     f"2029 2nd                                 {SECOND_ROUND}",
-    "Your 6 picks are worth +102.4 in all.",
+    "Your 6 picks are worth +574.9 in all.",
 ]
 
 
@@ -201,7 +201,7 @@ def test_a_renewed_league_counts_its_own_draft_until_it_is_held(run: Run) -> Non
         "2027 1.01 from Rival Manager",
         "2028 1st",
     ]
-    assert your_picks(before)[1].split()[-3:] == ["+44.6", "-", "-"]
+    assert your_picks(before)[1].split()[-3:] == ["+152.4", "-", "-"]
     assert [line.split("  ")[0] for line in your_picks(after)[:2]] == ["2028 1st", "2028 2nd"]
 
 
@@ -261,10 +261,10 @@ def test_a_player_and_a_pick_for_a_better_player(run: Run) -> None:
         "  You get Wire Wonder (WR, DET).",
         "  Worth making: it clearly adds points to your lineups.",
     ]
-    assert lines[6] == "  For you: +8.8 points, >99% to add points; +829.4 after this season."
+    assert lines[6] == "  For you: +8.8 points, >99% to add points; +741.8 after this season."
     assert "  Value above a replacement player                    Value    Later    Total\n" in out
-    assert "    Give   2027 1st from Rival Manager                    -    +23.1    +23.1\n" in out
-    assert "    In all you give +216.9 and get +1061.4, a difference of +844.6.\n" in out
+    assert "    Give   2027 1st from Rival Manager                    -   +110.8   +110.8\n" in out
+    assert "    In all you give +304.5 and get +1061.4, a difference of +756.9.\n" in out
     for note in TRADE_NOTES:
         assert note in out
 
@@ -277,12 +277,27 @@ def test_a_pick_alone_for_a_pick_alone(run: Run) -> None:
         "  You give the 2028 2nd.",
         "  You get the 2028 1st from Team 3.",
         (
-            "  Worth making for the seasons after this one: it adds at least 17 points this "
+            "  Too close to call: it changes none of your best lineups, and adds or costs less "
+            "than 60 points after this season."
+        ),
+        "",
+        "  For you: +0.0 points, 50% to add points; +44.8 after this season.",
+        "    - Week 17: no change to your lineup.",
+    ]
+
+
+def test_a_pick_trade_past_the_margin_is_worth_making(run: Run) -> None:
+    """The first pick of the round, where an average one is too close to call."""
+    out = run(everlasting(), *trade("2028 2nd", "2028 1.01 from Team 3"))
+
+    assert out.splitlines()[3:7] == [
+        "  You get the 2028 1st from Team 3 (as 1.01).",
+        (
+            "  Worth making for the seasons after this one: it adds at least 60 points this "
             "season and after it together."
         ),
         "",
-        "  For you: +0.0 points, 50% to add points; +18.1 after this season.",
-        "    - Week 17: no change to your lineup.",
+        "  For you: +0.0 points, 50% to add points; +86.5 after this season.",
     ]
 
 
@@ -296,9 +311,9 @@ def test_after_the_season_a_player_goes_for_a_pick(run: Run) -> None:
         "  A trade with Team 3, counted over the seasons from 2027 on.",
         "  You give Rush Carrier (RB, DAL).",
         "  You get the 2027 1st.",
-        "  Not worth making: it costs at least 17 points over the seasons from 2027 on.",
+        "  Not worth making: it costs at least 60 points over the seasons from 2027 on.",
         "",
-        "  For you: -178.8 points.",
+        "  For you: -91.2 points.",
         (
             "    - The trade frees a roster spot, which the figures count as nothing: room for a "
             "rookie or a free agent."
@@ -324,12 +339,12 @@ def test_the_place_you_expect_counts_in_place_of_the_average(run: Run) -> None:
 
     assert "  You give the 2027 1st (as 1.03).\n" in out
     # The last pick of the round is the least a first is worth, and the second an average.
-    assert "    Give   2027 1st (as 1.03)                             -     +8.2     +8.2\n" in out
+    assert "    Give   2027 1st (as 1.03)                             -    +80.3    +80.3\n" in out
     assert "A round 1 pick counts" not in out
     # Every team has the same record and points, so the standings leave the whole round open.
     assert (
         "    The 2027 2nd from Synthetic Squad counts where Synthetic Squad's place in the "
-        "standings may put it, from the 1st to the 3rd place in its round: from +3.9 to +6.1.\n"
+        "standings may put it, from the 1st to the 3rd place in its round: from +61.0 to +71.3.\n"
     ) in out
 
 
@@ -548,7 +563,7 @@ def test_a_drafted_rookie_counts_his_pick_until_he_plays(run: Run) -> None:
         *("New", "Rookie", "(WR,", "KC)", "[pick", "2027", "1.01]"),
         *("0.0", "+0.0", "0", "wk", "-"),
     ]
-    assert rookie_row(out)[12:14] == ["+44.6", "+44.6"]
+    assert rookie_row(out)[12:14] == ["+152.4", "+152.4"]
     assert DRAFTED_NOTE in out
     assert "    Give   New Rookie (WR, KC) [pick 2027 1.01]" in traded
     assert DRAFTED_NOTE in traded
@@ -599,14 +614,14 @@ def test_the_next_draft_s_picks_fall_by_the_final_standings(run: Run) -> None:
 
     # Each a pick's worth at that place; the later drafts' are the round's plain average.
     assert your_picks(out) == [
-        "2027 1st (likely 1.02)                      +16.6        -        -",
-        "2027 1st from Rival Manager (likely 1.03)     +8.2        -        -",
+        "2027 1st (likely 1.02)                      +99.6        -        -",
+        "2027 1st from Rival Manager (likely 1.03)    +80.3        -        -",
         *YOURS[2:-1],
-        "Your 6 picks are worth +80.9 in all.",
+        "Your 6 picks are worth +533.2 in all.",
     ]
     assert "  You get the 2027 1st (likely 1.01).\n" in trade_out
     assert (
-        "    Get    2027 1st (likely 1.01)                         -    +44.6    +44.6\n"
+        "    Get    2027 1st (likely 1.01)                         -   +152.4   +152.4\n"
         in trade_out
     )
     assert (
@@ -623,8 +638,8 @@ def test_teams_level_on_record_and_points_share_their_places(run: Run) -> None:
 
     # The owner's pick and the rival's are each the 2nd or the 3rd: worth the same.
     assert your_picks(out)[:2] == [
-        "2027 1st                                    +12.4     +8.2    +16.6",
-        "2027 1st from Rival Manager                 +12.4     +8.2    +16.6",
+        "2027 1st                                    +89.9    +80.3    +99.6",
+        "2027 1st from Rival Manager                 +89.9    +80.3    +99.6",
     ]
 
 

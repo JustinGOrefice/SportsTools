@@ -102,8 +102,8 @@ def test_the_tab_says_what_the_command_says(
         "+26.7",
         "2 wk",
         "10.2",
-        "+978.3",
-        "+1005.0",
+        "+993.8",
+        "+1020.4",
         "free agent",
     ]
 

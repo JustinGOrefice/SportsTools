@@ -5,7 +5,7 @@ read."""
 import importlib.util
 import math
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from types import ModuleType
@@ -66,11 +66,21 @@ def test_the_setting_in_use_is_the_baselines_and_is_among_those_tried(script: Mo
     assert config.kicker_prior_games == default.kicker_prior_games
     assert config.matchup_low == pytest.approx(default.matchup_low)
     assert config.matchup_high == pytest.approx(default.matchup_high)
-    # Kickers were pulled as hard as every other position before.
+    # Kickers were pulled as hard as the players on offence before.
     assert script.BEFORE.pull == default.prior_games
     for setting in (script.IN_USE, script.BEFORE):
         assert setting.pull in script.PULLS
         assert setting.limit in script.LIMITS
+
+
+def test_a_setting_gives_the_baseline_its_pull_and_its_limit_either_way(
+    script: ModuleType,
+) -> None:
+    config = script.Setting(3.0, 0.05).config()
+
+    assert config.kicker_prior_games == 3.0
+    assert config.matchup_low == pytest.approx(0.95)
+    assert config.matchup_high == pytest.approx(1.05)
 
 
 def test_only_the_kickers_are_kept(kickers: Dataset, everyone: Dataset) -> None:
@@ -108,6 +118,33 @@ def never_kicked(dataset: Dataset, player_id: str) -> Dataset:
         ],
     }
     return replace(dataset, logs=logs)
+
+
+@pytest.mark.parametrize("kick", ["fga", "xpa"])
+def test_a_field_goal_or_an_extra_point_tried_is_a_kick(
+    script: ModuleType, kickers: Dataset, kick: str
+) -> None:
+    log = next(iter(kickers.logs.values()))[0]
+    season, week = log.when
+
+    assert script.had_kicked([replace(log, stats={kick: 1.0})], season, week + 1)
+    assert not script.had_kicked([replace(log, stats={kick: 0.0})], season, week + 1)
+    # Nor does a kick in the week projected itself count.
+    assert not script.had_kicked([replace(log, stats={kick: 1.0})], season, week)
+
+
+@pytest.mark.parametrize(("games_since", "counts"), [(0, True), (15, True), (16, False)])
+def test_a_kick_counts_only_in_the_games_a_projection_rests_on(
+    script: ModuleType, kickers: Dataset, games_since: int, counts: bool
+) -> None:
+    assert BaselineConfig().max_games == 16
+    log = next(iter(kickers.logs.values()))[0]
+    logs = [
+        replace(log, season=2026, week=week, stats={"fga": 1.0} if week == 1 else {})
+        for week in range(1, games_since + 2)
+    ]
+
+    assert script.had_kicked(logs, 2026, games_since + 2) is counts
 
 
 @pytest.mark.parametrize(("all_of_them", "projected"), [(True, 24), (False, 20)])
@@ -287,13 +324,17 @@ def test_seasons_with_no_kicker_are_said_to_have_none(script: ModuleType) -> Non
     assert lines[-1] == "Not fitted, 2015: no kicker to try the settings on."
 
 
-def test_a_run_reads_the_data_once_and_prints_its_source(
+@pytest.fixture
+def run(
     script: ModuleType,
     everyone: Dataset,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
-) -> None:
+) -> Callable[[str], str]:
+    """Runs the script with some options on made-up seasons, where one kicker tried no kick
+    until 2026's week 4, and gives what it printed."""
+
     class HerePool:
         """A pool whose jobs run at once, in this process."""
 
@@ -310,24 +351,35 @@ def test_a_run_reads_the_data_once_and_prints_its_source(
             result = job(*given, **named)
             return type("Done", (), {"result": staticmethod(lambda: result)})
 
+    dataset = never_kicked(tried(everyone), min(script.only_kickers(everyone).logs))
     loads: list[Sequence[int]] = []
 
     def load(seasons: Sequence[int], *_: object) -> Dataset:
         loads.append(seasons)
-        return tried(everyone)
+        return dataset
 
     monkeypatch.setattr(script, "ProcessPoolExecutor", HerePool)
     monkeypatch.setattr(script, "load_dataset", load)
     monkeypatch.setattr(script, "PULLS", (1.0, 12.0))
     monkeypatch.setattr(script, "LIMITS", (0.05, 0.1))
 
-    given = "--fit-first 2025 --fit-last 2025 --last 2026 --workers 99"
-    script.main([*given.split(), "--cache-dir", str(tmp_path)])
+    def printed(options: str) -> str:
+        given = f"--fit-first 2025 --fit-last 2025 --last 2026 --workers 99 {options}"
+        script.main([*given.split(), "--cache-dir", str(tmp_path)])
+        assert len(loads) == 1  # the data is read once
+        return capsys.readouterr().out
 
-    printed = capsys.readouterr().out
-    assert len(loads) == 1
+    return printed
+
+
+@pytest.mark.parametrize(("options", "projected"), [("", 20), ("--everyone", 24)])
+def test_a_run_counts_who_it_is_asked_to_and_prints_its_source(
+    run: Callable[[str], str], options: str, projected: int
+) -> None:
+    printed = run(options)
+
     assert "Kickers, fitted on 2025." in printed
-    assert "Not fitted, 2026: 6 weeks, 24 projections." in printed
+    assert f"Not fitted, 2026: 6 weeks, {projected} projections." in printed
     assert "nflverse" in printed.splitlines()[-1]
 
 

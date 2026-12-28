@@ -300,7 +300,7 @@ it for every command and for the web app's service. The baseline is the average 
 player's games this season and last, weighted towards the latest, pulled a little towards
 the average for his position, and adjusted by up to 10% for the points the betting lines
 expect from his team. A kicker is pulled much harder, by the weight of 12 games of the average
-kicker where other players have one, since kickers differ from each other less than their
+kicker where a player on offence has one, since kickers differ from each other less than their
 recent games do ([Backtest](#backtest)). It knows nothing of snap counts or the opposing
 defence, so it is slow to notice a change in a player's role.
 
@@ -1634,8 +1634,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   free agent is kept among those looked at unless enough others are projected for as many
   points each week and are worth as much later. A player who does not clearly add points
   this season is suggested as a stash, shown as "stash for later seasons", only when the
-  move adds at least 17 points this season and after it together (a point a game over a
-  17-game season) and more after this season than it costs in it. A free agent ruled out
+  move adds at least 60 points this season and after it together (a margin at which about
+  two in three such swaps paid off on past seasons) and more after this season than it costs
+  in it. A free agent ruled out
   by injury can be a stash too, and the reason says he adds nothing this season until he
   is back. A player with no later value (no birth date or age from Sleeper, or a position
   the age curves do not cover) counts as 0 after this season, and the reason says so. With `--seasons N` the note says how many seasons are
@@ -1666,11 +1667,11 @@ Synthetic League (2026), week 15: Synthetic Squad
   address of either league. The stashes count only the seasons to come, as
   [`values`](#between-seasons) does then: the free agent worth most then goes with the player
   on your roster worth least, and open roster spots are filled first. Each move has to add at
-  least 17 points with the moves above it made, as a stash does during the season, and a
+  least 60 points with the moves above it made, as a stash does during the season, and a
   player with no later value is never the drop. Pairing the free agents with your players and
-  open spots another way can list more moves of 17 points or more each, up to five, but they
-  add less than 17 points over the moves listed for each move more. A sixth move is left off
-  even when it would add 17 points or more. No bid is suggested, because a bid goes by the
+  open spots another way can list more moves of 60 points or more each, up to five, but they
+  add less than 60 points over the moves listed for each move more. A sixth move is left off
+  even when it would add 60 points or more. No bid is suggested, because a bid goes by the
   points a move adds in a season's weeks. With `--seasons N` the line above the stashes says
   which seasons count. Between seasons `--html` needs a week, so it gets the answer
   `start-sit --html` gets. Before then its page shows the renewed league's moves under the
@@ -1853,8 +1854,13 @@ is sorted by `Total`:
   growth at his position and age, and the chance that he still plays by the survival
   there. It counts that chance times the points a game he adds over the replacement
   player's, for the share of its games (16 before 2021, 17 since) that players at his
-  position and age went on to play. A season he would not start counts nothing, and later
-  seasons are not discounted.
+  position and age went on to play. Later seasons are not discounted.
+- What he adds in a season is an average over how he may do, going by how far past players
+  scored from the points a game carried to them. A team starts him in the seasons he turns out
+  better than a replacement player and leaves him out in the others, so a player expected to
+  score less than the replacement player still counts for the chance that he beats him. A
+  kicker counts what he is expected to score alone, and his `Later` runs low: on past seasons
+  the best kickers went on to add more than it says (ROADMAP.md, Phase 7, Kickers).
 - `Seasons` is the sum of those chances, up to the oldest age at which a player at his
   position has had a season that counts in the data: QB 45, RB 37, WR 41, TE 37 and K 47.
 - The replacement player's points a game are found the same way as this season's
@@ -1885,6 +1891,10 @@ pooled with the ages either side, and split next season's points into three:
   weighted by their points a game then. It takes in injuries and lost jobs, and is taken
   once in each season, so the games a player misses are not counted again the next.
 
+The same fit takes the spread: how far the players near the starters of a 12-team league were,
+one to five seasons on, from the points a game carried to them, as a share of the replacement
+player's. The fifth season's goes for every season after it.
+
 Only the ages with at least 40 player-seasons of their own are kept: QB 22 to 34, RB 21 to
 31, WR 21 to 33, TE 22 to 29 and K 23 to 32. A younger player takes the youngest kept age.
 The player-seasons older than the oldest kept age are pooled into one row used for every
@@ -1896,12 +1906,12 @@ uv run sportstools age-curves                          # fit them again, 1999 to
 uv run sportstools age-curves --first 2012 --last 2025 # on the recent seasons alone
 ```
 
-It prints every position and age with its player-seasons, survival, growth, availability,
-their product and its standard error, marks the rows kept and gives the oldest age at each
-position, so a new season can be compared before `curves.py` is changed. `--last` has to
-be a season whose regular season is over, so a season still being played is refused. It
-downloads about 27 seasons of statistics from nflverse on the first run, then reads them
-from the cache.
+It prints every position and age with its player-seasons, survival, growth,
+availability, their product and its standard error, marks the rows kept and gives the
+oldest age and the spread at each position, so a new season can be compared before
+`curves.py` is changed. `--last` has to be a season whose regular season is over, so a
+season still being played is refused. It downloads about 27 seasons of statistics from
+nflverse on the first run, then reads them from the cache.
 
 A script checks the later values and the stash margin against past seasons, with the
 curves fitted only on the seasons before each one. It reads the same nflverse statistics,
@@ -1911,14 +1921,16 @@ no league of yours, and prints only totals:
 uv run python scripts/backtest_stash.py                  # valued at week 8, 2005 to 2020
 uv run python scripts/backtest_stash.py --week 4 --ahead 3
 uv run python scripts/backtest_stash.py --rate both --ahead 3 --last 2022
+uv run python scripts/backtest_stash.py --without-spread # on the points a game carried alone
 ```
 
 For each season from `--first` to `--last` it values the players near the starters of a
-12-team league at `--week`, sets the later value projected for the `--ahead` seasons after
-against what they added, and for each margin prints how often a stash of at least that much
-paid off and how many free agents that rests on, on the seasons before `--held-out-from` and
-on the ones from it. `--last` plus `--ahead` has to be a season played in full, so a season
-still being played is refused. It takes about half a minute once the statistics are cached.
+12-team league at `--week`, sets the later value projected for the `--ahead` seasons
+after against what they added, and for each margin prints how often a stash of at least
+that much paid off, how often it lost and how many free agents that rests on, on the
+seasons before `--held-out-from` and on the ones from it. `--last` plus `--ahead` has to
+be a season played in full, so a season still being played is refused. It takes under a
+minute once the statistics are cached.
 
 `--rate` says which points a game the players are valued from. `season`, the default, blends
 a player's games so far with last season's rate. `usage` is what `sportstools values` starts
@@ -1942,7 +1954,7 @@ Everlasting League (2027): Synthetic Squad
 
       Your players                              Per game  Seasons    Later
       Quinn Backer (QB, KC)                         18.2      9.1  +1171.3
-      Wade Receiver (WR) [Unsigned]                 17.8      8.3   +629.3
+      Wade Receiver (WR) [Unsigned]                 17.8      8.3   +642.4
 ```
 
 - **When.** From the week after the league's playoffs end, or from week 18 where its settings
@@ -1984,12 +1996,12 @@ included, each with its later value on the same scale as a player's `Later`:
 
 ```
       Your rookie picks                           Later   Lowest  Highest
-      2027 1st                                    +30.6    +16.6    +44.6
-      2027 1st from Rival Manager                 +30.6    +16.6    +44.6
-      2027 2nd                                     +7.1     +6.1     +8.2
-      2028 1st                                    +30.6    +16.6    +44.6
+      2027 1st                                   +126.0    +99.6   +152.4
+      2027 1st from Rival Manager                +126.0    +99.6   +152.4
+      2027 2nd                                    +75.8    +71.3    +80.3
+      2028 1st                                   +126.0    +99.6   +152.4
       ...
-      Your 7 picks are worth +143.7 in all.
+      Your 7 picks are worth +731.3 in all.
 ```
 
 - **Which picks.** Those of the next three rookie drafts, and of a later one if a team has a
@@ -2018,9 +2030,10 @@ included, each with its later value on the same scale as a player's `Later`:
   later seasons are not.
 - **How far to trust it.** It is an average over very different careers: about half of the
   rookies taken around the 8th pick added nothing in their first five seasons. The first pick
-  is worth what it shows or more, and is the least certain. Beside a quarterback a pick looks
-  too dear and beside the other positions too cheap, and picks from the 13th on went on to add
-  less than players of the same value.
+  is worth what it shows or more, and is the least certain. In past drafts the rookies taken
+  with the first 12 picks went on to add more than players of about the same value did, most of
+  all beside running backs, receivers and tight ends, and those taken later about as much. A
+  rookie takes a roster spot once he is drafted, which his pick's worth does not count.
 - **How many rounds** the draft has comes from the league's settings, or from its latest draft
   of ten rounds or fewer. Where Sleeper gives neither, no pick is valued and `values` says so.
   It says so too of an auction, which has no picks, and of a new league's first draft, which
@@ -2054,11 +2067,10 @@ uv run python scripts/rookie_picks.py --split 2016    # fitted on more classes, 
 The league's Nth pick is worth what the Nth best prospect of an average class goes on to
 add over a replacement player in his career, where the best prospect is told by position
 and NFL draft pick alone, as known on draft day. Rookies who never played count, as having
-added nothing. Because a player's `Later` leans low against what he goes on to score, each
-pick is also put on that scale: it gets the `Later` of the players who went on to add as
-much as its rookies did, in a league of the same size. The scale stops at the average of the
-best players, those worth more than 150 points, so the first pick is shown as that much or
-more.
+added nothing. Because a player's `Later` is not quite what he goes on to add, each pick is
+also put on that scale: it gets the `Later` of the players who went on to add as much as its
+rookies did, in a league of the same size. The scale stops at the average of the best players,
+those worth more than 200 points, so the first pick is shown as that much or more.
 
 The script checks the picks, the scale and every trade of a pick for a player on drafts the
 fit did not see. Then it fits on every class since 1999, and prints each pick's worth for
@@ -2145,10 +2157,10 @@ Synthetic League (2026), week 15: Synthetic Squad
   worth after this season: those got and picked up, less those given and dropped. The values
   gain `Later`
   and `Total` columns. A trade that does not clearly add points this season is worth
-  making when it adds at least 17 points this season and after it together. `--seasons N`
+  making when it adds at least 60 points this season and after it together. `--seasons N`
   counts at most N seasons after this one.
 - **Between seasons** a dynasty league's trade counts only
-  [the seasons to come](#between-seasons), and is worth making when it adds at least 17 points
+  [the seasons to come](#between-seasons), and is worth making when it adds at least 60 points
   over them. No lineup is looked at. A team over its roster limit drops the player worth least,
   never one with no value here, such as a rookie picked up as a free agent, and a spot the trade
   frees counts for nothing. Without `--league` it looks for a league with something to count.
@@ -2197,10 +2209,10 @@ to be:
 ```
   Value above a replacement player                    Value    Later    Total
     Give   Rush Carrier (RB, DAL)                     +14.9   +181.0   +195.9
-    Give   2027 1st from Rival Manager                    -    +30.6    +30.6
-    Get    Wire Wonder (WR, DET)                      +26.7   +978.3  +1005.0
-    In all you give +226.5 and get +1005.0, a difference of +778.5.
-    A round 1 pick counts the average over its round, from +16.6 to +44.6 by where it falls.
+    Give   2027 1st from Rival Manager                    -   +126.0   +126.0
+    Get    Wire Wonder (WR, DET)                      +26.7   +993.8  +1020.4
+    In all you give +321.9 and get +1020.4, a difference of +698.5.
+    A round 1 pick counts the average over its round, from +99.6 to +152.4 by where it falls.
 ```
 
 The [web app](#web-app)'s league page has a Trade tab that looks at a trade the same way,
@@ -3844,12 +3856,12 @@ Projections against results, for players projected for 5 points or more
   uv run python scripts/kicker_pull.py --everyone                # those who had tried no kick too
   ```
 
-  It found a pull of 12 games, where every position had 1. On 2020 to 2026, 3,567 projections in
-  122 weeks, that cut the typical miss from 4.73 to 4.61 points, with the average squared miss
-  lower by 1.11 ± 0.34. A projected gap of 1 point is now worth 0.79 ± 0.19, so kickers are
-  still a little too far apart. A call between two kickers says 56.1% on average and is right
-  55.2% of the time, where it said 60.4% and was right 54.3%. The owner chose the 12 on
-  2026-12-27 (ROADMAP.md, Phase 7, Kickers).
+  It found a pull of 12 games, where kickers had 1, as the players on offence do. On 2020 to
+  2026, 3,567 projections in 122 weeks, that cut the typical miss from 4.73 to 4.61 points,
+  with the average squared miss lower by 1.11 ± 0.34. A projected gap of 1 point is now
+  worth 0.79 ± 0.19, so kickers are still a little too far apart. A call between two kickers
+  says 56.1% on average and is right 55.2% of the time, where it said 60.4% and was right
+  54.3%. The owner chose the 12 on 2026-12-27 (ROADMAP.md, Phase 7, Kickers).
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads

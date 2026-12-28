@@ -107,9 +107,16 @@ BID_FACTOR = 5.0
 MAX_BID_SHARE = 0.5
 
 # The fewest points a stash, a pickup for the seasons after this one, has to add this season
-# and after it together: a point a game over a season of 17 games. Later values are
-# estimates from the age curves, so a stash has to add clearly more than nothing.
-STASH_MARGIN = 17.0
+# and after it together. Later values are averages over very different careers, so a stash has
+# to add clearly more than nothing. Valued at week 8 of past seasons, 68% of the swaps of one
+# player for another with this much between them paid off from 2005 to 2015, and 66% from 2016
+# to 2020: `scripts/backtest_stash.py`, run on 2026-12-27. It was 17 until later values counted
+# how far a player may score from his carried rate (`values/ages.py`), which makes every
+# difference larger: 63% and 68% paid off at 17 then, over about as many swaps.
+STASH_MARGIN = 60.0
+
+# What the reports say of it.
+MARGIN_BASIS = "a margin at which about two in three such swaps paid off on past seasons"
 
 # How many of the moves that add most are looked at in each place of the leading set, each
 # with the best moves after it, for a set that adds clearly more than the moves found one at

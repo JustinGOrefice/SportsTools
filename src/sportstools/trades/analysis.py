@@ -92,7 +92,7 @@ from sportstools.waivers.targets import (
 
 # The fewest points a trade has to add this season and after it together, in a dynasty
 # league, to be worth making without clearly adding points this season: the margin a stash
-# needs, a point a game over a season of 17 games, because later values are estimates.
+# needs, because later values are averages over very different careers.
 LATER_MARGIN = STASH_MARGIN
 
 # Differences smaller than this come from the order numbers were added in.

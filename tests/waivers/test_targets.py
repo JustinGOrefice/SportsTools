@@ -1078,17 +1078,17 @@ def test_in_a_dynasty_league_a_stash_that_clearly_helps_later_is_a_target() -> N
         ["Young"],
         weeks([starter, scrub, young]),
         BEFORE,
-        later={"Young": 40.0, "Scrub": 2.0},
+        later={"Young": 80.0, "Scrub": 2.0},
     )
 
-    # He would only sit this season, and is worth 38 more than the drop after it.
+    # He would only sit this season, and is worth 78 more than the drop after it.
     assert targets(advice) == [("Young", "Scrub")]
     target = advice.targets[0]
     assert target.stash
-    assert (target.gain, target.later) == (0, pytest.approx(38.0))
+    assert (target.gain, target.later) == (0, pytest.approx(78.0))
     assert target.reasons[-1] == (
         "A stash for later seasons: he does not clearly add points this season, but the move "
-        f"adds +38.0 this season and after it together, at least the {STASH_MARGIN:.0f} a "
+        f"adds +78.0 this season and after it together, at least the {STASH_MARGIN:.0f} a "
         "stash needs."
     )
 

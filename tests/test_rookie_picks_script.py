@@ -201,16 +201,16 @@ def test_what_players_went_on_to_add_is_averaged_season_by_season(script: Module
 
 def test_the_scale_sets_later_values_against_what_the_players_added(script: ModuleType) -> None:
     players = [
-        *valued(script, 0.0, 10.0),
-        *valued(script, 5.0, 50.0),
+        *valued(script, 5.0, 10.0),
+        *valued(script, 15.0, 50.0),
         *valued(script, 25.0, 70.0),
         # Just past 25 points, so in the next group.
         *valued(script, 26.0, 90.0, 20.0),
     ]
 
     assert script.fit_scale(players) == (
-        (0.0, pytest.approx(10.0)),
-        (pytest.approx(15.0), pytest.approx(60.0)),
+        (pytest.approx(5.0), pytest.approx(10.0)),
+        (pytest.approx(20.0), pytest.approx(60.0)),
         (pytest.approx(26.0), pytest.approx(110.0)),
     )
 
@@ -344,9 +344,9 @@ def test_a_check_sets_each_pick_against_the_players_of_the_season_before(
     shown = capsys.readouterr().out.splitlines()
     rows = {row[4:22].strip(): row[22:].split()[:4] for row in shown[2:]}
     assert rows == {
-        "none": ["2", "0.0", "0.0", "+0.0"],
-        "up to 150": ["1", "40.0", "80.0", "+40.0"],
-        "up to 300": ["1", "80.0", "0.0", "-80.0"],
+        "up to 10": ["2", "0.0", "0.0", "+0.0"],
+        "up to 100": ["1", "40.0", "80.0", "+40.0"],
+        "up to 200": ["1", "80.0", "0.0", "-80.0"],
         "RB, over 10": ["2", "60.0", "40.0", "-20.0"],
     }
 
@@ -367,15 +367,15 @@ def test_close_trades_are_split_by_how_early_the_pick_is(
         trade(script, 12, (40.0, 500.0), 40.0, 40.0),
         # The player is ahead in later value, and the pick by the points each was said to add.
         trade(script, 13, (4.0, 110.0), 14.0, -50.0),
-        trade(script, 2, (67.0, 500.0), 50.0, 90.0),
-        trade(script, 2, (50.0, 500.0), 68.0, -90.0),
-        trade(script, 2, (100.0, 500.0), 50.0, 70.0),
+        trade(script, 2, (110.0, 500.0), 50.0, 90.0),
+        trade(script, 2, (50.0, 500.0), 111.0, -90.0),
+        trade(script, 2, (170.0, 500.0), 50.0, 70.0),
         # Next to nothing on both sides.
         trade(script, 32, (1.0, 500.0), 9.0, 5.0),
         # Said to add as much as the player goes on to, but he has no later value.
         trade(script, 32, (1.0, 100.0), 0.0, 5.0),
-        # Next to nothing on both sides, and said to add far less.
-        trade(script, 32, (1.0, 40.0), 5.0, 5.0),
+        # Next to nothing on both sides, and said to add far more.
+        trade(script, 32, (1.0, 200.0), 5.0, 5.0),
     ]
 
     script.report_trades(trades, 5)
@@ -387,14 +387,14 @@ def test_close_trades_are_split_by_how_early_the_pick_is(
         if re.match(r" {4}(?!Worth)", row)
     ]
     assert rows == [
-        ("player by 17 to 50", ["1", "-18.0", "0%", "100%", "-90.0"]),
-        ("within 17", ["4", "-2.5", "75%", "25%", "+10.0"]),
+        ("player by 60 to 120", ["1", "-61.0", "0%", "100%", "-90.0"]),
+        ("within 60", ["4", "-2.5", "75%", "25%", "+10.0"]),
         ("picks 1 to 4", ["1", "+10.0", "100%", "0%", "+30.0"]),
         ("picks 5 to 12", ["2", "-5.0", "100%", "0%", "+30.0"]),
         ("picks 13 to 32", ["1", "-10.0", "0%", "100%", "-50.0"]),
-        ("pick by 17 to 50", ["1", "+17.0", "100%", "0%", "+90.0"]),
-        ("pick by 50 or more", ["1", "+50.0", "100%", "0%", "+70.0"]),
-        ("within 17", ["1", "+10.0", "0%", "100%", "-50.0"]),
+        ("pick by 60 to 120", ["1", "+60.0", "100%", "0%", "+90.0"]),
+        ("pick by 120 or more", ["1", "+120.0", "100%", "0%", "+70.0"]),
+        ("within 60", ["1", "+10.0", "0%", "100%", "-50.0"]),
         ("picks 13 to 32", ["1", "+10.0", "0%", "100%", "-50.0"]),
     ]
 
@@ -553,7 +553,7 @@ def test_the_whole_run_checks_later_classes_and_prints_the_rows(
     said, added = map(float, first.groups())
     # The held-out classes are made as the fitted ones were.
     assert said == pytest.approx(added, rel=0.35)
-    assert "pick by 50 or more" in shown
+    assert "pick by 120 or more" in shown
     assert re.search(r'^    \("QB", 4, [\d.]+, [\d.]+\),$', shown, re.MULTILINE)
     # A made-up class has two of each position by the 12th pick.
     assert '"QB": (0.00, 1.00, 1.00, 1.00, 2.00,' in shown
@@ -570,7 +570,7 @@ def test_the_whole_run_checks_later_classes_and_prints_the_rows(
     )
     assert scale is not None
     assert int(scale[2]) >= 40
-    assert re.search(r"^    none +\d+ ", shown, re.MULTILINE)
+    assert re.search(r"^    up to 10 +\d+ ", shown, re.MULTILINE)
     assert "is valued: the seasons" not in shown
     # It names no player.
     assert "RB-20" not in shown

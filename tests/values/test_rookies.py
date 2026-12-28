@@ -15,6 +15,7 @@ from sportstools.values.rookies import (
     pick_worths,
 )
 from sportstools.values.worth import Replacement, replacement_levels
+from sportstools.waivers.targets import STASH_MARGIN
 
 # One player taken with the first NFL pick of every class, and nobody after him.
 ONE_TAKEN = (1.0,) * len(NFL_PICKS)
@@ -89,6 +90,15 @@ def test_a_league_between_two_scales_takes_a_value_between_theirs(
     assert fit.later_value(100.0, starters) == pytest.approx(later)
 
 
+@pytest.mark.parametrize(
+    ("added", "later"), [(0.0, 0.0), (5.0, 10.0), (10.0, 20.0), (30.0, 60.0), (90.0, 100.0)]
+)
+def test_below_the_scale_a_value_falls_away_to_nothing(added: float, later: float) -> None:
+    fit = RookieFit({}, {90: ((20.0, 10.0), (100.0, 50.0))})
+
+    assert fit.later_value(added, 90) == pytest.approx(later)
+
+
 def test_a_pick_is_put_on_the_scale_of_a_league_of_its_size() -> None:
     backs = {"RB": RookiePosition({24: (200.0, 0.0)}, ONE_TAKEN)}
     fit = RookieFit(backs, {24: ((0.0, 0.0), (400.0, 400.0)), 36: ((0.0, 0.0), (100.0, 400.0))})
@@ -155,11 +165,10 @@ def test_each_fitted_pick_is_worth_less_than_the_one_before() -> None:
     assert len(set(added)) == len(added)
     later = [worth.later for worth in worths]
     assert later == sorted(later, reverse=True)
-    # The points past rookies added are always more than the later value they are put at.
-    assert all(worth.later < worth.added for worth in worths)
-    # Four rounds of eight: the first is worth a good player and the last nothing.
-    assert later[0] > 50
-    assert later[-1] == 0
+    # Four rounds of eight: the first is worth one of the best players, and the last less than
+    # what tells two players apart.
+    assert later[0] > 200
+    assert 0 < later[-1] < STASH_MARGIN
 
 
 def test_a_league_that_starts_more_players_values_the_same_pick_more() -> None:
@@ -199,7 +208,8 @@ def test_the_fitted_rows_can_be_read() -> None:
         assert sum(found.chance(nfl_pick) for found in fit.positions.values()) <= 1
     for scale in FITTED_SCALES.values():
         values, added = zip(*scale, strict=True)
-        assert values[0] == 0
+        assert values[0] > 0
+        assert added[0] > 0
         assert list(values) == sorted(set(values))
         assert list(added) == sorted(set(added))
 

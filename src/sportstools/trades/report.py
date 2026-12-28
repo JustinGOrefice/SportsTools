@@ -46,7 +46,7 @@ from sportstools.waivers.report import (
     weeks_label,
 )
 from sportstools.waivers.report import verdict as pickup_verdict
-from sportstools.waivers.targets import SHOWN_COVER, still_in
+from sportstools.waivers.targets import MARGIN_BASIS, SHOWN_COVER, still_in
 
 NAME_WIDTH = 40
 
@@ -134,7 +134,7 @@ def dynasty_note(cap: int | None) -> str:
         "picks are worth after this season, from `sportstools values`: those got and picked up, "
         "less those given and dropped. A trade that does not clearly add points this season is "
         f"worth making when it adds at least {LATER_MARGIN:.0f} points this season and after it "
-        "together, a point a game over a 17-game season."
+        f"together, {MARGIN_BASIS}."
     )
     if cap is None:
         return note
@@ -157,9 +157,9 @@ def ended_note(ended: Ended, cap: int | None) -> str:
         f"what the players and any rookie picks are worth in {seasons_label(ended.season, cap)}, "
         "from `sportstools values`: those got, less those given and dropped. Nothing of either "
         "team's lineup is in them. A trade is worth making when it adds at least "
-        f"{LATER_MARGIN:.0f} points, a point a game over a 17-game season. A team left with more "
-        "players than its roster holds drops the one worth least, and a roster spot the trade "
-        "frees counts for nothing."
+        f"{LATER_MARGIN:.0f} points, {MARGIN_BASIS}. A team left with more players than its "
+        "roster holds drops the one worth least, and a roster spot the trade frees counts for "
+        "nothing."
     )
 
 

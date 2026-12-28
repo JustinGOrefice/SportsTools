@@ -136,9 +136,11 @@ BACK_NOTE = (
 _CARRIED = (
     "carried forward a season at a time by how players at his position and age scored the "
     f"next season, from {FITTED_SEASONS[0]} to {FITTED_SEASONS[1]}, times the chance that he "
-    "is still playing. A season counts only the points a game he adds, in the share of its "
-    "games players at his position and age went on to play, and nothing if he would not "
-    "start; later seasons are not discounted."
+    "is still playing. A season counts the points a game he adds on average, going by how far "
+    "from that past players scored, so one expected to score less than the replacement player "
+    "still counts for the chance that he beats him; a kicker counts what he is expected to "
+    "score alone. It counts them in the share of its games players at his position and age went "
+    "on to play, and later seasons are not discounted."
 )
 _NO_AGE = "A player Sleeper gives no birth date or age, or one under 18, has no later value."
 

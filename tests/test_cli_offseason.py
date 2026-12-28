@@ -149,12 +149,12 @@ def test_after_the_season_a_dynasty_league_s_values_count_the_seasons_to_come(ru
         "      Your players                              Per game  Seasons    Later",
         "      Quinn Backer (QB, KC)                         18.2      9.1  +1171.3",
         "      Sam Signal (QB, BUF)                          15.0      9.1   +963.2",
-        "      Wade Receiver (WR, MIA)                       17.8      8.3   +629.3",
+        "      Wade Receiver (WR, MIA)                       17.8      8.3   +642.4",
         "      Tad Ender (TE, DET)                            9.6      7.7   +535.6",
-        "      Flex Option (WR, GB) [Questionable]           11.0      8.3   +268.7",
-        "      Rush Carrier (RB, DAL)                         5.0      6.1   +159.9",
-        "      Hurt Runner (RB, SEA) [IR]                     0.5      6.1     +0.0",
-        "      Last Man (WR, DAL)                             3.4      8.3     +0.0",
+        "      Flex Option (WR, GB) [Questionable]           11.0      8.3   +292.3",
+        "      Rush Carrier (RB, DAL)                         5.0      6.1   +160.8",
+        "      Last Man (WR, DAL)                             3.4      8.3    +20.5",
+        "      Hurt Runner (RB, SEA) [IR]                     0.5      6.1     +2.8",
         (
             "      Not valued: 1 with no games to go by, no slot to start in, or no NFL team and "
             "no game in 2026."
@@ -167,9 +167,9 @@ def test_after_the_season_a_dynasty_league_s_values_count_the_seasons_to_come(ru
         "   1. Quinn Backer (QB, KC)                         18.2      9.1  +1171.3  yours",
         "   2. Sam Signal (QB, BUF)                          15.0      9.1   +963.2  yours",
         # Listed out for a week that is over: it says nothing of the seasons to come.
-        "   3. Sore Catcher (WR, BUF) [Out]                  23.0      8.3   +911.8  free agent",
+        "   3. Sore Catcher (WR, BUF) [Out]                  23.0      8.3   +921.5  free agent",
         (
-            "   4. Wire Wonder (WR, DET)                         18.5      8.3   +668.2  on "
+            "   4. Wire Wonder (WR, DET)                         18.5      8.3   +680.8  on "
             "another team"
         ),
         "",
@@ -279,10 +279,10 @@ def test_a_player_with_no_nfl_team_keeps_his_value_and_is_marked(run: Run) -> No
 
     assert UNSIGNED_NOTE not in before.out
     assert UNSIGNED_NOTE in after.out
-    assert "Wade Receiver (WR) [Unsigned]                 17.8      8.3   +629.3" in after.out
+    assert "Wade Receiver (WR) [Unsigned]                 17.8      8.3   +642.4" in after.out
     # Nobody's value moves, and neither does the replacement level, when free agents of the
     # league are let go as well.
-    assert "Sore Catcher (WR) [Out] [Unsigned]            23.0      8.3   +911.8" in after.out
+    assert "Sore Catcher (WR) [Out] [Unsigned]            23.0      8.3   +921.5" in after.out
     unmarked = after.league(DYNASTY).replace(" [Unsigned]", "")
     figures = re.findall(r"\s\s\S*\d\.\d\S*", unmarked)
     assert figures == re.findall(r"\s\s\S*\d\.\d\S*", before.league(DYNASTY))
@@ -382,14 +382,14 @@ def test_after_the_season_a_trade_counts_the_seasons_to_come(run: Run) -> None:
         "  A trade with Rival Manager, counted over the seasons from 2027 on.",
         "  You give Rush Carrier (RB, DAL).",
         "  You get Wire Wonder (WR, DET).",
-        "  Worth making: it adds at least 17 points over the seasons from 2027 on.",
+        "  Worth making: it adds at least 60 points over the seasons from 2027 on.",
         "",
-        "  For you: +508.3 points.",
-        "  For Rival Manager: -508.3 points. By these projections it costs them.",
+        "  For you: +520.0 points.",
+        "  For Rival Manager: -520.0 points. By these projections it costs them.",
         "",
         "  Value above a replacement player                    Later",
-        "    Give   Rush Carrier (RB, DAL)                    +159.9",
-        "    Get    Wire Wonder (WR, DET)                     +668.2",
+        "    Give   Rush Carrier (RB, DAL)                    +160.8",
+        "    Get    Wire Wonder (WR, DET)                     +680.8",
     ]
     assert trade_report.ended_note(Ended(2026, 18), None) in shown.out
     # No pick is in it, so nothing is said of what one is worth.
@@ -401,10 +401,10 @@ def test_after_the_season_a_full_team_drops_a_player_for_one_more(run: Run) -> N
     shown = run(dynasty_sleeper(), "trade", "--give", "Receiver", "--get", "Wire", "--get", "Spare")
 
     assert shown.out.split("\n\n")[1].splitlines() == [
-        "  For you: +343.1 points.",
+        "  For you: +322.6 points.",
         (
-            "    - Drop Last Man (WR, DAL) to make room. Losing him costs nothing, which the "
-            "figures count; nobody costs less."
+            "    - Drop Last Man (WR, DAL) to make room. Losing him costs 20.5 points, which "
+            "the figures count; nobody costs less."
         ),
         "  For Rival Manager: -343.1 points. By these projections it costs them.",
         (
@@ -423,7 +423,7 @@ def test_in_week_18_a_trade_in_a_league_whose_playoffs_are_over_says_so(run: Run
     assert dynasty.code == 0
     # Week 18 is there to look at, but not in this league.
     assert dynasty.out.startswith(f"{DYNASTY} (2026), week 18: Synthetic Squad\n")
-    assert "For you: +508.3 points." in dynasty.out
+    assert "For you: +520.0 points." in dynasty.out
     assert (redraft.code, redraft.out) == (1, "")
     assert redraft.err == (
         "error: This league's season is over: its playoffs ended in week 16. Only a dynasty "
@@ -650,7 +650,7 @@ def test_a_renewed_league_lists_stashes_for_the_seasons_to_come(run: Run) -> Non
         "  Stashes for later seasons",
         (
             "    1. Add Sore Catcher (WR, BUF) [Out], drop Last Man (WR, DAL): stash for later "
-            "seasons, +911.8"
+            "seasons, +901.0"
         ),
     ]
     assert f"{DYNASTY} (2027): Synthetic Squad\n" in shown.out
@@ -700,7 +700,7 @@ def test_before_a_draft_with_no_date_a_renewed_league_lists_its_stashes_with_a_c
         "  Stashes for later seasons",
         (
             "    1. Add Sore Catcher (WR, BUF) [Out], drop Last Man (WR, DAL): stash for later "
-            "seasons, +911.8"
+            "seasons, +901.0"
         ),
     ]
 
@@ -780,7 +780,7 @@ def test_a_renewed_league_with_no_draft_listed_says_its_moves_may_not_be_open(
         "  Stashes for later seasons",
         (
             "    1. Add Sore Catcher (WR, BUF) [Out], drop Last Man (WR, DAL): stash for later "
-            "seasons, +911.8"
+            "seasons, +901.0"
         ),
     ]
 
@@ -793,8 +793,8 @@ def test_the_stashes_are_the_later_values_the_values_command_gives(run: Run) -> 
     values = run(fake, "values", "--league", "Everlasting")
 
     (row,) = [line for line in values.out.split("\n") if "Sore Catcher" in line]
-    assert row.endswith("+911.8  free agent")
-    assert "Sore Catcher is worth 911.8 points" in stashes.out
+    assert row.endswith("+921.5  free agent")
+    assert "Sore Catcher is worth 921.5 points" in stashes.out
 
 
 def test_the_stashes_count_the_seasons_asked_for(run: Run) -> None:
@@ -1255,7 +1255,7 @@ def test_a_dynasty_league_not_renewed_yet_goes_on_beside_the_next_season_s(run: 
     assert "Values for the seasons from 2027 on, with 2 teams." in shown.league(DYNASTY)
     assert "+1171.3" in shown.league(DYNASTY)
     assert alone.code == 0
-    assert "For you: +508.3 points." in alone.out
+    assert "For you: +520.0 points." in alone.out
     # Only the next season's leagues rest on last season's games alone.
     assert shown.out.count(no_statistics_note(2027)) == 1
     assert f"For the 2027 leagues: {no_statistics_note(2027)}" in shown.out

@@ -47,8 +47,8 @@ def worth(outlook: PlayerOutlook, later: float | None, rate: float = 10.0) -> Pl
 MINE = (worth(PASSER, 300.0), worth(STARTER, 60.0), worth(SCRUB, 3.0))
 
 
-def free(count: int, first: float = 100.0) -> list[PlayerValue]:
-    """Free agents worth 100 points later, then 90, and so on down."""
+def free(count: int, first: float = 200.0) -> list[PlayerValue]:
+    """Free agents worth 200 points later, then 190, and so on down."""
     return [
         worth(player(f"Free {number}", "WR", 8.0), first - 10.0 * number) for number in range(count)
     ]
@@ -83,8 +83,8 @@ def report(advice: WaiverAdvice) -> str:
 def test_the_best_free_agent_goes_with_the_player_worth_least() -> None:
     advice = find(free(3))
 
-    # The third would be worth 80 for a passer worth 300.
-    assert moves(advice) == [("Free 0", "Scrub", 97.0), ("Free 1", "Starter", 30.0)]
+    # The third would be worth 180 for a passer worth 300.
+    assert moves(advice) == [("Free 0", "Scrub", 197.0), ("Free 1", "Starter", 130.0)]
     assert [target.made for target in advice.targets] == [0, 1]
     assert all(target.stash and target.bid is None for target in advice.targets)
     assert (advice.weeks, advice.over, advice.counts_later) == ((), OVER, True)
@@ -94,35 +94,35 @@ def test_the_open_spots_go_first() -> None:
     advice = find(free(3), open_spots=2)
 
     assert moves(advice) == [
-        ("Free 0", None, 100.0),
-        ("Free 1", None, 90.0),
-        ("Free 2", "Scrub", 77.0),
+        ("Free 0", None, 200.0),
+        ("Free 1", None, 190.0),
+        ("Free 2", "Scrub", 177.0),
     ]
 
 
 def test_each_move_is_counted_with_the_moves_above_it_made() -> None:
     star, good = player("Star", "WR", 8.0), player("Good", "WR", 8.0)
-    mine = (worth(PASSER, 300.0), worth(STARTER, 40.0), worth(SCRUB, 0.0))
+    mine = (worth(PASSER, 300.0), worth(STARTER, 120.0), worth(SCRUB, 0.0))
 
-    # Star for Starter and Good for Scrub would show 60 and 50, but the two together add 10
+    # Star for Starter and Good for Scrub would show 180 and 150, but the two together add 30
     # to Star for Scrub: Good for Starter, with move 1 made.
-    assert moves(find([worth(star, 100.0), worth(good, 50.0)], mine=mine)) == [
-        ("Star", "Scrub", 100.0)
+    assert moves(find([worth(star, 300.0), worth(good, 150.0)], mine=mine)) == [
+        ("Star", "Scrub", 300.0)
     ]
-    # Star for Scrub and Fair into the open spot would show 80 and 30, and add 10 the same way.
+    # Star for Scrub and Fair into the open spot would show 240 and 90, and add 30 the same way.
     fair, kept = player("Fair", "WR", 8.0), team_lineup([("QB", PASSER)], [SCRUB])
-    found = [worth(star, 100.0), worth(fair, 30.0)]
-    mine = (worth(PASSER, 300.0), worth(SCRUB, 20.0))
-    assert moves(find(found, kept, mine, open_spots=1)) == [("Star", None, 100.0)]
+    found = [worth(star, 300.0), worth(fair, 90.0)]
+    mine = (worth(PASSER, 300.0), worth(SCRUB, 60.0))
+    assert moves(find(found, kept, mine, open_spots=1)) == [("Star", None, 300.0)]
 
 
 def test_more_moves_of_the_margin_each_are_not_listed_for_less_in_all() -> None:
     star, weak = player("Star", "WR", 8.0), player("Weak", "WR", 8.0)
-    mine = (worth(PASSER, 300.0), worth(STARTER, 80.0), worth(SCRUB, 0.0))
+    mine = (worth(PASSER, 300.0), worth(STARTER, 230.0), worth(SCRUB, 0.0))
 
-    # Star for Starter and Weak for Scrub would show 20 each, 40 in all.
-    assert moves(find([worth(star, 100.0), worth(weak, 20.0)], mine=mine)) == [
-        ("Star", "Scrub", 100.0)
+    # Star for Starter and Weak for Scrub would show 70 each, 140 in all.
+    assert moves(find([worth(star, 300.0), worth(weak, 70.0)], mine=mine)) == [
+        ("Star", "Scrub", 300.0)
     ]
 
 
@@ -149,13 +149,13 @@ def test_a_player_with_no_later_value_is_neither_picked_up_nor_dropped() -> None
     unknown = worth(player("Unknown", "WR", 25.0), None)
     ageless = (worth(PASSER, 300.0), worth(STARTER, 60.0), worth(SCRUB, None))
 
-    assert moves(find([unknown, *free(1)], mine=ageless)) == [("Free 0", "Starter", 40.0)]
+    assert moves(find([unknown, *free(1)], mine=ageless)) == [("Free 0", "Starter", 140.0)]
 
 
 def test_a_player_the_values_leave_out_is_not_the_drop() -> None:
     kept = team_lineup([("QB", PASSER)], [SCRUB, player("Defence", "DEF", 6.0)])
 
-    assert moves(find(free(1), kept)) == [("Free 0", "Scrub", 97.0)]
+    assert moves(find(free(1), kept)) == [("Free 0", "Scrub", 197.0)]
 
 
 def test_a_player_on_the_reserve_or_taxi_list_is_not_the_drop() -> None:
@@ -166,7 +166,7 @@ def test_a_player_on_the_reserve_or_taxi_list_is_not_the_drop() -> None:
     )
     mine = (worth(PASSER, 300.0), worth(STARTER, 60.0), worth(HURT, 0.0), worth(ROOKIE, 1.0))
 
-    assert moves(find(free(1), stowed, mine)) == [("Free 0", "Starter", 40.0)]
+    assert moves(find(free(1), stowed, mine)) == [("Free 0", "Starter", 140.0)]
 
 
 def test_with_nobody_to_drop_and_no_open_spot_there_is_no_move() -> None:
@@ -177,7 +177,7 @@ def test_of_two_worth_the_same_the_one_who_scores_less_is_dropped() -> None:
     low, high = player("Zed", "WR", 1.0), player("Abe", "WR", 6.0)
     mine = (worth(high, 0.0, rate=6.0), worth(low, 0.0, rate=1.0))
 
-    assert moves(find(free(1), team_lineup([], [high, low]), mine)) == [("Free 0", "Zed", 100.0)]
+    assert moves(find(free(1), team_lineup([], [high, low]), mine)) == [("Free 0", "Zed", 200.0)]
 
 
 def test_a_team_without_players_is_told_so() -> None:
@@ -192,8 +192,8 @@ def test_the_reasons_say_what_both_players_are_worth() -> None:
 
     assert first.reasons == (
         (
-            "Over the seasons from 2027 on: Free 0 is worth 100.0 points over a replacement "
-            "player, and Scrub 3.0 (+97.0)."
+            "Over the seasons from 2027 on: Free 0 is worth 200.0 points over a replacement "
+            "player, and Scrub 3.0 (+197.0)."
         ),
         (
             "He scores 10.0 points in an average game, and players of his position and age go on "
@@ -203,8 +203,8 @@ def test_the_reasons_say_what_both_players_are_worth() -> None:
     assert second.reasons[0] == "Counted with move 1 made first."
     alone = find(free(1), open_spots=1).targets[0]
     assert alone.reasons[0] == (
-        "Over the seasons from 2027 on: Free 0 is worth 100.0 points over a replacement player "
-        "(+100.0)."
+        "Over the seasons from 2027 on: Free 0 is worth 200.0 points over a replacement player "
+        "(+200.0)."
     )
 
 
@@ -215,8 +215,8 @@ def test_the_report_says_the_season_is_over_and_lists_the_stashes() -> None:
         "Synthetic League (2026): Synthetic Squad\n"
         f"  {OVER}\n"
         "  Stashes for later seasons\n"
-        "    1. Add Free 0 (WR, KC), drop Scrub (WR, KC): stash for later seasons, +97.0\n"
-        "         - Over the seasons from 2027 on: Free 0 is worth 100.0 points"
+        "    1. Add Free 0 (WR, KC), drop Scrub (WR, KC): stash for later seasons, +197.0\n"
+        "         - Over the seasons from 2027 on: Free 0 is worth 200.0 points"
     )
     assert f"  {STASHES_NOTE}\n" in text
     assert "week" not in text
@@ -267,6 +267,6 @@ def test_the_page_shows_each_stash_as_a_card() -> None:
         f'<p class="soft">{html_prose(OVER)} {STASHES_INTRO}</p>\n'
     )
     assert "Add 1" in section
-    figures = "stash for later seasons, +97.0"
+    figures = "stash for later seasons, +197.0"
     assert f'<span class="figures">{figures}</span>' in section
     assert f'<p class="soft">{html_prose(STASHES_NOTE)}</p>' in section
