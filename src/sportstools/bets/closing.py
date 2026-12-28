@@ -7,10 +7,11 @@ shortly before kickoff and kept in the log.
 
 A moneyline, a spread or a total is read for every game of a sport in one call, which
 costs one credit for each of those markets that an open bet is on. A player prop and an
-alternate spread or total are read one game at a time, at up to a credit for each of
-their markets on that game, so their read is asked for apart. An alternate line's close
-is the book's price at the bet's own number, whether the book shows that number among its
-alternate lines or as its main line by then. A parlay's closing price is worked out from
+alternate spread or total are read one game at a time, at up to a credit for each market
+read on that game, so their read is asked for apart. An alternate line's close, a game's or
+a player's, is the book's price at the bet's own number, whether the book shows that number
+among its alternate lines or as its main line by then. Its main market is read beside it,
+since its fair chance is the consensus of both. A parlay's closing price is worked out from
 the closes of its legs, each read before its own game kicks off, once every leg is
 matched to a game.
 """
@@ -170,6 +171,12 @@ def by_game(pick: Pick) -> bool:
     """Whether the pick's price is read one game at a time: a player prop, or an alternate
     spread or total."""
     return is_prop(pick) or alternate_line(pick.market)
+
+
+def at_its_number(market: str) -> bool:
+    """Whether a closing price in the market is read at the bet's own number and no other:
+    a game's alternate spread or total, or a player prop's alternate line."""
+    return family(market) != market
 
 
 def on_a_line(market: str) -> bool:
@@ -357,9 +364,11 @@ def prop_reads(
     """The one-game reads the wanted props and alternate lines need, each game once with
     all its markets.
 
-    An alternate spread or total is read with its game's main one, since the book's main
-    line may be at the bet's number by kickoff, unless the read of every game of the
-    sport has that market already: `sport_wide` holds its markets, by sport.
+    An alternate line, a game's or a player's, is read with its main market: the book's
+    main line may be at the bet's number by kickoff, and a line shown with one side takes
+    its fair chance from the main one's margin. A game's main spread or total is left out
+    when the read of every game of the sport has it already: `sport_wide` holds that read's
+    markets, by sport.
     """
     read_already = sport_wide or {}
     games: dict[tuple[str, str], set[str]] = {}
@@ -370,7 +379,7 @@ def prop_reads(
         markets = games.setdefault((target.sport, pick.event_id), set())
         markets.add(pick.market)
         main = family(pick.market)
-        if alternate_line(pick.market) and main not in read_already.get(target.sport, ()):
+        if main not in read_already.get(target.sport, ()):
             markets.add(main)
     return [
         PropRead(sport, event_id, tuple(sorted(markets)))
@@ -395,10 +404,11 @@ class _Consensus:
 
     # Each line in its own market, as `fair_chances` keys it.
     main: Mapping[Selection, FairChance]
-    # A game's spreads and totals by market family, its main and alternate lines as one,
-    # as `family_chances` keys them: an alternate line's close is the book's price at its
-    # number in either market. It is the consensus the promotions value an alternate line
-    # with, and counts a book that shows the line with one side by an estimate.
+    # The lines of the alternate markets wanted by market family, main and alternate as
+    # one, as `family_chances` keys them: an alternate line's close is the book's price at
+    # its number in either market. It is the consensus the promotions and the smart bets
+    # value an alternate line with, and counts a book that shows the line with one side, as
+    # most show a player's, by an estimate.
     lines: Mapping[Selection, FairChance]
 
 
@@ -411,7 +421,7 @@ def capture(
     for. A later capture replaces an earlier one, so the last one before kickoff stands.
     """
     games = {event.event_id: event for event in events}
-    alternates = {target.pick.market for target in wanted if alternate_line(target.pick.market)}
+    alternates = {target.pick.market for target in wanted if at_its_number(target.pick.market)}
     consensus = _Consensus(
         fair_chances(games.values()),
         family_chances(games.values(), alternates) if alternates else {},
@@ -455,7 +465,7 @@ def _closing(
     if event.started(now) or event.started(event.fetched_at):
         return "the game has kicked off"
     book = event.book(book_key)
-    if book is not None and alternate_line(pick.market):
+    if book is not None and at_its_number(pick.market):
         return _alternate_closing(book, pick, event, consensus.lines)
     market = book.market(pick.market) if book else None
     if market is None:
@@ -477,8 +487,9 @@ def _no_side(pick: Pick) -> str:
 def _alternate_closing(
     book: BookOdds, pick: Pick, event: Event, chances: Mapping[Selection, FairChance]
 ) -> dict[str, object] | str:
-    """An alternate spread's or total's closing fields: its side at its own number, among
-    the book's alternate lines or as its main line, at the longer price if both show it.
+    """An alternate line's closing fields, a game's or a player's: its side at its own
+    number, among the book's alternate lines or as its main line, at the longer price if
+    both show it.
 
     No other number stands in for it, as a moved line would: an alternate line's prices
     step from one number to the next, so the close is at the bet's number or not at all.
@@ -490,12 +501,14 @@ def _alternate_closing(
     same = [
         outcome
         for market in markets
-        for outcome in market.outcomes
-        if outcome.name.casefold() == pick.selection.casefold() and outcome.point == pick.point
+        for outcome in _sides(pick, market.outcomes)
+        if outcome.point == pick.point
     ]
     if not same:
-        number = f"{pick.point:+g}" if main == SPREADS else f"{pick.point:g}"
-        return f"your book shows no {pick.selection} {number} now"
+        side = pick.selection if pick.player is None else f"{pick.player} {pick.selection}"
+        if pick.point is not None:
+            side += f" {pick.point:+g}" if main == SPREADS else f" {pick.point:g}"
+        return f"your book shows no {side} now"
     outcome = max(same, key=lambda outcome: outcome.price)
     key = Selection(event.event_id, main, outcome.name, outcome.point, outcome.description)
     return _fields(outcome, chances.get(key), event)
@@ -511,19 +524,24 @@ def _fields(outcome: Outcome, fair: FairChance | None, event: Event) -> dict[str
     }
 
 
+def _sides(pick: Pick, outcomes: Iterable[Outcome]) -> list[Outcome]:
+    """The outcomes on the pick's side, and for a prop on its player, at any line."""
+    player = (pick.player or "").casefold()
+    return [
+        outcome
+        for outcome in outcomes
+        if outcome.name.casefold() == pick.selection.casefold()
+        and (outcome.description or "").casefold() == player
+    ]
+
+
 def _outcome(pick: Pick, outcomes: Sequence[Outcome]) -> Outcome | None:
     """The book's outcome for the pick's side, and for a prop its player.
 
     A book may show a player on more than one line in a market. The pick's own line is
     taken when it is there, and otherwise the nearest one, as a moved line.
     """
-    player = (pick.player or "").casefold()
-    sides = [
-        outcome
-        for outcome in outcomes
-        if outcome.name.casefold() == pick.selection.casefold()
-        and (outcome.description or "").casefold() == player
-    ]
+    sides = _sides(pick, outcomes)
     if len(sides) <= 1 or pick.point is None:
         return sides[0] if sides else None
     point = pick.point

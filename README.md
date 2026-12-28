@@ -1503,10 +1503,10 @@ Leagues left out
   "Rush Carrier (RB, DAL): 4.9 in Synthetic League (chance to survive the cut 2% to 12%)".
   The notes say so.
 - **Players in more than one lineup or bet** lists anyone in two places or more: the
-  week's lineups, yours or your opponents', and the props on him. Each shows the leagues
-  he starts in for you and against you, with the two chances in each, and his open bets
-  with your money on them. A prop on a player in no lineup is listed there too, under his
-  name and the game it is on.
+  week's lineups, yours or your opponents', the props on him and the parlays with a leg on
+  him. Each shows the leagues he starts in for you and against you, with the two chances in
+  each, and his open bets with your money on them. A prop on a player in no lineup is listed
+  there too, under his name and the game it is on, and so is a parlay with a leg on him.
 - **Bets.** An open bet counts on a game that kicks off on the bet's day when every team
   its game names, by nickname such as "Chiefs", plays in that game. A bet logged with
   `bets add --game` always does. One logged without a kickoff, or on another week or
@@ -1523,6 +1523,13 @@ Leagues left out
   NBA. One with no leg matched goes by its words: every team its game names must play this
   week, and it must kick off on the day of one of its games, so log it with the first or
   the last leg's kickoff.
+- **Players in a parlay.** A parlay is listed under each player one of its matched legs is
+  on, by that leg's own game and the rules for props below, and once for each player however
+  many legs are on him. Its money is on every leg and not on him alone, so it is counted
+  apart from the bets on him, as in "1 open parlay with a leg on him (#3): $5.00 of your own
+  money on all its legs, to win $12.50 if every leg wins". A leg on a game of another week or
+  sport, or on one that is over, is on no player here, and a parlay with no leg matched names
+  none.
 - **Props.** A prop logged with `--player` counts on its player as well as on its game,
   when he starts in one of the week's lineups in that game. His name is matched in full,
   whatever its case, punctuation or a suffix such as Jr. An NFL prop whose game is in your
@@ -3174,7 +3181,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   is over them is marked with the rule that binds: the maximum stake, the budget or the
   loss limit. A hedge is checked with the first bet already placed, so the two together
   are held to the budget and the loss limit. Nothing is cut down, because a smaller hedge
-  would not lock the profit in.
+  would not lock the profit in. The price check of a same-game parlay or an SGP+ marks its
+  stake the same way. It still says whether the price is worth taking, which is about the
+  price and not the stake.
   A bonus bet's stake is not your money, and a deposit match's wagering is spread over
   many bets, as a bet-and-get's is with `over_several_bets`, so none of them is held
   against a rule. A rules file or a bet log that cannot be
@@ -3493,8 +3502,9 @@ repository.
   out again, but a payout that was given, such as a cash-out's, stays, which the answer
   says: settle the bet again to change it. A closing price is read for one side at one
   book, so changing the book, the pick or the player clears it, and so does changing the
-  line of an alternate line, whose price is read at your number, or of a prop, read at
-  the line nearest yours. It can be read again until the game kicks off. A main spread's
+  line of an alternate line, a player's too, whose price is read at your number, or of
+  any other prop, read at the line nearest yours. It can be read again until the game
+  kicks off. A main spread's
   or total's stays when its line is corrected, which the answer says: the book lists one
   closing line for each side, read whatever your line, and your line as corrected is
   compared with it, as after a fresh read. A price imported without its closing line has
@@ -3559,8 +3569,8 @@ repository.
   windows costs 6 credits, and a bet in every window on all three markets about 20,
   against the free plan's 500 a month. Each read is a fresh one, not one kept from the
   last ten minutes. Player props and alternate lines are left out unless you add
-  `--props`, which reads them one game at a time at up to a credit for each of their
-  markets. A read that fails, or whose prices can't be written because the log is open
+  `--props`, which reads them one game at a time at up to a credit for each market
+  read. A read that fails, or whose prices can't be written because the log is open
   elsewhere, is tried once more a minute later. A game that has started is not read, so a
   computer that was asleep at the time misses it. When the month's credits are used up,
   The Odds API refuses the read at no cost, and the watch says so. Stop it with Ctrl+C.
@@ -3596,7 +3606,8 @@ repository.
   a time, at up to a credit for each prop market on the game, so `bets close` alone lists
   the props it left and what they could cost, and `--props` says the cost as it reads them.
   A game read in the last ten minutes costs nothing again, unless `--refresh` is given.
-  When your line has gone, the nearest one is taken and the report says how far it moved.
+  When your line has gone, the nearest one is taken and the report says how far it moved,
+  except for a player's alternate line (below).
   Its `--market` must be The Odds API's key, such as `player_pass_yds`. A game whose props
   the provider will not read, such as for a misspelled key, is reported with the reason,
   and every other closing price is still saved.
@@ -3612,7 +3623,13 @@ repository.
   --props` or `--watch --props`, together with the game's main spread or total, at up to 2
   credits for the game, or 1 when the main market is read with every game anyway. When
   the book no longer shows your number, the bet gets no closing price rather than one at
-  another number.
+  another number. A player's alternate line, such as over 274.5 in
+  `player_pass_yds_alternate`, closes the same way, at your number or not at all, and is
+  read together with his main market, `player_pass_yds`, at up to 2 credits for the game.
+  Books mostly show such a line with the over alone, so its fair chance at the close is a
+  rougher estimate, the one the promotions make for a line with one side
+  ([Promotions](#promotions)), and a book whose line in full is too far away adds nothing
+  to it.
 - **Bets in your own words.** A bet logged with `--event` gets a closing price once it is
   matched to its game: `bets link 2 --game chiefs` looks the game up, which is free, and
   replaces your words with the game's. The bet's row in your words goes to the log's history

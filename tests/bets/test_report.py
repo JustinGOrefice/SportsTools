@@ -394,6 +394,16 @@ def test_the_report_gives_the_return_and_the_closing_line_value() -> None:
     assert lines[-1] == HELPLINE
 
 
+def test_the_report_says_a_line_with_one_side_counts_by_a_rougher_estimate() -> None:
+    text = render_report(season(), EVENING)
+
+    assert (
+        "It is an estimate. A book that shows an alternate line with one side counts by a "
+        "rougher one, from the nearest line it prices in full: where that could be checked it "
+        "was about 2.8 points out on average, and a little high."
+    ) in text
+
+
 def test_the_report_says_so_when_there_is_nothing_to_report_yet() -> None:
     text = render_report([bet(bonus_bet=True)], NOW)
 

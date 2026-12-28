@@ -1082,7 +1082,7 @@ def check_same_game(report: PromoReport, number: int, price: float) -> str:
     """What `price` is worth for same-game parlay `number` of the one promotion in the report,
     and the command that logs it."""
     promotion, checked = same_game_price(report, number, price)
-    lines = check_lines(checked, promotion, report.generated)
+    lines = check_lines(checked, promotion, report.generated, report.standing)
     if checked.worth_taking:
         lines += ["", how_to_log(checked.parlay), f"  {log_command(checked, promotion)}"]
     return "\n".join(lines)

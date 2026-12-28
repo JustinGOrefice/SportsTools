@@ -598,6 +598,138 @@ def test_a_prop_on_your_starter_who_will_not_score_where_a_team_is_cut_is_in_a_l
     assert (found.players, found.unstarted) == ((), ())
 
 
+QUINN = {"market": "player_pass_yds", "selection": "Over", "point": 250.5, "player": "Quinn Backer"}
+WADE = QUINN | {"market": "player_reception_yds", "point": 60.5, "player": "Wade Receiver"}
+RUNNER = QUINN | {"market": "player_rush_yds", "point": 40.5, "player": "Bench Runner"}
+
+
+def held(*bets: Bet) -> dict[str, tuple[list[int], list[int]]]:
+    """Each player listed, with Quinn Backer of KC and Wade Receiver of MIA the starters: the
+    bets on him alone and the parlays with a leg on him, by number."""
+    mine = [starter("Quinn Backer", "KC", 19.5, position="QB"), starter("Wade Receiver", "MIA", 9)]
+    found = tally(report(team("Alpha League", mine, [])), SCHEDULE, list(bets))
+    listed = {player.player.name: (player.bets, player.parlays) for player in found.players}
+    listed |= {item.name: (item.bets, item.parlays) for item in found.unstarted}
+    return {
+        name: ([bet.id for bet in alone], [bet.id for bet in parlays])
+        for name, (alone, parlays) in listed.items()
+    }
+
+
+def test_a_parlay_is_on_the_starter_a_leg_is_on() -> None:
+    alpha = team("Alpha League", [starter("Quinn Backer", "KC", 19.5, position="QB")], [])
+    on_him = prop("Quinn Backer", id=1)
+    same_game = matched(CHIEFS_LEG, CHIEFS_LEG | QUINN, id=2)
+
+    found = tally(report(alpha), SCHEDULE, [on_him, same_game])
+
+    (player,) = found.players
+    assert (player.bets, player.parlays, player.places) == ((on_him,), (same_game,), 3)
+    # The parlay's money is on every leg, so it is counted apart from the money on him alone.
+    assert (player.staked, player.parlays_staked) == (20.0, 10.0)
+    profits = pytest.approx((18.18, 25.0), abs=0.005)
+    assert (player.to_win, player.parlays_to_win) == profits
+    # One lineup and one parlay are two places, so the parlay alone lists him too.
+    alone = held(same_game)
+    assert alone == {"Quinn Backer": ([], [2])}
+
+
+def test_a_parlay_counts_once_for_a_player_however_many_legs_are_on_him() -> None:
+    touchdowns = {"market": "player_pass_tds", "point": 1.5}
+    catches = {"market": "player_receptions", "point": 2.5}
+    upper = {"player": "QUINN BACKER"}
+
+    starting = held(matched(CHIEFS_LEG | QUINN, CHIEFS_LEG | QUINN | touchdowns | upper))
+    benched = held(matched(CHIEFS_LEG | RUNNER, CHIEFS_LEG | RUNNER | catches))
+
+    assert starting == {"Quinn Backer": ([], [1])}
+    assert benched == {"Bench Runner": ([], [1])}
+
+
+def test_a_parlay_over_several_games_is_on_a_player_in_each() -> None:
+    three = held(matched(CHIEFS_LEG | QUINN, DOLPHINS_LEG | WADE, CHIEFS_LEG | RUNNER))
+    # The legs matched so far say whom it is on while others are still to match.
+    partly = held(matched(DOLPHINS_LEG | WADE, leg_count=3))
+
+    assert three == {
+        "Quinn Backer": ([], [1]),
+        "Wade Receiver": ([], [1]),
+        "Bench Runner": ([], [1]),
+    }
+    assert partly == {"Wade Receiver": ([], [1])}
+
+
+def test_a_parlay_on_a_player_in_no_lineup_is_listed_under_his_name() -> None:
+    late = DOLPHINS_LEG | RUNNER | {"player": "Late Catcher"}
+    two_games = matched(CHIEFS_LEG | RUNNER, late, id=3)
+    on_him = prop("BENCH RUNNER", id=4)
+
+    found = tally(report(), SCHEDULE, [two_games, on_him])
+
+    assert found.unstarted == (
+        Unstarted("Bench Runner", KC_GAME, (on_him,), (two_games,)),
+        Unstarted("Late Catcher", LATE_GAME, (), (two_games,)),
+    )
+    runner, _ = found.unstarted
+    assert (runner.staked, runner.parlays_staked) == (20.0, 10.0)
+    profits = pytest.approx((18.18, 25.0), abs=0.005)
+    assert (runner.to_win, runner.parlays_to_win) == profits
+
+
+def test_a_leg_in_another_sport_is_on_no_nfl_player() -> None:
+    # A college team with an NFL team's nickname, which plays on the NFL game's day, and
+    # players who share a name with a starter and with one in no lineup.
+    college = {"event": "Made-up State Chiefs at Sample State"}
+    named = held(
+        matched(CHIEFS_LEG, *(college | {"sport": NCAAB} | each for each in (QUINN, RUNNER)))
+    )
+    # A leg that gives no sport is in the parlay's, and the NFL leg gives its own.
+    in_nfl = {"sport": "americanfootball_nfl"}
+    mixed = held(matched(college | QUINN, DOLPHINS_LEG | WADE | in_nfl, sport=NCAAB))
+
+    assert named == {}
+    assert mixed == {"Wade Receiver": ([], [1])}
+
+
+def test_a_leg_whose_player_cannot_be_told_is_on_its_game_alone() -> None:
+    first = starter("Same Name", "KC", 10.0)
+    second = starter("Same Name", "DAL", 8.0)
+    assert second.player is not None
+    second = replace(second, player=replace(second.player, player_id="same-name-2"))
+    hurt = starter("Hurt Back", "KC", 0.0, basis=Basis.OUT, injury_status="Out")
+    legs = matched(
+        # On a team, on a name two starters share, on a starter who will not score, and on one
+        # who plays in another game than the leg's.
+        CHIEFS_LEG,
+        CHIEFS_LEG | QUINN | {"player": "Same Name"},
+        CHIEFS_LEG | QUINN | {"player": "Hurt Back"},
+        CHIEFS_LEG | WADE,
+    )
+    alpha = team("Alpha League", [first, hurt, starter("Wade Receiver", "MIA", 9.0)], [second])
+
+    found = tally(report(alpha), SCHEDULE, [legs])
+
+    assert [game.bets for game in found.games] == [(legs,), ()]
+    assert (found.players, found.unstarted) == ((), ())
+
+
+def test_a_leg_on_a_game_of_another_week_or_one_that_is_over_is_on_no_player() -> None:
+    next_week = {"kickoff": LATE + timedelta(weeks=1)}
+    two_weeks = held(
+        matched(
+            CHIEFS_LEG | QUINN, DOLPHINS_LEG | WADE | next_week, DOLPHINS_LEG | RUNNER | next_week
+        )
+    )
+    thursday = {
+        "event": "New York Jets at Seattle Seahawks",
+        "kickoff": KICKOFF - timedelta(days=3),
+    }
+    played = held(matched(thursday | RUNNER, DOLPHINS_LEG | WADE))
+
+    assert two_weeks == {"Quinn Backer": ([], [1])}
+    assert played == {"Wade Receiver": ([], [1])}
+
+
 def test_each_starter_is_weighed_by_how_far_his_score_moves_the_chance_to_win() -> None:
     # Level teams: the starter with the wider spread moves the chance most, so he comes
     # first though he has fewer points to come. Without a projection, he moves nothing.

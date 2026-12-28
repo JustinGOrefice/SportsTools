@@ -37,7 +37,7 @@ from sportstools.backtest.command import (
     standard_rules,
 )
 from sportstools.backtest.page import FROM_APP, BacktestRun, latest_run, run_page, save_run
-from sportstools.bets.bankroll import BankrollError, load_rules, standing
+from sportstools.bets.bankroll import BankrollError, Standing, load_rules, standing
 from sportstools.bets.commands import (
     add_bet,
     closing_due,
@@ -889,9 +889,10 @@ class Engine:
 
     def _check_same_game(
         self, promotion: str, number: int, price: float, pair: str | None
-    ) -> tuple[ParlayBoost, SameGameCheck, datetime]:
+    ) -> tuple[ParlayBoost, SameGameCheck, datetime, Standing | None]:
         """The check of `price`, in decimal odds, for same-game parlay `number` of
-        `promotion`, the promotion it is for, and when it was made."""
+        `promotion`, the promotion it is for, when it was made, and where the bankroll
+        stood then."""
         pruned = self._promotions()
         if isinstance(pruned, str):
             raise CannotError(pruned)
@@ -912,7 +913,7 @@ class Engine:
         boost, checked = check_same_game(report, number, price)
         if pair is not None and pair != pair_name(checked.parlay):
             raise CannotError(PAIRS_CHANGED)
-        return boost, checked, now
+        return boost, checked, now, rules
 
     def check_same_game(
         self, promotion: str, number: int, price: str, pair: str | None = None
@@ -923,8 +924,8 @@ class Engine:
         It reads no prices: it checks against the prices the page shows, so a check costs no
         credits. With `pair`, the parlay must still be the one the page named.
         """
-        boost, checked, now = self._check_same_game(promotion, number, _decimal(price), pair)
-        return reports.same_game_check(checked, boost, now, self._logged_bets())
+        boost, checked, now, rules = self._check_same_game(promotion, number, _decimal(price), pair)
+        return reports.same_game_check(checked, boost, now, self._logged_bets(), rules)
 
     def log_same_game(self, placed: reports.SameGameLogIn) -> reports.BetChangedOut:
         """Log a same-game parlay the page lists, as the owner placed it by hand, as the `bets
@@ -936,7 +937,7 @@ class Engine:
         """
         price = _decimal(f"{placed.odds:+g}")
         try:
-            boost, checked, now = self._check_same_game(
+            boost, checked, now, _ = self._check_same_game(
                 placed.promotion, placed.number, price, placed.pair
             )
         except (CannotError, PromoFileError) as error:

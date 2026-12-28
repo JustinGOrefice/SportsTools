@@ -1230,13 +1230,17 @@ def same_game_out(report: PromoReport, log: Sequence[Bet]) -> list[SameGameOut]:
 
 
 def same_game_check(
-    checked: SameGameCheck, promotion: ParlayBoost, now: datetime, log: Sequence[Bet] = ()
+    checked: SameGameCheck,
+    promotion: ParlayBoost,
+    now: datetime,
+    log: Sequence[Bet] = (),
+    standing: Standing | None = None,
 ) -> SameGameCheckOut:
     """A price checked for a same-game parlay, in the words the command line prints. One in
     the owner's `log` already is said to be, in place of how to log it."""
     logged = _in_the_log(promos_report.log_values(checked, promotion), now, log)
     return SameGameCheckOut(
-        lines=outline(promos_report.check_lines(checked, promotion, now)),
+        lines=outline(promos_report.check_lines(checked, promotion, now, standing)),
         worth_taking=checked.worth_taking,
         log=_log_out(checked, promotion) if checked.worth_taking and logged is None else None,
         logged=logged,
@@ -1384,7 +1388,7 @@ def closing_out(  # noqa: PLR0913 - each figure is the engine's, named
         if found.props:
             lines.append(
                 f"Of those, {_by_game_kinds(found.props)}, read one game at a time at up to a "
-                "credit for each of their markets on the game."
+                "credit for each market read on the game."
             )
     elif (upcoming := next_up(found, now)) is not None:
         lines = [f"No open bet kicks off in the next {found.minutes} minutes. {upcoming}"]

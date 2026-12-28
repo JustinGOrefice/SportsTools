@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -31,6 +32,7 @@ from sportstools.bets.closing import (
 )
 from sportstools.bets.models import Bet
 from sportstools.bets.steps import COMMANDS
+from sportstools.odds.consensus import MAX_ESTIMATE_GAP, one_sided_estimate
 from sportstools.odds.maths import fair_probabilities
 from sportstools.odds.models import BookOdds, Event, Market, Outcome
 from sportstools.promos.models import PENNSYLVANIA
@@ -42,6 +44,7 @@ from tests.promos.builders import (
     book,
     event,
     moneyline,
+    points,
     price,
     spread,
     total,
@@ -965,3 +968,144 @@ def test_a_parlay_leg_on_an_alternate_line_gets_its_close_at_its_number() -> Non
         "Closing prices read for 1 of its 2 legs. Each is read within an hour of its own "
         "game's kickoff."
     )
+
+
+# Props on an alternate line: a player's lines at other numbers than his main one, which
+# books mostly show with the over alone. The lines and prices are made up.
+
+PASSER = "Quinn Backer"
+PASSING_ALTERNATE = "player_pass_yds_alternate"
+
+
+def far_over(**overrides: Any) -> Bet:
+    """An open bet on the made-up passer's over, well past his main line."""
+    return prop(**({"market": PASSING_ALTERNATE, "point": 274.5, "odds": 190} | overrides))
+
+
+def overs(*lines: tuple[float, float]) -> Market:
+    """The passer's alternate lines: each one's number, and the price of its over alone."""
+    sides = [points(PASSER, point, over).outcomes[0] for point, over in lines]
+    return Market(PASSING_ALTERNATE, SEEN, tuple(sides))
+
+
+def test_a_prop_on_an_alternate_line_closes_against_the_family_consensus() -> None:
+    main = passing((250.5, -110, -110))
+    # DraftKings' main line is at the bet's number, and counts in full.
+    events = [
+        game(
+            book("fanduel", main, overs((274.5, 175))),
+            book("draftkings", passing((274.5, 160, -200))),
+        )
+    ]
+
+    (target,) = capture([far_over()], [Target(far_over())], events, NOW).captured
+    closed = target.bet
+
+    assert (closed.closing_odds, closed.closing_point, closed.closing_seen) == (175, 274.5, SEEN)
+    # FanDuel's share is an estimate, from the margin on its main line: at level prices the
+    # power method's exponent takes 1 / 1.909 to a half.
+    fanduel = price(175) ** (math.log(0.5) / math.log(price(-110)))
+    draftkings = fair_probabilities([price(160), price(-200)], "power")[0]
+    expected = pytest.approx((fanduel + draftkings) / 2)
+    assert closed.closing_fair == expected
+    value = closing_value(closed)
+    pays_more = pytest.approx(price(190) / price(175) - 1)
+    assert value is not None
+    assert value.price_gain == pays_more
+    assert value.fair_edge is not None
+
+
+def test_a_prop_on_an_alternate_line_closes_at_the_main_line_once_that_is_at_its_number() -> None:
+    moved_there = [game(book("fanduel", passing((274.5, -105, -115)), overs((249.5, -150))))]
+    in_both = [game(book("fanduel", passing((274.5, -110, -110)), overs((274.5, 100))))]
+
+    (at_main,) = capture([far_over()], [Target(far_over())], moved_there, NOW).captured
+    (longer,) = capture([far_over()], [Target(far_over())], in_both, NOW).captured
+
+    assert (at_main.bet.closing_odds, at_main.bet.closing_point) == (-105, 274.5)
+    assert longer.bet.closing_odds == 100
+
+
+def test_a_prop_on_an_alternate_line_closes_at_no_other_number_or_player() -> None:
+    backup = points("Made-up Backup", 274.5, 400, key=PASSING_ALTERNATE)
+    log = [
+        far_over(),
+        far_over(id=2, selection="Yes", point=None),
+        far_over(id=3, book="draftkings"),
+    ]
+    alternates = Market(PASSING_ALTERNATE, SEEN, overs((299.5, 210)).outcomes + backup.outcomes)
+    events = [game(book("fanduel", passing((270.5, -110, -110)), alternates))]
+
+    result = capture(log, wanted(log), events, NOW)
+
+    assert result.captured == []
+    assert [miss.reason for miss in result.missed] == [
+        "your book shows no Quinn Backer Over 274.5 now",
+        "your book shows no Quinn Backer Yes now",
+        "your book shows no price for this market now",
+    ]
+
+
+def test_a_prop_too_far_from_its_main_line_closes_without_a_fair_chance() -> None:
+    far = overs((324.5, 400))
+    fanduel = book("fanduel", passing((250.5, -110, -110)), far)
+    estimate = one_sided_estimate(fanduel, far, far.outcomes[0])
+    long_shot = far_over(point=324.5)
+
+    (target,) = capture([long_shot], [Target(long_shot)], [game(fanduel)], NOW).captured
+
+    assert estimate is not None
+    assert estimate.gap > MAX_ESTIMATE_GAP
+    assert (target.bet.closing_odds, target.bet.closing_fair) == (400, None)
+
+
+def test_a_main_prop_keeps_its_close_when_an_alternate_one_is_read_beside_it() -> None:
+    log = [prop(), far_over(id=2)]
+    main = passing((255.5, -120, 100))
+    alone = [game(book("fanduel", main), book("draftkings", main))]
+    # An alternate line at the main bet's own number is not its close, nor in its consensus.
+    both = [
+        game(
+            book("fanduel", main, overs((250.5, -140), (274.5, 175))),
+            book("draftkings", main, overs((255.5, -125))),
+        )
+    ]
+
+    (before,) = capture(log[:1], wanted(log[:1]), alone, NOW).captured
+    after = capture(log, wanted(log), both, NOW)
+
+    assert (before.bet.closing_odds, before.bet.closing_point) == (-120, 255.5)
+    assert before.bet.closing_fair is not None
+    assert after.captured[0] == before
+
+
+def test_a_prop_on_an_alternate_line_is_read_with_its_main_market() -> None:
+    both = [Target(far_over()), Target(prop(id=2))]
+
+    alone = prop_reads(both[:1])
+    together = prop_reads(both)
+    beside_the_games = prop_reads(both, {"americanfootball_nfl": ["totals"]})
+
+    markets = ("player_pass_yds", PASSING_ALTERNATE)
+    assert alone == [PropRead("americanfootball_nfl", EVENT_ID, markets)]
+    # The main market is read once, whichever bets need it.
+    assert together == alone
+    assert beside_the_games == alone
+
+
+def test_a_parlay_leg_on_a_player_s_alternate_line_closes_as_a_bet_does() -> None:
+    passer = {"market": PASSING_ALTERNATE, "selection": "Over", "player": PASSER, "point": 274.5}
+    two = parlay(leg(**passer), lions(closing_odds=-150, closing_fair=0.58, closing_seen=SEEN))
+    events = [game(book("fanduel", passing((250.5, -110, -110)), overs((274.5, 175))))]
+
+    (single,) = capture([far_over()], [Target(far_over())], events, NOW).captured
+    (target,) = capture([two], [Target(two, 0)], events, NOW).captured
+
+    closed = target.bet.legs[0]
+    assert (closed.closing_odds, closed.closing_point) == (175, 274.5)
+    assert closed.closing_fair is not None
+    assert closed.closing_fair == single.bet.closing_fair
+    close = parlay_close(target.bet)
+    both_win = pytest.approx(closed.closing_fair * 0.58)
+    assert close is not None
+    assert close.fair == both_win

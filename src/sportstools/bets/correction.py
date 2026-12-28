@@ -4,8 +4,9 @@ odds, its stake or its pick.
 A closing price is read for one side at one book. A bet corrected to another side or book
 was never that bet, so the price read for it goes: kept, it would set the bet against a
 price it was not offered. It can be read again until the game kicks off. An alternate
-line's price is read at the bet's own number, and a player prop's at the line nearest the
-bet's when a book lists him on more than one, so a line corrected clears theirs too.
+line's price, a player's too, is read at the bet's own number, and any other prop's at the
+line nearest the bet's when a book lists him on more than one, so a line corrected clears
+theirs too.
 
 A game's main spread or total keeps its price when its line is corrected, as the owner chose
 on 2026-12-23. The book lists one closing line for each side, which is read whatever the
