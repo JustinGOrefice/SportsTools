@@ -430,7 +430,7 @@ def chart_rates(
 
 # What a player who is ruled out as the season comes near keeps of his forecast, by his status.
 KEEPS = {"Out": 0.54, "Doubtful": 0.54, "Sus": 0.54, "COV": 0.54} | dict.fromkeys(
-    ("IR", "PUP", "NA", "DNR"), 0.23
+    ("IR", "PUP", "NA", "DNR"), 0.29
 )
 # The first moment an injury counts.
 NEAR = KICKOFF - timedelta(days=21)
