@@ -595,6 +595,31 @@ def test_what_a_player_on_reserve_adds_later_counts_by_how_good_he_is(
     assert catcher(NEAR - timedelta(minutes=1), status).later == pytest.approx(fit.later)
 
 
+def test_how_good_a_player_on_reserve_is_does_not_go_by_what_his_league_pays() -> None:
+    # Each of them scores 130 points a season at half a point a catch.
+    totals = {
+        "catches": [season_of(season, rec=140, rec_yd=600) for season in (2026, 2025, 2024)],
+        "runs-deep": [season_of(season, rec=20, rec_yd=1200) for season in (2026, 2025, 2024)],
+    }
+
+    def later(key: str, status: str | None, a_catch: float) -> tuple[float, float]:
+        """His points a game, and what he adds in the seasons after this one."""
+        players = [
+            player(one, "WR", injury_status=status if one == key else None) for one in totals
+        ]
+        values, _ = board(context(players, totals), league("WR", dynasty=True, rec=a_catch))
+        return values[key].rate, values[key].later
+
+    for key in totals:
+        points, _ = later(key, None, 0.5)
+        assert 6.5 < points < 9.5
+        for a_catch in (0, 0.5, 1.5):
+            paid, whole = later(key, None, a_catch)
+            assert whole > 0
+            assert (paid == pytest.approx(points)) == (a_catch == 0.5)
+            assert later(key, "IR", a_catch)[1] == pytest.approx((points - 6) / 4 * whole)
+
+
 def test_a_kicker_keeps_a_quarter_of_his_difference_and_a_spare_one_goes_last() -> None:
     found = league("RB", "K", "DEF")
     others = [

@@ -2303,8 +2303,8 @@ two teams, months before the season:
 - **`Later` counts a hurt player** as if he were fit, but for a quarterback, running back, receiver
   or tight end on a reserve list in those 21 days who would be forecast under 10 points a game if
   he were fit: under 6 it counts nothing, and between the two a part. Both limits are at half a
-  point a catch, so in your league's points they are higher where it pays more and lower where it
-  pays less.
+  point a catch, so in your league's points they are higher for a player it pays more and lower for
+  one it pays less.
 - **The depth chart of a hurt quarterback, running back or tight end.** Sleeper moves a player who
   is ruled out to the back of his team's chart. He is forecast as if he were fit: moved up it past
   the team-mates he is forecast to outscore, as far as the first he is not. So a starter with a

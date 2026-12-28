@@ -324,8 +324,9 @@ class _Forecast:
     points: Mapping[str, float]
     # The same if nobody were hurt, which the seasons after this one go by.
     if_fit: Mapping[str, float]
-    # Those on reserve as the season comes near.
-    on_reserve: frozenset[str]
+    # The share of what he adds in later seasons that counts, for each player on reserve as the
+    # season comes near. All of it does for everyone else.
+    later_counts: Mapping[str, float]
 
     def later(self, player_id: str, starters: int, seasons: int) -> float:
         """What a player adds in the seasons after this one, in a league that starts `starters`
@@ -338,11 +339,14 @@ class _Forecast:
             return 0.0
         points = self.if_fit[player_id] / scale
         added = FITTED[candidate.position].added_later(points, candidate, starters)
-        counted = 1.0
-        if player_id in self.on_reserve:
-            nothing, whole = RESERVE_LATER
-            counted = min(max((points - nothing) / (whole - nothing), 0.0), 1.0)
-        return counted * scale * math.fsum(added[:seasons])
+        return self.later_counts.get(player_id, 1.0) * scale * math.fsum(added[:seasons])
+
+
+def _reserve_later(points: float) -> float:
+    """The share of what a player on reserve adds in later seasons that counts, by the points a
+    game he would be forecast at half a point a catch if he were fit."""
+    nothing, whole = RESERVE_LATER
+    return min(max((points - nothing) / (whole - nothing), 0.0), 1.0)
 
 
 def _forecast(
@@ -359,23 +363,31 @@ def _forecast(
                 found[player_id] = candidate
     usual, scales = _scales(found, past.totals, league.scoring, season)
 
-    def points(placed: Mapping[str, int]) -> dict[str, float]:
+    def at_half(placed: Mapping[str, int]) -> dict[str, float]:
+        """Each player's points a game at half a point a catch."""
         return {
-            player_id: scales[player_id]
-            * FITTED[candidate.position].points(replace(candidate, place=placed.get(player_id)))
+            player_id: FITTED[candidate.position].points(
+                replace(candidate, place=placed.get(player_id))
+            )
             for player_id, candidate in found.items()
         }
 
+    def paid(points: Mapping[str, float]) -> dict[str, float]:
+        """The same in the league's scoring."""
+        return {player_id: scales[player_id] * points[player_id] for player_id in points}
+
     listed = _listed(found, context.players)
-    if_fit = points(places(listed, as_if_fit=True))
+    fit = at_half(places(listed, as_if_fit=True))
+    if_fit = paid(fit)
     if not _is_near(context, season):
-        return _Forecast(found, usual, if_fit, if_fit, frozenset())
+        return _Forecast(found, usual, if_fit, if_fit, {})
     ruled_out = {key for key in found if _is_ruled_out(context.players[key])}
-    on_reserve = frozenset(key for key in ruled_out if _is_on_reserve(context.players[key]))
-    now = points(places(listed)) | {
+    on_reserve = {key for key in ruled_out if _is_on_reserve(context.players[key])}
+    now = paid(at_half(places(listed))) | {
         key: if_fit[key] * (RESERVE_KEEPS if key in on_reserve else OUT_KEEPS) for key in ruled_out
     }
-    return _Forecast(found, usual, now, if_fit, on_reserve)
+    later_counts = {key: _reserve_later(fit[key]) for key in on_reserve}
+    return _Forecast(found, usual, now, if_fit, later_counts)
 
 
 def _outlook(player: Player) -> PlayerOutlook:
