@@ -3170,7 +3170,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   is over them is marked with the rule that binds: the maximum stake, the budget or the
   loss limit. A hedge is checked with the first bet already placed, so the two together
   are held to the budget and the loss limit. Nothing is cut down, because a smaller hedge
-  would not lock the profit in.
+  would not lock the profit in. The price check of a same-game parlay or an SGP+ marks its
+  stake the same way. It still says whether the price is worth taking, which is about the
+  price and not the stake.
   A bonus bet's stake is not your money, and a deposit match's wagering is spread over
   many bets, as a bet-and-get's is with `over_several_bets`, so none of them is held
   against a rule. A rules file or a bet log that cannot be

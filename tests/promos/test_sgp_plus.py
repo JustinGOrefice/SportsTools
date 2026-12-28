@@ -10,6 +10,7 @@ import pytest
 
 from sportstools import cli
 from sportstools.api.reports import same_game_check
+from sportstools.bets.bankroll import BankrollRules, standing
 from sportstools.betting import promo_markets
 from sportstools.odds.models import Event, Market
 from sportstools.odds.the_odds_api import NBA, NCAAB, NFL
@@ -707,6 +708,21 @@ def test_the_same_game_heading_is_left_out_with_nothing_under_it() -> None:
     assert any(line.startswith("  SGP+ to look up") for line in lines)
     # What it says of three legs from one game is of parlays listed alone.
     assert not any("three legs from one game are always" in line for line in lines)
+
+
+def test_the_price_check_of_one_marks_a_stake_over_the_bankroll_rules() -> None:
+    entry = boost()
+    (bet,) = listed(entry, game(3), game(1, spread(-110, -110, -4.5)))
+    rules = BankrollRules(budget=500, max_stake=5, loss_limit=500)
+
+    lines = check_lines(
+        check(entry, bet, price(650)), entry, LOCAL_NOW, standing(rules, [], LOCAL_NOW)
+    )
+
+    stake = lines.index("  Stake: $10.00, with the 25% boost")
+    assert lines[stake + 1] == (
+        "    This stake is over your bankroll rules: the maximum stake allows $5.00."
+    )
 
 
 def test_the_price_check_and_the_log_have_every_leg_by_its_game() -> None:
