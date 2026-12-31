@@ -91,8 +91,9 @@ src/sportstools/   the package
   betting.py        the promotions and smart bets work, shared the same way
   store.py          the SQLite file that keeps backtest runs, login sessions, the devices
                     with notifications on, the digests and lineup alerts sent, which
-                    devices' push services refuse them and which backups and watches were
-                    reported as needing a look, for the web app and the watches
+                    devices' push services refuse them, when the last device was dropped as
+                    its push service said that they had ended there, and which backups and
+                    watches were reported as needing a look, for the web app and the watches
   outline.py        a report's indented lines as an outline, for the web app and the HTML
                     pages
   places.py         where each league tool's notes send you next, on the command line or

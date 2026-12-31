@@ -4,7 +4,8 @@ So far that is the results of the backtests that were run, so the web app can sh
 latest without running one, the web app's login sessions, the devices that turned its
 notifications on, and which weekly digests and lineup alerts were sent, which devices
 were sent a week's lineup alerts with no game, which digests and lineup notifications a
-device's push service could not take, since when one has refused them, and which backups and
+device's push service could not take, since when one has refused them, when the last device
+was dropped because its push service said that they had ended there, and which backups and
 watches were reported as needing a look, so that a watch started again sends none twice and
 forgets no device it owes one.
 The backtests are totals built from nflverse's public results. A run with `--league` names
@@ -21,6 +22,7 @@ import logging
 import sqlite3
 from collections.abc import Collection, Iterator
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -49,6 +51,11 @@ PATIENCE = 5.0
 # waits' tags begin with `push-wait-`, the lineup alerts' with `lineup-`, the digest's with
 # `digest-` and an outage's with `service-down-`.
 REFUSED = "push-refused-"
+
+# The tag that keeps when the last device with notifications on was dropped, once its push
+# service said that its subscription had ended. It is one tag, read in full, and none of the
+# prefixes named above begins it.
+DROPPED = "push-last-dropped"
 
 # Each statement makes a table only where it is missing, so a file of an earlier version
 # gains the tables it lacks and keeps what it holds.
@@ -96,6 +103,8 @@ _SCHEMA = (
     # is kept by a tag that names it alone, until it is well again (`push/overdue.py`). A
     # device whose push service refused the last notification it was asked to take is kept by
     # its digest too, with when that began, until one goes through or the device is taken out.
+    # When the last device was dropped, as its push service said that its subscription had
+    # ended, is kept by a tag that names no device, until one is turned on, or off in the app.
     """
     CREATE TABLE IF NOT EXISTS push_sent (
         tag TEXT PRIMARY KEY,
@@ -112,6 +121,22 @@ class StoreError(Exception):
 def refused_tag(endpoint: str) -> str:
     """The tag a device is kept by while its push service refuses what it is sent."""
     return f"{REFUSED}{device_name(endpoint)}"
+
+
+@dataclass(frozen=True)
+class Reach:
+    """Whether a notification can reach the owner, as the store keeps it."""
+
+    # How many devices have notifications on.
+    devices: int = 0
+    # Since when the push service of every one of them has refused what it was sent, which is
+    # when the last of them began to. None while one of them has not, with no device, and while
+    # the time kept for one is damaged, which its next refusal puts right.
+    refused_since: datetime | None = None
+    # When the last device was dropped, as its push service said that its subscription had
+    # ended. None while a device has them on, when none ever had or the last was turned off in
+    # the app, and when the time is damaged.
+    dropped_at: datetime | None = None
 
 
 class Store:
@@ -178,7 +203,8 @@ class Store:
 
     def save_device(self, device: Subscription, now: datetime) -> None:
         """Keep a device that turned notifications on. One that turns them on again with
-        new keys keeps the new ones, and starts anew, with no refusal kept."""
+        new keys keeps the new ones, and starts anew, with no refusal kept. That the last
+        device was dropped is over."""
         with self._open() as connection:
             connection.execute(
                 "INSERT OR REPLACE INTO push_devices (endpoint, p256dh, auth, added) "
@@ -186,6 +212,7 @@ class Store:
                 (device.endpoint, device.p256dh, device.auth, _seconds(now)),
             )
             _forget(connection, refused_tag(device.endpoint))
+            _forget(connection, DROPPED)
 
     def devices(self) -> list[Subscription]:
         """Every device that has notifications turned on, the first to turn them on first."""
@@ -197,15 +224,38 @@ class Store:
             ).fetchall()
         return [Subscription(str(endpoint), str(key), str(auth)) for endpoint, key, auth in rows]
 
-    def remove_device(self, endpoint: str) -> bool:
-        """Stop sending to a device, and forget that its push service refused what it was
-        sent, if it did. Whether it was there to remove."""
+    def turn_off_device(self, endpoint: str) -> bool:
+        """Stop sending to a device that was turned off in the app. Whether it was there to
+        take out.
+
+        The owner knows of it, so it is not kept as dropped, and that the last device was
+        dropped before is over too.
+        """
         if not self.path.exists():
             return False
         with self._open() as connection:
-            cursor = connection.execute("DELETE FROM push_devices WHERE endpoint = ?", (endpoint,))
-            _forget(connection, refused_tag(endpoint))
-        return cursor.rowcount > 0
+            removed = _take_out(connection, endpoint)
+            _forget(connection, DROPPED)
+        return removed
+
+    def drop_device(self, endpoint: str, now: datetime) -> bool:
+        """Stop sending to a device whose push service said that its subscription has ended.
+        Whether it was there to take out.
+
+        When that leaves no device with notifications on, when is kept in the same write, as
+        the owner may not know of it. One turned off in the app while it was sent to was not
+        there, so nothing is kept of it.
+        """
+        if not self.path.exists():
+            return False
+        with self._open() as connection:
+            removed = _take_out(connection, endpoint)
+            if removed and not _endpoints(connection):
+                connection.execute(
+                    "INSERT OR REPLACE INTO push_sent (tag, sent) VALUES (?, ?)",
+                    (DROPPED, _seconds(now)),
+                )
+        return removed
 
     def save_refusals(
         self, refused: Collection[str], reached: Collection[str], now: datetime
@@ -237,20 +287,25 @@ class Store:
                 if refused_tag(endpoint) in kept:
                     _forget(connection, refused_tag(endpoint))
 
-    def refused_since(self) -> datetime | None:
-        """Since when the push service of every device with notifications on has refused what
-        it was sent, which is when the last of them began to. None while one of them has not,
-        with no device, and while the time kept for one is damaged, which its next refusal puts
-        right."""
+    def reach(self) -> Reach:
+        """How many devices have notifications on, and why none can be reached, if so."""
         if not self.path.exists():
-            return None
+            return Reach()
         with self._open() as connection:
             kept = _refusals(connection)
             found = [kept.get(refused_tag(endpoint)) for endpoint in _endpoints(connection)]
+            row = connection.execute(
+                "SELECT sent FROM push_sent WHERE tag = ?", (DROPPED,)
+            ).fetchone()
         since = [began for began in found if began is not None]
-        if not since or len(since) < len(found):
-            return None
-        return max(since)
+        return Reach(
+            devices=len(found),
+            refused_since=max(since) if since and len(since) == len(found) else None,
+            # An older version of the tool, as after a rollback, turns a device on and leaves
+            # the tag. One it then turns off too leaves no trace here, so the last is said to be
+            # dropped still, until a device is turned on, or off, with this version.
+            dropped_at=None if found or row is None else _moment(row[0]),
+        )
 
     def save_sent(self, tag: str, now: datetime, *, replacing: str | None = None) -> None:
         """Keep that the notification with this tag was sent, so it is not sent again.
@@ -335,6 +390,14 @@ class Store:
 
 def _forget(connection: sqlite3.Connection, tag: str) -> None:
     connection.execute("DELETE FROM push_sent WHERE tag = ?", (tag,))
+
+
+def _take_out(connection: sqlite3.Connection, endpoint: str) -> bool:
+    """Take a device out, with that its push service refused what it was sent, if it did.
+    Whether it was there."""
+    cursor = connection.execute("DELETE FROM push_devices WHERE endpoint = ?", (endpoint,))
+    _forget(connection, refused_tag(endpoint))
+    return cursor.rowcount > 0
 
 
 def _refusals(connection: sqlite3.Connection) -> dict[str, datetime | None]:

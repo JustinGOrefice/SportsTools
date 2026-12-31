@@ -20,8 +20,8 @@ asked, rounded up to a try, or, when that is not before the first kickoff, not a
 the line says so. The store keeps the time the wait ends, to the second, as the push service
 gave it, not the try, as Claude chose on 2026-12-25 (#295), so the alerts watch, `digest
 --send` and the web app's test hold the device back no longer than its push service asked. A
-device that turned notifications off (HTTP 404 or 410) is taken out of the store, and the
-devices that had it get nothing more.
+device whose notifications have ended at its push service (HTTP 404 or 410), as when it
+turned them off, is taken out of the store, and the devices that had it get nothing more.
 
 A device whose push service asked to wait is sent nothing before the time it asked for, as
 the owner chose on 2026-12-23, and so not the digest, nor a copy. The store keeps the wait

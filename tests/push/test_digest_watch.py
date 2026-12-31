@@ -1475,7 +1475,7 @@ def test_a_device_owed_it_taken_out_of_the_store_since_is_sent_nothing(store: St
     harness, services = pushed(DUE, THURSDAY, store)
     services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
     # The laptop turns notifications off in the app before its next try.
-    harness.events = [(DUE + timedelta(minutes=1), lambda: store.remove_device(LAPTOP.endpoint))]
+    harness.events = [(DUE + timedelta(minutes=1), lambda: store.turn_off_device(LAPTOP.endpoint))]
 
     lines = harness.run()
 
