@@ -262,12 +262,13 @@ says what is wrong and which log shows why:
 | `backup-offsite` | The last copy that went through was over 3 hours ago, or none has gone through for 3 hours. It copies every hour. With no bucket in `offsite.env` the line says that it is not set up, and is not marked. Once copies have gone through, the last one's time stays and is marked instead, since the file may have been lost |
 
 A lineup check or a digest that failed counts as a problem until one goes well or the week
-has none left to make. A read of closing prices does until one goes well, so a price missed
-on Sunday is marked until the next game's is read, however far off that is: the looks in
-between cannot tell that the month's credits are used up. A check or a read that the watch
-died in counts as one that failed. Once you know why, starting the watch again takes the
-mark out. A file that says what a service last did and cannot be read is marked too, and the
-line says so.
+has none left to make. A price that `close-watch` lost to a short outage does until The Odds
+API answers again. It counts until a price is read, however far off the next game is, when
+the month's credits are used up, the key is refused, the bet log could not keep the price,
+or a second outage in a row lost one. A check or a read that the watch died in counts as one
+that failed, a read of prices until the next goes well. Once you know why, starting the
+watch again takes the mark out. A file that says what a service last did and cannot be read
+is marked too, and the line says so.
 
 A season that is over, a week with no games and a device that takes no notification are not
 problems of a watch's. So the lines of `alerts-watch` and `digest-watch` read fine while

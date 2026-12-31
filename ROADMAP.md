@@ -3368,8 +3368,10 @@ The rest is Claude's choice:
   bucket set is not marked, unless copies had gone through, as `offsite.env` may have been lost.
 - **What counts as a problem of a watch's:** what it could not read or keep, and a try it died in,
   until a later try goes well or the week has none left, so that the looks which only wait do not
-  hide it. A closing price that was lost counts until one is read, however long no bet waits for
-  one, since the looks in between cannot tell that the month's credits are used up. An offseason, a
+  hide it. A closing price lost to a short outage counts until The Odds API's list of games, which
+  is free, can be read again. It counts until a price is read, however long no bet waits for one,
+  when the credits are used up, the key is refused, the bet log cannot keep the price or a second
+  outage in a row loses one: with one bet a week, no look would say so otherwise. An offseason, a
   week with no games and a push service that takes nothing are not problems. So while every push
   service refuses the key, the lines of the two watches that send read fine: their logs say so, and
   each device's own Settings page shows its notifications as off once the key was replaced.

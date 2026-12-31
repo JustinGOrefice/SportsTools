@@ -19,7 +19,8 @@ stopped the watch on purpose. A watch that was killed or crashed leaves it, whic
 A watch can run and still fail every time, so each says whether its look went `well`
 (`Watching`). A problem in a try, such as a lineup check that could not read the leagues,
 stands until a try goes well or the week has none left, so the looks that only wait for the
-next try do not hide it. One in a read of closing prices stands until a read goes well.
+next try do not hide it. One in a read of closing prices stands until a read goes well, but
+for a price that a short outage lost, which is no problem once The Odds API answers again.
 
 Lineups are checked and closing prices read only until a kickoff, so a watch that dies at
 every such try would look well again after each. Those two keep that a try is on

@@ -5741,25 +5741,17 @@ def test_a_read_that_fails_is_a_problem_until_one_goes_well(bets: Bets, settings
     assert (failed, waiting, read) == (False, False, True)
 
 
-@pytest.mark.parametrize(
-    "answers",
-    [
-        # The month's credits are used up, though the list of games, which is free, answers.
-        [httpx.Response(401, json=error_json("OUT_OF_USAGE_CREDITS"))],
-        # Down for both tries, after the client's own.
-        [httpx.ConnectError("down")] * 8,
-    ],
-    ids=["no credits", "down"],
-)
-def test_a_price_that_was_lost_is_a_problem_until_one_is_read(
-    bets: Bets, settings: Settings, answers: list[httpx.Response | Exception]
+def test_a_price_refused_for_credits_is_a_problem_until_one_is_read(
+    bets: Bets, settings: Settings
 ) -> None:
     # One bet a week, so once this week's is given up on, none waits for a price.
     write_log(settings.bets_file, [open_bet()])
     said: list[str] = []
     bets.at(SUNDAY.replace(minute=50))
     watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), said)
-    bets.odds_api.failing[ODDS_PATH] = list(answers)
+    # The month's credits are used up, though the list of games, which is free, answers.
+    quota = httpx.Response(401, json=error_json("OUT_OF_USAGE_CREDITS"))
+    bets.odds_api.failing[ODDS_PATH] = [quota]
     looks = []
     for moment in (
         SUNDAY.replace(minute=50),
@@ -5894,32 +5886,113 @@ def test_a_watch_that_died_as_it_read_prices_says_so_until_one_is_read(
     assert watcher.well is False
 
 
-def test_a_read_given_up_is_a_problem_until_the_next_game_s_goes_well(
+# Both tries at a game's price fail, after the client's own, and so does a look at the list.
+BOTH_TRIES = 8
+ONE_LOOK = 4
+
+
+def weekly_bets(weeks: int) -> list[Bet]:
+    """One open bet a week, on games that kick off at 1:00 on Sundays."""
+    kickoff = SUNDAY.replace(hour=13, minute=0)
+    return [
+        open_bet(id=week + 1, event_id=f"{week:032x}", kickoff=kickoff + timedelta(weeks=week))
+        for week in range(weeks)
+    ]
+
+
+def lose_a_price(bets: Bets, watcher: Watch, week: int) -> bool:
+    """Fail both tries at that week's price, and say whether the watch was well after it."""
+    bets.odds_api.failing[ODDS_PATH] = [httpx.ConnectError("down")] * BOTH_TRIES
+    for minute in (50, 51):
+        bets.at(SUNDAY.replace(minute=minute) + timedelta(weeks=week))
+        watcher.step()
+    assert bets.odds_api.failing[ODDS_PATH] == []
+    return watcher.well
+
+
+def test_a_price_lost_to_an_outage_is_no_problem_once_it_has_passed(
     bets: Bets, settings: Settings
 ) -> None:
-    next_week = SUNDAY + timedelta(days=7)
-    later = {"event_id": NEXT_EVENT_ID, "kickoff": next_week.replace(hour=13, minute=0)}
-    write_log(settings.bets_file, [open_bet(), open_bet(id=2, **later)])
-    said: list[str] = []
-    bets.at(SUNDAY.replace(minute=50))
-    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), said)
-    # Both tries at this week's game fail, after the client's own.
-    bets.odds_api.failing[ODDS_PATH] = [httpx.ConnectError("down")] * 8
+    # No other bet waits, so the look reads the list of games for this alone.
+    write_log(settings.bets_file, weekly_bets(1))
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [])
+    lost = lose_a_price(bets, watcher, 0)
+    bets.odds_api.failing[EVENTS_PATH] = [httpx.ConnectError("down")] * ONE_LOOK
+    bets.at(AFTER_KICKOFF)
     watcher.step()
-    bets.at(SUNDAY.replace(minute=51))
+    still_down = watcher.well
+    bets.at(AFTER_KICKOFF + RECHECK)
     watcher.step()
-    # Nothing has been read since, however long the wait for next week's.
-    bets.at(SUNDAY + timedelta(days=2))
-    watcher.step()
-    waiting = watcher.well
-    bets.odds_api.routes[ODDS_PATH] = [
-        event_json(NEXT_EVENT_ID, commence_time="2026-12-20T18:00:00Z")
-    ]
-    bets.at(next_week.replace(minute=50))
+    passed = watcher.well
+    asked = len(bets.odds_api.requests)
+    bets.at(AFTER_KICKOFF + 2 * RECHECK + timedelta(days=2))
     watcher.step()
 
-    assert "Not tried again: bet #1." in said[1]
-    assert (waiting, watcher.well) == (False, True)
+    assert (lost, still_down, passed, watcher.well) == (False, False, True, True)
+    # It is asked for no longer than it has to be.
+    assert len(bets.odds_api.requests) == asked
+    assert bets.odds_api.used == 0
+
+
+def test_a_second_outage_in_a_row_that_loses_a_price_is_a_problem_until_one_is_read(
+    bets: Bets, settings: Settings
+) -> None:
+    # The list of games answers every week, and the prices never do.
+    log = weekly_bets(4)
+    write_log(settings.bets_file, log)
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [])
+    looks = []
+    for week in (0, 1):
+        lose_a_price(bets, watcher, week)
+        bets.at(AFTER_KICKOFF + timedelta(weeks=week))
+        watcher.step()
+        looks.append(watcher.well)
+    # The third week's is read, which starts the count again.
+    kickoff = "2026-12-27T18:00:00Z"
+    bets.odds_api.routes[ODDS_PATH] = [event_json(log[2].event_id, commence_time=kickoff)]
+    bets.at(SUNDAY.replace(minute=50) + timedelta(weeks=2))
+    watcher.step()
+    read = watcher.well
+    lose_a_price(bets, watcher, 3)
+    bets.at(AFTER_KICKOFF + timedelta(weeks=3))
+    watcher.step()
+
+    assert looks == [True, False]
+    assert (read, watcher.well) == (True, True)
+
+
+def test_one_outage_that_loses_two_prices_passes_as_one(bets: Bets, settings: Settings) -> None:
+    write_log(settings.bets_file, weekly_bets(2))
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [])
+    lose_a_price(bets, watcher, 0)
+    # The list of games cannot be read at either look for the second price.
+    bets.odds_api.failing[EVENTS_PATH] = [httpx.ConnectError("down")] * 2 * ONE_LOOK
+    lose_a_price(bets, watcher, 1)
+    down = watcher.well
+    bets.at(AFTER_KICKOFF + timedelta(weeks=1))
+    watcher.step()
+
+    assert (down, watcher.well) == (False, True)
+
+
+def test_a_price_the_log_never_kept_is_a_problem_until_one_is_read(
+    bets: Bets, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    moneyline = {"market": "h2h", "selection": "Dallas Cowboys", "point": None, "odds": 180}
+    write_log(settings.bets_file, [open_bet(**moneyline)])
+    said: list[str] = []
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), said)
+    with monkeypatch.context() as full:
+        full.setattr(commands, "write_log", refuse_the_log)
+        for minute in (50, 51):
+            bets.at(SUNDAY.replace(minute=minute))
+            watcher.step()
+    bets.at(AFTER_KICKOFF)
+    watcher.step()
+
+    # The Odds API answered throughout, so its list of games says nothing of this.
+    assert any("read, but not kept" in line and "Not tried again" in line for line in said)
+    assert watcher.well is False
 
 
 def test_a_log_that_cannot_be_read_is_a_problem_until_it_can(
