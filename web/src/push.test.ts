@@ -96,6 +96,30 @@ function browser({
   return { pushManager, requestPermission, now: () => current };
 }
 
+/**
+ * A service that has only the devices given to it, and does not answer the first of those until
+ * `answer` is called.
+ */
+function slowToAdd() {
+  const asked: string[] = [];
+  const devices = new Set<string>();
+  let answer: () => void = () => undefined;
+  const told = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const call = `POST ${typeof input === "string" ? input : ""}`;
+    const sent = typeof init?.body === "string" ? init.body : "";
+    const { endpoint } = JSON.parse(sent) as { endpoint: string };
+    asked.push(call);
+    if (call === CHECK) return new Response(JSON.stringify({ on: devices.has(endpoint) }));
+    await told;
+    devices.add(endpoint);
+    return new Response(JSON.stringify(CHANGED));
+  });
+  return { asked, answer };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "serviceWorker");
@@ -341,6 +365,62 @@ describe("turnOn", () => {
     await expect(refused).rejects.toBeInstanceOf(ApiError);
     await expect(refused).rejects.toThrow("is not one the app sends to");
     expect(now()?.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["is lost on the way", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["is cut short", () => Promise.resolve(new Response('{"text": "Notif'))],
+    ["comes from a proxy that lost it", () => Promise.resolve(new Response("", { status: 502 }))],
+  ])("keeps the new subscription when the service's answer %s", async (_, lost) => {
+    const { now } = browser({ permission: "granted" });
+    vi.spyOn(globalThis, "fetch").mockImplementation(lost);
+
+    await expect(turnOn(pushKey)).rejects.toThrow();
+
+    // The service may have it by now, and would go on counting a device that gets nothing.
+    expect(now()?.dropped).toBe(false);
+    serve({ [CHECK]: { on: true } });
+    expect(await pushState(pushKey)).toBe("on");
+    serve({ [CHECK]: { on: false } });
+    expect(await pushState(pushKey)).toBe("off");
+  });
+
+  it("makes one subscription when pressed again after the page was left and opened again", async () => {
+    const { pushManager } = browser({
+      permission: "granted",
+      subscription: new Subscription(OLD, pushKey),
+    });
+    const { asked, answer } = slowToAdd();
+    const first = turnOn(pushKey);
+    await vi.waitFor(() => {
+      expect(asked).toContain(ADD);
+    });
+
+    // The page opened again, and a press of the button on it, before the service has answered.
+    const reopened = pushState(pushKey);
+    const second = turnOn(pushKey);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    answer();
+
+    expect(await first).toEqual({ state: "on", changed: CHANGED });
+    expect(await second).toEqual({ state: "on", changed: CHANGED });
+    expect(await reopened).toBe("on");
+    expect(pushManager.subscribe).toHaveBeenCalledTimes(1);
+    expect(asked).toEqual([CHECK, ADD, CHECK]);
+  });
+
+  it("starts anew once the last press is answered, whatever came of it", async () => {
+    const { pushManager } = browser({ permission: "granted" });
+    serve({ [ADD]: new Refusal(503, "This device cannot be kept now: locked.") });
+    const refused = turnOn(pushKey);
+    const reopened = pushState(pushKey);
+    await expect(refused).rejects.toThrow("cannot be kept now");
+    expect(await reopened).toBe("off");
+
+    serve({ [ADD]: CHANGED });
+
+    expect((await turnOn(pushKey)).state).toBe("on");
+    expect(pushManager.subscribe).toHaveBeenCalledTimes(2);
   });
 
   it("gives the service's refusal even when dropping the subscription fails", async () => {

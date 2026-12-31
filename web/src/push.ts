@@ -7,7 +7,7 @@
 // ended, whose device the service has dropped, so the service is asked whether it still has
 // this one.
 
-import { paths, post } from "./api";
+import { ApiError, paths, post } from "./api";
 import type { KeptDevice, NotificationsChanged } from "./types";
 
 /**
@@ -28,6 +28,12 @@ export const NO_WORKER =
   "The app's service worker is not running in this browser, so it cannot show notifications. Open the app over https, as the Web App guide's On a phone section explains, and reload the page.";
 
 export const NOT_SUBSCRIBED = "This device does not have notifications turned on. Turn them on first.";
+
+/**
+ * Turning on, while it is under way. The page may be left and opened again before the service
+ * has answered, and then only this file still knows of it.
+ */
+let turning: Promise<TurnedOn> | null = null;
 
 /** Whether this browser can get notifications from a web app at all. */
 export function supported(): boolean {
@@ -77,6 +83,8 @@ export async function pushState(key: string): Promise<PushState> {
   if (!supported()) return "unsupported";
   if (Notification.permission === "denied") return "blocked";
   if (Notification.permission !== "granted") return "off";
+  // Until it answers, the service may not have a device that is being turned on.
+  await turning?.catch(() => null);
   const subscription = await subscribed();
   // A subscription made with a key the service no longer has reaches nothing.
   if (subscription === null || !madeWith(subscription, key)) return "off";
@@ -88,9 +96,19 @@ export async function pushState(key: string): Promise<PushState> {
 }
 
 /**
- * Ask to show notifications, subscribe with the service's `key` and give the service the
- * subscription. A subscription the service refuses is dropped again, so the page does not
- * show this device as on when nothing can reach it.
+ * Whether the service said that it did not keep a device. An answer that was lost, or one that a
+ * proxy gave in its place, does not say so.
+ */
+function refused(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  return (error.status >= 400 && error.status < 500) || error.status === 503;
+}
+
+/**
+ * Subscribe anew with the service's `key` and give the service the subscription. One that the
+ * service refuses is dropped again, as nothing would be sent to it. One whose answer was lost
+ * stays: the service may have it, and would go on counting a device that gets nothing. The page
+ * asks which it is when it is opened again.
  *
  * The subscription is always a new one. One the browser still holds may have ended, or was
  * made with a key the service had before, and the browser would give it again. So it is
@@ -99,11 +117,7 @@ export async function pushState(key: string): Promise<PushState> {
  * nothing. The service is only told of one it has, as turning one off ends its warning that the
  * last device was dropped, which is to stay until this device is on.
  */
-export async function turnOn(key: string): Promise<TurnedOn> {
-  // First of all: Safari only asks while the button press is still being handled.
-  const allowed = await Notification.requestPermission();
-  if (allowed === "denied") return { state: "blocked", changed: null };
-  if (allowed !== "granted") return { state: "off", changed: null };
+async function subscribeAnew(key: string): Promise<TurnedOn> {
   const { pushManager } = await registration();
   const held = await pushManager.getSubscription();
   if (held !== null) {
@@ -124,9 +138,25 @@ export async function turnOn(key: string): Promise<TurnedOn> {
     });
     return { state: "on", changed };
   } catch (error) {
-    await subscription.unsubscribe().catch(() => false);
+    if (refused(error)) await subscription.unsubscribe().catch(() => false);
     throw error;
   }
+}
+
+/**
+ * Ask to show notifications, then turn them on with a new subscription. A press while an
+ * earlier one is under way, as after the page was left and opened again, gets what comes of
+ * that one: a second subscription would leave the service the first, which the browser dropped.
+ */
+export async function turnOn(key: string): Promise<TurnedOn> {
+  // First of all: Safari only asks while the button press is still being handled.
+  const allowed = await Notification.requestPermission();
+  if (allowed === "denied") return { state: "blocked", changed: null };
+  if (allowed !== "granted") return { state: "off", changed: null };
+  turning ??= subscribeAnew(key).finally(() => {
+    turning = null;
+  });
+  return turning;
 }
 
 /** Stop the service sending to this device, then drop the subscription. */
