@@ -8,6 +8,7 @@ from sportstools.lineup.guillotine import BEST_BALL_LATER, CUT
 from sportstools.lineup.playoffs import reseeded_odds, title_odds, title_path
 from sportstools.lineup.playoffs_report import (
     BRACKET_LEAD,
+    BYES_UNNAMED,
     IN_FINAL,
     LAST_TEAM_HOW,
     NAME_WIDTH,
@@ -237,6 +238,16 @@ def test_a_team_outside_the_bracket_still_sees_it(week: int, expected: str) -> N
     assert headline(outside) == [expected]
     assert [line.replace(" (you)", "") for line in bracket(outlook())] == bracket(outside)
     assert len(table_rows(outside)) == 6
+
+
+@pytest.mark.parametrize("week", [14, 15])
+def test_a_team_that_may_have_a_bye_sleeper_has_yet_to_name_is_told_so(week: int) -> None:
+    outside = PlayoffOutlook(7, NAMES, outlook().odds, week, first_week=15, may_have_bye=True)
+
+    assert headline(outside) == [BYES_UNNAMED]
+    # Once the title is won, who won it is told in its place.
+    odds = outlook(m1={"w": 3}, m2={"w": 4}, m3={"w": 1}, m4={"w": 2}, m6={"t1": 1, "w": 1}).odds
+    assert headline(replace(outside, odds=odds)) == ["First Seed won the title."]
 
 
 def test_a_round_of_two_weeks_gives_its_points_so_far_and_the_week_they_are_from() -> None:

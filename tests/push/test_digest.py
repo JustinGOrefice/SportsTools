@@ -49,7 +49,7 @@ from sportstools.push.digest import (
     digest,
     kickoffs,
     league_text,
-    short_name,
+    short_names,
     tag,
     title_line,
     worked_out,
@@ -357,6 +357,12 @@ FINISHED = outlook(
 )
 
 
+# A team in no match of a re-seeding bracket whose teams on a bye Sleeper has yet to name.
+MAY_HAVE_BYE = PlayoffOutlook(
+    7, FINALIST.names, outlook().odds, 15, 15, follows_reseeding=False, may_have_bye=True
+)
+
+
 def before_the_playoffs(title: float) -> PlayoffOutlook:
     """The made-up league a week before its playoffs, over the seedings to come."""
     return replace(outlook(week=14), seeded=SeededTitle({3: 0.2}, {3: title}))
@@ -445,6 +451,23 @@ PERCENT = re.compile(r"[<>]?\d+%")
             id="a best-ball league",
         ),
         pytest.param(
+            # Its chance is for this week alone, and the round goes to the total of both.
+            partial(
+                both,
+                SET,
+                MatchupOutlook(
+                    MINE,
+                    RIVAL,
+                    0.712,
+                    best_ball=BestBall(0.712, 34.3, 5.8, 30, 5.1, round_weeks=(15, 16)),
+                ),
+                NO_TITLE_IN_BEST_BALL,
+                BEST_BALL,
+            ),
+            "best ball, win this week 71%",
+            id="a best-ball league in a playoff round over two weeks",
+        ),
+        pytest.param(
             partial(both, CHANGED, SURVIVES, LAST, 1),
             "1 change (+6.0), survive 64% → 80%, last left 31%, 1 alert",
             id="a league that cuts a team each week",
@@ -505,6 +528,16 @@ PERCENT = re.compile(r"[<>]?\d+%")
             partial(both, NO_GAME, title=RESEEDS, alerts=NO_GAME),
             "no game this week",
             id="on a bye with its title chance left out",
+        ),
+        pytest.param(
+            partial(both, NO_GAME, title=MAY_HAVE_BYE, alerts=NO_GAME),
+            "no game this week",
+            id="on a bye Sleeper has yet to name",
+        ),
+        pytest.param(
+            partial(both, SET, AS_SET, replace(MAY_HAVE_BYE, week=14)),
+            "no changes, win 64%",
+            id="with a bye to come Sleeper has yet to name",
         ),
         pytest.param(
             partial(both, season_over(14), title=FINISHED), None, id="a season that is over"
@@ -582,9 +615,31 @@ def test_the_notification_cuts_a_long_league_name_and_the_whole_digest_does_not(
     assert found.body == f"{long}: No changes to make."
     sent = found.notification()
     assert sent.body == "The Synthetic League of…: no changes"
-    longest, cut = short_name("x" * NAME_LENGTH), short_name("x" * (NAME_LENGTH + 1))
+    longest, cut = short_names(["x" * NAME_LENGTH, "x" * (NAME_LENGTH + 1)])
     assert longest == "x" * NAME_LENGTH
     assert cut == "x" * (NAME_LENGTH - 1) + "…"
+
+
+def test_two_leagues_whose_long_names_begin_alike_are_told_apart() -> None:
+    redraft = league("The Made-Up Smith Family League Redraft")
+    dynasty = league("The Made-Up Smith Family League Dynasty")
+
+    found = reports(
+        [(redraft, CHANGED), (dynasty, SET)],
+        alerts=[TeamAlerts(redraft, flagged(1)), TeamAlerts(dynasty)],
+    )
+
+    assert found is not None
+    sent = found.notification()
+    assert sent.body == (
+        "The Made-Up…ague Redraft: 1 change (+6.0), 1 alert\nThe Made-Up…ague Dynasty: no changes"
+    )
+    # Names that differ only where both cuts leave them out are given whole, and two leagues of
+    # one name read alike wherever they are cut.
+    between = [f"The Made-Up Family League of {name} Synthetic Teams" for name in ("Oak", "Elm")]
+    whole, same = short_names(between), short_names([between[0]] * 2)
+    assert whole == between
+    assert same == ["The Made-Up Family Leag…"] * 2
 
 
 def test_the_page_says_when_its_digest_was_worked_out() -> None:

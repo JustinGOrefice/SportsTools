@@ -21,13 +21,15 @@ disagree. What each short line says, and which leagues are left out, are Claude'
 - A line has the changes and what they gain, the chance to win, or over a round of two weeks to
   win the round, or to survive the week's cut, with the changes after an arrow, the chance at
   the title or to be the last team left, and the alerts. What a report leaves out is left out.
+  A best-ball league's chance in a round of two weeks is for this week alone, and says so.
 - Left out are a league whose season is over, one that has cut your team, and one your team has
   no game in this week, unless it may still win the title, as on a playoff bye. A best-ball
   league stays while your team has a game, for its chances.
 - Beside the league's name a line is meant to take 60 characters or fewer. A usual one takes
   about 50, and one with every part at its longest a few over 60. A name over `NAME_LENGTH`
-  is cut. What is measured is characters: how many lines they take, and how many of those are
-  shown, is up to the phone, its font and its settings.
+  is cut at its end, or in its middle where two leagues would then read alike. What is measured
+  is characters: how many lines they take, and how many of those are shown, is up to the phone,
+  its font and its settings.
 - The warning that the injury statuses may be out of date, and what is said while nflverse has
   no statistics of the season, come first, in a few words each.
 """
@@ -123,9 +125,24 @@ def league_text(
     return " ".join(parts)
 
 
-def short_name(name: str) -> str:
-    """A league's name as the notification gives it, cut to `NAME_LENGTH` characters."""
-    return name if len(name) <= NAME_LENGTH else f"{name[: NAME_LENGTH - 1].rstrip()}…"
+def _cut(name: str, end: int) -> str:
+    """A name of at most `NAME_LENGTH` characters, with an ellipsis in place of what is left out
+    before its last `end`."""
+    if len(name) <= NAME_LENGTH:
+        return name
+    start = name[: NAME_LENGTH - 1 - end].rstrip()
+    return f"{start}…{name[len(name) - end :].lstrip()}"
+
+
+def short_names(names: Sequence[str]) -> list[str]:
+    """The leagues' names as the notification gives them, each cut to `NAME_LENGTH` characters
+    at its end. Where that would leave two alike they are cut in their middle, and where that
+    would too, not at all, so that a line never leaves open which league it is of."""
+    for end in (0, NAME_LENGTH // 2):
+        cut = [_cut(name, end) for name in names]
+        if len(set(cut)) == len(set(names)):
+            return cut
+    return list(names)
 
 
 def _changes_brief(advice: Advice) -> str:
@@ -155,14 +172,15 @@ def league_brief(
     first: str, name: str, matchup: TeamMatchup | None, title: TeamPlayoffs | None, alerts: int
 ) -> str:
     """One league's line in the notification: `league_text` in a few words, from the same
-    figures. `first` is what it begins with, from `_first_brief`."""
+    figures. `first` is what it begins with, from `_first_brief`, and `name` the league's, from
+    `short_names`."""
     parts = [
         first,
         matchup_report.brief(matchup) if matchup is not None else None,
         playoffs_report.brief(title) if title is not None else None,
         _plural(alerts, "alert") if alerts else None,
     ]
-    return f"{short_name(name)}: {', '.join(part for part in parts if part is not None)}"
+    return f"{name}: {', '.join(part for part in parts if part is not None)}"
 
 
 def title_line(week: int, changes: int, alerts: int) -> str:
@@ -238,7 +256,8 @@ def digest(
     leagues = []
     changes = flagged = 0
     deciding = False
-    for team in report.teams:
+    names = short_names([team.entry.league.name for team in report.teams])
+    for team, name in zip(report.teams, names, strict=True):
         league = team.entry.league
         # Start/sit gives no calls, only the reason, for a team without a game or once the
         # league's season is over. The alerts' reason covers a best-ball league.
@@ -259,9 +278,7 @@ def digest(
             LeagueWeek(
                 league,
                 league_text(first, matchup, title, count),
-                None
-                if begins is None
-                else league_brief(begins, league.name, matchup, title, count),
+                None if begins is None else league_brief(begins, name, matchup, title, count),
             )
         )
         flagged += count

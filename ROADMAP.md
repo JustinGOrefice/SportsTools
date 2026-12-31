@@ -2503,10 +2503,16 @@ What the digest works out, and when it is sent, stay as they were. The rest is C
   no game in, unless it may still win the title. A playoff bye keeps its line, and so does a
   best-ball league while your team has a game. When no lineup decides anything nothing is sent,
   as before.
+- Where a re-seeding league's seeds cannot be followed, and Sleeper has yet to name the teams on
+  a bye, a team in none of the bracket's matches was told that it is not in the bracket, a first
+  seed too. The digest, `playoffs` and the Playoffs tab now say that Sleeper does not say yet
+  which teams have a bye, and the league keeps its line in the notification. A team with a game
+  in the first round's weeks has no bye, so it is still told that it is not in the bracket.
 - What is measured is characters. Beside the league's name a line is meant to take 60 or fewer: a
   usual one takes about 50, where the whole digest's takes about 175, and the longest of the
-  made-up ones takes 68. A name over 24 characters is cut. How many lines a phone shows is up to the
-  phone, and the short form has not been seen on a real phone yet.
+  made-up ones takes 68. A name over 24 characters is cut at its end, or in its middle where two
+  leagues would then read alike. How many lines a phone shows is up to the phone, and the short
+  form has not been seen on a real phone yet.
 - The Weekly digest page works the digest out when it is opened, with the same function, and says
   when that was. On three made-up leagues of 12 teams it took 3 seconds in week 12 and 8 in
   week 5, about as long as the pages of its reports together, nearly all of it the chances at the
@@ -2515,7 +2521,7 @@ What the digest works out, and when it is sent, stay as they were. The rest is C
   once before a tap finds the page.
 - "Refresh from Sleeper", `--refresh` and the watches now ask Sleeper once for what the reports of
   one run share, such as the rosters. In that measurement the digest's refresh went from 75 calls
-  to 21.
+  to 21. Where the cache cannot be written, as on a full disk, each report asks again, as before.
 - The lineup alerts' notification is as it was. It has a line for each alert, of about 40
   characters with a short league name, or 90 for a starter in a later round, whose line has his
   kickoff. So a round with several alerts may be too long for a phone in the same way, which is
@@ -3309,8 +3315,9 @@ Once a parlay with a leg in another sport than its first is logged from the Prom
 the server can't go back to a version from before #239. A page left open from before the
 deploy can't log a same-game parlay: its request is refused and nothing is written, so the
 app is to be reloaded on each device. A same-game parlay logged before #239 is still not
-known as logged, as Phase 5 says. Still to be seen on the server after it: week 17's digest
-with the new work, and Log this bet used against the owner's own promotions.
+known as logged, as Phase 5 says. Still to be seen on the server after it: Log this bet used
+against the owner's own promotions. Week 17's digest, the first with the new work, reached the
+owner's phone on 2026-12-31, and what it showed is under "The weekly digest followed" above.
 
 What merged from #316 to #337 followed the same day at about 5:10 PM Eastern, and #338 at about
 6:27 PM: the draft assistant's command, team defences and individual defenders, a player on
@@ -8055,7 +8062,9 @@ rough order of value for the effort:
    match them, teams, byes and pairs. The title chance is left out, each time with its own
    reason, when it does not, when the league has divisions, when Sleeper does not say how
    many teams make the playoffs, and when the bracket's rounds do not pair the teams left
-   in them, as in a ladder. A round whose teams are not set yet has no match to name, so
+   in them, as in a ladder. Until Sleeper names the teams on a bye there, a team in none of the
+   bracket's matches is told so since 2026-12-31, not that it is outside the bracket. A round
+   whose teams are not set yet has no match to name, so
    the next match and the bracket's lines wait for Sleeper to set them; the table of each
    team's chance is given. Before the playoffs, each seeding the regular season may end
    with is re-seeded the same way.

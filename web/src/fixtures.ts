@@ -1498,7 +1498,7 @@ export const exposurePage: ExposurePage = {
   ],
 };
 
-/** The made-up week's alerts: a slot nobody starts in, a starter who may sit, a league skipped. */
+/** The made-up week's digest: a warning before its leagues, and two leagues. */
 export const digestPage: DigestPage = {
   season: 2026,
   week: 15,
@@ -1530,6 +1530,7 @@ export const digestPage: DigestPage = {
   ],
 };
 
+/** The made-up week's alerts: a slot nobody starts in, a starter who may sit, a league skipped. */
 export const alertsPage: AlertsPage = {
   season: 2026,
   week: 15,

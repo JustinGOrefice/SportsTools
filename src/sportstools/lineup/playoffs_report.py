@@ -46,11 +46,21 @@ def guillotine_no_playoffs(last: int, *, over: bool) -> str:
 NO_BRACKET = "Sleeper has no playoff bracket for this league yet."
 NOT_IN = "Your team is not in the playoff bracket."
 NOT_IN_YET = "Your team is not in the playoff bracket as the standings stand now."
+# Where Sleeper's bracket has yet to name its teams on a bye, so that yours may be one of them.
+BYES_UNNAMED = (
+    "Your team is in no match of the playoff bracket yet, and Sleeper does not say which teams "
+    "have a bye."
+)
 OUT = "Your team is out of the running for the title."
 YOU_WON = "Your team won the title."
 # Where a team without a chance at the title to give stands, in a few words, for the digest's
-# notification. Any other such team is out of the running (`brief`).
-STANDS = {YOU_WON: "title won", NOT_IN_YET: "outside the playoffs now"}
+# notification. None where that is not known. Any other such team is out of the running
+# (`brief`).
+STANDS: Mapping[str, str | None] = {
+    YOU_WON: "title won",
+    NOT_IN_YET: "outside the playoffs now",
+    BYES_UNNAMED: None,
+}
 NO_TITLE_CHANCE = "no title chance"
 TWO_WEEKS = "A round over two weeks goes to the team that scores more over both of them."
 # Why a league that re-seeds its bracket after each round has no chance at the title.
@@ -72,7 +82,7 @@ RESEEDS_ROUNDS = (
 )
 # Why there is no chance at the title to give for a team that may still win it.
 MAY_STILL_WIN = frozenset(
-    {NO_BRACKET, RESEEDS, RESEEDS_DIVISIONS, RESEEDS_NO_SPOTS, RESEEDS_ROUNDS}
+    {NO_BRACKET, BYES_UNNAMED, RESEEDS, RESEEDS_DIVISIONS, RESEEDS_NO_SPOTS, RESEEDS_ROUNDS}
 )
 IN_FINAL = "You are in the final."
 TABLE_LEAD = "Each team that can still win it, with its chance to reach the final and to win it:"
@@ -230,6 +240,9 @@ class PlayoffOutlook:
     # the seeds cannot be read from the standings; then only who is out and who won the
     # title is told, and no team's chance.
     follows_reseeding: bool = True
+    # Then too, whether your team, in no match of the bracket, may have a bye in it: Sleeper
+    # may not name those teams until it sets the second round.
+    may_have_bye: bool = False
 
     @property
     def in_bracket(self) -> bool:
@@ -363,7 +376,8 @@ def _opponents(outlook: PlayoffOutlook, odds: MatchOdds) -> str:
 
 def standing(outlook: PlayoffOutlook) -> float | str:
     """The user's chance at the title, or, when there is none to give, where the team stands in
-    a sentence: it won the title, another team did, or it is out or not in the bracket.
+    a sentence: it won the title, another team did, or it is out, not in the bracket or may
+    have a bye in it.
 
     Before the playoffs the chance is over every seeding to come.
     """
@@ -374,6 +388,8 @@ def standing(outlook: PlayoffOutlook) -> float | str:
     if winner is not None:
         return YOU_WON if winner == mine else f"{outlook.names[winner]} won the title."
     if not outlook.in_bracket:
+        if outlook.may_have_bye:
+            return BYES_UNNAMED
         return NOT_IN_YET if outlook.week < outlook.first_week else NOT_IN
     return odds.title(mine) if odds.alive(mine) else OUT
 
@@ -417,10 +433,11 @@ def headline(outlook: PlayoffOutlook) -> list[str]:
 def may_win(team: TeamPlayoffs) -> bool:
     """Whether your team may still win the title, as one on a playoff bye may: it has a chance,
     or the chance is left out for the way the league seeds its bracket, or as Sleeper has none
-    yet."""
+    yet or has yet to name its teams on a bye."""
     if team.outlook is None:
         return team.skipped in MAY_STILL_WIN
-    return not isinstance(standing(team.outlook), str)
+    title = standing(team.outlook)
+    return not isinstance(title, str) or title in MAY_STILL_WIN
 
 
 def brief(team: TeamPlayoffs) -> str | None:
