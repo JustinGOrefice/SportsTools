@@ -673,7 +673,10 @@ Sent to 1 device.
   5:17 goes, where it was held back until 5:20. As with the watches, a wait kept takes the
   place of the device's last, but for a 429 that asks for no time, which leaves a later one
   as it is. Before, they sent at once and kept no wait they were asked for.
-- HTTP 404 and 410 mean the device turned notifications off. Any other answer, as a 5xx or a
+- HTTP 404 and 410 mean that the device's notifications have ended, as when it turned them
+  off, so it is sent nothing more. When that leaves no device with them on, the Settings page
+  marks the lineup alerts and the weekly digest, as
+  [Hosting](Hosting#when-a-backup-or-a-watch-needs-a-look) says. Any other answer, as a 5xx or a
   406 with no `Retry-After`, and no answer, as when the push service cannot be reached or
   does not answer in time, is tried again: what another 4xx means is each push service's
   own, and some pass, so one taken as final could lose an alert a later try would get

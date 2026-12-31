@@ -479,14 +479,24 @@ export interface Notifications {
    * Null when the service has no key, so no device can turn them on and `text` says why.
    */
   key: string | null;
-  /** What is sent and when, and how many devices have them on, or why none can. */
+  /**
+   * What is sent and when, and how many devices have them on, or why none can. With none on, when
+   * the last was dropped, if its push service ended it.
+   */
   text: string;
   devices: number;
+}
+
+/** Whether the service has this device as one with notifications on. */
+export interface KeptDevice {
+  on: boolean;
 }
 
 /** What the service did for this device, and the notifications as they now stand. */
 export interface NotificationsChanged {
   text: string;
+  /** Whether this device has them on now. Not after a test that found that they had ended. */
+  on: boolean;
   notifications: Notifications;
 }
 

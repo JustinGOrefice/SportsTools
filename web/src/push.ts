@@ -3,10 +3,12 @@
 // alerts and digest watches can send the lineup alerts and the weekly digest to it. The
 // service worker (public/sw.js) shows what comes. Only the browser knows whether this
 // device is subscribed, so this file asks it, and the wording for what the browser says is
-// the page's own.
+// the page's own. The browser may go on holding a subscription that its push service has
+// ended, whose device the service has dropped, so the service is asked whether it still has
+// this one.
 
 import { paths, post } from "./api";
-import type { NotificationsChanged } from "./types";
+import type { KeptDevice, NotificationsChanged } from "./types";
 
 /**
  * Where this device stands. `unsupported`: the browser cannot get notifications from a web
@@ -60,22 +62,42 @@ async function subscribed(): Promise<PushSubscription | null> {
   return found === undefined ? null : found.pushManager.getSubscription();
 }
 
-/** Where this device stands with the service's `key`. */
+/** Whether the service has this subscription as a device with notifications on. */
+async function kept(subscription: PushSubscription): Promise<boolean> {
+  const { on } = await post<KeptDevice>(paths.pushCheck, { endpoint: subscription.endpoint });
+  return on;
+}
+
+/**
+ * Where this device stands with the service's `key`. One that the service does not have is
+ * off, whatever the browser holds, as nothing is sent to it. When the service cannot say, the
+ * browser's word stands.
+ */
 export async function pushState(key: string): Promise<PushState> {
   if (!supported()) return "unsupported";
   if (Notification.permission === "denied") return "blocked";
   if (Notification.permission !== "granted") return "off";
   const subscription = await subscribed();
   // A subscription made with a key the service no longer has reaches nothing.
-  return subscription !== null && madeWith(subscription, key) ? "on" : "off";
+  if (subscription === null || !madeWith(subscription, key)) return "off";
+  try {
+    return (await kept(subscription)) ? "on" : "off";
+  } catch {
+    return "on";
+  }
 }
 
 /**
  * Ask to show notifications, subscribe with the service's `key` and give the service the
  * subscription. A subscription the service refuses is dropped again, so the page does not
- * show this device as on when nothing can reach it. One made with a key the service had before
- * is taken out of the service first: once the browser has dropped it, no button on this device
- * could, and the service would go on counting it as a device that gets nothing.
+ * show this device as on when nothing can reach it.
+ *
+ * The subscription is always a new one. One the browser still holds may have ended, or was
+ * made with a key the service had before, and the browser would give it again. So it is
+ * dropped, and taken out of the service first if that has it: once the browser has dropped it,
+ * no button on this device could, and the service would go on counting it as a device that gets
+ * nothing. The service is only told of one it has, as turning one off ends its warning that the
+ * last device was dropped, which is to stay until this device is on.
  */
 export async function turnOn(key: string): Promise<TurnedOn> {
   // First of all: Safari only asks while the button press is still being handled.
@@ -83,13 +105,14 @@ export async function turnOn(key: string): Promise<TurnedOn> {
   if (allowed === "denied") return { state: "blocked", changed: null };
   if (allowed !== "granted") return { state: "off", changed: null };
   const { pushManager } = await registration();
-  let subscription = await pushManager.getSubscription();
-  if (subscription !== null && !madeWith(subscription, key)) {
-    await post<NotificationsChanged>(paths.pushRemove, { endpoint: subscription.endpoint });
-    await subscription.unsubscribe();
-    subscription = null;
+  const held = await pushManager.getSubscription();
+  if (held !== null) {
+    if (await kept(held)) {
+      await post<NotificationsChanged>(paths.pushRemove, { endpoint: held.endpoint });
+    }
+    await held.unsubscribe();
   }
-  subscription ??= await pushManager.subscribe({
+  const subscription = await pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey: decode(key),
   });
@@ -118,7 +141,10 @@ export async function turnOff(): Promise<NotificationsChanged> {
   return changed;
 }
 
-/** Ask the service to send this device a test. */
+/**
+ * Ask the service to send this device a test. Its answer says whether the device still has
+ * notifications on, as it does not once its push service says that they have ended.
+ */
 export async function sendTest(): Promise<NotificationsChanged> {
   const subscription = await subscribed();
   if (subscription === null) throw new Error(NOT_SUBSCRIBED);

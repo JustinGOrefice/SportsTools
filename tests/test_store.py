@@ -492,6 +492,19 @@ def test_a_device_dropped_takes_its_refusal_with_it(two_devices: Store) -> None:
     assert refusals == []
 
 
+def test_a_device_stays_when_that_it_was_dropped_cannot_be_kept(two_devices: Store) -> None:
+    full = "BEFORE INSERT ON push_sent BEGIN SELECT RAISE(ABORT, 'full'); END"
+    damage(two_devices, f"CREATE TRIGGER full {full}", ())
+    two_devices.drop_device(FIRST.endpoint, NOW)
+
+    with pytest.raises(StoreError, match="IntegrityError"):
+        two_devices.drop_device(SECOND.endpoint, NOW)
+
+    # It is one write, so the next send finds it gone again, and keeps when.
+    left = two_devices.devices()
+    assert left == [SECOND]
+
+
 def test_an_empty_store_drops_no_device_and_makes_no_file(store: Store) -> None:
     dropped = store.drop_device(FIRST.endpoint, NOW)
     made = store.path.exists()

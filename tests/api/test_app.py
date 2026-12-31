@@ -1430,6 +1430,7 @@ def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:
         "/api/backtest/run",
         "/api/push/devices",
         "/api/push/devices/remove",
+        "/api/push/devices/check",
         "/api/push/test",
     }
     assert client.get("/docs").status_code == 404
