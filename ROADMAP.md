@@ -27,7 +27,7 @@ changes this list too.
 |------|----------------|
 | Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
-| What a push leaves of a promotion ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | Whether each reading the promotions' values rest on is right, most of all that a bet-and-get then earns no reward. They are Claude's choices, listed under "What a push is worth" in Phase 5, and in use until the owner says otherwise. The last of them is how often an alternate line pushes, which the smart bets work out in the same way: whether to go by the game's own spread, where the chance now counted is too high |
+| How often an alternate spread pushes ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | Whether to go by the game's own spread, in the promotions and the smart bets alike, and not only by the line's number. The chance now counted is too high for a spread far from the game's own, so such a bet can lose its place to a lesser one. The last point under "What a push is worth" in Phase 5 has the figures |
 | nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
@@ -3356,8 +3356,8 @@ the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/is
 | Parlay boosts and insurance | Estimated margin on the parlay against the size of the boost; often not worth using | The leg comes out, and the rest are paid with the boost for the legs left, or with no refund |
 | Early Win (paid as a win once the team leads by a margin) | Normal expected value at the team's chance of winning plus the fitted chance it leads by the margin and loses; NBA moneylines only | A moneyline has no number to land on |
 
-The last column is counted for the NFL's spreads and totals since 2026-12-31. It is Claude's
-reading and not yet the owner's: see "What a push is worth" below.
+The last column is counted for the NFL's spreads and totals since 2026-12-31, when the owner
+confirmed it: see "What a push is worth" below.
 
 Having accounts at both books is what makes hedging possible. Sportsbooks can limit accounts
 that only ever play promotions, so the tool shows the unhedged option as well. The owner read
@@ -4921,8 +4921,8 @@ it is worth $4.19, and the total is picked. Built that day:
   and the report then says that once.
 
 **What a push is worth.** No book's terms were read for what becomes of a promotion after a
-push, so each of these is a careful reading and not the books' own words. They are Claude's
-choices, for the owner to confirm or change:
+push, so each of these is a careful reading and not the books' own words. The owner confirmed
+the first six on 2026-12-31. The seventh is Claude's, and the last waits for the owner:
 
 1. A profit boost, a no-sweat bet and a boosted price are used up by a push. If a book gives
    the promotion back, such a bet is worth more than the report says.
@@ -7417,8 +7417,8 @@ Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277)
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
-#361 (#372), #362 (#374), #363 (#373), #364 (#375) and #368, the push in the promotions, filed
-on 2026-12-28. Two closed on 2026-12-26 with no pull request: #7, since what was left of it went
+#361 (#372), #362 (#374), #363 (#373), #364 (#375) and #368 (#380), the push in the promotions,
+filed on 2026-12-28. Two closed on 2026-12-26 with no pull request: #7, since what was left of it went
 to #83, #188, #190 and #223, and #77, as not planned. The rows below name them where they moved
 an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
