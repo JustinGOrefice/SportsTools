@@ -233,7 +233,7 @@ class LeagueSettings(SleeperModel):
     start_week: int | None = None
     reserve_slots: int | None = None
     # 1 where the reserve spots take a player listed Out, Doubtful, suspended (Sus), as a
-    # holdout (DNR) or NA. Sleeper sends them and does not document them. Its help pages have a
+    # holdout (DNR) or NA. Sleeper sends them and does not document them. Its help pages show a
     # switch in the league's settings for each. Missing is read as off.
     reserve_allow_out: int | None = None
     reserve_allow_doubtful: int | None = None

@@ -59,8 +59,8 @@ def gone(
         (at(12, 26, 16, 30), at(12, 23, 9)),
         # The clocks go back on 1 November, between the Wednesday and the Sunday.
         (at(11, 1, 13), at(10, 28, 9)),
-        # A Monday night's kickoff, which is Tuesday in UTC.
-        (datetime(2026, 10, 13, 0, 15, tzinfo=UTC), at(10, 7, 9)),
+        # A Tuesday night's kickoff, which is Wednesday in UTC.
+        (datetime(2026, 10, 14, 0, 15, tzinfo=UTC), at(10, 7, 9)),
     ],
 )
 def test_a_week_s_tags_are_its_own_from_wednesday_morning(
