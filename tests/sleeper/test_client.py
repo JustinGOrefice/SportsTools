@@ -463,6 +463,26 @@ def test_refresh_fetches_again_but_keeps_the_player_list(sleeper: FakeSleeper) -
     assert sleeper.requests == ["/state/nfl", "/players/nfl", "/state/nfl"]
 
 
+def test_a_refresh_fetches_each_thing_once(sleeper: FakeSleeper) -> None:
+    """The reports of one digest are built over one client and share the rosters. An older copy
+    that another run kept is still skipped."""
+    now = [0.0]
+    cache = MemoryCache(clock=lambda: now[0])
+    sleeper.client(cache=cache).rosters(LEAGUE_ID)
+    refreshing = sleeper.client(cache=cache, refresh=True)
+
+    first = refreshing.rosters(LEAGUE_ID)
+    second = refreshing.rosters(LEAGUE_ID)
+
+    assert first == second
+    assert len(sleeper.requests) == 2
+
+    # Its own copy goes out of date as any other does.
+    now[0] = 6 * 60
+    refreshing.rosters(LEAGUE_ID)
+    assert len(sleeper.requests) == 3
+
+
 def test_the_player_list_is_fetched_again_after_a_day(sleeper: FakeSleeper) -> None:
     now = [0.0]
     cache = MemoryCache(clock=lambda: now[0])

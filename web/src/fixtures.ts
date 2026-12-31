@@ -8,6 +8,7 @@ import type {
   BetChanged,
   BetDetails,
   BetsPage,
+  DigestPage,
   Draft,
   DraftPage,
   ExposurePage,
@@ -1498,6 +1499,37 @@ export const exposurePage: ExposurePage = {
 };
 
 /** The made-up week's alerts: a slot nobody starts in, a starter who may sit, a league skipped. */
+export const digestPage: DigestPage = {
+  season: 2026,
+  week: 15,
+  generated: "2026-12-17T07:00:00-05:00",
+  title: "Week 15: 1 change to make, 1 lineup alert",
+  about:
+    "Worked out at Thu Dec 17, 7:00 AM EST for this page, so its figures may be newer than a " +
+    "notification's.",
+  warnings: [
+    "WARNING: The injury statuses may be out of date, so each confidence assumes that every " +
+      "player shown as able to play does play.",
+  ],
+  leagues: [
+    {
+      league_id: league.league_id,
+      name: league.name,
+      text:
+        "1 change to make (+9.9 points). Chance to win: 7% with your lineup as set, >99% with " +
+        "the start/sit changes. Chance to win the title: 7%. You are in the final. 1 lineup alert.",
+    },
+    {
+      league_id: "800000000000000003",
+      name: "Second Synthetic League",
+      text: "No changes to make.",
+    },
+  ],
+  notes: [
+    "Player and team statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+  ],
+};
+
 export const alertsPage: AlertsPage = {
   season: 2026,
   week: 15,

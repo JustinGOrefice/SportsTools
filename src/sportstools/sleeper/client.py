@@ -147,7 +147,10 @@ class SleeperClient:
         """Build a client.
 
         `refresh` skips the cache for everything except the player list, which is still
-        fetched at most once a day.
+        fetched at most once a day. What this client has fetched itself it then reads from the
+        cache like any other, for as long as it may be kept, so reports built one after
+        another over one client, as the weekly digest's are, ask Sleeper once for what they
+        share.
         """
         if max_retries < 0:
             raise ValueError("max_retries cannot be negative")
@@ -161,6 +164,8 @@ class SleeperClient:
         self._max_retries = max_retries
         self._backoff = backoff
         self._refresh = refresh
+        # The cache's keys this client has fetched, which a refresh need not fetch again.
+        self._fetched: set[str] = set()
         self._sleep = sleep
         self._clock = clock
         self._players: dict[str, Player] | None = None
@@ -414,7 +419,7 @@ class SleeperClient:
     ) -> tuple[float, object]:
         """The response and when it was fetched, from the cache if it holds a recent one."""
         key = f"{path}?{urlencode(sorted(params.items()))}" if params else path
-        if ignore_refresh or not self._refresh:
+        if ignore_refresh or not self._refresh or key in self._fetched:
             cached = self._cache.entry(key, max_age)
             if cached is not None:
                 return cached
@@ -422,6 +427,7 @@ class SleeperClient:
         data = self._fetch(path, params)
         if data is not None:
             self._cache.set(key, data)
+            self._fetched.add(key)
         return fetched_at, data
 
     def _fetch(self, path: str, params: Mapping[str, int] | None) -> object:
