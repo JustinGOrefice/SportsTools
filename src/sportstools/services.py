@@ -264,10 +264,10 @@ class Recorder:
 
     def trying(self) -> None:
         """Keep that a try begins, as a lineup check, until the look it is part of is kept."""
-        if self._last is None:
-            now = self._clock().astimezone(UTC)
-            self._last = Record(looked=now, due=now, well=now)
-        self._keep(replace(self._last, trying=True))
+        now = self._clock().astimezone(UTC)
+        last = self._last or Record(looked=now, due=now, well=now)
+        # Counted here, as the look that follows cannot tell this try from one it died in.
+        self._keep(replace(last, well=_unwell_since(last, now), trying=True))
 
     def looked(
         self,
@@ -284,9 +284,7 @@ class Recorder:
         # In UTC, where a wait over a clock change is as long as it is.
         now = self._clock().astimezone(UTC)
         last = self._last
-        # A look this late means that it did not run for a while, unless it died in a try.
-        away = last is not None and not last.trying and now - last.due >= LATE
-        since = now if well or last is None or away else last.well
+        since = now if well or last is None else _unwell_since(last, now)
         self._keep(Record(now, now + wait, since, archive, nothing, hour))
 
     def _keep(self, record: Record) -> None:
@@ -319,6 +317,14 @@ class Recorder:
                 type(error).__name__,
             )
         self._warned = True
+
+
+def _unwell_since(last: Record, now: datetime) -> datetime:
+    """From when a look or a try that has a problem now counts its time without a good one:
+    the last good one, or now if the service did not run for a while. It is that late for no
+    other reason, unless it died in a try."""
+    away = not last.trying and now - last.due >= LATE
+    return now if away else last.well
 
 
 def after_look(record: Recorder, clock: Clock, check: Callable[[], None] | None = None) -> After:

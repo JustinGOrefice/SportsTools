@@ -192,6 +192,27 @@ def test_a_service_that_died_in_a_try_knows_it_when_started_again(
     assert "runs, but has had a problem since Thu Dec 31, 1:00 PM EST." in after.text
 
 
+def test_a_try_that_fails_once_a_service_is_started_again_counts_from_then(
+    settings: Settings, clock: Clock
+) -> None:
+    Recorder(settings.data_dir, CLOSES, clock).looked(HALF_HOUR, well=True)
+    # Stopped for three days, and a price is due as soon as it is started.
+    clock.now += timedelta(days=3)
+    record = Recorder(settings.data_dir, CLOSES, clock)
+    record.trying()
+    record.looked(HALF_HOUR, well=False)
+    first = line(settings, clock.now)
+    for _ in range(4):
+        clock.now += HALF_HOUR
+        record.trying()
+        record.looked(HALF_HOUR, well=False)
+    later = line(settings, clock.now)
+
+    assert not first.flagged
+    assert later.flagged
+    assert "has had a problem since Sun Jan 3, 1:00 PM EST." in later.text
+
+
 def test_a_service_that_dies_in_its_first_try_leaves_a_record(
     settings: Settings, clock: Clock
 ) -> None:
