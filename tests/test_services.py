@@ -712,8 +712,9 @@ def test_the_watches_that_send_are_flagged_while_every_push_service_refuses(
         "runs, but its notifications reach no device: the push service of every device that has "
         "them on has refused them since Thu Dec 31, 11:00 AM EST. On each device, under "
         "Notifications on this page, turn them off and on again, or only on where they are off, "
-        "then press Send a test, which says whether it went through. On the server, `docker "
-        "compose logs alerts-watch digest-watch` shows more."
+        "then press Send a test, which says whether it went through. This line changes only "
+        "once the page is opened again. On the server, `docker compose logs alerts-watch "
+        "digest-watch` shows more."
     )
     assert (alerts.name, digest.name) == ("Lineup alerts", "Weekly digest")
     assert alerts.text == f"The lineup alerts' watch {said}"
@@ -782,13 +783,16 @@ def test_only_a_watch_with_a_record_has_a_line_while_they_refuse(
 
 
 def test_a_store_that_is_locked_or_damaged_flags_nothing(
-    refused: Settings, monkeypatch: pytest.MonkeyPatch
+    refused: Settings, monkeypatch: pytest.MonkeyPatch, store_waits: list[float]
 ) -> None:
     monkeypatch.setattr(services, "PATIENCE", 0)
     path = store(refused).path
     with closing(sqlite3.connect(path)) as other:
         other.execute("BEGIN EXCLUSIVE")
+        store_waits.clear()
         locked = flagged(refused)
+        # As long as the page waits, and not the 5 seconds that other callers do.
+        waited = list(store_waits)
     path.write_text("not a database", encoding="utf-8")
     damaged = flagged(refused)
     path.unlink()
@@ -796,6 +800,7 @@ def test_a_store_that_is_locked_or_damaged_flags_nothing(
     made = path.exists()
 
     assert (locked, damaged, none) == ([], [], [])
+    assert waited == [0]
     assert not made
 
 

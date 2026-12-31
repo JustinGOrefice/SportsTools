@@ -3396,7 +3396,9 @@ The rest is Claude's choice:
   refusal of each device in the store's `push_sent`, as `push-refused-` and a digest of its
   endpoint, until one goes through, or the device is taken out or turned on anew. So the store's
   layout is unchanged, and an older image still reads it after a rollback. A store that cannot be
-  written fails no send, and one that cannot be read marks nothing.
+  written fails no send, and one that cannot be read marks nothing. A device turned on anew after
+  the key was replaced has the service take out the address it had with the old key first, since no
+  button could once its browser had dropped it, and it would go on counting as a device refused.
 - **No notification says so,** since it would be refused as well, at every look for as long as it
   lasts. The check that sends them takes such a line as one that is well, and still reports a watch
   that stops while they refuse.

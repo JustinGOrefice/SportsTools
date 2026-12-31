@@ -283,16 +283,19 @@ the logs say that another was refused. To get them again:
 
 1. On each device, open the Settings page. Under **Notifications**, press **Turn off** and
    then **Turn on notifications on this device**. Once the key was replaced, the page shows
-   them as off, with only the second to press.
+   them as off, with only the second to press, which also has the service forget the address
+   the device had with the old key.
 2. Press **Send a test**. It says whether the notification went through, and why not.
 3. Open the page again: the mark is gone once one device is on anew, or gets a notification.
+   Until then the line stays as it was, and starting a watch again does not take the mark out.
 
 If the test is refused on a device that was just turned on, look at `SPORTSTOOLS_PUSH_KEY`
 and `SPORTSTOOLS_PUSH_CONTACT` in `.env`: Apple's push service, for one, may refuse
 notifications without a contact. `docker compose logs alerts-watch digest-watch` has what the
 push services answered the watches.
 
-**What to do,** in `SportsTools/deploy`, with the service that the line names:
+**What to do about any other mark,** in `SportsTools/deploy`, with the service that the line
+names:
 
 ```bash
 docker compose ps -a                          # is it there, and is it up?
@@ -308,7 +311,7 @@ no check finished, is of a watch that dies in it, as when it takes more memory t
 in `deploy/compose.yaml`. When the backup and every watch seem to have stopped at once but
 are up, the disk is probably full, so that none can keep what it last did: `df -h` shows it.
 
-The mark goes at the service's next look that goes well, or, for the backup and the copy,
+Such a mark goes at the service's next look that goes well, or, for the backup and the copy,
 with the next one made. After an update, or once the server has been off, every line can be
 marked for a moment, until each has looked again.
 

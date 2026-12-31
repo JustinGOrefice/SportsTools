@@ -24,6 +24,7 @@ from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+from sportstools.clock import EASTERN
 from sportstools.config import Settings
 from sportstools.push.webpush import Subscription, device_name
 
@@ -222,11 +223,15 @@ class Store:
             kept = _refusals(connection)
             on = set(_endpoints(connection))
             for endpoint in refused:
-                if endpoint in on and refused_tag(endpoint) not in kept:
+                tag = refused_tag(endpoint)
+                if endpoint in on and kept.get(tag) is None:
+                    if tag in kept:
+                        # Its time is damaged, so it counts from this refusal.
+                        _forget(connection, tag)
                     connection.execute(
                         # Of two sends at once that are refused, the first to be kept stays.
                         "INSERT OR IGNORE INTO push_sent (tag, sent) VALUES (?, ?)",
-                        (refused_tag(endpoint), _seconds(now)),
+                        (tag, _seconds(now)),
                     )
             for endpoint in reached:
                 if refused_tag(endpoint) in kept:
@@ -235,7 +240,8 @@ class Store:
     def refused_since(self) -> datetime | None:
         """Since when the push service of every device with notifications on has refused what
         it was sent, which is when the last of them began to. None while one of them has not,
-        and with no device."""
+        with no device, and while the time kept for one is damaged, which its next refusal puts
+        right."""
         if not self.path.exists():
             return None
         with self._open() as connection:
@@ -244,7 +250,7 @@ class Store:
         since = [began for began in found if began is not None]
         if not since or len(since) < len(found):
             return None
-        return datetime.fromtimestamp(max(since), UTC)
+        return max(since)
 
     def save_sent(self, tag: str, now: datetime, *, replacing: str | None = None) -> None:
         """Keep that the notification with this tag was sent, so it is not sent again.
@@ -320,7 +326,8 @@ class Store:
                         connection.execute(statement)
                     connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
                 yield connection
-        except (OSError, sqlite3.Error) as error:
+        except (OSError, sqlite3.Error, UnicodeDecodeError) as error:
+            # The last is sqlite3 failing to say which table of a damaged file it cannot read.
             raise StoreError(
                 f"the store at {self.path} could not be used ({type(error).__name__})."
             ) from error
@@ -330,15 +337,24 @@ def _forget(connection: sqlite3.Connection, tag: str) -> None:
     connection.execute("DELETE FROM push_sent WHERE tag = ?", (tag,))
 
 
-def _refusals(connection: sqlite3.Connection) -> dict[str, int]:
-    """Since when each device kept by a `refused_tag` has been refused, by that tag, in
-    seconds since 1970."""
+def _refusals(connection: sqlite3.Connection) -> dict[str, datetime | None]:
+    """Since when each device kept by a `refused_tag` has been refused, by that tag. None for
+    a time that is damaged."""
     rows = connection.execute(
         # A prefix, letter for letter, as in `Store.sent_tags`.
         "SELECT tag, sent FROM push_sent WHERE substr(tag, 1, ?) = ?",
         (len(REFUSED), REFUSED),
     ).fetchall()
-    return {str(tag): int(sent) for tag, sent in rows}
+    return {str(tag): _moment(sent) for tag, sent in rows}
+
+
+def _moment(sent: float | str | bytes) -> datetime | None:
+    """A time as `_seconds` keeps it, or None for what a damaged file holds in its place."""
+    try:
+        # By way of the zone it is shown in, so a time too far off to show is none.
+        return datetime.fromtimestamp(int(sent), EASTERN).astimezone(UTC)
+    except ValueError, OverflowError, OSError:
+        return None
 
 
 def _endpoints(connection: sqlite3.Connection) -> list[str]:

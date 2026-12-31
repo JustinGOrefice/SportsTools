@@ -307,6 +307,12 @@ def two_devices(store: Store) -> Store:
     return store
 
 
+def damage(store: Store, statement: str, values: tuple[object, ...]) -> None:
+    """Change the store's file behind its back."""
+    with closing(sqlite3.connect(store.path)) as connection, connection:
+        connection.execute(statement, values)
+
+
 def test_a_refusal_is_kept_from_the_first_until_one_goes_through(two_devices: Store) -> None:
     two_devices.save_refusals([FIRST.endpoint], [SECOND.endpoint], NOW)
     first = two_devices.sent_times(REFUSED)
@@ -374,10 +380,48 @@ def test_an_empty_store_has_no_refusal_and_makes_no_file(store: Store) -> None:
     assert not made
 
 
-def test_a_locked_store_is_waited_for_as_long_as_it_is_told(two_devices: Store) -> None:
+def test_a_locked_store_is_waited_for_as_long_as_it_is_told(
+    two_devices: Store, store_waits: list[float]
+) -> None:
     hurried = Store(two_devices.path, patience=0)
     with closing(sqlite3.connect(two_devices.path)) as other:
         other.execute("BEGIN EXCLUSIVE")
+        store_waits.clear()
 
         with pytest.raises(StoreError, match="OperationalError"):
             hurried.refused_since()
+
+    assert store_waits == [0]
+
+
+# Times that are none: past what a date can hold, not a number, and in the year 1, which has
+# no Eastern time to show.
+@pytest.mark.parametrize("damaged", [2**60, -(2**60), "not a time", b"\xff", -62135596800])
+def test_a_damaged_time_is_no_refusal_until_the_next_one(
+    two_devices: Store, damaged: int | str | bytes
+) -> None:
+    two_devices.save_refusals([FIRST.endpoint, SECOND.endpoint], [], NOW)
+    damage(two_devices, "UPDATE push_sent SET sent = ? WHERE tag = ?", (damaged, FIRST_REFUSED))
+
+    since_damaged = two_devices.refused_since()
+    two_devices.save_refusals([FIRST.endpoint], [], LATER)
+    since_refused_again = two_devices.refused_since()
+    damage(two_devices, "UPDATE push_sent SET sent = ? WHERE tag = ?", (damaged, FIRST_REFUSED))
+    two_devices.save_refusals([], [FIRST.endpoint], LATER)
+    left = two_devices.sent_tags(REFUSED)
+
+    assert since_damaged is None
+    assert since_refused_again == LATER
+    # One that goes through ends it, whatever its time.
+    assert left == [SECOND_REFUSED]
+
+
+def test_a_table_whose_name_is_damaged_is_a_store_that_cannot_be_used(two_devices: Store) -> None:
+    whole = two_devices.path.read_bytes()
+    # As SQLite keeps the table's name, before what makes it.
+    two_devices.path.write_bytes(whole.replace(b"tablepush_devices", b"tablepush\xffdevices"))
+
+    with pytest.raises(StoreError, match="UnicodeDecodeError"):
+        two_devices.devices()
+    with pytest.raises(StoreError, match="UnicodeDecodeError"):
+        two_devices.refused_since()

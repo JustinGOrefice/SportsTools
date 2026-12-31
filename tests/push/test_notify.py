@@ -411,11 +411,14 @@ def test_a_device_refused_is_kept_as_such_until_a_send_goes_through(store: Store
 def test_a_device_that_was_never_refused_is_not_kept_when_a_send_fails(store: Store) -> None:
     store.save_device(PHONE, NOW)
 
+    kept: list[list[str]] = []
+
+    # Read after each, as the last, which goes through, would take a tag out.
     for status in (500, 429, 201):
         notifier(store, PushServices(phone=status)).send(NOTE, timedelta(hours=1))
+        kept.append(store.sent_tags(REFUSED))
 
-    kept = store.sent_tags(REFUSED)
-    assert kept == []
+    assert kept == [[], [], []]
 
 
 def test_a_device_refused_and_then_gone_leaves_nothing_behind(store: Store) -> None:

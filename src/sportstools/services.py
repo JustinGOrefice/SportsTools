@@ -429,7 +429,8 @@ def _refused_line(line: ServiceLine, since: datetime, now: datetime) -> ServiceL
         f"{subject} runs, but its notifications reach no device: the push service of every "
         f"device that has them on has refused them since {_when(since, now)}. On each device, "
         "under Notifications on this page, turn them off and on again, or only on where they "
-        "are off, then press Send a test, which says whether it went through. On the server, "
+        "are off, then press Send a test, which says whether it went through. This line changes "
+        "only once the page is opened again. On the server, "
         f"`docker compose logs {' '.join(SENDERS)}` shows more."
     )
     return replace(line, text=text, flagged=True, refused=True)

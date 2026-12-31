@@ -2,6 +2,8 @@
 stand-in push service. The devices are made up."""
 
 import json
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -277,6 +279,25 @@ def test_the_settings_open_with_a_store_that_is_damaged(
             "flagged": False,
         }
     ]
+
+
+def test_the_settings_open_with_a_refusal_whose_time_is_damaged(
+    recorder: Recorder, settings: Settings, client: TestClient
+) -> None:
+    watch = Watching(settings.data_dir, ALERTS, recorder.clock)
+    watch.looked(timedelta(minutes=30), well=True)
+    client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+    kept = store(settings)
+    kept.save_refusals([ENDPOINT], [], NOW)
+    with closing(sqlite3.connect(kept.path)) as connection, connection:
+        connection.execute("UPDATE push_sent SET sent = ?", (2**60,))
+
+    answer = client.get("/api/settings")
+
+    body = answer.json()
+    assert answer.status_code == 200
+    assert "1 device has them on." in body["notifications"]["text"]
+    assert [line["flagged"] for line in body["services"]] == [False]
 
 
 def test_a_test_needs_notifications_turned_on(
