@@ -7618,17 +7618,18 @@ Each open issue, with what has merged, what is left and what is parked or waits 
 owner, checked on 2026-12-31. "What's next" at the top has the short list. Merged is not
 deployed: Phase 4 records what went to the server.
 
-Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277), #290
+Closed since the table was last refreshed on 2026-12-25: #388, the weekly digest's short
+notification, filed on 2026-12-31, and before it #76 (#323), #270 (#277), #290
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
 #361 (#372), #362 (#374), #363 (#373), #364 (#375), #368 (#380, #383), the push in the promotions
-and how often an alternate spread is one, and #369 (#381), all filed on 2026-12-28, #377
-(#379), the first publish of the wiki, and #388, the weekly digest's short notification, filed on
-2026-12-31. Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to
-#83, #188, #190 and #223, and #77, as not planned. The rows below name them where they moved an
-open issue on. The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance review's issue, #33, is
+and how often an alternate spread is one, and #369 (#381), all filed on 2026-12-28, and #377
+(#379), the first publish of the wiki. Two closed on 2026-12-26 with no pull request: #7, since
+what was left of it went to #83, #188, #190 and #223, and #77, as not planned. The rows below
+name them where they moved an open issue on. The fixes to the reviews (#298,
+#311, #313, #315) come under no open issue, since the performance review's issue, #33, is
 closed.
 
 | Issue | Merged | Left | Parked, or waiting for the owner |

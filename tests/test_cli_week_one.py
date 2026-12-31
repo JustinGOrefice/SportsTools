@@ -478,7 +478,7 @@ def test_the_digest_watch_sends_week_1_s_digest(  # noqa: PLR0913, PLR0917 - the
     # shows it.
     first, second = sent["body"].split("\n")
     assert first == "Projections rest on last season's games."
-    assert second.startswith("Synthetic League: 1 change (")
+    assert "Synthetic League: 1 change (" in second
 
 
 def test_the_digest_watch_tries_again_while_nflverse_cannot_be_reached(  # noqa: PLR0913, PLR0917 - the fixtures

@@ -474,13 +474,14 @@ def test_a_refresh_fetches_each_thing_once(sleeper: FakeSleeper) -> None:
     first = refreshing.rosters(LEAGUE_ID)
     second = refreshing.rosters(LEAGUE_ID)
 
+    path = f"/league/{LEAGUE_ID}/rosters"
     assert first == second
-    assert len(sleeper.requests) == 2
+    assert sleeper.requests == [path, path]
 
     # Its own copy goes out of date as any other does.
     now[0] = 6 * 60
     refreshing.rosters(LEAGUE_ID)
-    assert len(sleeper.requests) == 3
+    assert sleeper.requests == [path, path, path]
 
 
 def test_the_player_list_is_fetched_again_after_a_day(sleeper: FakeSleeper) -> None:

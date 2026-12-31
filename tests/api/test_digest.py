@@ -72,8 +72,9 @@ def client(recorder: FreshRecorder, tmp_path: Path) -> TestClient:
 def test_the_page_has_the_whole_digest(client: TestClient) -> None:
     response = client.get(DIGEST)
 
+    page = response.json()
     assert response.status_code == 200
-    assert response.json() == {
+    assert page == {
         "season": 2026,
         "week": 15,
         "generated": "2026-12-18T07:00:00-05:00",
@@ -105,7 +106,8 @@ def test_the_page_says_what_the_command_prints(
     assert code == 0
     parts = [f"{league['name']}: {league['text']}" for league in page["leagues"]]
     whole = "\n".join([page["title"], *page["warnings"], *parts, "", *page["notes"]])
-    assert capsys.readouterr().out == f"{whole}\n"
+    out = capsys.readouterr().out
+    assert out == f"{whole}\n"
 
 
 def test_a_name_the_notification_cuts_is_whole_on_the_page(
@@ -116,7 +118,8 @@ def test_a_name_the_notification_cuts_is_whole_on_the_page(
 
     page = client.get(DIGEST).json()
 
-    assert len(name) > NAME_LENGTH
+    cut = name[NAME_LENGTH:]
+    assert cut != ""
     assert [league["name"] for league in page["leagues"]] == [name]
 
 
@@ -164,9 +167,11 @@ def test_a_refresh_reads_no_more_than_the_pages_the_digest_is_made_of(
     client.get(DIGEST, params={"refresh": "true"})
 
     asked = Counter(sleeper.requests)
+    more = asked.keys() - pages
     # Each thing once, though the reports share the rosters and the matchups.
-    assert set(asked.values()) == {1}
-    assert set(asked) <= pages
+    again = [path for path, times in asked.items() if times > 1]
+    assert more == set()
+    assert again == []
     assert recorder.refreshes == [True] * 5
     # The statistics are read once for every page.
     assert recorder.seasons == [[2025, 2026]]

@@ -2,8 +2,9 @@
 team and player here is made up."""
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
+from functools import partial
 
 import pytest
 
@@ -392,46 +393,49 @@ def both(
         alerts=[checked],
     )
     assert found is not None
-    beside, *sent = found.notification().body.split("\n")
+    beside, *lines = found.notification().body.split("\n")
     assert beside == "Beside: no changes"
-    assert len(sent) <= 1
-    return found.leagues[1].text, sent[0].removeprefix("Redraft: ") if sent else None
+    mine = "\n".join(lines)
+    return found.leagues[1].text, mine.removeprefix("Redraft: ") if lines else None
 
 
 PERCENT = re.compile(r"[<>]?\d+%")
 
 
 @pytest.mark.parametrize(
-    ("whole", "short"),
+    ("said", "short"),
     [
         pytest.param(
-            both(CHANGED, CHANCES, outlook(), 1),
+            partial(both, CHANGED, CHANCES, outlook(), 1),
             "1 change (+6.0), win 64% → 80%, title 7%, 1 alert",
             id="changes to make",
         ),
         pytest.param(
-            both(SET, AS_SET, outlook(), 2), "no changes, win 64%, title 7%, 2 alerts", id="none"
+            partial(both, SET, AS_SET, outlook(), 2),
+            "no changes, win 64%, title 7%, 2 alerts",
+            id="none",
         ),
-        pytest.param(both(CHANGED), "1 change (+6.0)", id="chances the reports leave out"),
-        pytest.param(both(EMPTY), "no players", id="no players"),
+        pytest.param(partial(both, CHANGED), "1 change (+6.0)", id="chances the reports leave out"),
+        pytest.param(partial(both, EMPTY), "no players", id="no players"),
         pytest.param(
-            both(CHANGED, replace(CHANCES, chance=0.001, recommended_chance=0.999)),
+            partial(both, CHANGED, replace(CHANCES, chance=0.001, recommended_chance=0.999)),
             "1 change (+6.0), win <1% → >99%",
             id="as near to certain as the reports say",
         ),
         pytest.param(
-            both(CHANGED, replace(CHANCES, other=NEXT_WEEK), outlook()),
+            partial(both, CHANGED, replace(CHANCES, other=NEXT_WEEK), outlook()),
             "1 change (+6.0), round 64% → 80%, title 7%",
             id="a playoff round over two weeks",
         ),
         pytest.param(
             # The chance is to win the game against the opponent, as the whole digest's is.
-            both(SET, replace(AS_SET, median=0.5512)),
+            partial(both, SET, replace(AS_SET, median=0.5512)),
             "no changes, win 64%",
             id="a league that plays the median",
         ),
         pytest.param(
-            both(
+            partial(
+                both,
                 SET,
                 MatchupOutlook(MINE, RIVAL, 0.712, best_ball=BestBall(0.712, 34.3, 5.8, 30, 5.1)),
                 NO_TITLE_IN_BEST_BALL,
@@ -441,17 +445,18 @@ PERCENT = re.compile(r"[<>]?\d+%")
             id="a best-ball league",
         ),
         pytest.param(
-            both(CHANGED, SURVIVES, LAST, 1),
+            partial(both, CHANGED, SURVIVES, LAST, 1),
             "1 change (+6.0), survive 64% → 80%, last left 31%, 1 alert",
             id="a league that cuts a team each week",
         ),
         pytest.param(
-            both(SET, SURVIVES, replace(LAST, survival=replace(ODDS, last=None))),
+            partial(both, SET, SURVIVES, replace(LAST, survival=replace(ODDS, last=None))),
             "no changes, survive 64% → 80%",
             id="one whose last two teams would play after week 17",
         ),
         pytest.param(
-            both(
+            partial(
+                both,
                 CHANGED,
                 SurvivalOutlook(MINE, 1, {2: RIVAL}, 0.9, lowest=DRAWN.lowest, best_ball=DRAWN),
                 replace(LAST, best_ball=True),
@@ -461,68 +466,73 @@ PERCENT = re.compile(r"[<>]?\d+%")
             id="a best-ball league that cuts a team each week",
         ),
         pytest.param(
-            both(SET, title=LastTeam(1, {1: "Mine"}, {}, 15, 1)),
+            partial(both, SET, title=LastTeam(1, {1: "Mine"}, {}, 15, 1)),
             "no changes, league won",
             id="the last team left",
         ),
         pytest.param(
-            both(SET, AS_SET, before_the_playoffs(0.02)),
+            partial(both, SET, AS_SET, before_the_playoffs(0.02)),
             "no changes, win 64%, title 2%",
             id="before the playoffs",
         ),
         pytest.param(
-            both(SET, AS_SET, before_the_playoffs(0.0)),
+            partial(both, SET, AS_SET, before_the_playoffs(0.0)),
             "no changes, win 64%, no title chance",
             id="out of the running with a game",
         ),
         pytest.param(
-            both(SET, AS_SET, PlayoffOutlook(7, FINALIST.names, FINALIST.odds, 14, 15)),
+            partial(both, SET, AS_SET, PlayoffOutlook(7, FINALIST.names, FINALIST.odds, 14, 15)),
             "no changes, win 64%, outside the playoffs now",
             id="outside the playoffs as the standings stand",
         ),
         pytest.param(
-            both(CHANGED, CHANCES, FINALIST),
+            partial(both, CHANGED, CHANCES, FINALIST),
             "1 change (+6.0), win 64% → 80%, title 75%",
             id="in the final",
         ),
-        pytest.param(both(SET, title=FINISHED), "no changes, title won", id="won"),
+        pytest.param(partial(both, SET, title=FINISHED), "no changes, title won", id="won"),
         pytest.param(
-            both(SET, AS_SET, replace(FINISHED, mine=1)),
+            partial(both, SET, AS_SET, replace(FINISHED, mine=1)),
             "no changes, win 64%, no title chance",
             id="won by another team",
         ),
         pytest.param(
-            both(NO_GAME, title=outlook(1), alerts=NO_GAME),
+            partial(both, NO_GAME, title=outlook(1), alerts=NO_GAME),
             "no game this week, title 56%",
             id="on a playoff bye",
         ),
         pytest.param(
-            both(NO_GAME, title=RESEEDS, alerts=NO_GAME),
+            partial(both, NO_GAME, title=RESEEDS, alerts=NO_GAME),
             "no game this week",
             id="on a bye with its title chance left out",
         ),
-        pytest.param(both(season_over(14), title=FINISHED), None, id="a season that is over"),
-        pytest.param(both(CUT, title=CUT, alerts=CUT), None, id="a team that was cut"),
-        pytest.param(both(NO_GAME, title=KNOCKED_OUT), None, id="out with no game"),
-        pytest.param(both(NO_GAME, title=NOT_IN), None, id="not in the playoffs, with no game"),
         pytest.param(
-            both(NO_GAME, title=NO_TITLE_IN_BEST_BALL, alerts=BEST_BALL),
+            partial(both, season_over(14), title=FINISHED), None, id="a season that is over"
+        ),
+        pytest.param(partial(both, CUT, title=CUT, alerts=CUT), None, id="a team that was cut"),
+        pytest.param(partial(both, NO_GAME, title=KNOCKED_OUT), None, id="out with no game"),
+        pytest.param(
+            partial(both, NO_GAME, title=NOT_IN), None, id="not in the playoffs, with no game"
+        ),
+        pytest.param(
+            partial(both, NO_GAME, title=NO_TITLE_IN_BEST_BALL, alerts=BEST_BALL),
             None,
             id="a best-ball team with no game",
         ),
     ],
 )
 def test_a_league_s_short_line_has_the_whole_digest_s_figures(
-    whole: tuple[str, str | None], short: str | None
+    said: Callable[[], tuple[str, str | None]], short: str | None
 ) -> None:
-    text, sent = whole
+    text, sent = said()
     assert sent == short
     # Every percentage and gain is one the whole digest gives, rounded as there, in its order.
     figures = PERCENT.findall(sent or "")
     given = iter(PERCENT.findall(text))
     missing = [figure for figure in figures if figure not in given]
     assert missing == []
-    assert len(sent or "") <= 60
+    length = len(sent or "")
+    assert length <= 60
 
 
 def test_the_notification_has_the_title_the_page_and_the_tag() -> None:
@@ -535,7 +545,8 @@ def test_the_notification_has_the_title_the_page_and_the_tag() -> None:
     )
 
     assert found is not None
-    assert found.notification() == Notification(
+    sent = found.notification()
+    assert sent == Notification(
         "Week 15: 1 change to make, 3 lineup alerts",
         "Main League: 1 change (+6.0), win 64% → 80%, 1 alert\nSecond League: no changes, 2 alerts",
         "/#/digest?week=15",
@@ -554,7 +565,8 @@ def test_the_notification_starts_with_how_far_the_rest_can_be_trusted() -> None:
 
     assert found is not None
     assert found.warnings == (f"WARNING: {TEAM_WARNING}", note)
-    assert found.notification().body.split("\n") == [
+    lines = found.notification().body.split("\n")
+    assert lines == [
         "Injury statuses may be out of date.",
         "Projections rest on last season's games.",
         "Main League: no changes",
@@ -568,13 +580,16 @@ def test_the_notification_cuts_a_long_league_name_and_the_whole_digest_does_not(
 
     assert found is not None
     assert found.body == f"{long}: No changes to make."
-    assert found.notification().body == "The Synthetic League of…: no changes"
-    assert short_name("x" * NAME_LENGTH) == "x" * NAME_LENGTH
-    assert short_name("x" * (NAME_LENGTH + 1)) == "x" * (NAME_LENGTH - 1) + "…"
+    sent = found.notification()
+    assert sent.body == "The Synthetic League of…: no changes"
+    longest, cut = short_name("x" * NAME_LENGTH), short_name("x" * (NAME_LENGTH + 1))
+    assert longest == "x" * NAME_LENGTH
+    assert cut == "x" * (NAME_LENGTH - 1) + "…"
 
 
 def test_the_page_says_when_its_digest_was_worked_out() -> None:
-    assert worked_out(NOW) == (
+    said = worked_out(NOW)
+    assert said == (
         "Worked out at Thu Dec 17, 5:15 PM EST for this page, so its figures may be newer than a "
         "notification's."
     )
