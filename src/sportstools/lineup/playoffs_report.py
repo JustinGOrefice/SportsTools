@@ -46,8 +46,22 @@ def guillotine_no_playoffs(last: int, *, over: bool) -> str:
 NO_BRACKET = "Sleeper has no playoff bracket for this league yet."
 NOT_IN = "Your team is not in the playoff bracket."
 NOT_IN_YET = "Your team is not in the playoff bracket as the standings stand now."
+# Where Sleeper's bracket has yet to name its teams on a bye, so that yours may be one of them.
+BYES_UNNAMED = (
+    "Your team is in no match of the playoff bracket yet, and Sleeper does not say which teams "
+    "have a bye."
+)
 OUT = "Your team is out of the running for the title."
 YOU_WON = "Your team won the title."
+# Where a team without a chance at the title to give stands, in a few words, for the digest's
+# notification. None where that is not known. Any other such team is out of the running
+# (`brief`).
+STANDS: Mapping[str, str | None] = {
+    YOU_WON: "title won",
+    NOT_IN_YET: "outside the playoffs now",
+    BYES_UNNAMED: None,
+}
+NO_TITLE_CHANCE = "no title chance"
 TWO_WEEKS = "A round over two weeks goes to the team that scores more over both of them."
 # Why a league that re-seeds its bracket after each round has no chance at the title.
 RESEEDS = (
@@ -65,6 +79,10 @@ RESEEDS_NO_SPOTS = (
 RESEEDS_ROUNDS = (
     "This league re-seeds its bracket after each round, and its bracket's rounds do not pair "
     "the teams left in each, so the chance to win the title is left out."
+)
+# Why there is no chance at the title to give for a team that may still win it.
+MAY_STILL_WIN = frozenset(
+    {NO_BRACKET, BYES_UNNAMED, RESEEDS, RESEEDS_DIVISIONS, RESEEDS_NO_SPOTS, RESEEDS_ROUNDS}
 )
 IN_FINAL = "You are in the final."
 TABLE_LEAD = "Each team that can still win it, with its chance to reach the final and to win it:"
@@ -222,6 +240,9 @@ class PlayoffOutlook:
     # the seeds cannot be read from the standings; then only who is out and who won the
     # title is told, and no team's chance.
     follows_reseeding: bool = True
+    # Then too, whether your team, in no match of the bracket, may have a bye in it: Sleeper
+    # may not name those teams until it sets the second round.
+    may_have_bye: bool = False
 
     @property
     def in_bracket(self) -> bool:
@@ -353,21 +374,43 @@ def _opponents(outlook: PlayoffOutlook, odds: MatchOdds) -> str:
     return " or ".join(f"{outlook.names[team]} ({chance_text(chance)})" for team, chance in found)
 
 
-def headline(outlook: PlayoffOutlook) -> list[str]:
-    """The user's chance at the title, and at the next match on the way."""
+def standing(outlook: PlayoffOutlook) -> float | str:
+    """The user's chance at the title, or, when there is none to give, where the team stands in
+    a sentence: it won the title, another team did, or it is out, not in the bracket or may
+    have a bye in it.
+
+    Before the playoffs the chance is over every seeding to come.
+    """
     odds, mine = outlook.odds, outlook.mine
     if outlook.seeded is not None:
-        return _seeded_headline(outlook.seeded, mine)
+        return outlook.seeded.title.get(mine, 0.0) or OUT
     winner = odds.final.match.winner
     if winner is not None:
-        return [YOU_WON if winner == mine else f"{outlook.names[winner]} won the title."]
+        return YOU_WON if winner == mine else f"{outlook.names[winner]} won the title."
     if not outlook.in_bracket:
-        return [NOT_IN_YET if outlook.week < outlook.first_week else NOT_IN]
-    if not odds.alive(mine):
-        return [OUT]
+        if outlook.may_have_bye:
+            return BYES_UNNAMED
+        return NOT_IN_YET if outlook.week < outlook.first_week else NOT_IN
+    return odds.title(mine) if odds.alive(mine) else OUT
+
+
+def _title_line(title: float, reach: str) -> str:
+    return f"Chance to win the title: {chance_text(title)}. {reach}"
+
+
+def headline(outlook: PlayoffOutlook) -> list[str]:
+    """The user's chance at the title, and at the next match on the way."""
+    title = standing(outlook)
+    if isinstance(title, str):
+        return [title]
+    odds, mine = outlook.odds, outlook.mine
+    if outlook.seeded is not None:
+        # No match is named next: who plays whom waits on the regular season's games left.
+        final = outlook.seeded.final.get(mine, 0.0)
+        return [_title_line(title, f"Chance to reach the final: {chance_text(final)}.")]
     final = odds.reach_final(mine)
     reach = IN_FINAL if final == 1.0 else f"Chance to reach the final: {chance_text(final)}."
-    lines = [f"Chance to win the title: {chance_text(odds.title(mine))}. {reach}"]
+    lines = [_title_line(title, reach)]
     upcoming = odds.next_match(mine)
     # In a bracket that re-seeds, the next match is named once Sleeper has set its teams.
     if upcoming is not None and upcoming.whole_round:
@@ -387,16 +430,32 @@ def headline(outlook: PlayoffOutlook) -> list[str]:
     return lines
 
 
-def _seeded_headline(seeded: SeededTitle, mine: int) -> list[str]:
-    """The user's chance at the title before the playoffs, over every seeding to come.
+def may_win(team: TeamPlayoffs) -> bool:
+    """Whether your team may still win the title, as one on a playoff bye may: it has a chance,
+    or the chance is left out for the way the league seeds its bracket, or as Sleeper has none
+    yet or has yet to name its teams on a bye."""
+    if team.outlook is None:
+        return team.skipped in MAY_STILL_WIN
+    title = standing(team.outlook)
+    return not isinstance(title, str) or title in MAY_STILL_WIN
 
-    No match is named next: who plays whom waits on the regular season's games left.
-    """
-    title = seeded.title.get(mine, 0.0)
-    if title == 0.0:
-        return [OUT]
-    final = chance_text(seeded.final.get(mine, 0.0))
-    return [f"Chance to win the title: {chance_text(title)}. Chance to reach the final: {final}."]
+
+def brief(team: TeamPlayoffs) -> str | None:
+    """The first line of `headline` in a few words, as the digest's notification has room for:
+    the chance to win the title, or where the team stands without one. In a league that cuts
+    the lowest score each week, `last_team_line` in a few words. None where there is nothing
+    to say of either."""
+    if team.outlook is not None:
+        title = standing(team.outlook)
+        if isinstance(title, str):
+            return STANDS.get(title, NO_TITLE_CHANCE)
+        return f"title {chance_text(title)}"
+    last = team.last_team
+    if last is None or not last_team_line(last):
+        return None
+    if last.survival is None or last.survival.last is None:
+        return "league won"
+    return f"last left {chance_text(last.survival.last[last.mine])}"
 
 
 def table_rows(outlook: PlayoffOutlook) -> list[tuple[str, str, str]]:

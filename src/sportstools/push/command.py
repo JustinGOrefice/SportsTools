@@ -50,8 +50,11 @@ NO_KEY = (
 )
 NO_KEY_FOR_DIGEST = (
     "No key for notifications is set, so nothing is sent: each week's digest is only printed "
-    "here. `sportstools push-key` makes one."
+    "here, as it would be sent. `sportstools push-key` makes one."
 )
+
+# What `digest --send` says above the notification, which is shorter than the digest it prints.
+AS_SENT = "The notification, as a phone is sent it:"
 
 NO_USERNAME = "error: no Sleeper username. Pass --username or set SLEEPER_USERNAME in .env."
 FOLLOWS_THE_WEEK = (
@@ -88,14 +91,15 @@ def add_digest_command(
     choice.add_argument(
         "--send",
         action="store_true",
-        help="also send it now to each device with notifications turned on in the web app, "
-        "but not to one whose push service asked to wait",
+        help="also send it now, as a short notification, to each device with notifications "
+        "turned on in the web app, but not to one whose push service asked to wait",
     )
     choice.add_argument(
         "--watch",
         action="store_true",
-        help="keep running: each week, a while before its first kickoff, send it to each "
-        "device with notifications turned on in the web app, once. Stop with Ctrl+C",
+        help="keep running: each week, a while before its first kickoff, send it, as a short "
+        "notification, to each device with notifications turned on in the web app, once. Stop "
+        "with Ctrl+C",
     )
     digest.add_argument(
         "--lead",
@@ -232,8 +236,8 @@ class Leagues:
             return lineup_alerts(client, user, week, lineups)
 
     def digest(self, games: WeekGames, now: datetime) -> Notification | None:
-        """The week's digest, from every lineup read afresh and the projections, as
-        `sportstools digest` builds it. None when there is nothing to send."""
+        """The week's digest as it is sent, from every lineup read afresh and the projections,
+        as `sportstools digest` builds it. None when there is nothing to send."""
         with self._sleeper(refresh=True) as client:
             user, _season, leagues = fetch_leagues(client, self.username, str(games.season))
             lineups = fetch_lineups(client, user, select_leagues(leagues, self.league))
@@ -253,7 +257,8 @@ class Leagues:
                 now,
                 status_max_age=self.settings.status_max_age,
             )
-            return week_digest(context, lineups)
+            built = week_digest(context, lineups)
+            return None if built is None else built.notification()
 
 
 def sender(found: Notifier | None, clock: Callable[[], datetime]) -> SendTo:
@@ -278,10 +283,11 @@ def show_digest(
     *,
     clock: Callable[[], datetime],
 ) -> int:
-    """`digest`: print the week's digest, and with `--send` send it once, now, to each device
-    but those whose push services asked to wait, by a time still to come, and keep each wait
-    a push service asks for now, as the watches do (`push/at_once.py`). `clock` is the time
-    now, in the zone what it says is in.
+    """`digest`: print the week's whole digest, and with `--send` send the short one once, now,
+    to each device but those whose push services asked to wait, by a time still to come, and
+    keep each wait a push service asks for now, as the watches do (`push/at_once.py`). What is
+    sent is printed under the whole digest, as it goes to the phones. `clock` is the time now,
+    in the zone what it says is in.
 
     It is of use until the week's last kickoff, to a phone that is off till then. A digest
     sent here is not kept as sent, so the watch still sends its own.
@@ -304,8 +310,10 @@ def show_digest(
     # A week without kickoff times leaves it no longer than the push service takes.
     schedule = context.projector.dataset.schedule
     last = max(kickoffs(schedule, context.season, context.week), default=context.now)
+    notification = built.notification()
+    print(f"\n{AS_SENT}\n{notification.title}\n{notification.body}")
     try:
-        sent = send_at_once(found, built, expires(last, context.now), clock=clock)
+        sent = send_at_once(found, notification, expires(last, context.now), clock=clock)
     except StoreError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

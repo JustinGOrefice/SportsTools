@@ -672,6 +672,13 @@ def _add_routes(app: FastAPI, engine: Engine, login: Login | None, devices: Devi
         found = engine.alerts(week, refresh=refresh)
         return schemas.alerts_page(found.report, found.weeks)
 
+    @app.get("/api/digest")
+    def digest(refresh: Refresh = False) -> schemas.DigestPage:
+        """This week's digest, whole, as `sportstools digest` prints it. Its notification is
+        shorter, and a tap on it opens the page this answers."""
+        found = engine.digest(refresh=refresh)
+        return schemas.digest_page(found.season, found.week, found.now, found.digest)
+
     @app.get("/api/draft")
     def draft(top: StillThere = DRAFT_TOP, refresh: Refresh = False) -> schemas.DraftPage:
         """Every league's drafts that are not over, each read from Sleeper as it stands now:
