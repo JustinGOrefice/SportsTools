@@ -79,8 +79,8 @@ holds back both, into the next week too. `digest --send` and the web app's Send 
 to the waits too, as the owner chose on 2026-12-24 (`push/at_once.py`): they send nothing to
 a device while it waits, and keep each wait they are asked for where the watches read
 theirs.
-HTTP 404 and 410 say the device turned notifications off. Any other answer, a 503 or 406
-with no Retry-After among them, or none, is tried again.
+HTTP 404 and 410 say that the device's notifications have ended, as when it turned them off.
+Any other answer, a 503 or 406 with no Retry-After among them, or none, is tried again.
 
 The store keeps the alerts that reached a device or are owed to one, the rounds done with
 once something of theirs did, what each device is owed until it has it, and, for each

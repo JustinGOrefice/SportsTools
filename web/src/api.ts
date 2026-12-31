@@ -144,10 +144,11 @@ export function get<T>(path: string, params: Params = {}): Promise<T> {
  * Ask the service to do something: log in or out, read prices, which spends credits of The
  * Odds API, run the backtest, log a bet, match one to its game, name a prop's player, settle
  * one or change its result, correct one, remove one, read the closing prices due, add a
- * promotion or take one out, or turn this device's notifications on or off or test them. The
- * details, such as the password or the bet, go as JSON in `body`. The service refuses a POST
- * without this header, and a page on another site cannot send it, so no other website can set
- * one off through this browser.
+ * promotion or take one out, or turn this device's notifications on or off or test them. One
+ * only asks: whether the service has this device, whose address belongs in no log, as one in a
+ * GET would be. The details, such as the password or the bet, go as JSON in `body`. The service
+ * refuses a POST without this header, and a page on another site cannot send it, so no other
+ * website can set one off through this browser.
  */
 export function post<T>(path: string, body?: unknown): Promise<T> {
   const headers = { Accept: "application/json", "X-SportsTools": "1" };
@@ -168,6 +169,7 @@ export const paths = {
   logout: "/api/logout",
   pushDevices: "/api/push/devices",
   pushRemove: "/api/push/devices/remove",
+  pushCheck: "/api/push/devices/check",
   pushTest: "/api/push/test",
   lineup: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/lineup`,
   waivers: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/waivers`,

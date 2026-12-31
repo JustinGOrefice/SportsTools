@@ -33,7 +33,7 @@ from sportstools.services import (
     service_lines,
 )
 from sportstools.sleeper import refresh
-from sportstools.store import FILE_NAME, REFUSED, Store, StoreError, refused_tag
+from sportstools.store import DROPPED, FILE_NAME, REFUSED, Store, StoreError, refused_tag
 from tests.push.test_notify import LAPTOP, NOTE, PHONE, PushServices, notifier
 from tests.push.test_webpush import decrypt
 
@@ -58,7 +58,7 @@ class Beside:
         self.down: set[str] = set()
         self.stopped: set[str] = set()
         self.recorded = set(SERVICES)
-        # Whether every device's push service refuses what the watches send.
+        # Whether no device gets what the watches send, as every push service refuses it.
         self.refusing = False
         # Whether the watch could keep its own record, as it cannot while the disk is full.
         self.recording = True
@@ -92,7 +92,7 @@ class Beside:
         if not self.refusing:
             return lines
         return [
-            replace(line, text="Refused.", flagged=True, refused=True)
+            replace(line, text="Refused.", flagged=True, reaches_none=True)
             if line.service in SENDERS and not line.flagged
             else line
             for line in lines
@@ -665,10 +665,11 @@ def test_a_watch_well_again_but_for_the_push_services_is_no_longer_reported(stor
     assert reported == ["The digest-watch is down."] * 2
 
 
-def test_a_real_refusal_flags_the_page_and_sends_nothing_until_a_watch_stops(
-    store: Store,
+@pytest.mark.parametrize(("status", "asked_again"), [(403, True), (410, False)])
+def test_a_phone_out_of_reach_flags_the_page_and_sends_nothing_until_a_watch_stops(
+    store: Store, status: int, *, asked_again: bool
 ) -> None:
-    services = PushServices(phone=403)
+    services = PushServices(phone=status)
     sender = notifier(store, services)
     settings = Settings(
         sleeper_username=None,
@@ -690,26 +691,28 @@ def test_a_real_refusal_flags_the_page_and_sends_nothing_until_a_watch_stops(
 
     def look(count: int, *running: Recorder) -> list[bool]:
         """Look half an hour apart, with a record of each watch still running, and say which
-        lines were flagged only for the push services by the last."""
+        lines were flagged only since no device gets anything by the last."""
         for _ in range(count):
             beside.now += APART
             for record in running:
                 record.looked(APART, well=True)
             check()
-        return [line.refused for line in service_lines(settings, beside.now)]
+        return [line.reaches_none for line in service_lines(settings, beside.now)]
 
-    # A round's alerts are refused, and it is the one notification the phone was sent.
+    # A round's alerts are refused, or find that the phone's subscription has ended, and it
+    # is the one notification the phone was sent.
     sender.send(NOTE, timedelta(hours=1))
     while_both_run = look(48, alerts, digest)
     asked = len(services.requests)
-    # The digest's watch stops at noon the next day, which is reported as ever.
+    # The digest's watch stops at noon the next day, which is reported as ever, to the phone
+    # while the store has it, and in the log.
     while_one_does = look(4, alerts)
     after = len(services.requests)
 
     assert while_both_run == [True, True]
     assert asked == 1
     assert while_one_does == [True, False]
-    assert after > asked
+    assert (after > asked) == asked_again
     assert "The weekly digest's watch seems to have stopped" in beside.said[0]
 
 
@@ -737,3 +740,13 @@ def test_no_other_tag_is_taken_for_a_service_s() -> None:
 
     assert clashes == []
     assert taken == []
+
+
+def test_that_the_last_device_was_dropped_is_taken_for_no_other_tag() -> None:
+    prefixes = [LINEUP, WAITS, "digest-", DOWN, REFUSED]
+
+    clashes = [
+        prefix for prefix in prefixes if DROPPED.startswith(prefix) or prefix.startswith(DROPPED)
+    ]
+
+    assert clashes == []

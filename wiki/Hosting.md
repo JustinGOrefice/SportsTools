@@ -261,6 +261,7 @@ says what is wrong and which log shows why:
 | `backup` | The newest archive in the volume is over 28 hours old. It makes one in each UTC day, after 03:00, so one you make by hand just after midnight UTC is followed by one up to about 27 hours later. With an `--hour` later than 3, it has as many hours more |
 | `backup-offsite` | The last copy that went through was over 3 hours ago, or none has gone through for 3 hours. It copies every hour. With no bucket in `offsite.env` the line says that it is not set up, and is not marked. Once copies have gone through, the last one's time stays and is marked instead, since the file may have been lost |
 | `alerts-watch`, `digest-watch` | It runs, but the push service of every device with notifications on refuses what it is sent, so nothing reaches you |
+| The same two | It runs, but no device has notifications on, as the last one was dropped once its push service said that they had ended there |
 
 A lineup check or a digest that failed counts as a problem until one goes well or the week
 has none left to make. A price that `close-watch` lost to a short outage does until The Odds
@@ -293,6 +294,23 @@ If the test is refused on a device that was just turned on, look at `SPORTSTOOLS
 and `SPORTSTOOLS_PUSH_CONTACT` in `.env`: Apple's push service, for one, may refuse
 notifications without a contact. `docker compose logs alerts-watch digest-watch` has what the
 push services answered the watches.
+
+**When the last device was dropped,** both are marked too, and say when. A push service
+answers HTTP 404 or 410 once a device's notifications have ended there, and the service then
+sends that device nothing more. The part on notifications says when as well. A device dropped
+while another still has them on marks nothing, nor does turning them off in the app. To get
+them again:
+
+1. On each device, open the Settings page. Under **Notifications**, press **Turn on
+   notifications on this device**. The page shows them as off on a device that was dropped,
+   and turning them on gives it a new address at its push service.
+2. Press **Send a test**. It says whether the notification went through, and why not.
+3. Open the page again: the mark is gone once one device is on.
+
+A push service does not say why they ended. So a phone on which you blocked them, in the
+browser's settings or the phone's own, is marked as well, since that ends them too. If you
+meant that, turn them on and then off again in the app, on any device: turning them off there
+says that you know, and the mark goes.
 
 **What to do about any other mark,** in `SportsTools/deploy`, with the service that the line
 names:
@@ -328,8 +346,8 @@ marked for a moment, until each has looked again.
   dropped if the service is well by then.
 - It says what the page says, and a tap opens the page. It names no league, player or bet.
 - It needs the key in `.env`, as the lineup alerts do. Without one it is only in the log.
-- None goes to say that every push service refuses them, since it would be refused too. The
-  page alone says that.
+- None goes to say that every push service refuses them, or that the last device was dropped,
+  since it would reach no device either. The page alone says that.
 
 **No notification does not prove that all is well.** When both `alerts-watch` and
 `digest-watch` have stopped, or the whole server, Docker or its network has, nothing is left
@@ -398,7 +416,8 @@ leagues under `kept`, until each has a week 1 of the next season. The reviews ta
 `?season=2025` for another season, and the lineups' `?week=8` for one finished week alone.
 Each of them takes `?refresh=true` to skip the cache.
 
-Eighteen more paths do something, and answer only a `POST` from the app itself:
+Nineteen more paths answer only a `POST` from the app itself. All but one,
+`/api/push/devices/check`, do something:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
 logs a same-game parlay at the odds and the stake it was placed at, when those odds are
 worth taking, `/api/promos/log` logs a bet the promotions recommend at the odds and the
@@ -423,7 +442,9 @@ changed since or the reason is blank), `/api/bets/close` reads the closing
 prices due, as `bets close` does (`{"props": true}` reads the props and alternate lines
 too), `/api/backtest/run` runs the backtest, `/api/push/devices` keeps a device's
 subscription so the lineup alerts and the weekly digest go to it (`{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}}`, as the browser gives
-it), `/api/push/devices/remove` stops sending to one (`{"endpoint": "..."}`) and
+it), `/api/push/devices/remove` stops sending to one (`{"endpoint": "..."}`),
+`/api/push/devices/check` says whether the service has one (`{"on": true}`), given its
+endpoint the same way, so that no log has the address, and
 `/api/push/test` sends it a test. Each needs the header `X-SportsTools: 1`, which another website cannot send
 through your browser. A value a path cannot use answers 422, saying which and why. On a
 network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and

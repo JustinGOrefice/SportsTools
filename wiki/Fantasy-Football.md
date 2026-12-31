@@ -673,7 +673,10 @@ Sent to 1 device.
   5:17 goes, where it was held back until 5:20. As with the watches, a wait kept takes the
   place of the device's last, but for a 429 that asks for no time, which leaves a later one
   as it is. Before, they sent at once and kept no wait they were asked for.
-- HTTP 404 and 410 mean the device turned notifications off. Any other answer, as a 5xx or a
+- HTTP 404 and 410 mean that the device's notifications have ended, as when it turned them
+  off, so it is sent nothing more. When that leaves no device with them on, the Settings page
+  marks the lineup alerts and the weekly digest, as
+  [Hosting](Hosting#when-a-backup-or-a-watch-needs-a-look) says. Any other answer, as a 5xx or a
   406 with no `Retry-After`, and no answer, as when the push service cannot be reached or
   does not answer in time, is tried again: what another 4xx means is each push service's
   own, and some pass, so one taken as final could lose an alert a later try would get
@@ -885,8 +888,11 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   than asked, rounded up to a try, and not at all when that is not before the first kickoff.
   The wait is kept as the push service gave it, to the second, so the lineup alerts,
   `digest --send` and Send a test keep to that, and not to the copy's try.
-  A device that turned notifications off (HTTP 404 or 410) is taken out of the store. The
-  line says what went to how many devices and why some did not, then "Tried again for 1
+  A device whose notifications have ended at its push service (HTTP 404 or 410), as when it
+  turned them off, is taken out of the store. When that leaves no device with them on, the
+  Settings page marks the lineup alerts and the weekly digest, as
+  [Hosting](Hosting#when-a-backup-or-a-watch-needs-a-look) says.
+  The line says what went to how many devices and why some did not, then "Tried again for 1
   device in 5 minutes.", "Tried again for 1 device at Thu Dec 17, 5:30 PM EST, as its push
   service asked.", "Not sent to 1 device before the first kickoff." or "Not sent to 1
   device, since its push service asked to wait past the first kickoff." A copy's line begins

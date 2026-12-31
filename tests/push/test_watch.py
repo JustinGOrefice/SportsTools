@@ -290,7 +290,7 @@ class Harness:
         ]
         for device in gone:
             assert self.store is not None, "a device that is gone is taken out of the store"
-            self.store.remove_device(device.endpoint)
+            self.store.drop_device(device.endpoint, self.now)
         reached = [device for device in devices if device not in gone and device not in failed]
         return outcome(reached, failed, gone)
 
@@ -2316,7 +2316,7 @@ def test_a_device_taken_out_of_the_store_before_its_next_try_is_owed_nothing(
     harness.store = store
     harness.down = {LAPTOP.endpoint: SUNDAY}
     # Between the tries, the laptop turns notifications off in the app.
-    harness.events = [(NOON + timedelta(minutes=1), lambda: store.remove_device(LAPTOP.endpoint))]
+    harness.events = [(NOON + timedelta(minutes=1), lambda: store.turn_off_device(LAPTOP.endpoint))]
 
     lines = harness.run()
 

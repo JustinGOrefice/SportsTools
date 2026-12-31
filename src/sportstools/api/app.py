@@ -11,7 +11,8 @@ prices, which cost credits. The few POSTs do what a button in the web app asks f
 in or out, read prices, run the backtest, add a bet placed to the log, match one to its
 game, name a prop's player, settle one or change its result, correct one, remove one, read
 the closing prices due, add a promotion to the promotions file or take one out, or turn
-this device's notifications on or off or send it a test.
+this device's notifications on or off or send it a test. One only reads: the settings page
+asks with it whether the service has this device, whose address a GET would put in the logs.
 They are refused unless they come from the web app itself, so no other website can set
 one off through the owner's browser.
 """
@@ -593,7 +594,8 @@ def _roster_page[R](
 
 def _add_push_routes(app: FastAPI, devices: Devices) -> None:
     """Turning this device's notifications on and off, and a test. Each answers with what
-    the page says, and the notifications as they now stand."""
+    the page says, and the notifications as they now stand. And whether the service has this
+    device, which is a POST so that its address goes in the body and into no log."""
     acted = [Depends(_from_app)]
 
     @app.exception_handler(PushError)
@@ -611,6 +613,11 @@ def _add_push_routes(app: FastAPI, devices: Devices) -> None:
     def turn_off(device: schemas.EndpointIn) -> schemas.NotificationsChangedOut:
         """Stop sending to this device."""
         return devices.remove(device.endpoint)
+
+    @app.post("/api/push/devices/check", dependencies=acted)
+    def check(device: schemas.EndpointIn) -> schemas.DeviceOut:
+        """Whether the service has this device as one with notifications on."""
+        return devices.check(device.endpoint)
 
     @app.post("/api/push/test", dependencies=acted)
     def send_test(device: schemas.EndpointIn) -> schemas.NotificationsChangedOut:

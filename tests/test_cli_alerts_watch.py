@@ -497,7 +497,7 @@ def test_a_device_gone_while_the_store_cannot_be_written_gets_each_alert_sent_on
         raise StoreError(UNUSABLE)
 
     monkeypatch.setattr(notify, "open_http", client)
-    monkeypatch.setattr(Store, "remove_device", unwritable)
+    monkeypatch.setattr(Store, "drop_device", unwritable)
     monkeypatch.setattr(Store, "save_sent", unwritable)
     sleeper.routes["/players/nfl"]["101"]["injury_status"] = "Out"
 

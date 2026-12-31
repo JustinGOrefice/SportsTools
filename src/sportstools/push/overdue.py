@@ -17,10 +17,11 @@ digest's does not take the alerts' watch for stopped, and that one sends one not
 every service flagged by the time the first is reported, and no more until it can keep its
 record again.
 
-A watch flagged only because every device's push service refuses what it sends (`refused`)
-is taken here as one that is well: a notification of it would be refused too, at every look
-for as long as that lasts. The page alone says it. One that stops, or has a problem of its
-own, while they refuse is reported as any is.
+A watch flagged only because no device gets what it sends (`reaches_none`), as every
+device's push service refuses it or the last device was dropped, is taken here as one that is
+well: a notification of it would reach no device either, at every look for as long as that
+lasts. The page alone says it. One that stops, or has a problem of its own, meanwhile is
+reported as any is.
 
 The check runs after a look and beside it (`services.after_look`), so a look that failed does
 not stop it, and whatever goes wrong in it is one line in the log and never stops the watch.
@@ -69,7 +70,8 @@ PAGE = "/#/settings"
 # What the tag begins with that a service is kept by in the store once its outage was
 # reported, as in `service-down-backup`. No other prefix read there matches it: the lineup
 # alerts' tags begin with `lineup-`, the digest's with `digest-`, the waits' with
-# `push-wait-` and those of the devices refused with `push-refused-`.
+# `push-wait-` and those of the devices refused with `push-refused-`, and that the last
+# device was dropped is kept as `push-last-dropped`.
 DOWN = "service-down-"
 
 
@@ -80,7 +82,7 @@ def down_tag(service: str) -> str:
 
 def to_report(line: ServiceLine) -> bool:
     """Whether a service has a problem that a notification can tell of."""
-    return line.flagged and not line.refused
+    return line.flagged and not line.reaches_none
 
 
 def by_day(moment: datetime) -> bool:
