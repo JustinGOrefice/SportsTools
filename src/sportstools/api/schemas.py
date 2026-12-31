@@ -27,6 +27,8 @@ from sportstools.places import WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.promos.report import when
+from sportstools.push import digest as weekly_digest
+from sportstools.push.digest import Digest
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.sleeper.models import Player
 from sportstools.trades import report as trade_report
@@ -592,6 +594,30 @@ class AlertsPage(Schema):
     notes: list[str]
 
 
+class DigestLeague(Schema):
+    """One league's part of the weekly digest."""
+
+    league_id: str
+    name: str
+    text: str
+
+
+class DigestPage(Schema):
+    """The weekly digest, whole, as `sportstools digest` prints it. Its notification says the
+    same in fewer words."""
+
+    season: int
+    week: int
+    generated: datetime
+    # The notification's title. None when there is no digest, and `about` says why.
+    title: str | None
+    about: str
+    # What is said before the leagues of how far the rest can be trusted.
+    warnings: list[str]
+    leagues: list[DigestLeague]
+    notes: list[str]
+
+
 class NotificationsOut(Schema):
     """Whether a device can turn the notifications on, and what the page says about them."""
 
@@ -1003,6 +1029,25 @@ def alerts_page(report: AlertReport, weeks: Weeks) -> AlertsPage:
         heading=lineup_alerts.heading(report),
         teams=[team_alerts_out(team) for team in report.teams],
         notes=lineup_alerts.notes(report, WEB_APP),
+    )
+
+
+def digest_page(season: int, week: int, now: datetime, built: Digest | None) -> DigestPage:
+    """The week's digest worked out at `now`, or why there is none."""
+    return DigestPage(
+        season=season,
+        week=week,
+        generated=now,
+        title=None if built is None else built.title,
+        about=weekly_digest.NOTHING if built is None else weekly_digest.worked_out(now),
+        warnings=[] if built is None else list(built.warnings),
+        leagues=[]
+        if built is None
+        else [
+            DigestLeague(league_id=part.league.league_id, name=part.league.name, text=part.text)
+            for part in built.leagues
+        ],
+        notes=[ATTRIBUTION],
     )
 
 

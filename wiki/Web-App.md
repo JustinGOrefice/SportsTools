@@ -31,6 +31,12 @@ code the command line runs, so the two cannot disagree:
   will not score or may not, with the bench players who could take it. An empty slot or a
   starter who is out is marked apart from a questionable one. Each league's name leads to
   its lineup.
+- **Weekly digest.** What `digest` prints: each league's week in a few sentences, under a link
+  to the league. A tap on the digest's [notification](Fantasy-Football#what-the-notification-says),
+  which says the same in fewer words, opens it, and the Leagues page links to it. It is worked
+  out when the page is opened, always for this week, so its figures may be newer than the
+  notification's, and it says when that was. When there is no digest it says why. It takes
+  about as long to open as every league's Matchup and Playoffs tabs together.
 - **Exposure.** What `exposure` prints: each game still to finish with your starters,
   your opponents' starters and your open bets on it, the players in more than one lineup
   or bet, and the bets on no one game. Its notes name a league's Lineup and Matchup tabs
@@ -213,9 +219,9 @@ stays in the address as you move between pages. A week that is over is not shown
 each lineup is read as it is set now. The page links instead to that week's review, which
 grades the lineup you set then, as `sportstools review --week 8` does for week 8. A
 season that is over links to the review of the whole season. After week 18 that is what each
-of these pages shows, a league's Playoffs tab included, until there is a week 1 of the next
-season to look at and you have a league in it. Only a dynasty league's Trade and Values tabs
-[go on](Fantasy-Football#between-seasons), and its Waivers tab, which says [when moves open](Fantasy-Football#waivers).
+of these pages shows, a league's Playoffs tab and the weekly digest included, until there is a
+week 1 of the next season to look at and you have a league in it. Only a dynasty league's
+Trade and Values tabs [go on](Fantasy-Football#between-seasons), and its Waivers tab, which says [when moves open](Fantasy-Football#waivers).
 
 "Refresh from Sleeper" on a page asks Sleeper again instead of using the cached answers.
 The first page after the service starts takes longer, because it loads past results and

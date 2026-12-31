@@ -14,7 +14,7 @@ from sportstools.api.notifications import TEST, TEST_LIFE
 from sportstools.projections.models import Game, Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.push.at_once import send_at_once
-from sportstools.push.digest import LEAGUES_PAGE, tag
+from sportstools.push.digest import DIGEST_PAGE, tag
 from sportstools.push.digest_watch import DEFAULT_LEAD, DigestWatch, owed_tag, span, waited_tag
 from sportstools.push.notify import Notification, Notifier, Sent
 from sportstools.push.watch import (
@@ -123,7 +123,7 @@ class Harness:
         return Notification(
             f"Week {games.week}: no changes to make",
             "Main League: No changes to make.",
-            LEAGUES_PAGE,
+            DIGEST_PAGE,
             tag(games.season, games.week),
         )
 

@@ -463,6 +463,45 @@ def test_refresh_fetches_again_but_keeps_the_player_list(sleeper: FakeSleeper) -
     assert sleeper.requests == ["/state/nfl", "/players/nfl", "/state/nfl"]
 
 
+def test_a_refresh_fetches_each_thing_once(sleeper: FakeSleeper) -> None:
+    """The reports of one digest are built over one client and share the rosters. An older copy
+    that another run kept is still skipped."""
+    now = [0.0]
+    cache = MemoryCache(clock=lambda: now[0])
+    sleeper.client(cache=cache).rosters(LEAGUE_ID)
+    refreshing = sleeper.client(cache=cache, refresh=True, clock=lambda: now[0])
+
+    first = refreshing.rosters(LEAGUE_ID)
+    second = refreshing.rosters(LEAGUE_ID)
+
+    path = f"/league/{LEAGUE_ID}/rosters"
+    assert first == second
+    assert sleeper.requests == [path, path]
+
+    # Its own copy goes out of date as any other does.
+    now[0] = 6 * 60
+    refreshing.rosters(LEAGUE_ID)
+    assert sleeper.requests == [path, path, path]
+
+
+def test_a_refresh_that_cannot_write_the_cache_takes_no_older_copy(
+    sleeper: FakeSleeper, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A full disk leaves the copy another run kept, from before the lineup was changed."""
+    now = [0.0]
+    cache = MemoryCache(clock=lambda: now[0])
+    sleeper.client(cache=cache).rosters(LEAGUE_ID)
+    path = f"/league/{LEAGUE_ID}/rosters"
+    sleeper.routes[path] = [sleeper.routes[path][0] | {"starters": ["0"]}]
+    monkeypatch.setattr(cache, "set", lambda key, value: None)
+    now[0] = 60.0
+    refreshing = sleeper.client(cache=cache, refresh=True, clock=lambda: now[0])
+
+    read = [refreshing.rosters(LEAGUE_ID)[0].starters for _ in range(2)]
+
+    assert read == [["0"], ["0"]]
+
+
 def test_the_player_list_is_fetched_again_after_a_day(sleeper: FakeSleeper) -> None:
     now = [0.0]
     cache = MemoryCache(clock=lambda: now[0])

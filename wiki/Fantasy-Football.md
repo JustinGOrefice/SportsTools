@@ -831,8 +831,43 @@ Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your li
 - `--send` also sends it, once, to each device with notifications turned on, but not to one
   whose push service asked to wait, by a time still to come: the line says when its wait
   ends. A wait `--send` is asked for is kept for the watches, as
-  [Lineup alerts](#on-your-phone-before-each-round-of-kickoffs) says. A tap opens the
-  Leagues page.
+  [Lineup alerts](#on-your-phone-before-each-round-of-kickoffs) says. What goes to the phone
+  is shorter, as below, and is printed under the whole digest.
+
+### What the notification says
+
+A phone shows only part of a long notification, so the digest is sent in fewer words: one
+short line for each league with something left to decide. A tap opens the whole digest in the
+web app. The digest above is sent as:
+
+```
+Week 15: 1 change to make, 1 lineup alert
+Synthetic League: 1 change (+9.9), win 7% → >99%, title 7%, 1 alert
+```
+
+- The figures are the whole digest's, from the same reports and rounded the same way: the
+  changes and the points they gain, the chance to win with the lineup as set and, after the
+  arrow, with the changes, the chance to win the title, and the lineup alerts. `round` stands
+  in place of `win` in a playoff round over two weeks, or `win this week` in a best-ball
+  league, whose chance is for this week alone. A guillotine league has `survive`, for the
+  week's cut, and `last left`, for the chance to be the last team left.
+- **Left out of it** are the chance to reach the final, that you are in it, and why a lineup
+  decides nothing. So is every league with nothing left to decide: one whose season is over,
+  one that has cut your team, and one your team has no game in this week, unless it may still
+  win the title. A team on a playoff bye keeps its line, "no game this week, title 56%", or
+  "no game this week" alone where `playoffs` leaves the title chance out, and so does a
+  best-ball league while your team has a game in it, "best ball, win 71%".
+- When the injury statuses may be out of date, or the projections rest on last season's games,
+  it starts by saying so in a few words.
+- Beside the league's name a line is meant to take 60 characters or fewer. A usual one takes
+  about 50, and one with every part at its longest a few over 60. A name over 24 characters is
+  cut in the notification alone, with "…" at the end, or in the middle where two leagues would
+  then read alike. How many lines of it a phone shows is up to the phone and its settings, and
+  this form of it has not been seen on a real phone yet.
+- The page a tap opens works the digest out again, so its figures may be newer than the
+  notification's, and it says when that was. It has each league's part in the words above,
+  under a link to the league. A notification sent before the page came still opens the Leagues
+  page.
 
 ### On your phone, before each week's first game
 
@@ -846,11 +881,13 @@ Watching for the weekly digest. Each week's is sent 3 hours before its first kic
 Next digest at Sun Dec 20, 10:00 AM EST, before the week's first kickoff at Sun Dec 20, 1:00 PM EST.
 The week 15 digest at Sun Dec 20, 10:00 AM EST, before the first kickoff at Sun Dec 20, 1:00 PM EST:
 Week 15: 1 change to make, 1 lineup alert
-Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your lineup as set, >99% with the start/sit changes. Chance to win the title: 7%. You are in the final. 1 lineup alert.
+Synthetic League: 1 change (+9.9), win 7% → >99%, title 7%, 1 alert
 Sent to 1 device.
 The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again every 30 minutes.
 ```
 
+- **Its lines have the notification as it was sent.** `sportstools digest` and the web app
+  have the whole digest.
 - **The digest rests on the news as it stands when it is sent:** the projections, and the
   injury statuses in Sleeper's player list, which is fetched at most once a day. News that
   comes later, such as a starter ruled out on the Saturday, reaches your phone through the
@@ -1223,7 +1260,9 @@ Synthetic League (2026): Synthetic Squad
   chance is left out, with the reason, where the bracket's first round does not match the
   standings, the league has divisions, Sleeper does not say how many teams make the
   playoffs, or the bracket's rounds do not pair the teams left in them; a team that is
-  out, and the winner once the final is played, are still named.
+  out, and the winner once the final is played, are still named. Until Sleeper names the
+  teams on a bye in such a bracket, a team in none of its matches is told that it does not
+  yet, since it may have one.
 - `--league` looks at one league and `--source baseline` uses the baseline's projections.
   It has no `--week`: it looks ahead from the week it is now.
 - The output is real league data, other teams included, so it stays out of the

@@ -16,7 +16,7 @@ from sportstools.projections.models import Dataset
 from sportstools.projections.sources import BASELINE
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import command, notify
-from sportstools.push.command import Leagues
+from sportstools.push.command import AS_SENT, Leagues
 from sportstools.push.digest import NOTHING
 from sportstools.push.watch import WAITS, WeekGames, wait_tag
 from sportstools.push.webpush import PushKey, device_name
@@ -44,6 +44,10 @@ LINE = (
     "set, >99% with the start/sit changes. Chance to win the title: 7%. You are in the final. "
     "1 lineup alert."
 )
+# The same as a phone is sent it.
+SHORT = "Synthetic League: 1 change (+9.9), win 7% → >99%, title 7%, 1 alert"
+# What `--send` prints of it under the whole digest, before what came of sending it.
+NOTIFICATION = f"{ATTRIBUTION}\n\n{AS_SENT}\n{TITLE}\n{SHORT}\n\n"
 # Three hours before week 15's kickoffs, all at 1:00 PM in Pennsylvania on Sunday.
 DUE = KICKOFF - timedelta(hours=3)
 WATCHING = (
@@ -126,15 +130,17 @@ def test_send_sends_it_once_now_to_each_device(
 
     assert code == 0
 
-    assert capsys.readouterr().out.endswith(f"{ATTRIBUTION}\n\nSent to 1 device.\n")
+    # The whole digest as ever, then the notification as it went.
+    assert capsys.readouterr().out == f"{TITLE}\n{LINE}\n\n{NOTIFICATION}Sent to 1 device.\n"
+    assert AS_SENT == "The notification, as a phone is sent it:"
     (request,) = push_service.requests
     assert request.headers["Urgency"] == "normal"
     # It lasts until the week's last kickoff, on Sunday at 18:00 UTC, two days and six hours on.
     assert request.headers["TTL"] == str(54 * 60 * 60)
     assert json.loads(decrypt(request.content)) == {
         "title": TITLE,
-        "body": LINE,
-        "url": "/#/",
+        "body": SHORT,
+        "url": "/#/digest?week=15",
         "tag": "digest-2026-15",
     }
     # Sent by hand, it is not kept as sent, so the watch still sends its own.
@@ -225,7 +231,7 @@ def test_send_sends_nothing_to_a_device_whose_push_service_asked_to_wait(
 
     assert code == 0
     assert capsys.readouterr().out.endswith(
-        f"{ATTRIBUTION}\n\nSent to 1 of 2 devices. Not sent to 1: its push service asked to wait, "
+        f"{NOTIFICATION}Sent to 1 of 2 devices. Not sent to 1: its push service asked to wait, "
         "and the wait ends at Fri Dec 18, 8:00 AM EST.\n"
     )
     assert [str(request.url) for request in push_service.requests] == [PHONE.endpoint]
@@ -248,7 +254,7 @@ def test_a_wait_send_is_given_is_kept_so_the_watch_keeps_to_it(
 
     assert code == 1
     assert capsys.readouterr().out.endswith(
-        f"{ATTRIBUTION}\n\nNot sent: its push service answered HTTP 429, which is taking no more "
+        f"{NOTIFICATION}Not sent: its push service answered HTTP 429, which is taking no more "
         "notifications for now. Nothing more is sent to 1 device until Mon Dec 21, 7:00 AM EST, "
         "as its push service asked.\n"
     )
@@ -260,7 +266,7 @@ def test_a_wait_send_is_given_is_kept_so_the_watch_keeps_to_it(
 
     assert code == 0
     assert (
-        f"{HEADING}:\n{TITLE}\n{LINE}\n"
+        f"{HEADING}:\n{TITLE}\n{SHORT}\n"
         "Not sent to 1 device, since its push service asked to wait past the first kickoff.\n"
     ) in capsys.readouterr().out
     assert len(push_service.requests) == 1
@@ -274,8 +280,8 @@ def test_send_s_help_says_a_device_that_waits_is_left_out(
 
     out = " ".join(capsys.readouterr().out.split())
     assert (
-        "also send it now to each device with notifications turned on in the web app, but not "
-        "to one whose push service asked to wait"
+        "also send it now, as a short notification, to each device with notifications turned on "
+        "in the web app, but not to one whose push service asked to wait"
     ) in out
 
 
@@ -382,7 +388,8 @@ def test_the_watch_sends_it_before_the_first_kickoff_and_never_twice(
         f"{WATCHING}\n"
         "Next digest at Sun Dec 20, 10:00 AM EST, before the week's first kickoff at Sun Dec 20, "
         "1:00 PM EST.\n"
-        f"{HEADING}:\n{TITLE}\n{LINE}\nSent to 1 device.\n"
+        # What went to the phone, not the whole digest.
+        f"{HEADING}:\n{TITLE}\n{SHORT}\nSent to 1 device.\n"
         "The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again every "
         "30 minutes.\n"
         "Stopped watching.\n"
@@ -419,14 +426,14 @@ def test_the_watch_sends_a_device_whose_push_service_failed_it_again_alone(
     assert code == 0
     out = capsys.readouterr().out
     assert (
-        f"{HEADING}:\n{TITLE}\n{LINE}\n"
+        f"{HEADING}:\n{TITLE}\n{SHORT}\n"
         "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. Tried again "
         "for 1 device in 5 minutes.\n"
         "Next copy of the digest, for 1 device whose push service could not take it, at Sun Dec "
         "20, 10:05 AM EST, before the week's first kickoff at Sun Dec 20, 1:00 PM EST.\n"
         "The week 15 digest at Sun Dec 20, 10:05 AM EST, before the first kickoff at Sun Dec 20, "
         "1:00 PM EST, again, for 1 device whose push service could not take it:\n"
-        f"{TITLE}\n{LINE}\nSent to 1 device.\n"
+        f"{TITLE}\n{SHORT}\nSent to 1 device.\n"
     ) in out
     phone = [request for request in push_service.requests if str(request.url) == PHONE.endpoint]
     tablet = [request for request in push_service.requests if str(request.url) == TABLET.endpoint]
@@ -458,9 +465,10 @@ def test_without_a_key_the_watch_prints_the_digest(
     out = capsys.readouterr().out
     assert out.startswith(
         "No key for notifications is set, so nothing is sent: each week's digest is only "
-        f"printed here. `sportstools push-key` makes one.\n{WATCHING}\n"
+        "printed here, as it would be sent. `sportstools push-key` makes one.\n"
+        f"{WATCHING}\n"
     )
-    assert f"{LINE}\nNot sent: no key for notifications is set.\n" in out
+    assert f"{SHORT}\nNot sent: no key for notifications is set.\n" in out
     assert push_service.requests == []
     assert store(settings).sent_at("digest-2026-15") is None
 
@@ -485,7 +493,7 @@ def test_without_a_key_the_watch_leaves_what_a_device_is_owed_for_the_watch_with
     keyless = replace(settings, push_key=None)
     later = DUE + timedelta(minutes=3)
     assert watch(sleeper, keyless, monkeypatch, later, later + timedelta(minutes=10)) == 0
-    assert f"{LINE}\nNot sent: no key for notifications is set.\n" in capsys.readouterr().out
+    assert f"{SHORT}\nNot sent: no key for notifications is set.\n" in capsys.readouterr().out
     assert store(settings).sent_tags("digest-2026-15-owed-") == owed
 
     # So with the key again, before the kickoff, the tablet gets it, alone.
@@ -533,7 +541,7 @@ def test_without_a_dataset_the_watch_reads_nflverse_s_last_two_seasons(
     found = leagues.digest(games, datetime(2026, 12, 18, 12, tzinfo=UTC))
 
     assert found is not None
-    assert (found.title, found.body) == (TITLE, LINE)
+    assert (found.title, found.body) == (TITLE, SHORT)
     assert asked == [([2025, 2026], settings.cache_dir / "nflverse")]
 
 

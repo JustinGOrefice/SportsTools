@@ -494,6 +494,73 @@ def test_a_re_seeding_bracket_the_standings_do_not_seed_gives_no_title_chance(
     assert f"  {playoffs_report.RESEEDS}\n" in capsys.readouterr().out
 
 
+def first_seed(sleeper: FakeSleeper, **settings: Any) -> None:
+    """The made-up teams of `six_reseeding` with the user as the first seed, on a bye beside team
+    3, and round 2 laid out with no team set, as Sleeper may until round 1 is over."""
+    six_reseeding(sleeper)
+    league_settings(sleeper, **settings)
+    roster = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0]
+    roster["settings"] = roster["settings"] | {"wins": 13, "losses": 1}
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = None
+    sleeper.routes[BRACKET] = [
+        {"r": 1, "m": 1, "t1": 4, "t2": 6},
+        {"r": 1, "m": 2, "t1": 2, "t2": 5},
+        {"r": 2, "m": 3, "t1": None, "t2": None},
+        {"r": 2, "m": 4, "t1": None, "t2": None},
+        {"r": 3, "m": 6, "t1": None, "t2": None, "p": 1},
+    ]
+
+
+# What keeps the re-seeding from being followed, so that the byes are not read from the seeds.
+UNFOLLOWED = [{"divisions": 2}, {"playoff_teams": None}]
+
+
+@pytest.mark.parametrize("settings_changed", UNFOLLOWED)
+@pytest.mark.parametrize("first_week", [15, 16])
+def test_a_team_that_may_have_a_bye_is_not_said_to_be_out_of_the_bracket(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    settings_changed: dict[str, Any],
+    first_week: int,
+) -> None:
+    first_seed(sleeper, playoff_week_start=first_week, **settings_changed)
+    if first_week > 15:
+        # The regular season's last week, when every team has a game.
+        sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = 1
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert f"  {playoffs_report.BYES_UNNAMED}\n" in out
+    assert "not in the playoff bracket" not in out
+    # The bracket is still shown.
+    assert f"  Round 1, in week {first_week}: " in out
+
+
+@pytest.mark.parametrize("settings_changed", UNFOLLOWED)
+@pytest.mark.parametrize("known_by", ["a game this week", "the byes named"])
+def test_a_team_that_cannot_have_a_bye_is_said_to_be_out_of_the_bracket(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    settings_changed: dict[str, Any],
+    known_by: str,
+) -> None:
+    first_seed(sleeper, **settings_changed)
+    if known_by == "a game this week":
+        # A game among the teams that missed the playoffs. A team on a bye has none.
+        sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = 3
+    else:
+        sleeper.routes[BRACKET][2] |= {"t1": 3}
+        sleeper.routes[BRACKET][3] |= {"t1": 7}
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert f"  {playoffs_report.NOT_IN}\n" in out
+
+
 def test_a_team_without_players_has_no_chance_to_give(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

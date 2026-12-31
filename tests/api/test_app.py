@@ -1407,6 +1407,7 @@ def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:
         "/api/notice",
         "/api/overview",
         "/api/alerts",
+        "/api/digest",
         "/api/review",
         "/api/review/draft",
         "/api/review/trades",

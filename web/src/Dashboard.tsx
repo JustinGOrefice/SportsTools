@@ -58,6 +58,11 @@ function Leagues({ overview, week }: { overview: Overview; week: number | undefi
         week={overview.week}
         to={links.dashboard}
       />
+      {overview.teams.length > 0 && (
+        <p>
+          <a href={links.digest}>Weekly digest</a>
+        </p>
+      )}
       {overview.teams.length === 0 ? (
         <p>You have no NFL leagues on Sleeper this season.</p>
       ) : (

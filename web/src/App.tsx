@@ -4,6 +4,7 @@ import { BacktestPage } from "./BacktestPage";
 import { Prose } from "./components";
 import { BetsPage } from "./BetsPage";
 import { Dashboard } from "./Dashboard";
+import { DigestPage } from "./DigestPage";
 import { DraftPage } from "./DraftPage";
 import { ExposurePage } from "./ExposurePage";
 import { LeaguePage } from "./LeaguePage";
@@ -24,6 +25,10 @@ function Page({ route }: { route: Route }) {
       return <Dashboard week={route.week} />;
     case "alerts":
       return <AlertsPage week={route.week} />;
+    case "digest":
+      // The key starts the page afresh when a tap on a week's notification comes to an app
+      // left open on the last week's digest.
+      return <DigestPage key={route.week} />;
     case "league":
       // The key starts the page afresh when the league or the tab changes.
       return (
