@@ -26,7 +26,6 @@ changes this list too.
 |------|----------------|
 | Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
-| How often an alternate total pushes ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | Whether to go by the game's own total, as the spreads go by the game's own spread, and not by the line's number. On past games the two did as well as each other, so Claude recommends leaving it as it is. "How often a spread or a total pushes" in Phase 5 has the figures |
 | nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
@@ -5051,12 +5050,11 @@ from the game's own spread, and nothing 1 to 3 points off, where the two give mu
 chances on average. Counting from at least 200, 300, 600 or 800 games gave the same answer, and
 400 was kept.
 
-**Totals were left as they are**, since the owner was asked only about spreads. The same check on
-87,880 whole-number totals a point or more from the game's own, and at most 14, found no
-difference: 2.56% landed, where the line's number gives 2.74% and the game's own total 2.56%, the
-log loss is 0.119 either way (a difference of 0.00 thousandths, -0.41 to +0.40), the Brier score
-differs by 0.01 (-0.03 to +0.01), and the game's own did better in 5 of the 12 seasons. "What's
-next" has the question.
+**Totals were left as they are**, since going by the game's own total did no better. The same
+check on 87,880 whole-number totals a point or more from the game's own, and at most 14, found
+no difference: 2.56% landed, where the line's number gives 2.74% and the game's own total 2.56%,
+the log loss is 0.119 either way (a difference of 0.00 thousandths, -0.41 to +0.40), the Brier
+score differs by 0.01 (-0.03 to +0.01), and the game's own did better in 5 of the 12 seasons.
 
 ### Phase 6: Smart bets and tracking
 
