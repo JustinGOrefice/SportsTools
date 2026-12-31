@@ -20,6 +20,7 @@ from sportstools.push.command import Leagues
 from sportstools.push.digest import NOTHING
 from sportstools.push.watch import WAITS, WeekGames, device_name, wait_tag
 from sportstools.push.webpush import PushKey
+from sportstools.services import ALERTS, DIGEST, FOLDER, Recorder
 from sportstools.store import FILE_NAME, Store
 from tests.fakes import (
     LEAGUE_ID,
@@ -534,3 +535,26 @@ def test_without_a_dataset_the_watch_reads_nflverse_s_last_two_seasons(
     assert found is not None
     assert (found.title, found.body) == (TITLE, LINE)
     assert asked == [([2025, 2026], settings.cache_dir / "nflverse")]
+
+
+def test_the_watch_notifies_each_device_when_the_alerts_watch_has_stopped(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store(settings).save_device(PHONE, FRIDAY)
+    assert settings.data_dir is not None
+    stopped = KICKOFF - timedelta(hours=12)
+    Recorder(settings.data_dir, ALERTS, lambda: stopped).looked(timedelta(minutes=30), well=True)
+
+    code = watch(sleeper, settings, monkeypatch, until=DUE - timedelta(minutes=1))
+
+    messages = [json.loads(decrypt(request.content)) for request in push_service.requests]
+    record = settings.data_dir / FOLDER / f"{DIGEST}.json"
+    left = record.exists()
+    assert code == 0
+    assert [message["title"] for message in messages] == ["A service needs a look"]
+    assert messages[0]["body"].startswith("The lineup alerts' watch seems to have stopped: ")
+    # Its own record went with Ctrl+C.
+    assert left is False

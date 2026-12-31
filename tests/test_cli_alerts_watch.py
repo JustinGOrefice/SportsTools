@@ -4,12 +4,13 @@ synthetic schedule and a stand-in push service. Nothing here is real league data
 import json
 from dataclasses import replace
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import httpx
 import pytest
 
-from sportstools import cli
+from sportstools import cli, services
 from sportstools.cli import main
 from sportstools.config import Settings, load_settings
 from sportstools.projections.models import Dataset, Schedule
@@ -18,6 +19,7 @@ from sportstools.push import command, notify
 from sportstools.push.command import Leagues
 from sportstools.push.watch import WeekGames, device_name
 from sportstools.push.webpush import PUSH_KEY, PushKey, Subscription, decode
+from sportstools.services import ALERTS, BACKUP, CLOSES, FOLDER, Recorder
 from sportstools.store import FILE_NAME, Store, StoreError
 from sportstools.weekly import PastWeek
 from tests.fakes import LEAGUE_ID, FakeSleeper, game, set_week, standard_dataset
@@ -781,3 +783,113 @@ def test_without_a_dataset_the_week_reads_nflverses_schedule(
     over = Leagues(settings, "test_manager", None, sleeper.client()).week()
     assert isinstance(over, PastWeek)
     assert over.season == 2026
+
+
+def test_the_watch_notifies_each_device_when_the_backup_has_stopped(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    # The nightly backup last looked at 1 AM, twelve hours before the kickoff.
+    stopped = KICKOFF - timedelta(hours=12)
+    Recorder(settings.data_dir, BACKUP, lambda: stopped).looked(timedelta(minutes=10), well=True)
+
+    code = watch(sleeper, settings, monkeypatch)
+
+    down, alerts = [json.loads(decrypt(request.content)) for request in push_service.requests]
+    body = (
+        "The nightly backup seems to have stopped: it last looked at Sun Dec 20, 1:00 AM EST, "
+        "and should have looked again by Sun Dec 20, 1:10 AM EST. No backup had been made yet. "
+        "On the server, docker compose logs backup shows why."
+    )
+    assert code == 0
+    assert down == {
+        "title": "A service needs a look",
+        "body": body,
+        "url": "/#/settings",
+        "tag": "services-backup",
+    }
+    # Found at the watch's first look, at 10 AM, and said at its second.
+    out = capsys.readouterr().out
+    assert f"A service needs a look, at Sun Dec 20, 10:30 AM EST:\n{body}\nSent to 1 device" in out
+    # The lineups are checked as ever.
+    assert alerts["title"] == "1 lineup alert before Sun 1:00 PM EST"
+
+
+def test_a_watch_that_can_keep_no_record_says_all_that_looks_stopped_at_once(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert settings.data_dir is not None
+    Store(settings.data_dir / FILE_NAME).save_device(PHONE, KICKOFF - timedelta(days=1))
+    # The watch starts at 10 AM on a full disk. The backup is late by then, and the closing
+    # prices' watch from 10:20 on.
+    start = KICKOFF - timedelta(hours=3)
+    for service, late in ((BACKUP, start), (CLOSES, start + timedelta(minutes=20))):
+        looked = late - timedelta(hours=1)
+        clock = partial(datetime.fromtimestamp, looked.timestamp(), PENNSYLVANIA)
+        Recorder(settings.data_dir, service, clock).looked(timedelta(minutes=30), well=True)
+
+    def full(_path: Path, _text: str) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(services, "_write", full)
+    code = watch(sleeper, settings, monkeypatch, until=KICKOFF - timedelta(hours=1, minutes=1))
+
+    messages = [json.loads(decrypt(request.content)) for request in push_service.requests]
+    assert code == 0
+    assert [message["tag"] for message in messages] == ["services-backup-close-watch"]
+
+
+def test_the_watch_keeps_a_record_until_it_is_stopped_and_a_crash_leaves_it(
+    sleeper: FakeSleeper, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert settings.data_dir is not None
+    record = settings.data_dir / FOLDER / f"{ALERTS}.json"
+    stopped = watch(sleeper, settings, monkeypatch, until=KICKOFF - timedelta(hours=2))
+    after_ctrl_c = record.exists()
+
+    def crash(_seconds: float) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(cli, "pause", crash)
+    argv = ["alerts", "--watch"]
+    client = sleeper.client()
+    with pytest.raises(MemoryError):
+        main(argv, settings=settings, client=client, dataset=standard_dataset())
+    kept = json.loads(record.read_text(encoding="utf-8"))
+
+    assert stopped == 0
+    assert after_ctrl_c is False
+    # The clock stands where the first run left it, at 11 AM, an hour before the round's check.
+    assert kept == {
+        "looked": "2026-12-20T16:00:00+00:00",
+        "due": "2026-12-20T16:30:00+00:00",
+        "well": "2026-12-20T16:00:00+00:00",
+    }
+
+
+def test_a_watch_killed_in_a_check_is_known_by_the_one_started_again(
+    sleeper: FakeSleeper, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert settings.data_dir is not None
+    record = settings.data_dir / FOLDER / f"{ALERTS}.json"
+
+    def killed(*_: object) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(Leagues, "check", killed)
+    with pytest.raises(MemoryError):
+        watch(sleeper, settings, monkeypatch)
+    in_the_check = json.loads(record.read_text(encoding="utf-8"))
+    again = Recorder(settings.data_dir, ALERTS, lambda: KICKOFF)
+
+    assert in_the_check["trying"] is True
+    assert again.died

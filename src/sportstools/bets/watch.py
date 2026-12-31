@@ -25,7 +25,7 @@ watch was not looking is read at its new time too. While the list cannot be read
 log's kickoffs stand.
 """
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -59,6 +59,7 @@ from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsError, OddsKeyError, OddsQuotaError
 from sportstools.odds.the_odds_api import credit_cost
 from sportstools.promos.report import when
+from sportstools.services import After, Recorder, keep_looking
 
 # How often the log is read again, so a bet added while the watch runs is seen, and a
 # computer that slept past a read catches up when it wakes.
@@ -66,6 +67,9 @@ RECHECK = timedelta(minutes=5)
 # How long after a failed read it is tried again, and how many tries a game gets.
 RETRY = timedelta(minutes=1)
 TRIES = 2
+# How many outages in a row may lose a price, The Odds API answering in between, before that
+# is a problem until a read goes well.
+LOST_IN_A_ROW = 2
 # How long after a kickoff in the log has passed with no price read near it the watch
 # still looks for its game in the list of games, in case the game moved later while the
 # watch was stopped, asleep or unable to read the list.
@@ -157,7 +161,9 @@ class Watch:
     """Reads closing prices near each kickoff until it is stopped.
 
     `clock`, `sleep` and `say` are the time now, a pause of some seconds, and where its
-    lines go: the command line passes the real ones, and tests their stand-ins.
+    lines go: the command line passes the real ones, and tests their stand-ins. `after` is
+    done after each look, as keeping when it was, and `record` keeps that prices are being
+    read, so that a watch started again knows it died in a read (`services.py`).
     """
 
     def __init__(  # noqa: PLR0913 - every argument after `odds` is a stand-in for tests
@@ -170,6 +176,8 @@ class Watch:
         clock: Clock,
         sleep: Sleep,
         say: Say,
+        after: After | None = None,
+        record: Recorder | None = None,
     ) -> None:
         if lead <= timedelta(0):
             raise BetsError("--lead is a number of minutes above zero")
@@ -180,6 +188,20 @@ class Watch:
         self._clock = clock
         self._sleep = sleep
         self._say = say
+        self._after = after
+        self._record = record
+        # Whether the last look went without a problem, and whether the last read of prices
+        # had one, or the watch died in it. That stands until a read goes well, though no bet
+        # waits for one: the credits are still used up then, and each read is given up on
+        # after a try or two, so with one bet a week no look would ever say so.
+        self.well = True
+        self._read_failed = record is not None and record.died
+        # A price lost to an outage is a problem only until the outage has passed. These are
+        # the sports it lost one for, until their lists of games, which are free, can be read
+        # again. And how many outages in a row lost one: at LOST_IN_A_ROW it stands after all,
+        # as when the lists answer and the prices never do.
+        self._outage: frozenset[str] = frozenset()
+        self._lost = 1 if self._read_failed else 0
         # The bets and legs this watch is done with, read or not, and when a failed one
         # is tried again.
         self._done: set[Key] = set()
@@ -207,16 +229,17 @@ class Watch:
             f"Watching {self._path}. Each open bet's closing price is read {minutes} minutes "
             f"before its game kicks off, once a game. {props} Stop with Ctrl+C."
         )
-        while True:
-            self._sleep(self.step().total_seconds())
+        keep_looking(self, self._sleep, self._after)
 
     def step(self) -> timedelta:
         """Read whatever is due now, and say how long to wait before looking again."""
         now = self._clock()
+        self.well = True
         try:
             bets = read_log(self._path, missing_ok=True)
         except BetsError as error:
             # The owner may be part way through editing the log. Look again shortly.
+            self.well = False
             self._tell(f"The bet log cannot be read now, so it is read again shortly. {error}")
             return RECHECK
         self._reopen_corrected(bets)
@@ -227,7 +250,11 @@ class Watch:
             pending = self._pending(bets, now)
         due = [target for target in pending if self._read_at(target) <= now]
         if due:
+            if self._record is not None:
+                self._record.trying()
             self._read(due, now)
+        self.well = self.well and not self._read_failed
+        if due:
             self._announced = None
             return timedelta(0)
         return self._wait(pending, now)
@@ -273,9 +300,10 @@ class Watch:
         price.
         """
         late = overdue(bets, now, self._lead)
-        if not pending and not late:
+        sports = {target.sport for target in [*pending, *late]} | self._outage
+        if not sports:
             return []
-        listed = self._kickoffs([*pending, *late])
+        listed = self._kickoffs(sports)
         moves = moved(pending, listed)
         later = moved(late, listed)
         if later:
@@ -284,15 +312,15 @@ class Watch:
             moves += [move for move in later if (move.target.bet.id, move.target.leg) in read]
         return moves
 
-    def _kickoffs(self, wanted: Sequence[Target]) -> dict[str, datetime]:
-        """The kickoff of each game the odds provider lists, by its id, for every sport the
-        wanted bets and legs are on. The list of games is free. Empty when it cannot be
-        read, and the log's kickoffs stand."""
-        sports = sorted({target.sport for target in wanted})
+    def _kickoffs(self, sports: Collection[str]) -> dict[str, datetime]:
+        """The kickoff of each game the odds provider lists for these sports, by its id. The
+        list of games is free. Empty when it cannot be read, and the log's kickoffs stand.
+        Once it can, an outage that lost a price has passed."""
         try:
             with self._odds() as source:
-                listed = [event for sport in sports for event in source.events(sport)]
+                listed = [event for sport in sorted(sports) for event in source.events(sport)]
         except OddsError as error:
+            self.well = False
             line = (
                 "The kickoffs in the log could not be checked against The Odds API's list of "
                 f"games ({str(error).rstrip('.')}), so each game is read at the kickoff in "
@@ -304,6 +332,8 @@ class Watch:
                 self._announced = None
             return {}
         self._unlisted = None
+        if self._outage:
+            self._outage, self._read_failed = frozenset(), False
         return {event.event_id: event.kickoff for event in listed}
 
     def _reschedule(self, bets: list[Bet], moves: Sequence[Move], now: datetime) -> list[Bet]:
@@ -315,6 +345,7 @@ class Watch:
         except BetsError as error:
             # The owner may be part way through editing the log. The next look finds the
             # moves again, and writes them then.
+            self.well = False
             problem, made = error, list(moves)
         # A move said while the log could not take it is not said again.
         news = [move for move in made if _mark(move) not in self._unkept]
@@ -356,6 +387,9 @@ class Watch:
             self._announced = line
 
     def _read(self, due: Sequence[Target], now: datetime) -> None:
+        """Read the prices due, and keep them. The read failed when no game asked for could be
+        read, or the log could not keep the prices. One game's props that could not be read,
+        beside prices that were, is said and is no problem of the watch's."""
         featured = [target for target in due if not target.by_game]
         props = [target for target in due if target.by_game]
         games = prop_reads(props, featured_markets(featured))
@@ -379,6 +413,7 @@ class Watch:
                 usage = source.usage()
         except OddsError as error:
             again, given_up = self._retry(reading, now, final=_final(error))
+            self._failed(given_up, stands=_final(error))
             self._say(
                 f"Closing prices at {when(now, now.tzinfo)}: The Odds API could not be read "
                 f"({str(error).rstrip('.')}). {_later(again, given_up)}"
@@ -388,9 +423,13 @@ class Watch:
         # second try.
         answered = [target for target in reading if failure(target, failed) is None]
         missed: list[Missed] = []
+        lost: list[Target] = []
+        refused = False
         for target in reading:
             if (reason := failure(target, failed)) is not None:
-                again, _ = self._retry([target], now, final=_final(reason.error))
+                again, given_up = self._retry([target], now, final=_final(reason.error))
+                lost += given_up
+                refused = refused or _final(reason.error)
                 minutes = int(RETRY.total_seconds() // 60)
                 later = f". It is tried again in {minutes} minute" if again else ""
                 missed.append(Missed(target, reason.message + later))
@@ -400,17 +439,36 @@ class Watch:
             # The owner may be part way through editing the log. A read a minute later
             # costs the same credits again, and still beats no closing price.
             again, given_up = self._retry(answered, now, final=False)
+            self._failed([*lost, *given_up], stands=True)
             self._say(
                 f"Closing prices at {when(now, now.tzinfo)}: read, but not kept, because the "
                 f"bet log cannot be read or written now. {error} {_later(again, given_up)}"
             )
             return
+        if answered:
+            self._read_failed, self._outage, self._lost = False, frozenset(), 0
+        else:
+            self._failed(lost, stands=refused)
         # A bet corrected during the read was priced as it now is, so it is done with that
         # way too, and starts afresh if it is corrected back.
         found = [each.target for each in result.missed if each not in missed]
         self._done.update(key(target) for target in [*answered, *result.captured, *found])
         self._note(result.bets)
         self._say(render_capture(result, now, usage, unread, steps=COMMANDS))
+
+    def _failed(self, given_up: Sequence[Target], *, stands: bool) -> None:
+        """Know that a read of prices failed, and what it was given up for. That is a problem
+        until a read goes well if it `stands`, as when the credits are used up or the log
+        cannot keep a price: the list of games answers all the same."""
+        self._read_failed = True
+        if not given_up:
+            return
+        if not self._outage:
+            self._lost += 1
+        if stands or self._lost >= LOST_IN_A_ROW:
+            self._outage = frozenset()
+        else:
+            self._outage |= {target.sport for target in given_up}
 
     def _keep(
         self,

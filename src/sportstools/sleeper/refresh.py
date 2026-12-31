@@ -33,6 +33,7 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Literal, Protocol
 
 from sportstools.promos.report import when
+from sportstools.services import After, keep_looking
 from sportstools.sleeper.client import Refreshed, SleeperError
 from sportstools.sleeper.models import NflState
 
@@ -125,10 +126,11 @@ class PlayersWatch:
 
     `clock`, `sleep` and `say` are the time now, a pause of some seconds, and where its lines
     go: the command line passes the real ones, and tests their stand-ins. The clock's time
-    zone is the set time's.
+    zone is the set time's. `after` is done after each look, as keeping when it was
+    (`services.py`).
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - every argument after `at` is a named stand-in for tests
         self,
         sleeper: PlayerList,
         *,
@@ -136,12 +138,14 @@ class PlayersWatch:
         clock: Clock,
         sleep: Sleep,
         say: Say,
+        after: After | None = None,
     ) -> None:
         self._sleeper = sleeper
         self._at = at
         self._clock = clock
         self._sleep = sleep
         self._say = say
+        self._after = after
         # When this watch last fetched the list. It counts even when the cache could not
         # keep the list, so a broken cache never makes the watch fetch it twice in a day.
         self._fetched: datetime | None = None
@@ -160,8 +164,16 @@ class PlayersWatch:
             f"{now:%Z}, never within 24 hours of the last fetch, while Sleeper says there are "
             "NFL games. Stop with Ctrl+C."
         )
-        while True:
-            self._sleep(self.step().total_seconds())
+        keep_looking(self, self._sleep, self._after)
+
+    @property
+    def well(self) -> bool:
+        """Whether the last look went without a problem: no try to fetch the list has failed
+        since one went well or the list was not due, and the cache, where every other command
+        reads it, holds the one this watch fetched last."""
+        kept = self._sleeper.players_fetched_at()
+        lost = self._fetched is not None and (kept is None or kept < self._fetched)
+        return self._failures == 0 and not lost
 
     def step(self) -> timedelta:
         """Fetch the list if it is due now, and say how long to wait before looking again."""

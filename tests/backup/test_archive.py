@@ -357,3 +357,37 @@ def test_an_old_archive_that_cannot_be_deleted_is_an_error(
         prune(folder, 7, NOW)
 
     assert old.exists()
+
+
+def test_a_backup_that_failed_is_a_problem_until_one_is_made(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    night = Night(tmp_path, datetime(2026, 12, 21, 2, 50, tzinfo=UTC))
+    loop = night.loop()
+    loop.step()
+    waiting = loop.well
+
+    def refuse(_self: Path, _target: Path) -> Path:
+        raise OSError(28, "No space left on device")
+
+    with monkeypatch.context() as full:
+        full.setattr(Path, "replace", refuse)
+        night.now += timedelta(minutes=10)
+        loop.step()
+    failed = loop.well
+    night.now += timedelta(minutes=10)
+    loop.step()
+    made = loop.well
+
+    assert (waiting, failed, made) == (True, False, True)
+
+
+def test_a_backup_with_nothing_to_back_up_is_no_problem(tmp_path: Path) -> None:
+    night = Night(tmp_path, datetime(2026, 12, 21, 3, 10, tzinfo=UTC))
+    for path in night.files:
+        path.unlink(missing_ok=True)
+    loop = night.loop()
+
+    loop.step()
+
+    assert (loop.well, loop.nothing) == (True, True)

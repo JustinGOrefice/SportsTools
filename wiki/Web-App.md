@@ -188,6 +188,14 @@ code the command line runs, so the two cannot disagree:
   Its settings are read-only: they still live in `.env`. Under Notifications, a device
   turns the lineup alerts and the weekly digest on or off for itself and sends itself a
   test, as [Lineup alerts](Fantasy-Football#on-your-phone-before-each-round-of-kickoffs) describes.
+  Under **Backups and watches** it says when the last backup was made, when it was last
+  copied off the server and when each watch last looked, and marks one that has stopped or
+  keeps failing, with which log shows why.
+  [Hosting](Hosting#when-a-backup-or-a-watch-needs-a-look) has when one is marked, what to do
+  then and the notification that says so. Only those that have run are listed, so a computer
+  that never ran a watch or `backup --nightly` shows none. There, Ctrl+C takes a watch's line
+  out. One whose window was closed instead is marked half an hour after it should have looked
+  again, until it is run again.
 
 Under every page is the notice at the top of the repository's
 [README](https://github.com/JustinGOrefice/SportsTools/blob/main/README.md): a personal project,

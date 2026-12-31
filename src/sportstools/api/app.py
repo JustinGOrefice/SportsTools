@@ -639,6 +639,10 @@ def _add_routes(app: FastAPI, engine: Engine, login: Login | None, devices: Devi
             login_required=login is not None,
             login=said,
             notifications=devices.notifications(),
+            services=[
+                schemas.ServiceOut(name=line.name, text=line.text, flagged=line.flagged)
+                for line in engine.services()
+            ],
         )
 
     @app.get("/api/notice")

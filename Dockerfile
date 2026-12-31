@@ -31,7 +31,8 @@ COPY --from=web /web/dist ./web/dist
 
 # Run as an unprivileged user. /data, a volume, holds the bet log and its history, the
 # promotions, the bankroll rules, their backups, the store of backtest runs, logins,
-# devices with notifications on and digests sent, and the download cache.
+# devices with notifications on and digests sent, what each backup and watch last did, and
+# the download cache.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin sportstools \
     && mkdir /data && chown sportstools:sportstools /data
 USER sportstools

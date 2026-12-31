@@ -355,6 +355,8 @@ def test_every_answer_under_api_needs_a_session(engine: Engine) -> None:
     # The description of the service, and an address that is not one, are covered too.
     paths |= {("GET", "/api/openapi.json"), ("GET", "/api/made-up"), ("DELETE", "/api/bets")}
     assert ("GET", "/api/bets") in paths
+    # What the backups and the watches last did is on this one.
+    assert ("GET", "/api/settings") in paths
     assert ("POST", "/api/promos/prices") in paths
 
     for method, path in sorted(paths):

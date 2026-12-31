@@ -102,6 +102,7 @@ from sportstools.push.watch import (
     why,
 )
 from sportstools.push.webpush import Subscription
+from sportstools.services import After, keep_looking
 from sportstools.store import Store, StoreError
 from sportstools.weekly import PastWeek
 
@@ -195,7 +196,8 @@ class DigestWatch:
 
     `store` keeps which digests were sent, and None keeps them in memory alone. `clock`,
     `sleep` and `say` are the time now, a pause of some seconds, and where its lines go:
-    the command line passes the real ones, and tests their stand-ins.
+    the command line passes the real ones, and tests their stand-ins. `after` is done after
+    each look, as keeping when it was and checking the lineup alerts' watch (`services.py`).
     """
 
     def __init__(  # noqa: PLR0913 - every argument after `store` is a named stand-in for tests
@@ -209,6 +211,7 @@ class DigestWatch:
         clock: Clock,
         sleep: Sleep,
         say: Say,
+        after: After | None = None,
     ) -> None:
         self._read_week = read_week
         self._build = build
@@ -218,6 +221,13 @@ class DigestWatch:
         self._clock = clock
         self._sleep = sleep
         self._say = say
+        self._after = after
+        # Whether the last look went without a problem, and whether the last try to send had
+        # one: the leagues or the devices could not be read, or what was sent not kept. That
+        # stands until a try goes well or the week's digest is done with, so the looks that
+        # only wait for the next try do not hide it.
+        self.well = True
+        self._try_failed = False
         # The week watched, the digests done with in this run, sent or not, and when this
         # week's is tried next, after a try that could not send it to the devices.
         self._week: tuple[int, int] | None = None
@@ -244,13 +254,13 @@ class DigestWatch:
             f"Watching for the weekly digest. Each week's is sent {span(self._lead)} before "
             "its first kickoff to each device with notifications turned on. Stop with Ctrl+C."
         )
-        while True:
-            self._sleep(self.step().total_seconds())
+        keep_looking(self, self._sleep, self._after)
 
     def step(self) -> timedelta:  # noqa: PLR0911 - one return for each thing the week can be
         """Send the digest if it is due now, or a copy to the devices it is owed to, and say
         how long to wait before looking again."""
         now = self._clock()
+        self.well = False
         try:
             games = self._read_week()
         except FAILURES as error:
@@ -260,11 +270,13 @@ class DigestWatch:
             )
             return RETRY
         if games is None or isinstance(games, PastWeek):
+            self._done_well()
             self._tell(nothing_on(games))
             return RECHECK
         self._start(games)
         times = kickoffs(games.schedule, games.season, games.week)
         if not times:
+            self._done_well()
             return self._wait(f"No game of week {games.week} has a kickoff time yet.")
         name = tag(games.season, games.week)
         zone = now.tzinfo
@@ -279,16 +291,20 @@ class DigestWatch:
         first = times[0]
         over = None if self._owed and first > now else self._over(games, kept, first, now)
         if over is not None:
+            self._done_well()
             return self._wait(over)
         start = first - self._lead
         moment = min(self._owed.values()) if self._owed else max(start, self._retry_at or start)
         if moment <= now:
+            self._try_failed = False
             if self._owed:
                 self._send_again(games, first, times[-1], now, kept=kept)
             else:
                 self._send_digest(games, first, times[-1], now)
+            self.well = not self._try_failed
             self._announced = None
             return timedelta(0)
+        self.well = not self._try_failed
         # While it is owed to devices, what comes next is a copy for them alone.
         due = sum(1 for ready in self._owed.values() if ready <= moment)
         self._tell(
@@ -321,6 +337,11 @@ class DigestWatch:
             self._built = None
             # A wait is for every week, so one not kept yet still is at the next keeping.
             self._unkept = [write for write in self._unkept if write.tag.startswith(WAITS)]
+
+    def _done_well(self) -> None:
+        """Nothing is left to send this week, or there is no week, so no try is left that the
+        last one's problem would show in."""
+        self._try_failed, self.well = False, True
 
     def _wait(self, line: str) -> timedelta:
         self._tell(f"{line} The week is read again every {minutes(RECHECK)}.")
@@ -366,6 +387,7 @@ class DigestWatch:
         try:
             built = self._build(games, now)
         except FAILURES as error:
+            self._try_failed = True
             later = self._later(name, first, now)
             self._say(f"{heading}: the leagues cannot be read now ({why(error)}). {later}")
             return
@@ -382,6 +404,7 @@ class DigestWatch:
             # It is of use until the week's last kickoff, to a phone that was off till then.
             sent = self._send(built, last, to=to) if to is None or to or not held else Sent("")
         except FAILURES as error:
+            self._try_failed = True
             sent = Sent(f"Not sent: the devices cannot be read ({why(error)}).", again=True)
         said = f"{heading}:\n{built.title}\n{built.body}\n"
         failed = self._named(sent.failed)
@@ -438,6 +461,7 @@ class DigestWatch:
                 devices = self._store.devices()
                 self._read_waits(self._store)
         except StoreError as error:
+            self._try_failed = True
             settled = self._settle(name, first, now, Sent(""), due, kept=kept)
             lead = f"{heading}, {again_for(len(due), first=True)}"
             self._say(_joined(f"{lead} the devices cannot be read now ({why(error)}).", settled))
@@ -461,6 +485,7 @@ class DigestWatch:
         try:
             sent = self._send(built, last, to=to)
         except FAILURES as error:
+            self._try_failed = True
             sent = Sent(f"Not sent: the devices cannot be read ({why(error)}).", again=True)
         failed = self._named(sent.failed)
         if sent.again and not failed:
@@ -512,6 +537,7 @@ class DigestWatch:
         try:
             built = self._build(games, now)
         except FAILURES as error:
+            self._try_failed = True
             settled = self._settle(name, first, now, Sent(""), here, kept=kept, held=held)
             self._say(_joined(f"{lead} the leagues cannot be read now ({why(error)}).", settled))
             return None
@@ -669,6 +695,7 @@ class DigestWatch:
         error = flush(self._store, self._unkept)
         if error is None:
             return ""
+        self._try_failed = True
         if any(_reached(write) for write in self._unkept):
             return (
                 f"It cannot be kept as sent ({why(error)}), so the watch started again may send "

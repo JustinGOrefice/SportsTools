@@ -8,7 +8,7 @@ that installs on a phone.
 
 ## What's next
 
-The short answer to what to work on, checked against the open issues on 2026-12-28. "Open
+The short answer to what to work on, checked against the open issues on 2026-12-31. "Open
 issues" below has the detail. A pull request that finishes, adds or unblocks an item here
 changes this list too.
 
@@ -18,7 +18,6 @@ changes this list too.
 |------|------------|
 | Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit but still on the reserve list counts is for the owner, with the figures |
 | A push in the promotions ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | Count its chance before the bets are ranked, for the NFL's spreads and totals, as the smart bets do |
-| A backup or a watch that has stopped ([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)) | Say so on the Settings page, the last backup first. Whether an overdue one also sends a notification is for the owner |
 | An open reserve spot ([#367](https://github.com/JustinGOrefice/SportsTools/issues/367)) | Have `waivers` move an injured player there before it names a healthy one to drop |
 | Playoff weeks with no game ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | Stop `waivers` suggesting bids for a bye week, or for a team that is out. How a consolation game and the playoff weeks still ahead count is for the owner |
 
@@ -32,7 +31,6 @@ changes this list too.
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
 | A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
-| The first publish of the SportsTools wiki ([#377](https://github.com/JustinGOrefice/SportsTools/issues/377)) | Initialize the GitHub wiki, then run `Publish the wiki` from `main` with `overwrite` selected once. The source pages are in `wiki/`; the guarded workflow is `.github/workflows/wiki.yml` |
 
 **Waiting for a date or an event**
 
@@ -3332,6 +3330,60 @@ the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/is
   a push service asks for; and the window of `bets close --within`. Two are left, where an hour
   matters little: the day that `bets close --watch` looks back for a game that moved, and the 3
   days that a game's statistics are waited for.
+
+**Whether the backups and the watches still run**, built on 2026-12-31
+([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)). Each failure went only to its
+service's log on the server, so a watch that had stopped looked the same as one with nothing to
+say, and nobody had looked at whether the copies off the server arrive.
+
+They do: on 2026-12-31 every nightly archive since 2026-12-21 was in the bucket, the newest at the
+same size as on the server, and the copier had logged no failure.
+
+- The nightly backup and each watch keep a small file in the data folder after every look, with
+  when it looked, when it looks again and when a look last went well (`services.py`). The backup
+  adds when the newest archive was made, whether there was nothing to back up and the hour it backs
+  up after. The files hold times and flags alone. They are not a table in the store, since a new
+  version of its layout would make an older image refuse the whole store, logins included, after a
+  rollback.
+- The copier has no Python in its image, so its loop writes when a copy went through to a volume of
+  its own, which the web service and the two watches that send notifications read. The data volume
+  stays read only to it.
+- The Settings page has a line on each, the last backup first, then the copy off the server, then
+  each watch. One that needs a look is marked, and says what is wrong and which log shows why.
+- The owner chose on 2026-12-31 that an overdue one also sends a notification to the phone. The
+  lineup alerts' watch sends it, for every service but itself, and the digest's watch the one on
+  the alerts' watch, and on the rest too while that one has stopped. They take the page's lines, so
+  the two never disagree.
+- When both of those watches have stopped, or the whole server has, nothing can be sent. A check
+  from outside the server would see that, and is not built, as it would need another service.
+- CI runs all six services from the compose file, and reads their lines as the web service does.
+
+The rest is Claude's choice:
+
+- **When one is marked:** 30 minutes past the time it should have looked again; 2 hours with no
+  look that went well, not counting time in which it did not run at all; a newest archive over 28
+  hours old, since one made by hand just after midnight UTC is followed by one up to about 27 hours
+  later, or as many hours more as `--hour` is after 3; and 3 hours with no copy, which runs every
+  hour. A copier that has never had one go through counts from when it first started. One with no
+  bucket set is not marked, unless copies had gone through, as `offsite.env` may have been lost.
+- **What counts as a problem of a watch's:** what it could not read or keep, and a try it died in,
+  until a later try goes well or the week has none left, so that the looks which only wait do not
+  hide it. A closing price lost to a short outage counts until The Odds API's list of games, which
+  is free, can be read again. It counts until a price is read, however long no bet waits for one,
+  when the credits are used up, the key is refused, the bet log cannot keep the price or a second
+  outage in a row loses one: with one bet a week, no look would say so otherwise. An offseason, a
+  week with no games and a push service that takes nothing are not problems. So while every push
+  service refuses the key, the lines of the two watches that send read fine: their logs say so, and
+  each device's own Settings page shows its notifications as off once the key was replaced.
+- **When a notification goes:** once the watch has found a service marked at two looks at least 30
+  minutes apart, as long as any watch waits between looks, so that a deploy or a computer that slept
+  sends none; once for each outage, kept in the store under a tag of its own until the service is
+  well again; between 9 AM and 9 PM Eastern; several together in one; and none when a service is
+  well again. While the disk is full no service can keep its file, so all look stopped, and one
+  notification says it.
+- **Ctrl+C takes a watch's record out,** as it was stopped on purpose. One that crashed, was killed
+  or lost its window leaves it, and is marked: until it runs again, or, when it died in a lineup
+  check or a read of closing prices, until one goes well.
 
 ### Phase 5: Odds and promotion maximizer
 
@@ -7339,7 +7391,7 @@ is built:
 ### Open issues
 
 Each open issue, with what has merged, what is left and what is parked or waits for the
-owner, checked on 2026-12-28. "What's next" at the top has the short list. Merged is not
+owner, checked on 2026-12-31. "What's next" at the top has the short list. Merged is not
 deployed: Phase 4 records what went to the server.
 
 Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277), #290
@@ -7347,7 +7399,8 @@ Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277)
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
-#361 (#372), #362 (#374), #363 (#373) and #364 (#375), filed on 2026-12-28. Two closed
+#361 (#372), #362 (#374), #363 (#373) and #364 (#375), filed on 2026-12-28, as were #369 (#381)
+and #377 (#379), the first publish of the wiki. Two closed
 on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190 and
 #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
@@ -7370,9 +7423,7 @@ performance review's issue, #33, is closed.
 | [#366](https://github.com/JustinGOrefice/SportsTools/issues/366) | Nothing yet | A bye week that counts nothing in `waivers`, and a team that is out told so | Whether a consolation game counts, and whether playoff weeks still ahead are weighed by the chance the team is still playing then, in `waivers` alone or in `values` and `trade` too |
 | [#367](https://github.com/JustinGOrefice/SportsTools/issues/367) | Nothing yet | A pickup that uses an open reserve spot, with a line that says who to move there | Whether players listed Out or Doubtful count as well, by two settings that Sleeper sends and does not document |
 | [#368](https://github.com/JustinGOrefice/SportsTools/issues/368) | Nothing yet | The push chance in the promotions' picks and values, hedges, parlay legs and returned bonus bets included | Nothing |
-| [#369](https://github.com/JustinGOrefice/SportsTools/issues/369) | Nothing yet | A look at whether the off-server copies arrive, then the last backup, copy and check of each watch on the Settings page | Whether an overdue one also sends a notification |
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
-| [#377](https://github.com/JustinGOrefice/SportsTools/issues/377) | Source-controlled user and developer wiki pages under `wiki/`, with a guarded publisher at `.github/workflows/wiki.yml` | Initialize the GitHub wiki and make its first publish by hand with `overwrite`; later merged changes publish automatically | Nothing |
 
 ## Other features worth building
 
@@ -8005,16 +8056,17 @@ src/sportstools/
   bets/          bet log, bankroll rules, closing-line value
   api/           FastAPI service
   backup/        dated archives of the bet log, the promotions and the bankroll rules
-  push/          web push, the lineup alerts before each round of kickoffs and the weekly
-                 digest
+  push/          web push, the lineup alerts before each round of kickoffs, the weekly
+                 digest, and the notification that a backup or a watch needs a look
   cli.py         the command line
+  services.py    what the nightly backup and each watch last did, and the line on each
   clock.py       the time now, for the command line, the service and its login
   config.py      settings from the environment and `.env`
   weekly.py      which week or season it is, and one week's lineup, waiver, value, trade,
                  alert, matchup, playoff and exposure work, shared by the CLI and the
                  service
   betting.py     the promotions and smart bets work, shared the same way
-  store.py       SQLite: backtest runs, login sessions, push devices and digests sent
+  store.py       SQLite: backtest runs, login sessions, push devices and what was sent
   places.py      where each league tool's notes send the owner next, on the command line
                  or in the web app
   outline.py     a report's indented lines read as an outline, for the web app and the
@@ -8640,6 +8692,12 @@ Settled by the owner on 2026-12-28:
 | Decision | Choice |
 |----------|--------|
 | How many bonus bets are enough to replace the 70% ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)) | At least 20 settled ones that have a worth at the close, with a margin on it of 5 points of face value or less. Claude recommended both numbers |
+
+Settled by the owner on 2026-12-31:
+
+| Decision | Choice |
+|----------|--------|
+| Whether a backup or a watch that is overdue also sends a notification ([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)) | Yes, to the phone. Which watch sends it, when, and what counts as overdue are Claude's choices ("Whether the backups and the watches still run" in Phase 4) |
 
 Still open:
 

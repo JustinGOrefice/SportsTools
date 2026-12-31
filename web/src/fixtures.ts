@@ -884,6 +884,24 @@ export const settings: Settings = {
     text: "This service has no key to sign notifications with, so they cannot be turned on. `sportstools push-key` makes one; see the Fantasy Football guide's Lineup alerts section.",
     devices: 0,
   },
+  services: [],
+};
+
+/** The settings of a service on a server, one of whose watches has stopped. */
+export const settingsWithServices: Settings = {
+  ...settings,
+  services: [
+    {
+      name: "Backup",
+      text: "The last backup was made at Wed Dec 16, 10:00 PM EST.",
+      flagged: false,
+    },
+    {
+      name: "Lineup alerts",
+      text: "The lineup alerts' watch seems to have stopped: it last looked at Thu Dec 17, 4:00 AM EST, and should have looked again by Thu Dec 17, 4:30 AM EST. On the server, `docker compose logs alerts-watch` shows why.",
+      flagged: true,
+    },
+  ],
 };
 
 /** The public half of a made-up key for notifications: 65 bytes, as P-256's are. */
@@ -894,7 +912,7 @@ export const settingsWithPush: Settings = {
   ...settings,
   notifications: {
     key: pushKey,
-    text: "Each device that turns notifications on here gets the lineup alerts before each round of kickoffs while `sportstools alerts --watch` runs, and each league's week in one digest before the week's first game while `sportstools digest --watch` runs, as the alerts-watch and digest-watch services do on the server. No device has them on yet.",
+    text: "Each device that turns notifications on here gets the lineup alerts before each round of kickoffs while `sportstools alerts --watch` runs, and each league's week in one digest before the week's first game while `sportstools digest --watch` runs, as the alerts-watch and digest-watch services do on the server. Those two also send one when a backup or a watch needs a look. No device has them on yet.",
     devices: 0,
   },
 };

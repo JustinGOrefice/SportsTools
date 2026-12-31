@@ -39,6 +39,7 @@ NO_DEVICES = (
     "app, on each device."
 )
 NO_STORE = "Not sent: no data directory is set, so no device can be kept to send to."
+NOT_SENT = "Not sent: no key for notifications is set."
 
 
 @dataclass(frozen=True)
