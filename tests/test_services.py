@@ -6,14 +6,19 @@ import logging
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
+from contextlib import closing
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from sportstools import services
 from sportstools.config import Settings
+from sportstools.push.webpush import Subscription
 from sportstools.services import (
     ALERTS,
     BACKUP,
@@ -32,6 +37,7 @@ from sportstools.services import (
     keep_looking,
     service_lines,
 )
+from sportstools.store import FILE_NAME, Store
 
 NEW_YORK = ZoneInfo("America/New_York")
 # 1:00 PM Eastern on a Thursday.
@@ -663,6 +669,160 @@ def test_a_file_that_may_not_be_read_names_why(
     why = "that file cannot be read now (PermissionError)."
     unsaid = [found.name for found in lines if why not in found.text]
     assert unsaid == []
+
+
+PHONE = Subscription("https://fcm.googleapis.com/fcm/send/made-up-phone", "a key", "a secret")
+LAPTOP = Subscription("https://fcm.googleapis.com/fcm/send/made-up-laptop", "a key", "a secret")
+# When the phone's push service first refused a notification, and the laptop's: 10 and 11 AM.
+PHONE_REFUSED = NOW - timedelta(hours=3)
+LAPTOP_REFUSED = NOW - timedelta(hours=2)
+
+
+@pytest.fixture
+def refused(settings: Settings, clock: Clock) -> Settings:
+    """The settings of a server whose watches work, while the push service of each of its two
+    devices refuses what it is sent."""
+    for service in (CLOSES, ALERTS, DIGEST):
+        Recorder(settings.data_dir, service, clock).looked(HALF_HOUR, well=True)
+    kept = store(settings)
+    for device in (PHONE, LAPTOP):
+        kept.save_device(device, NOW - timedelta(days=1))
+    kept.save_refusals([PHONE.endpoint], [], PHONE_REFUSED)
+    kept.save_refusals([LAPTOP.endpoint], [], LAPTOP_REFUSED)
+    return replace(settings, push_key="a made-up key")
+
+
+def store(settings: Settings) -> Store:
+    assert settings.data_dir is not None
+    return Store(settings.data_dir / FILE_NAME)
+
+
+def flagged(settings: Settings, now: datetime = NOW) -> list[str]:
+    """The services whose lines are flagged."""
+    return [found.service for found in service_lines(settings, now) if found.flagged]
+
+
+def test_the_watches_that_send_are_flagged_while_every_push_service_refuses(
+    refused: Settings,
+) -> None:
+    closes, alerts, digest = service_lines(refused, NOW)
+
+    # Since the last of the two was refused, as the laptop got them until then.
+    said = (
+        "runs, but its notifications reach no device: the push service of every device that has "
+        "them on has refused them since Thu Dec 31, 11:00 AM EST. On each device, under "
+        "Notifications on this page, turn them off and on again, or only on where they are off, "
+        "then press Send a test, which says whether it went through. This line changes only "
+        "once the page is opened again. On the server, `docker compose logs alerts-watch "
+        "digest-watch` shows more."
+    )
+    assert (alerts.name, digest.name) == ("Lineup alerts", "Weekly digest")
+    assert alerts.text == f"The lineup alerts' watch {said}"
+    assert digest.text == f"The weekly digest's watch {said}"
+    # Both still look, and it is the push services alone that they are flagged for.
+    both = [(line.flagged, line.running, line.refused) for line in (alerts, digest)]
+    assert both == [(True, True, True)] * 2
+    # The rest send nothing of their own.
+    assert (closes.flagged, closes.refused) == (False, False)
+    assert closes.text == "Last looked at Thu Dec 31, 1:00 PM EST."
+
+
+def test_one_device_that_can_be_sent_to_is_enough(refused: Settings) -> None:
+    kept = store(refused)
+    # The phone gets one again, and then it alone is refused, with the laptop taken out.
+    kept.save_refusals([], [PHONE.endpoint], NOW)
+    one_of_two = flagged(refused)
+    kept.save_refusals([PHONE.endpoint], [], NOW)
+    kept.remove_device(LAPTOP.endpoint)
+    the_only_one = flagged(refused)
+    # Turned off and on again, it has a new address at its push service.
+    kept.remove_device(PHONE.endpoint)
+    no_device = flagged(refused)
+    kept.save_device(replace(PHONE, endpoint=f"{PHONE.endpoint}-again"), NOW)
+    on_again = flagged(refused)
+
+    assert one_of_two == []
+    assert the_only_one == [ALERTS, DIGEST]
+    assert no_device == []
+    assert on_again == []
+
+
+def test_a_watch_s_own_problem_comes_before_the_push_services(
+    refused: Settings, clock: Clock
+) -> None:
+    # The alerts' watch has had a problem for 2 hours, and the digest's has stopped.
+    alerts = Recorder(refused.data_dir, ALERTS, clock)
+    for _ in range(4):
+        clock.now += HALF_HOUR
+        alerts.looked(HALF_HOUR, well=False)
+
+    _, troubled, stopped = service_lines(refused, clock.now)
+
+    assert "runs, but has had a problem since" in troubled.text
+    assert "seems to have stopped" in stopped.text
+    assert [troubled.flagged, stopped.flagged] == [True, True]
+    assert [troubled.refused, stopped.refused] == [False, False]
+
+
+def test_with_no_key_nothing_is_sent_so_no_push_service_refuses(refused: Settings) -> None:
+    # The page says itself that the service has no key.
+    found = flagged(replace(refused, push_key=None))
+
+    assert found == []
+
+
+def test_only_a_watch_with_a_record_has_a_line_while_they_refuse(
+    refused: Settings, clock: Clock
+) -> None:
+    Recorder(refused.data_dir, ALERTS, clock).forget()
+
+    found = service_lines(refused, NOW)
+
+    assert [line.service for line in found] == [CLOSES, DIGEST]
+    assert found[1].refused
+
+
+def test_a_store_that_is_locked_or_damaged_flags_nothing(
+    refused: Settings, monkeypatch: pytest.MonkeyPatch, store_waits: list[float]
+) -> None:
+    monkeypatch.setattr(services, "PATIENCE", 0)
+    path = store(refused).path
+    with closing(sqlite3.connect(path)) as other:
+        other.execute("BEGIN EXCLUSIVE")
+        store_waits.clear()
+        locked = flagged(refused)
+        # As long as the page waits, and not the 5 seconds that other callers do.
+        waited = list(store_waits)
+    path.write_text("not a database", encoding="utf-8")
+    damaged = flagged(refused)
+    path.unlink()
+    none = flagged(refused)
+    made = path.exists()
+
+    assert (locked, damaged, none) == ([], [], [])
+    assert waited == [0]
+    assert not made
+
+
+def test_the_store_is_left_alone_where_no_line_could_change(
+    refused: Settings, monkeypatch: pytest.MonkeyPatch, clock: Clock
+) -> None:
+    read: list[Path] = []
+
+    def refused_since(self: Store) -> None:
+        read.append(self.path)
+
+    monkeypatch.setattr(Store, "refused_since", refused_since)
+    service_lines(refused, NOW)
+    once = len(read)
+    # Hours later both have stopped, and once they are stopped on purpose they have no line.
+    service_lines(refused, NOW + timedelta(hours=5))
+    for service in (ALERTS, DIGEST):
+        Recorder(refused.data_dir, service, clock).forget()
+    service_lines(refused, NOW)
+
+    assert once == 1
+    assert len(read) == once
 
 
 def test_the_copier_s_words_and_the_services_names_are_the_compose_file_s() -> None:

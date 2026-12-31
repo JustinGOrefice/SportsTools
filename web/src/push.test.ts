@@ -15,6 +15,7 @@ import {
 import { bodiesSent, Refusal, serve } from "./testing";
 
 const ENDPOINT = "https://fcm.googleapis.com/fcm/send/made-up";
+const OLD = "https://fcm.googleapis.com/fcm/send/made-up-old";
 const CHANGED = {
   text: "Notifications are on for this device. Send a test to see one.",
   notifications: { key: pushKey, text: "1 device has them on.", devices: 1 },
@@ -167,16 +168,33 @@ describe("turnOn", () => {
     expect(kept.unsubscribe).not.toHaveBeenCalled();
   });
 
-  it("drops a subscription made with another key first", async () => {
-    const old = new Subscription("https://fcm.googleapis.com/fcm/send/old", "AQID");
+  it("takes a subscription made with another key out of the service, then drops it", async () => {
+    const old = new Subscription(OLD, "AQID");
     const { pushManager } = browser({ permission: "granted", subscription: old });
-    serve({ "POST /api/push/devices": CHANGED });
+    const asked = serve({
+      "POST /api/push/devices/remove": { ...CHANGED, text: "Notifications are off for this device." },
+      "POST /api/push/devices": CHANGED,
+    });
 
-    expect((await turnOn(pushKey)).state).toBe("on");
+    expect(await turnOn(pushKey)).toEqual({ state: "on", changed: CHANGED });
 
+    expect(asked).toEqual(["POST /api/push/devices/remove", "POST /api/push/devices"]);
+    expect(JSON.parse(String(bodiesSent()[0]))).toEqual({ endpoint: OLD });
+    expect(JSON.parse(String(bodiesSent()[1]))).toMatchObject({ endpoint: ENDPOINT });
     expect(old.unsubscribe).toHaveBeenCalledTimes(1);
     expect(pushManager.subscribe).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(bodiesSent()[0]))).toMatchObject({ endpoint: ENDPOINT });
+  });
+
+  it("keeps a subscription made with another key when the service cannot be told", async () => {
+    const old = new Subscription(OLD, "AQID");
+    const { pushManager } = browser({ permission: "granted", subscription: old });
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+
+    await expect(turnOn(pushKey)).rejects.toThrow("cannot be reached");
+
+    // So the next press can still name it to the service.
+    expect(old.unsubscribe).not.toHaveBeenCalled();
+    expect(pushManager.subscribe).not.toHaveBeenCalled();
   });
 
   it("sends empty keys when the browser gives none, for the service to refuse", async () => {

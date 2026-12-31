@@ -73,7 +73,9 @@ export async function pushState(key: string): Promise<PushState> {
 /**
  * Ask to show notifications, subscribe with the service's `key` and give the service the
  * subscription. A subscription the service refuses is dropped again, so the page does not
- * show this device as on when nothing can reach it.
+ * show this device as on when nothing can reach it. One made with a key the service had before
+ * is taken out of the service first: once the browser has dropped it, no button on this device
+ * could, and the service would go on counting it as a device that gets nothing.
  */
 export async function turnOn(key: string): Promise<TurnedOn> {
   // First of all: Safari only asks while the button press is still being handled.
@@ -83,6 +85,7 @@ export async function turnOn(key: string): Promise<TurnedOn> {
   const { pushManager } = await registration();
   let subscription = await pushManager.getSubscription();
   if (subscription !== null && !madeWith(subscription, key)) {
+    await post<NotificationsChanged>(paths.pushRemove, { endpoint: subscription.endpoint });
     await subscription.unsubscribe();
     subscription = null;
   }

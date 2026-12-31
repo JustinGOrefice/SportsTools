@@ -1,6 +1,8 @@
 """Sending a notification to every device in the store, through a stand-in push service."""
 
 import json
+import logging
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -9,7 +11,7 @@ import pytest
 
 from sportstools.push.notify import NO_DEVICES, NO_STORE, Notification, Notifier, Sent
 from sportstools.push.webpush import MOST_OCTETS, PushError, PushKey, Subscription
-from sportstools.store import FILE_NAME, Store, StoreError
+from sportstools.store import FILE_NAME, REFUSED, Store, StoreError, refused_tag
 from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET, decrypt
 
 NOW = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
@@ -19,6 +21,9 @@ PHONE = Subscription("https://fcm.googleapis.com/fcm/send/made-up-phone", RFC_RE
 LAPTOP = Subscription(
     "https://wns2-by3p.notify.windows.com/w/?token=made-up", RFC_RECEIVER, RFC_SECRET
 )
+
+# What the phone is kept by while its push service refuses what it is sent.
+PHONE_REFUSED = refused_tag(PHONE.endpoint)
 
 NOTE = Notification("2 lineup alerts", "First line\nSecond line", "/#/alerts", "lineup")
 
@@ -380,3 +385,78 @@ def test_a_short_body_is_sent_whole_and_a_title_too_long_is_refused() -> None:
     assert json.loads(one_long_line.payload())["body"] == ""
     with pytest.raises(PushError, match="title is too long"):
         Notification("x" * 5000, "", "/", "tag").payload()
+
+
+def at(store: Store, services: PushServices, now: datetime) -> Notifier:
+    """A notifier at a time of the test's own."""
+    return Notifier(PushKey.generate(), None, store, http=services.client, clock=now.timestamp)
+
+
+def test_a_device_refused_is_kept_as_such_until_a_send_goes_through(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+    services = PushServices(phone=403)
+    kept: list[dict[str, datetime]] = []
+
+    # Refused twice, then not known to be: a push service that is busy, fails or asks to wait
+    # says nothing of the next one. Then the phone gets one.
+    for days, status in enumerate([403, 401, 500, 429, 201]):
+        services.statuses[PHONE.endpoint] = status
+        at(store, services, NOW + timedelta(days=days)).send(NOTE, timedelta(hours=1))
+        kept.append(store.sent_times(REFUSED))
+
+    assert kept == [{PHONE_REFUSED: NOW}] * 4 + [{}]
+
+
+def test_a_device_that_was_never_refused_is_not_kept_when_a_send_fails(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+
+    kept: list[list[str]] = []
+
+    # Read after each, as the last, which goes through, would take a tag out.
+    for status in (500, 429, 201):
+        notifier(store, PushServices(phone=status)).send(NOTE, timedelta(hours=1))
+        kept.append(store.sent_tags(REFUSED))
+
+    assert kept == [[], [], []]
+
+
+def test_a_device_refused_and_then_gone_leaves_nothing_behind(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    services = PushServices(phone=400)
+    notifier(store, services).send(NOTE, timedelta(hours=1))
+    before = store.sent_tags(REFUSED)
+    services.statuses[PHONE.endpoint] = 410
+    notifier(store, services).send(NOTE, timedelta(hours=1))
+    after = store.sent_tags(REFUSED)
+
+    assert before == [PHONE_REFUSED]
+    assert after == []
+
+
+class KeepsNoRefusal(Store):
+    """A store whose devices can be read, and which can keep nothing, as on a full disk."""
+
+    def save_refusals(
+        self, refused: Collection[str], reached: Collection[str], now: datetime
+    ) -> None:
+        raise StoreError("the store at /data could not be used (OperationalError).")
+
+
+def test_a_refusal_that_cannot_be_kept_changes_nothing_of_the_send(
+    store: Store, caplog: pytest.LogCaptureFixture
+) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+    full = KeepsNoRefusal(store.path)
+
+    with caplog.at_level(logging.WARNING, logger="sportstools"):
+        sent = notifier(full, PushServices(laptop=403)).send(NOTE, timedelta(hours=1))
+    as_ever = notifier(store, PushServices(laptop=403)).send(NOTE, timedelta(hours=1))
+
+    messages = [entry.getMessage() for entry in caplog.records]
+    assert sent == as_ever
+    assert messages == [
+        "Which push services refuse notifications cannot be kept: the store at /data could not "
+        "be used (OperationalError)."
+    ]

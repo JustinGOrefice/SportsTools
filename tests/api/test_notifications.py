@@ -2,6 +2,8 @@
 stand-in push service. The devices are made up."""
 
 import json
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -11,8 +13,10 @@ from fastapi.testclient import TestClient
 
 from sportstools.api.notifications import Devices
 from sportstools.config import Settings
-from sportstools.push.watch import WAITS, device_name, read_waits, wait_tag
-from sportstools.push.webpush import PushKey, Subscription
+from sportstools.push.watch import WAITS, read_waits, wait_tag
+from sportstools.push.webpush import PushKey, Subscription, device_name
+from sportstools.services import ALERTS, DIGEST
+from sportstools.services import Recorder as Watching
 from sportstools.store import FILE_NAME, Store
 from tests.api.builders import (
     FROM_APP,
@@ -218,6 +222,82 @@ def test_a_test_keeps_to_a_wait_a_watch_kept(
     later = Devices(settings, http=push_service.client, clock=lambda: NOW.timestamp() + 7200)
     sent = later.test(ENDPOINT)
     assert sent.text == "Sent to 1 device."
+
+
+def test_a_refusal_marks_the_watches_until_the_device_is_on_anew(
+    recorder: Recorder, settings: Settings, push_service: PushService
+) -> None:
+    devices = Devices(settings, http=push_service.client, clock=recorder.now.timestamp)
+    client = make_client(make_engine(recorder, settings), devices=devices)
+    for service in (ALERTS, DIGEST):
+        watch = Watching(settings.data_dir, service, recorder.clock)
+        watch.looked(timedelta(minutes=30), well=True)
+    client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+    push_service.status = 403
+
+    def marked() -> list[bool]:
+        """Whether each watch's line is flagged on the Settings page."""
+        return [line["flagged"] for line in client.get("/api/settings").json()["services"]]
+
+    before = marked()
+    client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+    refused = marked()
+    text = client.get("/api/settings").json()["services"][0]["text"]
+    client.post("/api/push/devices/remove", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+    turned_off = marked()
+    # Its browser gives it another address when it is turned on again.
+    again = DEVICE | {"endpoint": f"{ENDPOINT}-again"}
+    client.post("/api/push/devices", json=again, headers=FROM_APP)
+    turned_on = marked()
+
+    assert before == [False, False]
+    assert refused == [True, True]
+    assert "has refused them since Thu Dec 17, 7:00 AM EST." in text
+    assert "made-up" not in text
+    assert turned_off == [False, False]
+    assert turned_on == [False, False]
+
+
+def test_the_settings_open_with_a_store_that_is_damaged(
+    recorder: Recorder, settings: Settings, client: TestClient
+) -> None:
+    watch = Watching(settings.data_dir, ALERTS, recorder.clock)
+    watch.looked(timedelta(minutes=30), well=True)
+    store(settings).path.write_text("not a database", encoding="utf-8")
+
+    answer = client.get("/api/settings")
+
+    body = answer.json()
+    assert answer.status_code == 200
+    # The part on the notifications says that the devices cannot be read, and the watch's line
+    # what its record does.
+    assert "The devices cannot be read now" in body["notifications"]["text"]
+    assert body["services"] == [
+        {
+            "name": "Lineup alerts",
+            "text": "Last looked at Thu Dec 17, 7:00 AM EST.",
+            "flagged": False,
+        }
+    ]
+
+
+def test_the_settings_open_with_a_refusal_whose_time_is_damaged(
+    recorder: Recorder, settings: Settings, client: TestClient
+) -> None:
+    watch = Watching(settings.data_dir, ALERTS, recorder.clock)
+    watch.looked(timedelta(minutes=30), well=True)
+    client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+    kept = store(settings)
+    kept.save_refusals([ENDPOINT], [], NOW)
+    with closing(sqlite3.connect(kept.path)) as connection, connection:
+        connection.execute("UPDATE push_sent SET sent = ?", (2**60,))
+
+    answer = client.get("/api/settings")
+
+    body = answer.json()
+    assert answer.status_code == 200
+    assert "1 device has them on." in body["notifications"]["text"]
+    assert [line["flagged"] for line in body["services"]] == [False]
 
 
 def test_a_test_needs_notifications_turned_on(

@@ -16,6 +16,7 @@ subscriptions are kept in the store (`store.py`).
 """
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -261,6 +262,13 @@ class Subscription:
     # The device's public key, and the secret it shares with the service, in base64url.
     p256dh: str
     auth: str
+
+
+def device_name(endpoint: str) -> str:
+    """A device as the store's tags name it: the first 16 hex digits of its endpoint's
+    SHA-256. An endpoint is a capability URL, so it is kept out of the tags and of what the
+    watches print."""
+    return hashlib.sha256(endpoint.encode()).hexdigest()[:16]
 
 
 def _known_host(endpoint: str) -> bool:

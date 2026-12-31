@@ -158,10 +158,12 @@ services:
   # restart or a deploy does not send again an alert with no game, or a round, that reached
   # one before, a device turned on in the middle of a week gets them at the next check, not
   # at every restart, and a device owed a notification gets it once, and no sooner than its
-  # push service last asked. It also notifies each device when backup, backup-offsite or
-  # another watch needs a look (wiki/Hosting.md). It needs SPORTSTOOLS_PUSH_KEY in .env, and
-  # without it only prints. What it prints names your leagues and players: `docker compose
-  # logs alerts-watch`, which only root on the server can read.
+  # push service last asked. The store keeps too since when a device's push service has
+  # refused what it is sent, so the Settings page can mark this watch and digest-watch when
+  # every one does. It also notifies each device when backup, backup-offsite or another watch
+  # needs a look (wiki/Hosting.md). It needs SPORTSTOOLS_PUSH_KEY in .env, and without it only
+  # prints. What it prints names your leagues and players: `docker compose logs alerts-watch`,
+  # which only root on the server can read.
   alerts-watch:
     image: sportstools
     # The image built for the service above, never one of that name from a registry.

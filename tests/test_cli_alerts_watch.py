@@ -17,8 +17,8 @@ from sportstools.projections.models import Dataset, Schedule
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import command, notify
 from sportstools.push.command import Leagues
-from sportstools.push.watch import WeekGames, device_name
-from sportstools.push.webpush import PUSH_KEY, PushKey, Subscription, decode
+from sportstools.push.watch import WeekGames
+from sportstools.push.webpush import PUSH_KEY, PushKey, Subscription, decode, device_name
 from sportstools.services import ALERTS, BACKUP, CLOSES, FOLDER, Recorder
 from sportstools.store import FILE_NAME, Store, StoreError
 from sportstools.weekly import PastWeek
