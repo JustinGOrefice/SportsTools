@@ -9,6 +9,7 @@ from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.sleeper.models import League
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue
+from sportstools.waivers.pool import Spot
 from sportstools.waivers.report import (
     NO_BID,
     NO_STASH,
@@ -54,17 +55,26 @@ def free(count: int, first: float = 200.0) -> list[PlayerValue]:
     ]
 
 
-def find(
+def find(  # noqa: PLR0913 - the options are find_stashes', named
     found: Sequence[PlayerValue],
     lineup: TeamLineup = LINEUP,
     mine: Sequence[PlayerValue] = MINE,
     open_spots: int = 0,
     budget_left: int | None = None,
+    *,
+    reserve_spots: Sequence[Spot] = (),
 ) -> WaiverAdvice:
     values = LeagueValues((), 2, (*mine, *found), {}, True, None, Ended(2026, 18))
     pool = [value.player_id for value in found]
     return find_stashes(
-        lineup, pool, values, OVER, counted=COUNTED, open_spots=open_spots, budget_left=budget_left
+        lineup,
+        pool,
+        values,
+        OVER,
+        counted=COUNTED,
+        open_spots=open_spots,
+        reserve_spots=reserve_spots,
+        budget_left=budget_left,
     )
 
 
@@ -98,6 +108,38 @@ def test_the_open_spots_go_first() -> None:
         ("Free 1", None, 190.0),
         ("Free 2", "Scrub", 177.0),
     ]
+
+
+def test_the_reserve_spots_go_next_and_whoever_moves_there_is_not_dropped() -> None:
+    injured = replace(HURT, injury_status="IR")
+    lineup = team_lineup([("QB", PASSER), ("WR", STARTER)], [SCRUB, injured])
+    # Hurt is worth least, so he would be the first drop.
+    mine = (*MINE, worth(injured, 1.0))
+
+    dropping = find(free(3), lineup, mine, open_spots=1)
+    moving = find(free(3), lineup, mine, open_spots=1, reserve_spots=[(lineup.bench[1],)])
+
+    assert moves(dropping) == [
+        ("Free 0", None, 200.0),
+        ("Free 1", "Hurt", 189.0),
+        ("Free 2", "Scrub", 177.0),
+    ]
+    assert moves(moving) == [
+        ("Free 0", None, 200.0),
+        ("Free 1", None, 190.0),
+        ("Free 2", "Scrub", 177.0),
+    ]
+    assert [target.to_reserve for target in moving.targets] == [(), (lineup.bench[1],), ()]
+    assert moving.targets[1].reasons[0] == "Counted with move 1 made first."
+    assert moving.targets[1].reasons[-2:] == (
+        "Hurt is listed IR, so he can go to an open reserve spot, and nobody has to be dropped.",
+        "Once he is fit he has to come off reserve, and somebody else has to go then, which is "
+        "not counted.",
+    )
+    assert (
+        "    2. Add Free 1 (WR, KC), move Hurt (RB, KC) [IR] to reserve first: stash for later "
+        "seasons, +190.0\n"
+    ) in report(moving)
 
 
 def test_each_move_is_counted_with_the_moves_above_it_made() -> None:

@@ -255,8 +255,16 @@ def weeks_label(weeks: Sequence[int]) -> str:
     return f"weeks {weeks[0]} to {weeks[-1]}"
 
 
+def _to_reserve(target: Target) -> str:
+    """The players a move sends to reserve first, as the reports name them."""
+    *most, last = [describe(player) for player in target.to_reserve]
+    return f"{', '.join(most)} and {last}" if most else last
+
+
 def describe_move(target: Target) -> str:
     add = f"Add {describe(target.player)}"
+    if target.to_reserve:
+        return f"{add}, move {_to_reserve(target)} to reserve first"
     return f"{add}, drop {describe(target.drop)}" if target.drop else add
 
 
@@ -443,9 +451,17 @@ def heading(advice: WaiverAdvice) -> str:
     return f"Waiver targets for {weeks_label(advice.weeks)}"
 
 
-def _target_reasons(target: Target, advice: WaiverAdvice) -> list[str]:
-    bid = describe_bid(target, advice.budget_left, advice.last_two)
+def _target_reasons(target: Target, budget_left: int | None, last_two: int | None) -> list[str]:
+    bid = describe_bid(target, budget_left, last_two)
     return [*([bid] if bid else []), *target.reasons]
+
+
+def card_reasons(target: Target, budget_left: int | None, last_two: int | None = None) -> list[str]:
+    """The lines on a target's card, on the HTML page and in the web app, after the one that names
+    his drop where he has one. A card is headed with the pickup alone, so who has to move to
+    reserve for him comes first."""
+    first = [f"Move {_to_reserve(target)} to reserve first."] if target.to_reserve else []
+    return [*first, *_target_reasons(target, budget_left, last_two)]
 
 
 # What the targets are, above them.
@@ -528,7 +544,10 @@ def _text_team(team: TeamWaivers, week: int | None) -> str:
         lines.append(f"  {heading(advice)}")
         for rank, target in enumerate(advice.targets, start=1):
             lines.append(f"    {rank}. {describe_move(target)}: {verdict(target)}")
-            lines += [f"         - {reason}" for reason in _target_reasons(target, advice)]
+            lines += [
+                f"         - {reason}"
+                for reason in _target_reasons(target, advice.budget_left, advice.last_two)
+            ]
         if note := league_note(team.entry.league, advice):
             lines.append(f"  {note}")
     if advice.watched:
@@ -551,7 +570,8 @@ def _html_target(rank: int, target: Target, advice: WaiverAdvice) -> str:
     tags = [html_tag("Trending", "new")] if target.adds is not None else []
     figures = f'<span class="figures">{escape(verdict(target))}</span>'
     drop = f"Drop {describe(target.drop)}." if target.drop else None
-    reasons = [*([drop] if drop else []), *_target_reasons(target, advice)]
+    lines = card_reasons(target, advice.budget_left, advice.last_two)
+    reasons = [*([drop] if drop else []), *lines]
     return html_card(f"Add {rank}", html_player(target.player, tags) + figures, reasons)
 
 

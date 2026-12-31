@@ -1049,6 +1049,46 @@ def test_waivers_need_no_drop_when_the_roster_has_room(
 
 
 @pytest.mark.usefixtures("friday")
+def test_waivers_use_an_open_reserve_spot_before_a_drop(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = waiver_sleeper()
+    # Hurt Runner, on injured reserve, sits on the bench in place of Last Man.
+    roster = fake.routes[f"/league/{LEAGUE_ID}/rosters"][0]
+    roster["players"].remove("109")
+    roster["reserve"] = []
+    league = fake.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0]
+
+    def shown(reserve_slots: int) -> list[str]:
+        league["settings"] = {**league["settings"], "reserve_slots": reserve_slots}
+        argv = ["waivers", "--league", LEAGUE_ID]
+        code = main(argv, settings=settings, client=fake.client(), dataset=waiver_dataset())
+        assert code == 0
+        return capsys.readouterr().out.splitlines()
+
+    without, lines = shown(0), shown(1)
+
+    assert without[2].startswith("    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): ")
+    assert lines[2] == (
+        "    1. Add Wire Wonder (WR, DET), move Hurt Runner (RB, SEA) [IR] to reserve first: "
+        "+16.5 points, >99% to add points"
+    )
+    listed = lines.index(
+        "         - Hurt Runner is listed IR, so he can go to an open reserve spot, and nobody "
+        "has to be dropped."
+    )
+    assert lines[listed + 1] == (
+        "         - Once he is fit he has to come off reserve, and somebody else has to go then, "
+        "which is not counted."
+    )
+    # The one reserve spot is used, so the moves after it need a drop.
+    assert sum("to reserve first" in line for line in lines) == 1
+    assert (
+        "    2. Add Spare Back (RB, GB), drop Tad Ender (TE, DET): +6.9 points, 98% to add points"
+    ) in lines
+
+
+@pytest.mark.usefixtures("friday")
 def test_waivers_leave_out_players_on_another_team(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

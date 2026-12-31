@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import replace
 
 import pytest
@@ -8,6 +9,7 @@ from sportstools.projections.baseline import Baseline
 from sportstools.projections.model import UsageModel
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.sleeper.models import League
+from sportstools.waivers.pool import Spot
 from sportstools.waivers.report import (
     CHECKS,
     DYNASTY_INTRO,
@@ -106,6 +108,7 @@ TWO_RECEIVERS = team_lineup(
 def advise(  # noqa: PLR0913 - the options are find_targets', named
     *free: tuple[str, float | None],
     open_spots: int = 0,
+    reserve_spots: Sequence[Spot] = (),
     trending: dict[str, int] | None = None,
     budget_left: int | None = None,
     rival_budget: int | None = None,
@@ -123,6 +126,7 @@ def advise(  # noqa: PLR0913 - the options are find_targets', named
         [WeekOutlooks(15, {item.player_id: item for item in outlooks})],
         BEFORE,
         open_spots=open_spots,
+        reserve_spots=reserve_spots,
         trending=trending,
         budget_left=budget_left,
         rival_budget=rival_budget,
@@ -185,6 +189,26 @@ def test_a_move_is_described_with_its_drop() -> None:
     assert describe_move(with_drop) == "Add Wire (WR, MIA), drop Scrub (WR, KC)"
     assert describe_move(without) == "Add Wire (WR, MIA)"
     assert verdict(with_drop) == "+7.0 points, 84% to add points"
+
+
+def borrowing(count: int = 1) -> WaiverAdvice:
+    """The advice where `count` injured players have to move to reserve to make the room."""
+    hurt = [player(name, "RB", None, injury_status="IR") for name in ("Hurt", "Sore", "Lame")]
+    moved = team_lineup([], hurt[:count]).bench
+    return advise(("Wire", 15.0), reserve_spots=[moved], budget_left=63)
+
+
+def test_a_move_is_described_with_who_goes_to_reserve_first() -> None:
+    described = [describe_move(borrowing(count).targets[0]) for count in (1, 2, 3)]
+
+    assert described == [
+        "Add Wire (WR, MIA), move Hurt (RB, KC) [IR] to reserve first",
+        "Add Wire (WR, MIA), move Hurt (RB, KC) [IR] and Sore (RB, KC) [IR] to reserve first",
+        (
+            "Add Wire (WR, MIA), move Hurt (RB, KC) [IR], Sore (RB, KC) [IR] and "
+            "Lame (RB, KC) [IR] to reserve first"
+        ),
+    ]
 
 
 def test_a_move_in_a_dynasty_league_gives_what_it_adds_after_this_season() -> None:
@@ -367,6 +391,18 @@ def test_the_html_section_without_a_drop_or_a_budget() -> None:
     assert "Suggested bid" not in section
     assert "<li>You have an open roster spot, so nobody has to be dropped.</li>" in section
     assert "Most added on Sleeper" not in section
+
+
+def test_the_html_section_says_first_who_goes_to_reserve() -> None:
+    advice = borrowing()
+
+    section = html_section(LEAGUE, advice)
+
+    assert "<li>Drop " not in section
+    moved = "Move Hurt (RB, KC) [IR] to reserve first."
+    assert f'<ul class="reasons"><li>{moved}</li><li>Suggested bid: $' in section
+    # The command line has it beside the pickup's name, and not again below.
+    assert moved not in render_text(report(advice))
 
 
 def test_the_html_section_says_when_there_is_no_move() -> None:

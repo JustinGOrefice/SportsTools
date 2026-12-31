@@ -1,8 +1,17 @@
+from dataclasses import replace
+
+import pytest
+
+from sportstools.projections.outlook import RULED_OUT, PlayerOutlook
+from sportstools.sleeper.lineup import TeamLineup
 from sportstools.sleeper.models import League, Player, Roster
 from sportstools.waivers.pool import (
+    RESERVE_STATUSES,
+    Spot,
     budget_left,
     free_agents,
     open_spots,
+    reserve_spots,
     rival_budget,
     rostered,
     startable_positions,
@@ -89,6 +98,127 @@ def test_open_spots_are_never_negative() -> None:
     league = League.model_validate(league_json(roster_positions=["QB"]))
 
     assert open_spots(league, crowded) == 0
+
+
+def reserve_league(reserve_slots: int | None, bench: int = 2) -> League:
+    """A made-up league with a quarterback's slot and a receiver's, `bench` bench places and
+    `reserve_slots` reserve spots."""
+    return League.model_validate(
+        league_json(
+            roster_positions=["QB", "WR", *["BN"] * bench],
+            settings={"reserve_slots": reserve_slots},
+        )
+    )
+
+
+def hurt(name: str, status: str | None = "IR") -> PlayerOutlook:
+    return player(name, "WR", 9.0, injury_status=status)
+
+
+PASSER, CATCHER = player("Passer", "QB", 20.0), player("Catcher", "WR", 9.0)
+ABLE = hurt("Able", None)
+
+
+def with_lists(
+    bench: list[PlayerOutlook],
+    *,
+    starter: PlayerOutlook = CATCHER,
+    reserve: list[PlayerOutlook] | None = None,
+    taxi: list[PlayerOutlook] | None = None,
+) -> TeamLineup:
+    team = team_lineup([("QB", PASSER), ("WR", starter)], bench)
+    return replace(
+        team,
+        reserve=team_lineup([], reserve or []).bench,
+        taxi=team_lineup([], taxi or []).bench,
+    )
+
+
+def names(spots: tuple[Spot, ...]) -> list[list[str]]:
+    return [[item.name for item in spot] for spot in spots]
+
+
+def test_a_player_on_injured_reserve_frees_a_spot_by_moving_to_an_open_reserve_spot() -> None:
+    full = with_lists([ABLE, hurt("Hurt")])
+
+    assert open_spots(reserve_league(1), full) == 0
+    assert names(reserve_spots(reserve_league(1), full)) == [["Hurt"]]
+    # He frees it from the lineup too.
+    starting = with_lists([ABLE], starter=hurt("Hurt"))
+    assert names(reserve_spots(reserve_league(1), starting)) == [["Hurt"]]
+
+
+@pytest.mark.parametrize("reserve_slots", [None, 0])
+def test_a_league_with_no_reserve_spots_frees_none(reserve_slots: int | None) -> None:
+    full = with_lists([ABLE, hurt("Hurt")])
+
+    assert reserve_spots(reserve_league(reserve_slots), full) == ()
+
+
+@pytest.mark.parametrize("status", ["IR", "PUP", "ir"])
+def test_a_status_every_league_s_reserve_spots_take_counts(status: str) -> None:
+    full = with_lists([ABLE, hurt("Hurt", status)])
+
+    assert names(reserve_spots(reserve_league(1), full)) == [["Hurt"]]
+
+
+@pytest.mark.parametrize(
+    "status", [None, "Questionable", "Out", "Doubtful", "Sus", "NA", "DNR", "COV"]
+)
+def test_a_status_that_waits_on_the_league_s_settings_does_not(status: str | None) -> None:
+    full = with_lists([ABLE, hurt("Hurt", status)])
+
+    assert reserve_spots(reserve_league(1), full) == ()
+
+
+def test_the_statuses_that_count_all_rule_a_player_out() -> None:
+    """Or moving him to reserve would take a player who can start off the lineup."""
+    assert RESERVE_STATUSES <= RULED_OUT
+
+
+def test_players_on_the_reserve_and_taxi_lists_are_not_moved_and_take_no_roster_spot() -> None:
+    kept, young = hurt("Kept"), hurt("Young")
+    full = with_lists([ABLE, hurt("Hurt")], reserve=[kept], taxi=[young])
+
+    # Kept holds the only reserve spot.
+    assert reserve_spots(reserve_league(1), full) == ()
+    assert names(reserve_spots(reserve_league(2), full)) == [["Hurt"]]
+    # More players on the list than the league has spots for, as after its settings change.
+    crowded = with_lists([ABLE, hurt("Hurt")], reserve=[kept, young])
+    assert reserve_spots(reserve_league(1), crowded) == ()
+
+
+def test_a_starter_whose_game_has_kicked_off_is_not_moved() -> None:
+    """He is locked in his slot. One on the bench holds none."""
+    team = with_lists([hurt("Benched"), ABLE], starter=hurt("Starting"))
+
+    found = reserve_spots(reserve_league(2), team, started=["Starting", "Benched"])
+
+    assert names(found) == [["Benched"]]
+
+
+def test_a_team_over_its_limit_frees_a_spot_once_enough_players_are_moved() -> None:
+    crowded = with_lists([ABLE, hurt("Ann"), hurt("Bob"), hurt("Cal")])
+
+    # Two over its limit: Ann and Bob bring it to the limit, and Cal makes room.
+    assert open_spots(reserve_league(3, bench=2), crowded) == 0
+    assert names(reserve_spots(reserve_league(3, bench=2), crowded)) == [["Ann", "Bob", "Cal"]]
+    assert reserve_spots(reserve_league(2, bench=2), crowded) == ()
+    # One over its limit: each one after the first two frees a spot of his own.
+    assert names(reserve_spots(reserve_league(3, bench=3), crowded)) == [["Ann", "Bob"], ["Cal"]]
+    # At its limit, and with a spot open already.
+    assert names(reserve_spots(reserve_league(3, bench=4), crowded)) == [["Ann"], ["Bob"], ["Cal"]]
+    assert open_spots(reserve_league(3, bench=5), crowded) == 1
+    assert names(reserve_spots(reserve_league(3, bench=5), crowded)) == [["Ann"], ["Bob"], ["Cal"]]
+
+
+def test_the_players_worth_most_later_move_first_and_then_the_first_by_name() -> None:
+    team = with_lists([hurt("Cal"), hurt("Bob"), hurt("Ann"), hurt("Dee")])
+    league = reserve_league(2, bench=4)
+
+    assert names(reserve_spots(league, team)) == [["Ann"], ["Bob"]]
+    found = reserve_spots(league, team, later={"Cal": 40.0, "Dee": 90.0, "Ann": 10.0})
+    assert names(found) == [["Dee"], ["Cal"]]
 
 
 def test_the_budget_left_is_the_budget_less_what_was_spent() -> None:

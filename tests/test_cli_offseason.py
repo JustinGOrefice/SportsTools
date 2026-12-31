@@ -662,6 +662,31 @@ def test_a_renewed_league_lists_stashes_for_the_seasons_to_come(run: Run) -> Non
     assert f"\n\n{estimates_note(COMMANDS)}\n{ATTRIBUTION}\n" in shown.out
 
 
+def test_a_renewed_league_s_stash_uses_an_open_reserve_spot_before_a_drop(run: Run) -> None:
+    fake = dynasty_sleeper(OFFSEASON)
+    renew(fake)
+    hold_draft(fake, "complete", offseason_adds=0)
+    # Hurt Runner is on the bench, where he fills a roster spot, and the league has one reserve
+    # spot.
+    fake.routes[LEAGUES_2027][0]["settings"]["reserve_slots"] = 1
+    fake.routes[f"/league/{RENEWED_ID}/rosters"][0]["reserve"] = []
+    fake.routes[f"/league/{RENEWED_ID}/rosters"][0]["players"].remove("109")
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    listed = shown.league(DYNASTY)
+    assert (
+        "    1. Add Sore Catcher (WR, BUF) [Out], move Hurt Runner (RB, SEA) [IR] to reserve "
+        "first: stash for later seasons, +921.5\n"
+    ) in listed
+    assert (
+        "         - Hurt Runner is listed IR, so he can go to an open reserve spot, and nobody has "
+        "to be dropped.\n"
+    ) in listed
+    assert ", drop " not in listed
+
+
 def test_a_renewed_league_with_another_setting_says_its_moves_may_wait(run: Run) -> None:
     """What any value but the one seen in leagues that take no add before their draft does is
     not known."""

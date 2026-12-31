@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from sportstools.bets.models import Bet
 from sportstools.exposure.tally import Exposure, tally
 from sportstools.lineup import guillotine, matchup_report, playoffs_report
-from sportstools.lineup.advice import advise
+from sportstools.lineup.advice import Status, advise, classify
 from sportstools.lineup.alerts import (
     AlertReport,
     GameWeek,
@@ -150,6 +150,7 @@ from sportstools.waivers.pool import (
     budget_left,
     free_agents,
     open_spots,
+    reserve_spots,
     rival_budget,
     rostered,
 )
@@ -501,12 +502,18 @@ def team_waivers(
     if beyond is not None:
         values = team_values(context, entry).values
         later = values.later() if values is not None else None
+    started = [
+        player_id
+        for player_id, outlook in weeks[0].outlooks.items()
+        if classify(outlook, context.now) is Status.STARTED
+    ]
     advice = find_targets(
         lineup,
         pool,
         weeks,
         context.now,
         open_spots=open_spots(league, lineup),
+        reserve_spots=reserve_spots(league, lineup, later=later, started=started),
         trending=trending,
         budget_left=budget_left(league, mine),
         rival_budget=rival_budget(league, rosters, mine),
@@ -676,13 +683,15 @@ def _stashes(
     """A renewed dynasty team's targets between seasons, which count the seasons to come."""
     rosters = context.client.rosters(league.league_id)
     counted = seasons_label(context.season, context.later_cap)
+    values = _later_values(context, league, rosters, later)
     advice = find_stashes(
         lineup,
         free_agents(league, rosters, context.players),
-        _later_values(context, league, rosters, later),
+        values,
         f"The {context.season} season is over, so a move counts only {counted}.",
         counted=counted,
         open_spots=open_spots(league, lineup),
+        reserve_spots=reserve_spots(league, lineup, later=values.later()),
         budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
     )
     return replace(advice, caution=caution)
