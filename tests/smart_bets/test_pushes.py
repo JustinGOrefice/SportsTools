@@ -1,5 +1,6 @@
 """The chance of a push on a whole-number line, from made-up past results."""
 
+import random
 import sys
 from datetime import date
 from pathlib import Path
@@ -8,11 +9,14 @@ from typing import Any
 
 import pytest
 
+from sportstools.odds.consensus import fair_chances
+from sportstools.odds.models import Event, Outcome
 from sportstools.odds.the_odds_api import NFL
 from sportstools.projections.nflverse import NflverseError
 from sportstools.sleeper.cache import MemoryCache
 from sportstools.smart_bets.pushes import (
     FIRST_SEASON,
+    GamePushes,
     LazyPushes,
     PastGame,
     PushChance,
@@ -23,6 +27,7 @@ from sportstools.smart_bets.pushes import (
     season_of,
     whole,
 )
+from tests.promos.builders import KnownPushes, alternate_spreads, book, event, spread, total
 
 
 def home_favourite(line: float, margin: int, season: int = 2020) -> PastGame:
@@ -99,6 +104,162 @@ def test_a_line_with_few_games_near_it_reaches_further_out_and_says_so() -> None
     found = PushChances(games, min_games=10).spread(14.0)
 
     assert found == PushChance(0.5, 2, 11.0, 2017, 2024)
+
+
+# Ten made-up games closed at 7 by how the favourite's side ended, and ten closed at 3.
+CLOSED_AT_SEVEN = [home_favourite(7.0, margin) for margin in (-7, -3, -3, 0, 3, 7, 7, 10, 14, 21)]
+CLOSED_AT_THREE = [home_favourite(3.0, margin) for margin in (3, 3, 3, 3, 3, 7, 7, -3, 10, -10)]
+
+
+@pytest.mark.parametrize(
+    ("own", "point", "probability", "favourite_by"),
+    [
+        # An underdog of 7 that gives 3 must win by 3, and one that gives 7 by 7.
+        (7.0, -3.0, 0.2, -3),
+        (7.0, -7.0, 0.1, -7),
+        # The favourite's side of the first of those lines, taking 3.
+        (-7.0, 3.0, 0.2, -3),
+        # A favourite of 7 that gives 3 must win by 3, and the underdog then takes 3.
+        (-7.0, -3.0, 0.1, 3),
+        (7.0, 3.0, 0.1, 3),
+        (-7.0, -10.0, 0.1, 10),
+        # Either side of a spread of 0 pushes on a tie.
+        (7.0, 0.0, 0.1, 0),
+        (-7.0, 0.0, 0.1, 0),
+        # No game ended so.
+        (-7.0, -6.0, 0.0, 6),
+    ],
+)
+def test_an_alternate_spread_counts_the_games_closed_at_its_game_s_own(
+    own: float, point: float, probability: float, favourite_by: int
+) -> None:
+    chances = PushChances([*CLOSED_AT_SEVEN, *CLOSED_AT_THREE], min_games=10)
+
+    found = chances.spread(point, own)
+
+    assert found == PushChance(
+        probability, 10, 0.0, 2020, 2020, spread=7.0, favourite_by=favourite_by
+    )
+
+
+def test_an_away_favourite_s_games_count_by_its_own_margin() -> None:
+    # The away team was favoured by 7: it won by 3, and lost by 3.
+    games = [home_favourite(-7.0, -3), home_favourite(-7.0, 3)]
+    chances = PushChances([*games, home_favourite(-7.0, 3)], min_games=1)
+
+    favourite, underdog = chances.spread(-3.0, -7.0), chances.spread(-3.0, 7.0)
+
+    assert favourite is not None
+    assert underdog is not None
+    assert favourite.probability == pytest.approx(1 / 3)
+    assert underdog.probability == pytest.approx(2 / 3)
+
+
+def test_the_games_nearest_to_an_own_spread_between_numbers_say_how_far_out_they_went() -> None:
+    # Two books at 6.5 and two at 7 leave the middle one at 6.75.
+    games = [home_favourite(6.5, 3), home_favourite(7.0, 7), home_favourite(7.5, 3)]
+
+    found = PushChances(games, min_games=2).spread(-3.0, -6.75)
+
+    assert found == PushChance(0.5, 2, 0.25, 2020, 2020, spread=6.75, favourite_by=3)
+
+
+def test_a_game_with_no_favourite_counts_half_the_games_either_team_won_by_the_line() -> None:
+    games = [
+        home_favourite(0.0, 3),
+        home_favourite(0.0, 0),
+        home_favourite(1.0, -3),
+        home_favourite(-1.0, -7),
+    ]
+    chances = PushChances(games, min_games=4)
+
+    by_three, other_side = chances.spread(-3.0, 0.0), chances.spread(3.0, 0.0)
+    tie = chances.spread(0.0, 0.0)
+
+    # Two of the four ended with a team winning by 3, and either was as likely to be this one.
+    assert by_three == PushChance(0.25, 4, 1.0, 2020, 2020, spread=0.0, favourite_by=3)
+    assert other_side == by_three
+    # Every tie is a push, whichever team the bet is on.
+    assert tie == PushChance(0.25, 4, 1.0, 2020, 2020)
+
+
+def made_up_seasons(count: int = 1500) -> list[PastGame]:
+    """Made-up games closed at whole and half spreads up to 16, some with no favourite."""
+    # Not for security: the seed only makes the made-up results repeatable.
+    rng = random.Random(3)  # noqa: S311
+    games = []
+    for n in range(count):
+        line = rng.choice([1, -1]) * rng.randint(0, 32) / 2
+        games.append(PastGame(2015 + n % 12, line, round(rng.gauss(line, 13)), None, 40))
+    return games
+
+
+def by_the_number(games: list[PastGame], point: float, min_games: int) -> PushChance:
+    """The chance as it was counted before 2026-12-31, by the line's own number alone, worked
+    out here on its own."""
+    line = abs(point)
+    rows = []
+    for game in games:
+        assert game.spread is not None
+        if line == 0:
+            rows.append((abs(game.spread), game.margin == 0, game.season))
+        elif game.spread != 0:
+            favourite = game.margin if game.spread > 0 else -game.margin
+            rows.append((abs(abs(game.spread) - line), favourite == line, game.season))
+    cut = sorted(away for away, _, _ in rows)[min_games - 1]
+    kept = [row for row in rows if row[0] <= cut]
+    seasons = [season for _, _, season in kept]
+    share = sum(landed for _, landed, _ in kept) / len(kept)
+    return PushChance(share, len(kept), cut, min(seasons), max(seasons))
+
+
+def test_a_line_at_its_game_s_own_spread_has_the_chance_its_number_always_had() -> None:
+    games = made_up_seasons()
+    chances = PushChances(games, min_games=100)
+    lines = [float(point) for point in range(-16, 17)]
+
+    own = [chances.spread(point, point) for point in lines]
+    # A game whose own spread is not known goes by the line's number too.
+    unknown = [chances.spread(point) for point in lines]
+
+    before = [by_the_number(games, point, 100) for point in lines]
+    assert own == before
+    assert unknown == before
+
+
+def test_both_sides_of_every_line_have_the_same_chance() -> None:
+    chances = PushChances(made_up_seasons(), min_games=100)
+    lazy = LazyPushes(lambda: chances)
+    pairs = [(float(point), own / 2) for point in range(-16, 17) for own in range(-30, 31)]
+
+    sides = [chances.spread(point, own) for point, own in pairs]
+    others = [chances.spread(-point, -own) for point, own in pairs]
+    kept = [lazy.chance(NFL, "spreads", point, own) for point, own in pairs]
+
+    assert None not in sides
+    assert sides == others
+    assert kept == sides
+
+
+def test_the_games_nearest_to_an_own_spread_are_chosen_once_for_all_its_lines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chosen: list[float] = []
+    usual = PushChances._margins
+
+    def counting(chances: PushChances, gives: float) -> list[tuple[float, int, int]]:
+        chosen.append(gives)
+        return usual(chances, gives)
+
+    monkeypatch.setattr(PushChances, "_margins", counting)
+    chances = PushChances([*CLOSED_AT_SEVEN, *CLOSED_AT_THREE], min_games=10)
+
+    # Every line of two games, each from both of its sides.
+    for own in (7.0, -7.0, 3.0, -3.0):
+        for point in range(-14, 15):
+            chances.spread(point, own)
+
+    assert chosen == [7.0, 3.0]
 
 
 def test_a_total_pushes_when_the_points_land_on_it() -> None:
@@ -250,12 +411,14 @@ def test_the_results_are_read_only_for_a_line_that_can_push_and_only_once() -> N
 
 
 def test_each_lines_chance_is_worked_out_once() -> None:
-    asked: list[tuple[str, float | None]] = []
+    asked: list[tuple[str, float | None, float | None]] = []
 
     class Counting(PushChances):
-        def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
-            asked.append((market, point))
-            return super().chance(sport, market, point)
+        def chance(
+            self, sport: str, market: str, point: float | None, own: float | None = None
+        ) -> PushChance | None:
+            asked.append((market, point, own))
+            return super().chance(sport, market, point, own)
 
     lazy = LazyPushes(lambda: Counting([home_favourite(3.0, 3), closed_total(3.0, 44)]))
 
@@ -263,10 +426,72 @@ def test_each_lines_chance_is_worked_out_once() -> None:
     total = lazy.chance(NFL, "totals", 3.0)
 
     # Both sides of a spread are one line, and a total at the same number is another.
-    assert asked == [("spreads", -3.0), ("spreads", 7.0), ("totals", 3.0)]
+    assert asked == [("spreads", -3.0, None), ("spreads", 7.0, None), ("totals", 3.0, None)]
     assert found[0] == found[1] == found[2] == PushChance(1.0, 1, 0.0, 2020, 2020)
     assert found[3] is not None
     assert total == PushChance(0.0, 1, 0.0, 2020, 2020)
+
+
+def test_a_line_is_worked_out_again_for_another_game_s_own_spread() -> None:
+    asked: list[tuple[float | None, float | None]] = []
+
+    class Counting(PushChances):
+        def chance(
+            self, sport: str, market: str, point: float | None, own: float | None = None
+        ) -> PushChance | None:
+            asked.append((point, own))
+            return super().chance(sport, market, point, own)
+
+    lazy = LazyPushes(lambda: Counting([*CLOSED_AT_SEVEN, *CLOSED_AT_THREE], min_games=10))
+    lines = [(-3.0, 7.0), (3.0, -7.0), (-3.0, -7.0), (-3.0, -3.0), (3.0, 3.0), (-3.0, None)]
+
+    found = [lazy.chance(NFL, "spreads", point, own) for point, own in lines]
+
+    # The other side of a line is the same line, and so is one at the game's own spread and
+    # one whose game's own is not known.
+    assert asked == [(-3.0, 7.0), (-3.0, -7.0), (-3.0, -3.0)]
+    chances = [None if each is None else each.probability for each in found]
+    assert chances == [0.2, 0.2, 0.1, 0.5, 0.5, 0.5]
+
+
+def asked_of(game: Event, *lines: tuple[str, str, float]) -> list[tuple[str, float | None]]:
+    """The market and the own spread asked by for each line of a game: its market, its side
+    and its number."""
+    known = KnownPushes({})
+    pushes = GamePushes(known, fair_chances([game]))
+    for market, name, point in lines:
+        pushes.chance(game, market, Outcome(name, 1.9, point))
+    return [(market, own) for _, market, _, own in known.asked]
+
+
+def test_every_spread_of_a_game_goes_by_the_one_the_books_have_in_the_middle() -> None:
+    game = event(
+        book("fanduel", spread(-110, -110, -7.0), alternate_spreads((3.0, -320, 250))),
+        book("draftkings", spread(-110, -110, -6.5)),
+        book("pinnacle", spread(-110, -110, -7.0)),
+    )
+
+    asked = asked_of(
+        game,
+        ("spreads", "Home Team", -7.0),
+        ("spreads", "Away Team", 7.0),
+        ("alternate_spreads", "Home Team", 3.0),
+        ("alternate_spreads", "Away Team", -3.0),
+    )
+
+    assert asked == [("spreads", -7.0), ("spreads", 7.0), ("spreads", -7.0), ("spreads", 7.0)]
+
+
+def test_a_total_and_a_spread_no_price_places_are_asked_by_their_numbers_alone() -> None:
+    placed = event(book("fanduel", spread(-110, -110, -7.0), total(-110, -110, 44.0)))
+    # The one spread read is far from even, so the game's own is not known.
+    unplaced = event(book("fanduel", alternate_spreads((-10.0, 400, -600))))
+
+    of_a_total = asked_of(placed, ("totals", "Over", 44.0), ("spreads", "Another Team", -7.0))
+    far = asked_of(unplaced, ("alternate_spreads", "Home Team", -10.0))
+
+    assert of_a_total == [("totals", None), ("spreads", None)]
+    assert far == [("spreads", None)]
 
 
 def test_a_line_whose_chance_is_not_known_is_worked_out_once_too() -> None:

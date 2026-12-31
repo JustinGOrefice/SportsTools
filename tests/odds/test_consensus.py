@@ -20,6 +20,7 @@ from sportstools.odds.consensus import (
     one_sided_chance,
     one_sided_estimate,
     opposite,
+    own_spread,
     selection,
 )
 from sportstools.odds.maths import fair_probabilities
@@ -407,6 +408,108 @@ def test_a_prop_too_far_from_any_full_line_has_no_fair_chance_unless_the_limit_i
     # A one-sided bet with no line, such as a moneyline, gets nothing either.
     alone = market("h2h", HOME)
     assert family_chances([event(BookOdds("fanduel", "FanDuel", (alone,)))], ["h2h"]) == {}
+
+
+def spreads(key: str, *lines: tuple[float, float, float | None], home: str = "Home Team") -> Market:
+    """A market of spreads: for each line, the home team's points and the two sides' prices."""
+    outcomes = []
+    for point, first, second in lines:
+        outcomes.append(Outcome(home, first, point))
+        if second is not None:
+            outcomes.append(Outcome("Away Team", second, -point))
+    return market(key, *outcomes)
+
+
+def own_of(*books: tuple[str, tuple[Market, ...]]) -> float | None:
+    """A game's own spread, from each book's markets."""
+    game = event(*(BookOdds(key, key.title(), markets) for key, markets in books))
+    return own_spread(game, fair_chances([game]))
+
+
+def test_a_game_s_own_spread_is_the_middle_one_of_the_books_main_spreads() -> None:
+    main = {point: (spreads("spreads", (point, 1.91, 1.91)),) for point in (-3.0, -3.5, -7.0)}
+
+    odd = own_of(("a", main[-3.0]), ("b", main[-7.0]), ("c", main[-3.5]))
+    even = own_of(("a", main[-3.0]), ("b", main[-3.5]))
+    one = own_of(("a", main[-7.0]))
+
+    # One book far from the rest does not move it, and two books meet halfway.
+    assert (odd, even, one) == (-3.5, -3.25, -7.0)
+
+
+def test_a_book_s_main_spread_counts_once_and_from_either_side() -> None:
+    twice = spreads("spreads", (-3.0, 1.91, 1.91), (-7.0, 2.9, 1.4))
+    away_alone = market("spreads", Outcome("Away Team", 1.91, 6.0))
+
+    found = own_of(("a", (twice,)), ("b", (away_alone,)), ("c", (away_alone,)))
+
+    assert found == -6.0
+
+
+def test_the_main_spread_is_the_game_s_own_whatever_the_alternates_say() -> None:
+    main = spreads("spreads", (-6.0, 1.8, 2.02))
+    alternates = spreads("alternate_spreads", (-7.0, 1.91, 1.91), (3.0, 1.2, 4.5))
+
+    found = own_of(("a", (main, alternates)), ("b", (alternates,)))
+
+    assert found == -6.0
+
+
+def test_without_a_main_spread_the_game_s_own_is_the_alternate_nearest_to_even() -> None:
+    first = spreads("alternate_spreads", (-3.0, 1.5, 2.6), (-6.5, 1.87, 1.95), (-10.0, 2.7, 1.45))
+    # The second book leaves a line with one side, which says nothing of how even it is.
+    second = spreads("alternate_spreads", (-6.5, 1.87, 1.95), (-7.0, 1.99, None))
+
+    found = own_of(("a", (first,)), ("b", (second,)))
+
+    assert found == -6.5
+
+
+@pytest.mark.parametrize(
+    ("chance", "found"),
+    [(0.59, -6.5), (0.41, -6.5), (0.61, None), (0.39, None), (0.75, None)],
+)
+def test_an_alternate_spread_stands_in_only_within_ten_points_of_even(
+    chance: float, found: float | None
+) -> None:
+    # Prices with no margin in them, so that the home team's fair chance is the one given.
+    only = spreads("alternate_spreads", (-6.5, 1 / chance, 1 / (1 - chance)))
+
+    own = own_of(("a", (only,)))
+
+    assert own == found
+
+
+@pytest.mark.parametrize(("smaller", "larger"), [(-6.0, -7.0), (6.0, 7.0)])
+def test_of_two_alternate_spreads_as_even_as_each_other_the_smaller_is_the_game_s_own(
+    smaller: float, larger: float
+) -> None:
+    # One book is even at one number and another book at the next.
+    first, second = (
+        (spreads("alternate_spreads", (point, 1.91, 1.91)),) for point in (smaller, larger)
+    )
+
+    # Whichever book comes first.
+    found = [own_of(("a", first), ("b", second)), own_of(("a", second), ("b", first))]
+
+    assert found == [smaller, smaller]
+
+
+def test_a_game_with_no_spread_near_even_has_no_own_spread() -> None:
+    far = spreads("alternate_spreads", (3.0, 1.2, 4.5), (7.0, 1.1, 7.0))
+    one_sided = spreads("alternate_spreads", (-3.0, 1.91, None))
+    no_teams = spreads("spreads", (-3.0, 1.91, 1.91), home="Somebody")
+
+    found = [
+        own_of(),
+        own_of(("a", (MONEYLINE,))),
+        own_of(("a", (far,))),
+        own_of(("a", (one_sided,))),
+        # The away team's side still places it.
+        own_of(("a", (no_teams,))),
+    ]
+
+    assert found == [None, None, None, None, -3.0]
 
 
 def futures(*books: tuple[str, tuple[tuple[str, float], ...]]) -> Event:

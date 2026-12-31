@@ -936,6 +936,94 @@ def test_the_bet_logged_is_the_one_shown_with_the_chance_of_a_push_counted(
     assert (bet.market, bet.selection, bet.point) == ("totals", "Over", 44.5)
 
 
+def alternate_game() -> tuple[dict[str, Any], dict[str, Any]]:
+    """A game whose underdog of 7 gives 3 at +320 in an alternate line, as read for every game
+    at once and on its own: its main spread, and its alternate spreads and totals."""
+    teams = ("Kansas City Chiefs", "Dallas Cowboys")
+
+    def spreads(key: str, *lines: tuple[float, float, float]) -> dict[str, Any]:
+        sides = [
+            {"name": name, "price": price, "point": points}
+            for point, home, away in lines
+            for name, price, points in zip(teams, (home, away), (point, -point), strict=True)
+        ]
+        return market_json(key, sides)
+
+    def book(key: str, title: str, far: tuple[float, float], under: float) -> dict[str, Any]:
+        total = [
+            {"name": name, "price": price, "point": 44.0}
+            for name, price in (("Over", 1.9259), ("Under", under))
+        ]
+        # The most even of the alternates is not the main line, which is the game's own spread.
+        lines = ((-3.5, 1.8, 1.8), (3.0, *far))
+        alternates = [spreads("alternate_spreads", *lines), market_json("alternate_totals", total)]
+        return book_json(key, title, alternates)
+
+    main = [
+        book_json(key, title, [spreads("spreads", (-7.0, 1.91, 1.91))])
+        for key, title in (("fanduel", "FanDuel"), ("draftkings", "DraftKings"))
+    ]
+    alone = [
+        book("fanduel", "FanDuel", (1.2326, 4.2), 1.877),
+        book("draftkings", "DraftKings", (1.25, 4.1), 1.8929),
+    ]
+    return event_json(bookmakers=main), event_json(bookmakers=alone)
+
+
+def test_a_bet_shown_on_an_alternate_spread_far_from_its_game_s_own_is_the_one_logged(
+    recorder: Recorder, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    # Either side won by 3 in a tenth of the games closed at 3, and the underdog in a twentieth
+    # of those closed at 7. A tenth of them all landed on a total of 44. Only by the twentieth is
+    # the spread the better bet: not with the line's number or its most even alternate in place
+    # of the main spread, which only the other promotion reads, and not with no push counted.
+    closed = {3.0: [3, 3, -3, -3, *[20] * 16], 7.0: [-3, *[20] * 19]}
+    past = PushChances(
+        [
+            PastGame(2024, line, margin, 44.0, 44 if n < 2 else 50)
+            for line, margins in closed.items()
+            for n, margin in enumerate(margins)
+        ],
+        min_games=20,
+    )
+    sizes = ("boost = 30", "max_stake = 50")
+    alternates = 'markets = ["alternate_spreads", "alternate_totals"]'
+    settings.promos_file.write_text(
+        entry("profit_boost", *sizes, alternates, name="Any line")
+        + entry("profit_boost", *sizes, 'markets = ["spreads"]', name="Main spread"),
+        encoding="utf-8",
+    )
+    everywhere, alone = alternate_game()
+    odds_api.routes |= {
+        EVENTS_PATH: listed(everywhere),
+        ODDS_PATH: [everywhere],
+        EVENT_ODDS_PATH: alone,
+    }
+    recorder.now = NOW
+    engine = make_engine(
+        recorder,
+        settings,
+        prices=MemoryCache(clock=odds_api.clock),
+        odds=lambda cache: odds_api.client(cache=cache),
+        pushes=lambda _: past,
+    )
+    client = make_client(engine)
+
+    page = read_page(client)
+    (play,) = [
+        each for each in page["plays"] if (each["promotion"], each["kind"]) == ("Any line", "play")
+    ]
+    bet = logged(client, play, settings)
+
+    assert play["bet"] == "Dallas Cowboys -3 at FanDuel"
+    said = "\n".join(flat(page["promotions"]))
+    assert (
+        "5.0% of the 20 NFL games in 2024 that closed at this game's spread of 7 ended with the "
+        "underdog winning by exactly 3."
+    ) in said
+    assert (bet.market, bet.selection, bet.point) == ("alternate_spreads", "Dallas Cowboys", -3.0)
+
+
 @pytest.mark.parametrize(
     ("offline_first", "shown"),
     [(True, "Kansas City Chiefs -3 at FanDuel"), (False, "Over 44.5 at FanDuel")],

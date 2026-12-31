@@ -26,7 +26,6 @@ changes this list too.
 |------|----------------|
 | Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
-| How often an alternate spread pushes ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | Whether to go by the game's own spread, in the promotions and the smart bets alike, and not only by the line's number. The chance now counted is too high for a spread far from the game's own, so such a bet can lose its place to a lesser one. The last point under "What a push is worth" in Phase 5 has the figures |
 | nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
@@ -4973,7 +4972,8 @@ of 3 was picked at $4.65 over a total at $4.58; with the 10% of games that land 
 it is worth $4.19, and the total is picked. Built that day:
 
 - **The chance** is the smart bets' own, from `smart_bets/pushes.py`: the share of past NFL
-  games that landed on the line. The fair chance is of winning if it is not a push, so a bet
+  games that ended on the line, which for a spread goes by the game's own ("How often a spread
+  or a total pushes" below). The fair chance is of winning if it is not a push, so a bet
   wins that chance of the rest of the time, and a push is worth what the table at the top of
   this phase says. The promotions page, a bet logged from it and the command line all count it
   alike, so the bet logged is the one shown. nflverse's results are read only once a promotion
@@ -5001,7 +5001,7 @@ it is worth $4.19, and the total is picked. Built that day:
 
 **What a push is worth.** No book's terms were read for what becomes of a promotion after a
 push, so each of these is a careful reading and not the books' own words. The owner confirmed
-the first six on 2026-12-31. The seventh is Claude's, and the last waits for the owner:
+the first six on 2026-12-31. The seventh is Claude's:
 
 1. A profit boost, a no-sweat bet and a boosted price are used up by a push. If a book gives
    the promotion back, such a bet is worth more than the report says.
@@ -5021,16 +5021,67 @@ the first six on 2026-12-31. The seventh is Claude's, and the last waits for the
    asks for.
 7. A promotion's limits on odds and on legs are checked when the bet is placed, and not again
    once a leg has pushed.
-8. An alternate line is counted as a push as often as past games that closed at its number
-   landed on it, whatever its own game's spread is, as in the smart bets since #80. That is too
-   often for a spread far from the game's own, most of all where the underdog gives points, so
-   such a bet is mostly valued too low and can lose its place to a lesser one. In nflverse's
-   results since 2015, the underdog won by exactly 3 in 5.4% of the 705 games closed within a
-   point of 7 and by exactly 7 in 1.7%, where 10.3% and 7.4% are counted. The favourite won by
-   exactly 3 in 5.8% of them and by exactly 7 in 6.8%. On made-up prices, with a 30% boost and a
-   $50 stake, an underdog of 7 giving 3 at +320 is valued at $3.94 and would be at $4.15 by the
-   5.4%, so a total worth $4.00 is picked over it. Going by the game's own spread changes which
-   past games count, and fewer closed near a large one, so it is the owner's to choose.
+
+**How often a spread or a total pushes.** Until 2026-12-31 a spread was counted as a push as
+often as past games that closed at its number landed on it, whatever its own game's spread was.
+That was too often for an alternate line far from the game's own. The owner decided that day, as
+Claude recommended, that a spread goes by its game's own spread, in the promotions and the smart
+bets alike ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)). How it does is
+Claude's choice:
+
+- **Which past games.** Those whose closing spread was nearest to this game's own, at least 400
+  of them as before, and never some of the games closed at one line without the rest. The chance
+  is the share that ended with the margin that makes the line a push: the favourite winning by
+  the points it gives, or the underdog by the points it gives. Both sides of a line get the same
+  chance. For a game with no favourite it is half the share that either team won by that many.
+  At the game's own spread it is exactly what it was.
+- **The game's own spread** comes only from prices already read, so it costs no credit. It is the
+  median of the books' main spreads, each book once. Where only alternate spreads were read it is
+  the one whose two sides are priced nearest to even, if that is within 10 points of chance of
+  even. Where neither can tell, the line goes by its own number as before. Every spread of a game
+  goes by the same one, so a hedge pushes as often as its bet and the bet logged is the one shown.
+- **What it changes.** Of nflverse's 514 games since 2015 closed within half a point of 7, the
+  underdog won by exactly 3 in 5.1% and by exactly 7 in 1.8%, where 10.3% and 7.4% were counted,
+  and the favourite won by exactly 3 in 6.0%. On made-up prices, with a 30% boost and a $50 stake,
+  an underdog of 7 giving 3 at +320 was valued at $3.94 and is at $4.17, so a total worth $4.00
+  no longer takes its place. A main line moves too where the book's is not the median: at -3 in a
+  game of 2.5, 9.1% is counted.
+- **The report** names the games it counted: "5.1% of the 514 NFL games from 2015 to 2026 that
+  closed within 0.5 points of this game's spread of 7 ended with the underdog winning by exactly
+  3." A line at the game's own spread keeps the sentence it had.
+- **It takes no longer.** The past games for each own spread are chosen once. On a made-up slate
+  of 16 games at 10 books with 80 alternate lines each, four promotions on single bets took 3.5
+  seconds before and after, and the smart bets 0.6.
+
+`scripts/alternate_pushes.py` has the check it was adopted on, over 3,268 games from 2015 to
+2026, the playoffs included. Each season was held out in turn, with its chances counted from the
+others, for every whole number from the favourite giving 14 to the underdog giving 14, no more
+than 14 points from the game's own spread. The differences are in thousandths of log loss, below 0
+where the game's own spread did better, with 95% ranges from drawing whole games again:
+
+| Lines | Tried | Pushed | By the line's number | By the game's own | Difference |
+|-------|-------|--------|----------------------|-------------------|------------|
+| 1 point or more from the game's own spread | 71,937 | 2.67% | 3.41% | 2.65% | -1.93 (-2.52 to -1.33) |
+| At it | 1,542 | 5.38% | 5.73% | 5.73% | 0 |
+| Half a point from it | 3,341 | 4.67% | 4.82% | 4.75% | -1.39 (-2.89 to -0.02) |
+| 1 to 3 points | 15,716 | 3.21% | 3.29% | 3.21% | +0.45 (-0.28 to +1.28) |
+| 3.5 to 7 points | 24,473 | 3.02% | 3.52% | 2.92% | -1.52 (-2.58 to -0.42) |
+| 7.5 points or more | 31,748 | 2.14% | 3.38% | 2.18% | -3.43 (-4.49 to -2.38) |
+| The favourite gives points, 1 or more from it | 40,714 | 2.87% | 3.32% | 2.89% | -1.81 (-2.65 to -0.94) |
+| The underdog gives points, 1 or more from it | 27,910 | 2.64% | 3.86% | 2.57% | -2.34 (-3.35 to -1.27) |
+| A line of 0, 1 or more from it | 3,201 | 0.37% | 0.67% | 0.37% | +0.08 (-2.06 to +2.63) |
+
+On the lines a point or more off, which the choice went by, it did better in 11 of the 12
+seasons, and by the Brier score as well, by 0.19 thousandths (0.14 to 0.23). It gains most far
+from the game's own spread, and nothing 1 to 3 points off, where the two give much the same
+chances on average. Counting from at least 200, 300, 600 or 800 games gave the same answer, and
+400 was kept.
+
+**Totals were left as they are**, since going by the game's own total did no better. The same
+check on 87,880 whole-number totals a point or more from the game's own, and at most 14, found
+no difference: 2.56% landed, where the line's number gives 2.74% and the game's own total 2.56%,
+the log loss is 0.119 either way (a difference of 0.00 thousandths, -0.41 to +0.40), the Brier
+score differs by 0.01 (-0.03 to +0.01), and the game's own did better in 5 of the 12 seasons.
 
 ### Phase 6: Smart bets and tracking
 
@@ -5079,7 +5130,9 @@ Since 2026-12-17 ([#80](https://github.com/JustinGOrefice/SportsTools/issues/80)
 - An NFL spread or total on a whole number can push. `smart_bets/pushes.py` takes the
   chance from nflverse's results: the share of games that landed on the line, among the
   games whose closing line was nearest to it, at least 400 of them, from the 2015 season
-  on, when the extra point moved back to 15 yards. On those seasons a spread of 3 landed
+  on, when the extra point moved back to 15 yards. Since 2026-12-31 a spread goes by its
+  game's own spread, the middle one of the books', and not only by its own number ("How often
+  a spread or a total pushes" in Phase 5). On those seasons a spread of 3 landed
   on 3 in about 10% of some 430 games, a spread of 7 in about 7% and a spread of 10 in
   under 3%; totals landed on the line in about 3% to 5% of games. Before 2015 a spread of
   3 landed on 3 in about 8%, which is why those seasons are left out. Nothing is fitted:
@@ -7496,12 +7549,13 @@ Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277)
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
-#361 (#372), #362 (#374), #363 (#373), #364 (#375), #368 (#380), the push in the promotions, and
-#369 (#381), all filed on 2026-12-28, and #377 (#379), the first publish of the wiki. Two closed
-on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190 and
-#223, and #77, as not planned. The rows below name them where they moved an open issue on.
-The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
-performance review's issue, #33, is closed.
+#361 (#372), #362 (#374), #363 (#373), #364 (#375), #368 (#380, #383), the push in the promotions
+and how often an alternate spread is one, and #369 (#381), all filed on 2026-12-28, and #377
+(#379), the first publish of the wiki. Two closed on 2026-12-26 with no pull request: #7, since
+what was left of it went to #83, #188, #190 and #223, and #77, as not planned. The rows below
+name them where they moved an open issue on. The fixes to the reviews (#298,
+#311, #313, #315) come under no open issue, since the performance review's issue, #33, is
+closed.
 
 | Issue | Merged | Left | Parked, or waiting for the owner |
 |-------|--------|------|-----------------------------------|
@@ -8793,6 +8847,7 @@ Settled by the owner on 2026-12-31:
 
 | Decision | Choice |
 |----------|--------|
+| How often an alternate spread pushes ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | By the game's own spread, in the promotions and the smart bets, and not only by the line's number, as Claude recommended. How is Claude's choice, and "How often a spread or a total pushes" in Phase 5 has it with the check on past seasons |
 | What a push leaves of each promotion ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | As the table of promotions in Phase 5 has it, as Claude proposed |
 | Whether a backup or a watch that is overdue also sends a notification ([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)) | Yes, to the phone. Which watch sends it, when, and what counts as overdue are Claude's choices ("Whether the backups and the watches still run" in Phase 4) |
 | Whether the Settings page marks the lineup alerts and the weekly digest while every device's push service refuses their notifications | Yes, as Claude recommended. How it is done is Claude's choice ("Whether the backups and the watches still run" in Phase 4) |

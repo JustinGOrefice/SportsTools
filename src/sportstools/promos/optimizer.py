@@ -9,7 +9,8 @@ there. The two can be different bets.
 A bet on a whole-number line can push, which returns the stake. Where the chance of that is
 known, as `sportstools.smart_bets.pushes` has it for the NFL's spreads and totals, it is
 counted before the candidates are ranked: in a single bet, a hedge at the same number and a
-parlay's legs. Same-game parlays leave it out, since the books reprice those.
+parlay's legs. A spread's chance goes by its game's own spread, so an alternate line far from
+that one has its own. Same-game parlays leave it out, since the books reprice those.
 
 A boosted price is the exception: the promotion names its bet and gives its price, so
 there is nothing to choose. It is valued against what the books read pay for the same
@@ -73,7 +74,7 @@ from sportstools.promos.same_game import (
     needs_spread,
 )
 from sportstools.promos.valuation import Position
-from sportstools.smart_bets.pushes import PushChance, PushLookup
+from sportstools.smart_bets.pushes import GamePushes, PushLookup
 
 # What a boosted price is told when none of the sport's games is its own.
 NO_GAME = (
@@ -396,15 +397,6 @@ def _with_unknown_pushes(found: Recommendation) -> Recommendation:
 def _push_unknown(leg: Leg) -> bool:
     """Whether a leg can push and the chance of it is not known."""
     return leg.can_push and leg.push is None
-
-
-def _push(
-    pushes: PushLookup | None, event: Event, market: str, point: float | None
-) -> PushChance | None:
-    """The chance of a push on a line. An alternate line is given the main market's chance at
-    its number, whatever its game's own line is, which is rough for one far from it: see
-    ROADMAP.md, Phase 5."""
-    return None if pushes is None else pushes.chance(event.sport, family(market), point)
 
 
 def _with_only_same_game(found: Recommendation) -> Recommendation:
@@ -739,6 +731,7 @@ def _legs(  # noqa: PLR0913 - the push chances are a keyword with a default
     A player prop's fair chance is looked up by its market family, as `family_chances`
     keys it, so a line in the alternate market finds the consensus of the main one.
     """
+    counted = None if pushes is None else GamePushes(pushes, chances)
     legs = []
     for event in games:
         book = event.book(promotion.book)
@@ -757,7 +750,7 @@ def _legs(  # noqa: PLR0913 - the push chances are a keyword with a default
                     key = replace(key, market=family(market.key))
                 chance = chances.get(key)
                 if chance is not None and loggable(outcome.price):
-                    push = _push(pushes, event, market.key, outcome.point)
+                    push = None if counted is None else counted.chance(event, market.key, outcome)
                     legs.append(
                         Leg(
                             event,
@@ -1103,7 +1096,12 @@ def _boosted(
         quote.outcome.name, promotion.price, quote.outcome.point, quote.outcome.description
     )
     seen = max(other.market.updated for other in used)
-    push = _push(pushes, quote.event, quote.market.key, outcome.point)
+    push = None
+    if pushes is not None:
+        # The consensus of its own game is needed only to find a spread's game's own spread.
+        spreads = family(quote.market.key) == SPREADS
+        chances = fair_chances([quote.event], method) if spreads else {}
+        push = GamePushes(pushes, chances).chance(quote.event, quote.market.key, outcome)
     leg = Leg(quote.event, promotion.book, quote.market.key, outcome, seen, chance, push)
     played = Position(
         promotion.max_stake, promotion.max_stake * (promotion.price - 1.0), -promotion.max_stake
