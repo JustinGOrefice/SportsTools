@@ -46,7 +46,7 @@ from sportstools.odds.maths import (
 from sportstools.odds.models import OWNER_BOOKS, Event
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.promos.legs import Leg
-from sportstools.smart_bets.pushes import PushChance, PushLookup, whole
+from sportstools.smart_bets.pushes import GamePushes, PushChance, PushLookup, whole
 
 # The smallest edge worth listing. Below it an edge is lost in the error of the estimate.
 DEFAULT_MIN_EDGE = 0.01
@@ -208,8 +208,9 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
     or else by the estimate from the nearest line it prices in full.
 
     With `pushes`, a bet on a whole-number line has its edge counted with the chance of a
-    push, before `min_edge` is applied. Without it, or where the chance is not known, the
-    bet is listed as one that can push.
+    push, before `min_edge` is applied. A spread's chance goes by its game's own spread, as
+    `GamePushes` has it. Without `pushes`, or where the chance is not known, the bet is listed
+    as one that can push.
 
     With `offered`, a price at one of the owner's books counts only when the Pennsylvania
     markets list has its market at that book for the sport. Every book's price still
@@ -221,6 +222,7 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
     chances = fair_chances(games, method)
     if props:
         chances |= family_chances(games, props, method)
+    counted = None if pushes is None else GamePushes(pushes, chances)
     found: dict[Selection, list[Leg]] = {}
     for chosen, leg in _owner_legs(games, chances, min_books, offered, props):
         found.setdefault(chosen, []).append(leg)
@@ -235,11 +237,8 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
         best, *rest = by_book.values()
         bet = SmartBet(best, rest[0] if rest else None)
         # A push only lowers an edge, so a line already below the floor needs no chance.
-        if bet.edge >= min_edge and pushes is not None and bet.can_push:
-            outcome = best.outcome
-            # A line in the alternate market lands as the main market's does.
-            market = family(best.market)
-            bet = replace(bet, push=pushes.chance(best.event.sport, market, outcome.point))
+        if bet.edge >= min_edge and counted is not None and bet.can_push:
+            bet = replace(bet, push=counted.chance(best.event, best.market, best.outcome))
         if bet.edge >= min_edge:
             bets.append(bet)
     return sorted(bets, key=_order)

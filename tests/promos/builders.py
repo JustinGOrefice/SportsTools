@@ -60,14 +60,17 @@ def event(*books: BookOdds, event_id: str = "game-1", **overrides: Any) -> Event
 
 class KnownPushes:
     """A made-up chance of a push for the lines named, by market and the size of the number,
-    and none for any other. It counts what it was asked for."""
+    and none for any other. It keeps what it was asked for: the sport, the market, the line
+    and the bet's own team's points in the game's own spread."""
 
     def __init__(self, chances: dict[tuple[str, float], float]) -> None:
         self.chances = chances
-        self.asked: list[tuple[str, str, float | None]] = []
+        self.asked: list[tuple[str, str, float | None, float | None]] = []
 
-    def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
-        self.asked.append((sport, market, point))
+    def chance(
+        self, sport: str, market: str, point: float | None, own: float | None = None
+    ) -> PushChance | None:
+        self.asked.append((sport, market, point, own))
         found = None if point is None else self.chances.get((market, abs(point)))
         return None if found is None else PushChance(found, 430, 0.0, 2015, 2026)
 

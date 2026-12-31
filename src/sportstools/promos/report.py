@@ -254,15 +254,24 @@ def landed(found: PushChance, leg: Leg) -> str:
         else f"from {found.first_season} to {found.last_season}"
     )
     kind = "spread" if family(leg.market) == SPREADS else "total"
-    near = (
-        f"closed at this {kind}"
-        if found.reach == 0
-        else f"closed within {found.reach:g} points of this {kind}"
-    )
-    return (
-        f"{found.probability:.1%} of the {found.games:,} NFL games {seasons} that {near} "
-        "landed on it."
-    )
+    # A spread at another number than its game's own goes by the games closed nearest to that.
+    line = f"this {kind}" if found.spread is None else f"this game's spread of {found.spread:g}"
+    reach = f"{found.reach:g} point{'' if found.reach == 1 else 's'}"
+    near = f"closed at {line}" if found.reach == 0 else f"closed within {reach} of {line}"
+    games = f"of the {found.games:,} NFL games {seasons} that {near}"
+    if found.spread is None or found.favourite_by is None:
+        return f"{found.probability:.1%} {games} landed on it."
+    if found.spread == 0:
+        return (
+            f"{2 * found.probability:.1%} {games} ended with either team winning by exactly "
+            f"{found.favourite_by}, and half of those are counted, {found.probability:.1%}."
+        )
+    if found.favourite_by == 0:
+        ended = "in a tie"
+    else:
+        side = "favourite" if found.favourite_by > 0 else "underdog"
+        ended = f"with the {side} winning by exactly {abs(found.favourite_by)}"
+    return f"{found.probability:.1%} {games} ended {ended}."
 
 
 def bonus_bets(promotion: NoSweat | BetAndGet | ParlayInsurance) -> str:

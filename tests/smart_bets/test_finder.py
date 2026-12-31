@@ -399,10 +399,12 @@ class Pushes:
 
     def __init__(self, probability: float = 0.1) -> None:
         self.probability = probability
-        self.asked: list[tuple[str, str, float | None]] = []
+        self.asked: list[tuple[str, str, float | None, float | None]] = []
 
-    def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
-        self.asked.append((sport, market, point))
+    def chance(
+        self, sport: str, market: str, point: float | None, own: float | None = None
+    ) -> PushChance | None:
+        self.asked.append((sport, market, point, own))
         return PushChance(self.probability, 450, 0.0, 2015, 2026)
 
 
@@ -419,7 +421,7 @@ def test_a_push_on_a_whole_number_line_takes_its_share_from_the_edge() -> None:
     (without,) = find_bets([game], NOW)
     (found,) = find_bets([game], NOW, pushes=pushes)
 
-    assert pushes.asked == [(NFL, "spreads", -3.0)]
+    assert pushes.asked == [(NFL, "spreads", -3.0, -3.0)]
     assert without.can_push
     assert without.push is None
     assert found.push == PushChance(0.1, 450, 0.0, 2015, 2026)
@@ -444,8 +446,21 @@ def test_an_alternate_line_s_push_is_asked_about_as_its_main_market_s() -> None:
 
     assert (found.leg.market, found.leg.outcome.point) == ("alternate_spreads", -3.0)
     assert found.leg.chance.books == 5
-    assert pushes.asked == [(NFL, "spreads", -3.0)]
+    assert pushes.asked == [(NFL, "spreads", -3.0, -3.0)]
     assert found.push == PushChance(0.1, 450, 0.0, 2015, 2026)
+
+
+def test_a_spread_s_push_is_asked_about_by_the_game_s_own_spread() -> None:
+    # Most books have the home team at -2.5, and FanDuel at -3, which one other prices too.
+    others = [book(key, spread(-110, -110, point=-2.5)) for key in OTHER_BOOKS[:3]]
+    at_three = [book(key, spread(-110, -110, point=-3.0)) for key in OTHER_BOOKS[3:]]
+    game = event(*others, *at_three, book("fanduel", spread(-135, 115, point=-3.0)))
+    pushes = Pushes(0.1)
+
+    (found,) = find_bets([game], NOW, min_books=2, pushes=pushes)
+
+    assert (found.leg.outcome.name, found.leg.outcome.point) == ("Away Team", 3.0)
+    assert pushes.asked == [(NFL, "spreads", 3.0, 2.5)]
 
 
 def test_a_push_is_counted_before_the_smallest_edge_is_applied() -> None:
@@ -526,7 +541,7 @@ def test_a_whole_number_prop_can_push_with_its_chance_unknown() -> None:
     (found,) = find_bets([game], NOW, props=["player_pass_yds"], pushes=pushes)
 
     assert found.can_push
-    assert pushes.asked == [(NFL, "player_pass_yds", 250.0)]
+    assert pushes.asked == [(NFL, "player_pass_yds", 250.0, None)]
 
 
 def test_a_book_that_shows_a_prop_line_in_two_markets_counts_once() -> None:

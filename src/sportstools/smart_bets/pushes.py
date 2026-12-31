@@ -5,9 +5,18 @@ stake comes back, and the bet neither wins nor loses. The books' prices leave th
 the fair chance taken from them is the chance to win if the bet is not a push. The push
 takes its share from both sides.
 
-The chance of a push is the share of past games that landed on the line, among the games
-whose closing line was nearest to it, from nflverse's results. A favourite of 3 wins by
-exactly 3 far more often than one of 6 does, so games closed at other lines say little.
+The chance of a push is the share of past games that ended on it, among the games whose
+closing line was nearest, from nflverse's results. A favourite of 3 wins by exactly 3 far
+more often than one of 6 does, so games closed at other lines say little.
+
+A spread goes by its game's own spread, and not only by its own number, since a book offers
+alternate lines far from it. Of the games whose closing spread was nearest to this game's,
+the chance is the share that ended with the winning margin that makes this line a push: the
+favourite's when it is the favourite that must win, and the underdog's when it is the
+underdog. That was measured on held-out seasons, in `scripts/alternate_pushes.py`. Where a
+game's own spread is not known, the line's own number stands in for it. A total goes by its
+own number, whatever its game's own total is.
+
 Each estimate rests on at least `MIN_GAMES` games: every game closed at the line itself,
 and the games closed a little either side of it when those are too few. A line with
 fewer games near it, such as a spread of 17, takes in games whose closing line was
@@ -15,13 +24,15 @@ further off, and its chance is the rougher for it; each chance says how far out 
 """
 
 import math
-from collections.abc import Callable, Iterable, Sequence
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Protocol
 
-from sportstools.odds.models import SPREADS, TOTALS
+from sportstools.odds.consensus import FairChance, Selection, family, own_spread
+from sportstools.odds.models import SPREADS, TOTALS, Event, Outcome
 from sportstools.odds.the_odds_api import NFL
 from sportstools.projections.nflverse import NflverseError
 from sportstools.sleeper.cache import Cache
@@ -79,13 +90,27 @@ class PushChance:
     # The seasons the games were played in.
     first_season: int
     last_season: int
+    # For a spread at another number than its game's own: how many points the game's favourite
+    # gives in that, which the games are those closed nearest to. None for any other line,
+    # where they are the games closed nearest to the line's own number.
+    spread: float | None = None
+    # What that favourite wins by when the line is a push: negative when the underdog must win,
+    # and 0 for a tie. Where `spread` is 0 there is no favourite, either team can win by it, and
+    # `probability` is half the share of the games that ended so.
+    favourite_by: int | None = None
 
 
 class PushLookup(Protocol):
     """Where the chance of a push on a line comes from: see `LazyPushes`."""
 
-    def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
-        """The chance a line is a push, or None when it is not known."""
+    def chance(
+        self, sport: str, market: str, point: float | None, own: float | None = None
+    ) -> PushChance | None:
+        """The chance a line is a push, or None when it is not known.
+
+        `own` is the bet's own team's points in the game's own spread, negative when it is the
+        favourite, for a line that is a spread. None when that is not known.
+        """
 
 
 def whole(point: float | None) -> bool:
@@ -99,6 +124,32 @@ def measured(sport: str, market: str, point: float | None) -> bool:
     return sport == NFL and market in {SPREADS, TOTALS} and whole(point)
 
 
+def _favourite_by(point: float, own: float) -> int:
+    """What the game's favourite wins by when a spread of `point` is a push, for the team whose
+    points in the game's own spread are `own`.
+
+    That team must win by exactly the points it gives, and it is the favourite when `own` is
+    negative. Both sides of a line get the same answer. With no favourite, when `own` is 0, it
+    is what either team wins by.
+    """
+    if own == 0:
+        return abs(round(point))
+    return round(-point if own < 0 else point)
+
+
+@dataclass(frozen=True)
+class _Nearest:
+    """The past games closed nearest to a line, by how they ended."""
+
+    games: int
+    # The furthest their closing lines were from it.
+    reach: float
+    first_season: int
+    last_season: int
+    # How many of them ended each way: by a winning margin, or by the points both teams scored.
+    ends: Counter[int]
+
+
 class PushChances:
     """The chance of a push on any whole-number NFL spread or total, from past results."""
 
@@ -107,29 +158,47 @@ class PushChances:
             raise ValueError(f"a chance rests on at least one game, not {min_games!r}")
         self.games = tuple(games)
         self.min_games = min_games
+        # The games nearest to each game's own spread asked for so far, by its size. Choosing
+        # them sorts every past game, and a game's alternate lines all go by the same ones.
+        self._by_spread: dict[float, _Nearest | None] = {}
 
-    def spread(self, point: float) -> PushChance | None:
-        """The chance a spread of `point`, for either side, is a push.
+    def spread(self, point: float, own: float | None = None) -> PushChance | None:
+        """The chance a spread of `point` is a push, for the team whose points in the game's own
+        spread are `own`.
 
-        The team giving the points must win by exactly that many: a favourite of 3 by 3.
-        Either side of the line pushes on the same result, so the sign does not matter. A
-        spread of 0 pushes on a tie. None when the line is not a whole number, or no past
-        game has the lines to tell.
+        The team giving the points must win by exactly that many: a favourite of 3 by 3. Both
+        sides of a line push on the same result, so they get the same chance. A spread of 0
+        pushes on a tie. The games counted are those whose closing spread was nearest to the
+        game's own. Without `own` they are those nearest to the line's own number, with the
+        team giving the points as the favourite. None when the line is not a whole number, or
+        no past game has the lines to tell.
         """
         if not whole(point):
             return None
-        handicap = abs(round(point))
-        found: list[tuple[float, bool, int]] = []
-        for game in self.games:
-            if game.spread is None:
-                continue
-            if handicap == 0:
-                found.append((abs(game.spread), game.margin == 0, game.season))
-            elif game.spread != 0:
-                # The favourite's winning margin: negative when the underdog won.
-                favourite = game.margin if game.spread > 0 else -game.margin
-                found.append((abs(abs(game.spread) - handicap), favourite == handicap, game.season))
-        return self._nearest(found)
+        own = point if own is None else own
+        gives, margin = abs(own), _favourite_by(point, own)
+        if gives not in self._by_spread:
+            self._by_spread[gives] = self._nearest(self._margins(gives))
+        near = self._by_spread[gives]
+        if near is None:
+            return None
+        share = near.ends[margin] / near.games
+        if margin == gives:
+            # The line is the game's own spread, or stands in for it.
+            return PushChance(share, near.games, near.reach, near.first_season, near.last_season)
+        if gives == 0:
+            # Either team is as likely to be the one that wins by it, and the line is a push
+            # for one of them. A tie is the case above.
+            share /= 2
+        return PushChance(
+            share,
+            near.games,
+            near.reach,
+            near.first_season,
+            near.last_season,
+            spread=gives,
+            favourite_by=margin,
+        )
 
     def total(self, point: float) -> PushChance | None:
         """The chance a total of `point`, over or under, is a push: the points land on it.
@@ -138,26 +207,56 @@ class PushChances:
         """
         if not whole(point):
             return None
-        line = round(point)
-        found = [
-            (abs(game.total - line), game.points == line, game.season)
-            for game in self.games
-            if game.total is not None
-        ]
-        return self._nearest(found)
+        near = self._nearest(
+            [
+                (abs(game.total - point), game.points, game.season)
+                for game in self.games
+                if game.total is not None
+            ]
+        )
+        if near is None:
+            return None
+        share = near.ends[round(point)] / near.games
+        return PushChance(share, near.games, near.reach, near.first_season, near.last_season)
 
-    def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
+    def chance(
+        self, sport: str, market: str, point: float | None, own: float | None = None
+    ) -> PushChance | None:
         """The chance a line is a push, for the NFL's spreads and totals. None otherwise."""
         if sport != NFL or point is None:
             return None
         if market == SPREADS:
-            return self.spread(point)
+            return self.spread(point, own)
         if market == TOTALS:
             return self.total(point)
         return None
 
-    def _nearest(self, found: list[tuple[float, bool, int]]) -> PushChance | None:
-        """The share that landed, among the games whose closing line was nearest.
+    def _margins(self, gives: float) -> list[tuple[float, int, int]]:
+        """How far each past game's closing spread was from a favourite giving `gives` points,
+        its favourite's winning margin, negative when the underdog won, and its season.
+
+        A game with no favourite says nothing about a favourite's margin and is left out. For
+        a game with none itself, every past game counts, by its winner's margin.
+        """
+        if gives == 0:
+            return [
+                (abs(game.spread), abs(game.margin), game.season)
+                for game in self.games
+                if game.spread is not None
+            ]
+        return [
+            (
+                abs(abs(game.spread) - gives),
+                game.margin if game.spread > 0 else -game.margin,
+                game.season,
+            )
+            for game in self.games
+            if game.spread
+        ]
+
+    def _nearest(self, found: list[tuple[float, int, int]]) -> _Nearest | None:
+        """How the games whose closing line was nearest ended. Each is given as how far its
+        line was, how it ended and its season.
 
         The nearest `min_games` are taken, and every other game as near as the last of
         them, so that two games closed at the same line are never split.
@@ -168,12 +267,8 @@ class PushChances:
         cut = found[min(self.min_games, len(found)) - 1][0]
         kept = [item for item in found if item[0] <= cut]
         seasons = [season for _, _, season in kept]
-        return PushChance(
-            sum(landed for _, landed, _ in kept) / len(kept),
-            len(kept),
-            cut,
-            min(seasons),
-            max(seasons),
+        return _Nearest(
+            len(kept), cut, min(seasons), max(seasons), Counter(ended for _, ended, _ in kept)
         )
 
 
@@ -258,14 +353,14 @@ class LazyPushes:
 
     Many runs of the smart bets and the promotions find no whole-number spread or total, and
     need no read. A read that fails is kept as `error`, and every line is then left without a
-    chance. Each line's chance is kept once worked out, since that sorts every past game and
+    chance. Each line's chance is kept once worked out, since that can sort every past game and
     the promotions ask for the same lines again and again.
     """
 
     def __init__(self, load: Callable[[], PushChances]) -> None:
         self._load = load
         self._chances: PushChances | None = None
-        self._found: dict[tuple[str, float], PushChance | None] = {}
+        self._found: dict[tuple[str, float, float], PushChance | None] = {}
         # Why the results could not be read, once a read has failed.
         self.error: str | None = None
 
@@ -274,16 +369,21 @@ class LazyPushes:
         """Whether any line asked for so far was given a chance."""
         return any(found is not None for found in self._found.values())
 
-    def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
+    def chance(
+        self, sport: str, market: str, point: float | None, own: float | None = None
+    ) -> PushChance | None:
         if point is None or not measured(sport, market, point):
             return None
-        # Both sides of a spread push on the same result.
-        line = (market, abs(point))
+        line = (market, point, 0.0)
+        if market == SPREADS:
+            # Both sides of a spread push on the same result, and so are one line.
+            by = point if own is None else own
+            line = (market, _favourite_by(point, by), abs(by))
         if line not in self._found:
-            self._found[line] = self._read(sport, market, point)
+            self._found[line] = self._read(sport, market, point, own)
         return self._found[line]
 
-    def _read(self, sport: str, market: str, point: float) -> PushChance | None:
+    def _read(self, sport: str, market: str, point: float, own: float | None) -> PushChance | None:
         if self._chances is None and self.error is None:
             try:
                 self._chances = self._load()
@@ -291,4 +391,35 @@ class LazyPushes:
                 self.error = str(error)
         if self._chances is None:
             return None
-        return self._chances.chance(sport, market, point)
+        return self._chances.chance(sport, market, point, own)
+
+
+class GamePushes:
+    """The chance of a push on each line of the games being looked at, by each game's own spread.
+
+    That spread is worked out once for each game, from the prices already read and `chances`,
+    their consensus from `fair_chances`. Every spread of a game goes by it, main or alternate
+    and whichever book's, so a line has one chance wherever it is offered.
+    """
+
+    def __init__(self, pushes: PushLookup, chances: Mapping[Selection, FairChance]) -> None:
+        self._pushes = pushes
+        self._chances = chances
+        # Each game's own spread, for its home team, by the provider's id for the game.
+        self._own: dict[str, float | None] = {}
+
+    def chance(self, event: Event, market: str, outcome: Outcome) -> PushChance | None:
+        """The chance a line is a push. One in an alternate market lands as the main market's
+        does."""
+        main = family(market)
+        own = self._own_points(event, outcome.name) if main == SPREADS else None
+        return self._pushes.chance(event.sport, main, outcome.point, own)
+
+    def _own_points(self, event: Event, team: str) -> float | None:
+        """A team's points in its game's own spread, or None when the prices cannot tell."""
+        if event.event_id not in self._own:
+            self._own[event.event_id] = own_spread(event, self._chances)
+        home = self._own[event.event_id]
+        if home is None or team not in {event.home_team, event.away_team}:
+            return None
+        return home if team == event.home_team else -home

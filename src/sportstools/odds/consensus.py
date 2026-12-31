@@ -7,8 +7,9 @@ prices it is worked out from.
 """
 
 import math
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
+from statistics import median
 
 from sportstools.odds.maths import MIN_OUTCOMES, MarginMethod, fair_probabilities
 from sportstools.odds.models import (
@@ -110,6 +111,12 @@ TYPICAL_ESTIMATE_MISS = 2.8
 # 10 points out missed by 6.5, too few to read much into. Run the check again on other
 # markets before moving it.
 MAX_ESTIMATE_GAP = 20.0
+
+# How far from even, as a chance, the most even of a game's alternate spreads may be and still
+# stand in for the game's own spread. At 60% a side is about 3 points from it: in nflverse's
+# results since 2015, a team given 3 points more than the closing spread covered about 61% of
+# the time. Further out, the lines read say too little about where it is.
+MOST_UNEVEN = 0.1
 
 
 def selection(event: Event, market: Market, outcome: Outcome) -> Selection:
@@ -303,6 +310,49 @@ def fair_chances(
     return {
         key: FairChance(sum(values) / len(values), len(values)) for key, values in chances.items()
     }
+
+
+def own_spread(event: Event, chances: Mapping[Selection, FairChance]) -> float | None:
+    """The home team's points in a game's own spread, negative when it is the favourite, from
+    the prices already read.
+
+    It is the median over the books of the main spreads market, each book once. When no book's
+    main market was read, it is the alternate spread whose two sides are priced nearest to
+    even, by `chances`, the consensus of `fair_chances`. None when neither can tell: no spread
+    was read, or no alternate one is within `MOST_UNEVEN` of even.
+    """
+    mains = [
+        points
+        for book in event.books
+        if (market := book.market(SPREADS)) is not None
+        and (points := _home_points(event, market)) is not None
+    ]
+    if mains:
+        return median(mains)
+    evens = [
+        (abs(chance.probability - 0.5), abs(outcome.point), outcome.point)
+        for book in event.books
+        if (market := book.market(ALTERNATE_SPREADS)) is not None
+        for outcome in market.outcomes
+        if outcome.name == event.home_team
+        and outcome.point is not None
+        and (chance := chances.get(selection(event, market, outcome))) is not None
+    ]
+    if not evens:
+        return None
+    # Of two as even as each other, the smaller spread, so that the same prices give the same.
+    uneven, _, point = min(evens)
+    return point if uneven <= MOST_UNEVEN else None
+
+
+def _home_points(event: Event, market: Market) -> float | None:
+    """The points a book's main spread gives the home team, from either side of it."""
+    for outcome in market.outcomes:
+        if outcome.point is not None and outcome.name == event.home_team:
+            return outcome.point
+        if outcome.point is not None and outcome.name == event.away_team:
+            return -outcome.point
+    return None
 
 
 def futures_field(event: Event) -> frozenset[str]:

@@ -225,8 +225,9 @@ def test_an_alternate_line_pushes_as_the_main_market_does() -> None:
     (leg,) = played(found).legs
     assert leg.market in {"alternate_spreads", "alternate_totals"}
     assert leg.push is not None
-    asked = {(market, point) for _, market, point in known.asked}
-    assert asked == {("spreads", -3.0), ("spreads", 3.0), ("totals", 44.0)}
+    # With no main spread read, the game's own is the alternate priced nearest to even.
+    asked = {(market, point, own) for _, market, point, own in known.asked}
+    assert asked == {("spreads", -3.0, -3.0), ("spreads", 3.0, 3.0), ("totals", 44.0, None)}
 
 
 def test_the_hedged_bets_are_ranked_with_the_push_counted() -> None:
