@@ -1,11 +1,14 @@
 import itertools
+import sqlite3
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 
 from sportstools.lineup import advice
 from sportstools.lineup.advice import Move
 from sportstools.projections.outlook import PlayerOutlook
+from sportstools.store import PATIENCE
 from tests.fakes import FakeSleeper, standard_sleeper
 
 
@@ -29,6 +32,21 @@ def temporary_folders(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None
 def sleeper() -> FakeSleeper:
     """A fake Sleeper with one user in two leagues, and a team in the first of them."""
     return standard_sleeper()
+
+
+@pytest.fixture
+def store_waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """How long each connection made to a SQLite file was told to wait while another process
+    has it locked, in seconds, in order."""
+    waits: list[float] = []
+    connect = sqlite3.connect
+
+    def counted(path: Path, timeout: float = PATIENCE) -> sqlite3.Connection:
+        waits.append(timeout)
+        return connect(path, timeout=timeout)
+
+    monkeypatch.setattr(sqlite3, "connect", counted)
+    return waits
 
 
 # Far more moves than the lineups of any test make to fit the players who come in.

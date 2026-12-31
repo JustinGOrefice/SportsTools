@@ -1,5 +1,6 @@
 """The SQLite store, in a folder of the test's own."""
 
+import re
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -9,7 +10,16 @@ import pytest
 
 from sportstools.config import Settings
 from sportstools.push.webpush import Subscription
-from sportstools.store import FILE_NAME, KEPT_RUNS, SCHEMA_VERSION, Store, StoreError, open_store
+from sportstools.store import (
+    FILE_NAME,
+    KEPT_RUNS,
+    REFUSED,
+    SCHEMA_VERSION,
+    Store,
+    StoreError,
+    open_store,
+    refused_tag,
+)
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
 
@@ -281,3 +291,137 @@ def test_a_file_of_version_3_keeps_its_devices_and_gains_what_was_sent(store: St
 
     assert store.devices() == [PHONE]
     assert store.sent_at("digest-2026-16") == NOW
+
+
+FIRST = Subscription("https://fcm.googleapis.com/fcm/send/made-up-first", "a key", "a secret")
+SECOND = Subscription("https://fcm.googleapis.com/fcm/send/made-up-second", "a key", "a secret")
+FIRST_REFUSED = refused_tag(FIRST.endpoint)
+SECOND_REFUSED = refused_tag(SECOND.endpoint)
+LATER = NOW + timedelta(days=1)
+
+
+@pytest.fixture
+def two_devices(store: Store) -> Store:
+    store.save_device(FIRST, NOW)
+    store.save_device(SECOND, NOW)
+    return store
+
+
+def damage(store: Store, statement: str, values: tuple[object, ...]) -> None:
+    """Change the store's file behind its back."""
+    with closing(sqlite3.connect(store.path)) as connection, connection:
+        connection.execute(statement, values)
+
+
+def test_a_refusal_is_kept_from_the_first_until_one_goes_through(two_devices: Store) -> None:
+    two_devices.save_refusals([FIRST.endpoint], [SECOND.endpoint], NOW)
+    first = two_devices.sent_times(REFUSED)
+    two_devices.save_refusals([FIRST.endpoint, SECOND.endpoint], [], LATER)
+    second = two_devices.sent_times(REFUSED)
+    two_devices.save_refusals([], [FIRST.endpoint], LATER)
+    last = two_devices.sent_times(REFUSED)
+
+    # Named by a digest, as an endpoint is a capability URL.
+    in_full = [tag for tag in second if re.fullmatch(r"push-refused-[0-9a-f]{16}", tag)]
+    assert first == {FIRST_REFUSED: NOW}
+    assert second == {FIRST_REFUSED: NOW, SECOND_REFUSED: LATER}
+    assert last == {SECOND_REFUSED: LATER}
+    assert len(in_full) == 2
+
+
+def test_a_refusal_already_kept_writes_nothing(two_devices: Store) -> None:
+    two_devices.save_refusals([FIRST.endpoint], [], NOW)
+    before = two_devices.path.read_bytes()
+
+    two_devices.save_refusals([FIRST.endpoint], [SECOND.endpoint], LATER)
+
+    after = two_devices.path.read_bytes()
+    assert after == before
+
+
+def test_a_refusal_goes_with_its_device(two_devices: Store) -> None:
+    two_devices.save_refusals([FIRST.endpoint, SECOND.endpoint], [], NOW)
+
+    two_devices.remove_device(FIRST.endpoint)
+    # Taken out while a send to it was on its way, which then comes back refused.
+    two_devices.save_refusals([FIRST.endpoint], [], LATER)
+    without = two_devices.sent_tags(REFUSED)
+    # On again, it starts with none, whether its browser gives it the same endpoint or not.
+    two_devices.save_device(FIRST, LATER)
+    two_devices.save_device(SECOND, LATER)
+    again = two_devices.sent_tags(REFUSED)
+
+    assert without == [SECOND_REFUSED]
+    assert again == []
+
+
+def test_no_device_gets_anything_since_the_last_of_them_was_refused(two_devices: Store) -> None:
+    none = two_devices.refused_since()
+    two_devices.save_refusals([FIRST.endpoint], [], NOW)
+    one = two_devices.refused_since()
+    two_devices.save_refusals([SECOND.endpoint], [], LATER)
+    both = two_devices.refused_since()
+    two_devices.remove_device(SECOND.endpoint)
+    the_first_alone = two_devices.refused_since()
+    two_devices.remove_device(FIRST.endpoint)
+    no_device = two_devices.refused_since()
+
+    assert (none, one, both) == (None, None, LATER)
+    assert the_first_alone == NOW
+    assert no_device is None
+
+
+def test_an_empty_store_has_no_refusal_and_makes_no_file(store: Store) -> None:
+    store.save_refusals([FIRST.endpoint], [SECOND.endpoint], NOW)
+    since = store.refused_since()
+    made = store.path.exists()
+
+    assert since is None
+    assert not made
+
+
+def test_a_locked_store_is_waited_for_as_long_as_it_is_told(
+    two_devices: Store, store_waits: list[float]
+) -> None:
+    hurried = Store(two_devices.path, patience=0)
+    with closing(sqlite3.connect(two_devices.path)) as other:
+        other.execute("BEGIN EXCLUSIVE")
+        store_waits.clear()
+
+        with pytest.raises(StoreError, match="OperationalError"):
+            hurried.refused_since()
+
+    assert store_waits == [0]
+
+
+# Times that are none: past what a date can hold, not a number, and in the year 1, which has
+# no Eastern time to show.
+@pytest.mark.parametrize("damaged", [2**60, -(2**60), "not a time", b"\xff", -62135596800])
+def test_a_damaged_time_is_no_refusal_until_the_next_one(
+    two_devices: Store, damaged: int | str | bytes
+) -> None:
+    two_devices.save_refusals([FIRST.endpoint, SECOND.endpoint], [], NOW)
+    damage(two_devices, "UPDATE push_sent SET sent = ? WHERE tag = ?", (damaged, FIRST_REFUSED))
+
+    since_damaged = two_devices.refused_since()
+    two_devices.save_refusals([FIRST.endpoint], [], LATER)
+    since_refused_again = two_devices.refused_since()
+    damage(two_devices, "UPDATE push_sent SET sent = ? WHERE tag = ?", (damaged, FIRST_REFUSED))
+    two_devices.save_refusals([], [FIRST.endpoint], LATER)
+    left = two_devices.sent_tags(REFUSED)
+
+    assert since_damaged is None
+    assert since_refused_again == LATER
+    # One that goes through ends it, whatever its time.
+    assert left == [SECOND_REFUSED]
+
+
+def test_a_table_whose_name_is_damaged_is_a_store_that_cannot_be_used(two_devices: Store) -> None:
+    whole = two_devices.path.read_bytes()
+    # As SQLite keeps the table's name, before what makes it.
+    two_devices.path.write_bytes(whole.replace(b"tablepush_devices", b"tablepush\xffdevices"))
+
+    with pytest.raises(StoreError, match="UnicodeDecodeError"):
+        two_devices.devices()
+    with pytest.raises(StoreError, match="UnicodeDecodeError"):
+        two_devices.refused_since()

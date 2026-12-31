@@ -3,6 +3,7 @@ stand-in push services, from lines on made-up services."""
 
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -10,12 +11,14 @@ import pytest
 
 from sportstools.backup import archive
 from sportstools.bets import watch as closes
+from sportstools.config import Settings
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import watch as alerts_watch
 from sportstools.push.digest_watch import owed_tag, waited_tag
 from sportstools.push.notify import NO_DEVICES, NOT_SENT, Notifier
 from sportstools.push.overdue import APART, DOWN, ServiceCheck, down_tag
-from sportstools.push.watch import LINEUP, WAITS, device_name, wait_tag
+from sportstools.push.watch import LINEUP, WAITS, wait_tag
+from sportstools.push.webpush import device_name
 from sportstools.services import (
     ALERTS,
     BACKUP,
@@ -23,12 +26,15 @@ from sportstools.services import (
     DIGEST,
     OFFSITE,
     PLAYERS,
+    SENDERS,
     SERVICES,
+    Recorder,
     ServiceLine,
+    service_lines,
 )
 from sportstools.sleeper import refresh
-from sportstools.store import FILE_NAME, Store, StoreError
-from tests.push.test_notify import LAPTOP, PHONE, PushServices, notifier
+from sportstools.store import FILE_NAME, REFUSED, Store, StoreError, refused_tag
+from tests.push.test_notify import LAPTOP, NOTE, PHONE, PushServices, notifier
 from tests.push.test_webpush import decrypt
 
 # 1:00 PM Eastern on a Thursday.
@@ -52,6 +58,8 @@ class Beside:
         self.down: set[str] = set()
         self.stopped: set[str] = set()
         self.recorded = set(SERVICES)
+        # Whether every device's push service refuses what the watches send.
+        self.refusing = False
         # Whether the watch could keep its own record, as it cannot while the disk is full.
         self.recording = True
         self.failure: BaseException | None = None
@@ -70,7 +78,7 @@ class Beside:
     def lines(self, _now: datetime) -> Sequence[ServiceLine]:
         if self.failure is not None:
             raise self.failure
-        return [
+        lines = [
             ServiceLine(
                 service,
                 service.title(),
@@ -80,6 +88,14 @@ class Beside:
             )
             for service in SERVICES
             if service in self.recorded
+        ]
+        if not self.refusing:
+            return lines
+        return [
+            replace(line, text="Refused.", flagged=True, refused=True)
+            if line.service in SENDERS and not line.flagged
+            else line
+            for line in lines
         ]
 
     def looks(self, count: int = 1, apart: timedelta = APART) -> None:
@@ -614,6 +630,89 @@ def test_with_no_key_what_the_digest_s_watch_took_over_is_not_remembered_for_goo
     assert len(digest.said) == 2
 
 
+def test_push_services_that_refuse_are_no_outage_to_report(store: Store) -> None:
+    services = PushServices()
+    watches = [Beside(me, notifier(store, services)) for me in (ALERTS, DIGEST)]
+
+    for watch in watches:
+        watch.refusing = True
+        # For three days.
+        watch.looks(2 * 24 * 3)
+
+    kept = store.sent_tags(DOWN)
+    assert services.requests == []
+    assert [watch.said for watch in watches] == [[], []]
+    assert kept == []
+
+
+def test_a_watch_well_again_but_for_the_push_services_is_no_longer_reported(store: Store) -> None:
+    services = PushServices()
+    beside = Beside(ALERTS, notifier(store, services))
+    beside.down = {DIGEST}
+    beside.looks(2)
+    during = store.sent_tags(DOWN)
+    beside.down = set()
+    beside.refusing = True
+    beside.looks()
+    between = store.sent_tags(DOWN)
+    # So when it stops again while they refuse, that is an outage of its own.
+    beside.down = {DIGEST}
+    beside.looks(2)
+
+    reported = bodies(services)
+    assert during == ["service-down-digest-watch"]
+    assert between == []
+    assert reported == ["The digest-watch is down."] * 2
+
+
+def test_a_real_refusal_flags_the_page_and_sends_nothing_until_a_watch_stops(
+    store: Store,
+) -> None:
+    services = PushServices(phone=403)
+    sender = notifier(store, services)
+    settings = Settings(
+        sleeper_username=None,
+        cache_dir=store.path.parent / "cache",
+        data_dir=store.path.parent,
+        push_key=sender.key.setting(),
+    )
+    beside = Beside(ALERTS, sender)
+    check = ServiceCheck(
+        ALERTS,
+        lambda now: service_lines(settings, now),
+        sender,
+        kept=lambda: True,
+        clock=beside.clock,
+        say=beside.said.append,
+    )
+    alerts = Recorder(settings.data_dir, ALERTS, beside.clock)
+    digest = Recorder(settings.data_dir, DIGEST, beside.clock)
+
+    def look(count: int, *running: Recorder) -> list[bool]:
+        """Look half an hour apart, with a record of each watch still running, and say which
+        lines were flagged only for the push services by the last."""
+        for _ in range(count):
+            beside.now += APART
+            for record in running:
+                record.looked(APART, well=True)
+            check()
+        return [line.refused for line in service_lines(settings, beside.now)]
+
+    # A round's alerts are refused, and it is the one notification the phone was sent.
+    sender.send(NOTE, timedelta(hours=1))
+    while_both_run = look(48, alerts, digest)
+    asked = len(services.requests)
+    # The digest's watch stops at noon the next day, which is reported as ever.
+    while_one_does = look(4, alerts)
+    after = len(services.requests)
+
+    assert while_both_run == [True, True]
+    assert asked == 1
+    assert while_one_does == [True, False]
+    assert after > asked
+    assert "The weekly digest's watch seems to have stopped" in beside.said[0]
+
+
 def test_no_other_tag_is_taken_for_a_service_s() -> None:
     device = device_name(PHONE.endpoint)
     others = [
@@ -624,12 +723,17 @@ def test_no_other_tag_is_taken_for_a_service_s() -> None:
         waited_tag("digest-2026-17"),
     ]
     mine = [down_tag(service) for service in SERVICES]
+    refusal = refused_tag(PHONE.endpoint)
 
     clashes = [
         (one, other)
-        for one in mine
+        for one in [*mine, refusal]
         for other in others
-        if one.startswith(other) or other.startswith(DOWN)
+        if one.startswith(other) or other.startswith((DOWN, REFUSED))
     ]
+    # Nor is either of these two taken for the other.
+    taken = [tag for tag in mine if tag.startswith(REFUSED)]
+    taken += [tag for tag in [refusal] if tag.startswith(DOWN)]
 
     assert clashes == []
+    assert taken == []

@@ -18,8 +18,8 @@ from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import command, notify
 from sportstools.push.command import Leagues
 from sportstools.push.digest import NOTHING
-from sportstools.push.watch import WAITS, WeekGames, device_name, wait_tag
-from sportstools.push.webpush import PushKey
+from sportstools.push.watch import WAITS, WeekGames, wait_tag
+from sportstools.push.webpush import PushKey, device_name
 from sportstools.services import ALERTS, DIGEST, FOLDER, Recorder
 from sportstools.store import FILE_NAME, Store
 from tests.fakes import (

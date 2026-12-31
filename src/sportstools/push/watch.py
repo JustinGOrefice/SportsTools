@@ -116,7 +116,6 @@ that reached no device, as when none had notifications on, is kept once a device
 this way.
 """
 
-import hashlib
 import json
 import math
 import re
@@ -147,7 +146,7 @@ from sportstools.push.lineup import (
     still_found,
 )
 from sportstools.push.notify import Notification, Sent
-from sportstools.push.webpush import Subscription
+from sportstools.push.webpush import Subscription, device_name
 from sportstools.services import After, Recorder, keep_looking
 from sportstools.sleeper import SleeperError
 from sportstools.store import Store, StoreError
@@ -286,13 +285,6 @@ def alert_tag(season: int, week: int, key: Key) -> str:
     its key as a JSON list of the league, the slot, the player or null, and the problem, as
     in `lineup-2026-15-alert-["1","RB",null,"empty"]`."""
     return f"{week_tag(season, week)}{ALERT}-{_json(list(key))}"
-
-
-def device_name(endpoint: str) -> str:
-    """A device as the watch keeps it: the first 16 hex digits of its endpoint's SHA-256.
-    An endpoint is a capability URL, so it is kept out of the tags and of what the watch
-    prints."""
-    return hashlib.sha256(endpoint.encode()).hexdigest()[:16]
 
 
 def device_tag(season: int, week: int, name: str) -> str:

@@ -3303,6 +3303,14 @@ an alternate line (#372), a parlay under each player it has a leg on in the expo
 the bankroll rules in the same-game price check (#374) and Eastern time on the league side (#375).
 It brought no new service, setting, dependency or change to the store's schema either.
 
+What merged after that, #378 to #381, went up on 2026-12-31 at about 2:07 PM Eastern: the wiki
+(#378, #379), whether the backups and the watches still run (#381, below) and the chance of a push
+in the promotions (#380). It added one small volume, for the off-server copier's file, and no new
+secret or change to the store's schema. All seven containers came up, every line under Backups and
+watches on the Settings page read as well, the off-server copy went through at once, and a request
+without a certificate was still refused. The notification that a service is overdue has not been
+seen on a real phone.
+
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
 
@@ -3354,6 +3362,11 @@ same size as on the server, and the copier had logged no failure.
   lineup alerts' watch sends it, for every service but itself, and the digest's watch the one on
   the alerts' watch, and on the rest too while that one has stopped. They take the page's lines, so
   the two never disagree.
+- The owner chose on 2026-12-31 that the page also marks the lineup alerts and the weekly digest
+  while every device's push service refuses their notifications, as once the key was replaced.
+  Until then both lines read fine and only the logs on the server said so, so the alerts could have
+  stopped reaching the owner unseen. The line says since when, and to turn notifications off and on
+  again on each device and send a test. Built that day.
 - When both of those watches have stopped, or the whole server has, nothing can be sent. A check
   from outside the server would see that, and is not built, as it would need another service.
 - CI runs all six services from the compose file, and reads their lines as the web service does.
@@ -3372,9 +3385,23 @@ The rest is Claude's choice:
   is free, can be read again. It counts until a price is read, however long no bet waits for one,
   when the credits are used up, the key is refused, the bet log cannot keep the price or a second
   outage in a row loses one: with one bet a week, no look would say so otherwise. An offseason, a
-  week with no games and a push service that takes nothing are not problems. So while every push
-  service refuses the key, the lines of the two watches that send read fine: their logs say so, and
-  each device's own Settings page shows its notifications as off once the key was replaced.
+  week with no games and a push service that is busy or cannot be reached are not problems.
+- **When every push service is said to refuse:** once each device with notifications on was
+  answered HTTP 400, 401, 403 or 413 the last time its push service took or refused one, whoever
+  sent it, a test from the app included. One that is busy or cannot be reached changes nothing. One
+  device of two is not marked, nor is having no device, or no key, which the page says already. The
+  time named is when the last of them was first refused, as another got them until then. A watch
+  that has stopped or keeps failing says that instead.
+- **How it is kept:** `Notifier.send`, which every notification goes through, keeps the first
+  refusal of each device in the store's `push_sent`, as `push-refused-` and a digest of its
+  endpoint, until one goes through, or the device is taken out or turned on anew. So the store's
+  layout is unchanged, and an older image still reads it after a rollback. A store that cannot be
+  written fails no send, and one that cannot be read marks nothing. A device turned on anew after
+  the key was replaced has the service take out the address it had with the old key first, since no
+  button could once its browser had dropped it, and it would go on counting as a device refused.
+- **No notification says so,** since it would be refused as well, at every look for as long as it
+  lasts. The check that sends them takes such a line as one that is well, and still reports a watch
+  that stops while they refuse.
 - **When a notification goes:** once the watch has found a service marked at two looks at least 30
   minutes apart, as long as any watch waits between looks, so that a deploy or a computer that slept
   sends none; once for each outage, kept in the store under a tag of its own until the service is
@@ -8768,6 +8795,7 @@ Settled by the owner on 2026-12-31:
 |----------|--------|
 | What a push leaves of each promotion ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | As the table of promotions in Phase 5 has it, as Claude proposed |
 | Whether a backup or a watch that is overdue also sends a notification ([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)) | Yes, to the phone. Which watch sends it, when, and what counts as overdue are Claude's choices ("Whether the backups and the watches still run" in Phase 4) |
+| Whether the Settings page marks the lineup alerts and the weekly digest while every device's push service refuses their notifications | Yes, as Claude recommended. How it is done is Claude's choice ("Whether the backups and the watches still run" in Phase 4) |
 
 Still open:
 

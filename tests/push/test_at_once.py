@@ -12,7 +12,8 @@ import pytest
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push.at_once import kept_waits, send_at_once
 from sportstools.push.notify import NO_STORE, Sent
-from sportstools.push.watch import WAITS, device_name, known_waits, read_waits, wait_tag
+from sportstools.push.watch import WAITS, known_waits, read_waits, wait_tag
+from sportstools.push.webpush import device_name
 from sportstools.store import FILE_NAME, Store, StoreError
 from tests.push.test_notify import LAPTOP, NOTE, NOW, PHONE, PushServices, notifier
 

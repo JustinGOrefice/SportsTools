@@ -594,7 +594,9 @@ Sent to 1 device.
   again for 1 device, since its push service refused it." For 401 and 403 it says to turn
   notifications off and on again on that device if the key was replaced. Such a device
   counts as having had the week's alerts with no game, so it is not caught up, and a new
-  notification still goes to it.
+  notification still goes to it. While every device is refused, the Settings page marks the
+  lineup alerts and the weekly digest, as
+  [Hosting](Hosting#when-a-backup-or-a-watch-needs-a-look) says.
 - A push service that answers HTTP 429 takes no more for now, and one that answers 503 with
   a `Retry-After` asks the same, as the owner chose on 2026-12-22. So does a 406 with a
   `Retry-After`, as Claude chose: Microsoft's page on its push service's answers, written

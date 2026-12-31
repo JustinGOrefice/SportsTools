@@ -11,13 +11,21 @@ push service could not take it, it names apart those whose push service asked th
 wait, with how long, when it said. A send can count too the devices it was held back from,
 as `push/at_once.py` holds back one whose push service asked to wait, with why, so what it
 says counts every device.
+
+The store keeps too since when each device's push service has refused what it is sent, so
+the Settings page can say when no device gets anything (`services.py`). Every notification
+goes out from `Notifier.send`, so it is kept there, whoever sends: from the first refusal
+until one goes through or the device is taken out. A push service that is busy or cannot be
+reached says nothing of the next one, so it changes nothing. What cannot be kept is a line in
+the log and no failure of the send.
 """
 
 import json
+import logging
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 
@@ -30,6 +38,8 @@ from sportstools.push.webpush import (
     send,
 )
 from sportstools.store import Store, StoreError
+
+logger = logging.getLogger(__name__)
 
 # How long a push service is given to answer.
 TIMEOUT = 10.0
@@ -248,6 +258,7 @@ class Notifier:
                     failed.append(device.endpoint)
                     if delivery.outcome is Outcome.BUSY:
                         busy.append((device.endpoint, delivery.wait))
+        self._keep_refusals(self._store, refused, reached)
         sent = len(reached)
         text = _sent_text(len(devices) + len(held_back), sent, [*failures, *held_back], gone)
         return Sent(
@@ -261,3 +272,14 @@ class Notifier:
             refused=tuple(refused),
             gone=tuple(ended),
         )
+
+    def _keep_refusals(self, store: Store, refused: Sequence[str], reached: Sequence[str]) -> None:
+        """Keep which of the devices' push services refused a notification, and which took it
+        (`Store.save_refusals`). A store that cannot keep it now is a warning, which names no
+        device, and the next send keeps what it finds."""
+        if not refused and not reached:
+            return
+        try:
+            store.save_refusals(refused, reached, datetime.fromtimestamp(self._clock(), UTC))
+        except StoreError as error:
+            logger.warning("Which push services refuse notifications cannot be kept: %s", error)
