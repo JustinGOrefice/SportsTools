@@ -17,7 +17,6 @@ changes this list too.
 | Item | What to do |
 |------|------------|
 | Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit but still on the reserve list counts is for the owner, with the figures |
-| A push in the promotions ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | Count its chance before the bets are ranked, for the NFL's spreads and totals, as the smart bets do |
 | A backup or a watch that has stopped ([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)) | Say so on the Settings page, the last backup first. Whether an overdue one also sends a notification is for the owner |
 | An open reserve spot ([#367](https://github.com/JustinGOrefice/SportsTools/issues/367)) | Have `waivers` move an injured player there before it names a healthy one to drop |
 | Playoff weeks with no game ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | Stop `waivers` suggesting bids for a bye week, or for a team that is out. How a consolation game and the playoff weeks still ahead count is for the owner |
@@ -28,6 +27,7 @@ changes this list too.
 |------|----------------|
 | Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
+| What a push leaves of a promotion ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | Whether each reading the promotions' values rest on is right, most of all that a bet-and-get then earns no reward. They are Claude's choices, listed under "What a push is worth" in Phase 5, and in use until the owner says otherwise |
 | nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
@@ -3346,15 +3346,18 @@ the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/is
 - For each promotion the optimizer picks the best current market and reports the expected
   value, with an optional hedge at the other book.
 
-| Promotion | How it is valued |
-|-----------|------------------|
-| Bonus bet (stake not returned) | Share of face value converted to cash; highest on longer odds, and fixed in advance when hedged at the other book |
-| Profit boost | Expected value against the fair price, with the largest stake worth using |
-| No-sweat or second-chance bet | Normal expected value plus the refund's value times the chance of losing |
-| Deposit match with playthrough | Bonus amount minus the expected cost of the required wagering |
-| Bet-and-get | Bonus value minus the expected loss on the qualifying bet |
-| Parlay boosts and insurance | Estimated margin on the parlay against the size of the boost; often not worth using |
-| Early Win (paid as a win once the team leads by a margin) | Normal expected value at the team's chance of winning plus the fitted chance it leads by the margin and loses; NBA moneylines only |
+| Promotion | How it is valued | What a push is worth |
+|-----------|------------------|----------------------|
+| Bonus bet (stake not returned) | Share of face value converted to cash; highest on longer odds, and fixed in advance when hedged at the other book | 70% of face value: it comes back as a bonus bet |
+| Profit boost, or a boosted price on one named bet | Expected value against the fair price, with the largest stake worth using | Nothing: the stake comes back and the boost is used up |
+| No-sweat or second-chance bet | Normal expected value plus the refund's value times the chance of losing | Nothing: the stake comes back and the no-sweat is used up |
+| Deposit match with playthrough | Bonus amount minus the expected cost of the required wagering | The value is the same: the bet is made again |
+| Bet-and-get | Bonus value minus the expected loss on the qualifying bet | Nothing: the stake comes back and no reward is earned |
+| Parlay boosts and insurance | Estimated margin on the parlay against the size of the boost; often not worth using | The leg comes out, and the rest are paid with the boost for the legs left, or with no refund |
+| Early Win (paid as a win once the team leads by a margin) | Normal expected value at the team's chance of winning plus the fitted chance it leads by the margin and loses; NBA moneylines only | A moneyline has no number to land on |
+
+The last column is counted for the NFL's spreads and totals since 2026-12-31. It is Claude's
+reading and not yet the owner's: see "What a push is worth" below.
 
 Having accounts at both books is what makes hedging possible. Sportsbooks can limit accounts
 that only ever play promotions, so the tool shows the unhedged option as well. The owner read
@@ -3634,10 +3637,11 @@ credits, past the 20 allowed by default. Built that day:
   parlays stay on each game's moneyline, main spread and main total, as they were
   measured, and the report says so where same-game parlays are listed.
 - **Pushes.** Alternate lines are where whole numbers are most often offered. A play on a
-  whole number, main or alternate, now says it can push: its fair chance is the two sides'
-  with the push left out, so its expected value is a little high, and a hedged bet that
-  pushes returns both stakes and locks in nothing. The promotions do not yet count the
-  push's chance, as the smart bets do with `smart_bets/pushes.py`.
+  whole number, main or alternate, said since that day that it can push: its fair chance is
+  the two sides' with the push left out, so its expected value was mostly a little high, and a
+  hedged bet that pushes returns both stakes and locks in nothing. Since 2026-12-31 the chance
+  of a push is counted before the bets are ranked, for the NFL's spreads and totals, as
+  "What a push is worth" below records.
 - **Checked on real prices** the same evening, on one NFL game's alternate spreads and
   totals, for 2 credits. Five books answered. FanDuel shows its furthest lines with the
   near-certain side at 1.0, no real price: 8 of its 100 alternate spreads and 7 of its 108
@@ -4882,6 +4886,56 @@ SGP+ and SGPx, a same-game parlay with legs from other games in one bet, were bu
   credit, since the pair it is built on needs its game's spread (`needs_spread`).
 - **Left out.** NBA and college player props, as before. It was tested on made-up games and
   prices only.
+
+On 2026-12-31 the promotions began to count the chance of a push
+([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)), which until then was only
+named after the bet was picked. On made-up prices, with a 30% boost and a $50 stake, a spread
+of 3 was picked at $4.65 over a total at $4.58; with the 10% of games that land on 3 counted
+it is worth $4.19, and the total is picked. Built that day:
+
+- **The chance** is the smart bets' own, from `smart_bets/pushes.py`: the share of past NFL
+  games that landed on the line. The fair chance is of winning if it is not a push, so a bet
+  wins that chance of the rest of the time, and a push is worth what the table at the top of
+  this phase says. The promotions page, a bet logged from it and the command line all count it
+  alike, so the bet logged is the one shown. nflverse's results are read only once a promotion
+  covers a line that can push, and kept for a day, as they are for the smart bets.
+- **A hedge** at the same number pushes with the bet. What it locks in is held only when it is
+  not a push, so the hedged bets are ranked by that amount for the rest of the time and by what
+  a push is worth for its own, and the report says how often and what comes back.
+- **Parlays across games** are valued over every way their legs can push, exactly: the
+  products are summed by how many legs are out and not one by one, except where a cap on the
+  boost's extra depends on which. Tests check them against every outcome counted one by one.
+  The search for a parlay was made quicker to pay for it: on a made-up slate of 16 games at 8
+  books with 40 alternate lines each, a boost on 3 legs or more took 127 seconds before the
+  change and 88 after it on the owner's computer, and one on 3 legs of the main lines under a
+  second both times.
+- **What leaves it out.** Same-game parlays, SGP+ and SGPx, which the books price again,
+  player props, and every other sport, whose chances are not measured. Those keep their
+  sentence that a push is left out. So does every line when nflverse's results cannot be read,
+  and the report then says that once.
+
+**What a push is worth.** No book's terms were read for what becomes of a promotion after a
+push, so each of these is a careful reading and not the books' own words. They are Claude's
+choices, for the owner to confirm or change:
+
+1. A profit boost, a no-sweat bet and a boosted price are used up by a push. If a book gives
+   the promotion back, such a bet is worth more than the report says.
+2. A bonus bet that pushes comes back as a bonus bet, counted at 70% of its face value, as one
+   won from a promotion is. That can be more than the best use of it now makes, so a bonus bet
+   leans a little towards a line that can push.
+3. A bet-and-get earns no reward on a push, whether it pays win or lose or only on a win, and
+   also when the terms count the amount wagered over several bets. This one moves a value the
+   most, since the reward is most of it.
+4. A deposit match's bet that pushes does not count towards the wagering and is made again, so
+   its value is the same with a push or without.
+5. A parlay's leg that pushes comes out, and the legs left are paid at the product of their own
+   prices, with the boost the promotion gives for that many legs and none where it gives none.
+   A profit boost that takes singles too keeps its boost with one leg left. When every leg
+   pushes, the stake comes back.
+6. Parlay insurance refunds nothing once a leg has pushed, since fewer legs are left than it
+   asks for.
+7. A promotion's limits on odds and on legs are checked when the bet is placed, and not again
+   once a leg has pushed.
 
 ### Phase 6: Smart bets and tracking
 
@@ -7347,9 +7401,10 @@ Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277)
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
-#361 (#372), #362 (#374), #363 (#373) and #364 (#375), filed on 2026-12-28. Two closed
-on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190 and
-#223, and #77, as not planned. The rows below name them where they moved an open issue on.
+#361 (#372), #362 (#374), #363 (#373), #364 (#375) and #368, the push in the promotions, filed
+on 2026-12-28. Two closed on 2026-12-26 with no pull request: #7, since what was left of it went
+to #83, #188, #190 and #223, and #77, as not planned. The rows below name them where they moved
+an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the
 performance review's issue, #33, is closed.
 
@@ -7369,7 +7424,6 @@ performance review's issue, #33, is closed.
 | [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures |
 | [#366](https://github.com/JustinGOrefice/SportsTools/issues/366) | Nothing yet | A bye week that counts nothing in `waivers`, and a team that is out told so | Whether a consolation game counts, and whether playoff weeks still ahead are weighed by the chance the team is still playing then, in `waivers` alone or in `values` and `trade` too |
 | [#367](https://github.com/JustinGOrefice/SportsTools/issues/367) | Nothing yet | A pickup that uses an open reserve spot, with a line that says who to move there | Whether players listed Out or Doubtful count as well, by two settings that Sleeper sends and does not document |
-| [#368](https://github.com/JustinGOrefice/SportsTools/issues/368) | Nothing yet | The push chance in the promotions' picks and values, hedges, parlay legs and returned bonus bets included | Nothing |
 | [#369](https://github.com/JustinGOrefice/SportsTools/issues/369) | Nothing yet | A look at whether the off-server copies arrive, then the last backup, copy and check of each watch on the Settings page | Whether an overdue one also sends a notification |
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
 | [#377](https://github.com/JustinGOrefice/SportsTools/issues/377) | Source-controlled user and developer wiki pages under `wiki/`, with a guarded publisher at `.github/workflows/wiki.yml` | Initialize the GitHub wiki and make its first publish by hand with `overwrite`; later merged changes publish automatically | Nothing |
