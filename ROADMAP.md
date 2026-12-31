@@ -1111,17 +1111,24 @@ off its points:
   that drop, and the move says so.
 - A team over its roster limit has room only once enough of these players have moved to bring it
   under, so its first pickup names each one that takes. With too few of them for that, each
-  pickup names a drop as before.
-- Claude's choices: with more of these players than free reserve spots, the ones worth most after
-  this season go first, and then the first by name, because between seasons one who is left can
-  be the drop; and a starter whose game this week has kicked off is not moved, since he is locked
-  in his slot and Sleeper's help pages do not say whether he can be.
+  pickup names a drop as before, and does not say that the team is over its limit. Sleeper's help
+  page says that such a team cannot add free agents
+  ([Can a team go over the roster limit?](https://support.sleeper.com/en/articles/3956140-can-a-team-go-over-the-roster-limit)).
+- Claude's choices: with more of these players than free reserve spots, those with no later value
+  go first, then the ones worth most after this season, and then the first by name, because
+  between seasons one who is left can be the drop unless he has no later value; and a starter
+  whose game this week has kicked off is not moved, since he is locked in his slot and Sleeper's
+  help pages do not say whether he can be.
 - Left for the owner: whether players listed Out or Doubtful count as well, where the league's
   settings let them on reserve.
 - On 300 made-up teams with no free reserve spot, or with nobody to move, the text, the HTML page
   and the figures were those of the version before. On 200 more with somebody on injured reserve,
   148 lists used a reserve spot, and each had the same pickups, drops, points and bids as the list
   for the same team with him on reserve already. No result from a real league is recorded here.
+- A list that uses a reserve spot can add fewer points in all than the version before's: 17 of
+  424 did on 600 more made-up teams during the season, by 0.1 to 10.6 points. With a better bench
+  player kept, a later pickup adds less, and is left out once it is too close to a coin flip. An
+  open roster spot does the same.
 
 ### Phase 4: Web app
 

@@ -9,7 +9,7 @@ from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.sleeper.models import League
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue
-from sportstools.waivers.pool import Spot
+from sportstools.waivers.pool import Spot, reserve_spots
 from sportstools.waivers.report import (
     NO_BID,
     NO_STASH,
@@ -143,6 +143,26 @@ def test_the_reserve_spots_go_next_and_whoever_moves_there_is_not_dropped() -> N
         "    2. Add Free 1 (WR, KC), move Hurt (RB, KC) [IR] to reserve first: stash for later "
         "seasons, +190.0\n"
     ) in text
+
+
+def test_the_one_reserve_spot_goes_to_who_cannot_be_the_drop() -> None:
+    """With no later value Unknown is never the drop. Moving Cheap in his place would leave
+    Starter as the one to drop."""
+    league = League.model_validate(
+        league_json(
+            roster_positions=["QB", "WR", "BN", "BN"], settings={"type": 2, "reserve_slots": 1}
+        )
+    )
+    cheap, unknown = (player(name, "RB", 9.0, injury_status="IR") for name in ("Cheap", "Unknown"))
+    lineup = team_lineup([("QB", PASSER), ("WR", STARTER)], [cheap, unknown])
+    mine = (worth(PASSER, 300.0), worth(STARTER, 60.0), worth(cheap, 5.0), worth(unknown, None))
+    later = {value.player_id: value.later for value in mine if value.later is not None}
+
+    spots = reserve_spots(league, lineup, later=later)
+    found = moves(find(free(2), lineup, mine, reserve_spots=spots))
+
+    assert spots == ((lineup.bench[1],),)
+    assert found == [("Free 0", None, 200.0), ("Free 1", "Cheap", 185.0)]
 
 
 def test_each_move_is_counted_with_the_moves_above_it_made() -> None:

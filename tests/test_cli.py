@@ -50,6 +50,18 @@ def test_a_command_is_required(capsys: pytest.CaptureFixture[str]) -> None:
     assert "command" in capsys.readouterr().err
 
 
+def test_the_help_says_that_waivers_may_name_a_move_to_reserve_in_place_of_a_drop(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    shown = " ".join(capsys.readouterr().out.split())
+
+    assert (
+        "with who to drop where the roster is full, or who to move to an open reserve spot" in shown
+    )
+
+
 def test_leagues(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

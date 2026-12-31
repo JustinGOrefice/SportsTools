@@ -1432,9 +1432,9 @@ Leagues left out
 
 ## Waivers
 
-`sportstools waivers` ranks up to five free agents worth picking up in each league, each with
-the player to drop for him where the roster is full, as moves you can make together. With
-made-up players:
+`sportstools waivers` ranks up to five free agents worth picking up in each league, as moves
+you can make together. Where the roster is full, each comes with the player to drop for him, or
+to move to an open reserve spot. With made-up players:
 
 ```
 Synthetic League (2026), week 15: Synthetic Squad
@@ -1489,9 +1489,15 @@ Synthetic League (2026), week 15: Synthetic Squad
     either. A player listed Out, Doubtful, suspended, NA or DNR can go on reserve only where the
     league's settings let him, so none of those counts, even in a league that does.
   - A team over its roster limit has room only once enough of these players have moved to bring
-    it under, so its first move names each one it takes.
-  - With more of them than free reserve spots, the ones worth most after this season go first in
-    a dynasty league, and otherwise the first by name. That order is Claude's choice.
+    it under, so its first move names each one it takes. With too few of them for that, each move
+    names a drop as before, and does not say that the team is over its limit. Sleeper's help page
+    "Can a team go over the roster limit?" says that such a team cannot add free agents. So get
+    down to the limit first: move the players who can go to reserve, and drop others if that is
+    not enough.
+  - With more of them than free reserve spots, a dynasty league's go by what they are worth after
+    this season: first those with no value counted, since between seasons they are never the drop,
+    and then the ones worth most. In any other league the first by name go first. That order is
+    Claude's choice.
   - A starter whose game this week has kicked off is not moved, since he is locked in your
     lineup and Sleeper's help pages do not say whether he can be.
 - **The moves fit on your roster together.** The first is the move that adds most to your

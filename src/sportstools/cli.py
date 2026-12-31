@@ -239,7 +239,7 @@ def build_parser() -> argparse.ArgumentParser:
         "waivers",
         parents=[shared, one_league],
         help="rank the free agents worth picking up in each league, as moves made together, "
-        "with a drop where the roster is full",
+        "with who to drop where the roster is full, or who to move to an open reserve spot",
     )
     values = commands.add_parser(
         "values",

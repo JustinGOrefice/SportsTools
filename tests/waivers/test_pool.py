@@ -199,12 +199,14 @@ def test_players_on_the_reserve_and_taxi_lists_are_not_moved_and_take_no_roster_
     assert none == []
 
 
-def test_a_starter_whom_the_reserve_list_has_as_well_is_not_moved_again() -> None:
+def test_a_starter_whom_the_reserve_or_taxi_list_has_as_well_is_not_moved_again() -> None:
     twice = hurt("Hurt")
+    kept = with_lists([ABLE], starter=twice, reserve=[twice])
+    young = with_lists([ABLE], starter=twice, taxi=[twice])
 
-    found = moved(reserve_league(2), with_lists([ABLE], starter=twice, reserve=[twice]))
+    found = [moved(reserve_league(2), team) for team in (kept, young)]
 
-    assert found == []
+    assert found == [[], []]
 
 
 def test_a_starter_whose_game_has_kicked_off_is_not_moved() -> None:
@@ -245,10 +247,19 @@ def test_the_players_worth_most_later_move_first_and_then_the_first_by_name() ->
     league = reserve_league(2, bench=4)
 
     by_name = moved(league, team)
-    by_worth = moved(league, team, later={"Cal": 40.0, "Dee": 90.0, "Ann": 10.0})
+    by_worth = moved(league, team, later={"Cal": 40.0, "Dee": 90.0, "Ann": 10.0, "Bob": 5.0})
 
     assert by_name == [["Ann"], ["Bob"]]
     assert by_worth == [["Dee"], ["Cal"]]
+
+
+def test_a_player_with_no_later_value_moves_before_those_who_have_one() -> None:
+    """Between seasons he is never the drop, so left behind he would only fill a spot."""
+    team = with_lists([hurt("Ann"), hurt("Bob"), hurt("Cal")])
+
+    found = moved(reserve_league(2, bench=3), team, later={"Ann": 0.0, "Bob": 90.0})
+
+    assert found == [["Cal"], ["Bob"]]
 
 
 def test_the_budget_left_is_the_budget_less_what_was_spent() -> None:

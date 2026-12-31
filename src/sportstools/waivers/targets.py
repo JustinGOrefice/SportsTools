@@ -267,7 +267,7 @@ class Priority:
 
 @dataclass(frozen=True)
 class Target:
-    """A free agent to pick up, and who to drop for him."""
+    """A free agent to pick up, and who to drop for him, or to move to reserve."""
 
     player: PlayerOutlook
     # None when the team has room for him: an open roster spot, or one that `to_reserve` opens.
@@ -448,8 +448,8 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     priority: Priority | None = None,
     weights: Mapping[int, float] | None = None,
 ) -> WaiverAdvice:
-    """The free agents worth picking up for a team, best first, with a drop for each: moves
-    that fit on the roster together.
+    """The free agents worth picking up for a team, best first, with a drop for each once the
+    roster has no room: moves that fit on the roster together.
 
     `weeks` holds the outlooks for the week being looked at and then each later week to
     count, for the team's players and the free agents alike. `open_spots` is how many roster

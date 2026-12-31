@@ -9,6 +9,7 @@ players on the bench or in the lineup can go to an open reserve spot. Only after
 somebody have to be dropped.
 """
 
+import math
 from collections.abc import Collection, Iterable, Mapping
 
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
@@ -97,9 +98,10 @@ def reserve_spots(
     but a team over its limit frees its first only once enough are moved to bring it under, so
     that spot names every one of them. With too few of them for that, it frees none.
 
-    With more such players than open reserve spots, those worth most after this season, by
-    `later`, go first, and then the first by name. That is Claude's choice: between seasons one
-    who is left can be the drop, so he should be the cheapest.
+    With more such players than open reserve spots, the order is Claude's choice. Those `later`
+    has no value for go first, then those it says are worth most after this season, and then the
+    first by name. Between seasons one who is left can be the drop, so he should be the cheapest,
+    and one with no later value is never the drop, so left behind he only fills a spot.
     """
     free = max((league.settings.reserve_slots or 0) - len(lineup.reserve), 0)
     listed = {player.player_id for player in (*lineup.reserve, *lineup.taxi)}
@@ -115,7 +117,7 @@ def reserve_spots(
         and player.player_id not in listed
     ]
     worth = later or {}
-    able.sort(key=lambda item: (-worth.get(item.player_id, 0.0), item.name, item.player_id))
+    able.sort(key=lambda item: (-worth.get(item.player_id, math.inf), item.name, item.player_id))
     moved = able[:free]
     first = max(-_room(league, lineup), 0) + 1
     if len(moved) < first:

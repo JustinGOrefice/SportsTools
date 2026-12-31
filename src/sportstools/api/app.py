@@ -497,7 +497,8 @@ def _add_league_routes(app: FastAPI, engine: Engine) -> None:
 
     @app.get("/api/leagues/{league_id}/waivers")
     def waivers(league_id: str, week: Week = None, refresh: Refresh = False) -> schemas.WaiversPage:
-        """The waiver targets for one league, each with a drop and a bid."""
+        """The waiver targets for one league, each with a bid and who to drop for him, or to
+        move to an open reserve spot."""
         found = engine.waivers(league_id, week, refresh=refresh)
         return schemas.waivers_page(found.report, found.weeks)
 
