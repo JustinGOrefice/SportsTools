@@ -9,7 +9,16 @@ import pytest
 
 from sportstools.config import Settings
 from sportstools.push.webpush import Subscription
-from sportstools.store import FILE_NAME, KEPT_RUNS, SCHEMA_VERSION, Store, StoreError, open_store
+from sportstools.store import (
+    FILE_NAME,
+    KEPT_RUNS,
+    REFUSED,
+    SCHEMA_VERSION,
+    Store,
+    StoreError,
+    open_store,
+    refused_tag,
+)
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
 
@@ -281,3 +290,93 @@ def test_a_file_of_version_3_keeps_its_devices_and_gains_what_was_sent(store: St
 
     assert store.devices() == [PHONE]
     assert store.sent_at("digest-2026-16") == NOW
+
+
+FIRST = Subscription("https://fcm.googleapis.com/fcm/send/made-up-first", "a key", "a secret")
+SECOND = Subscription("https://fcm.googleapis.com/fcm/send/made-up-second", "a key", "a secret")
+LATER = NOW + timedelta(days=1)
+
+
+@pytest.fixture
+def two_devices(store: Store) -> Store:
+    store.save_device(FIRST, NOW)
+    store.save_device(SECOND, NOW)
+    return store
+
+
+def test_a_refusal_is_kept_from_the_first_until_one_goes_through(two_devices: Store) -> None:
+    two_devices.save_refusals([FIRST.endpoint], [SECOND.endpoint], NOW)
+    first = two_devices.sent_times(REFUSED)
+    two_devices.save_refusals([FIRST.endpoint, SECOND.endpoint], [], LATER)
+    second = two_devices.sent_times(REFUSED)
+    two_devices.save_refusals([], [FIRST.endpoint], LATER)
+    last = two_devices.sent_times(REFUSED)
+
+    assert first == {refused_tag(FIRST.endpoint): NOW}
+    assert second == {refused_tag(FIRST.endpoint): NOW, refused_tag(SECOND.endpoint): LATER}
+    assert last == {refused_tag(SECOND.endpoint): LATER}
+    # By a digest, as an endpoint is a capability URL.
+    names = [tag.removeprefix(REFUSED) for tag in second]
+    lengths = [len(name) for name in names]
+    assert lengths == [16, 16]
+    assert "made-up" not in "".join(names)
+
+
+def test_a_refusal_already_kept_writes_nothing(two_devices: Store) -> None:
+    two_devices.save_refusals([FIRST.endpoint], [], NOW)
+    before = two_devices.path.read_bytes()
+
+    two_devices.save_refusals([FIRST.endpoint], [SECOND.endpoint], LATER)
+
+    after = two_devices.path.read_bytes()
+    assert after == before
+
+
+def test_a_refusal_goes_with_its_device(two_devices: Store) -> None:
+    two_devices.save_refusals([FIRST.endpoint, SECOND.endpoint], [], NOW)
+
+    two_devices.remove_device(FIRST.endpoint)
+    # Taken out while a send to it was on its way, which then comes back refused.
+    two_devices.save_refusals([FIRST.endpoint], [], LATER)
+    without = two_devices.sent_tags(REFUSED)
+    # On again, it starts with none, whether its browser gives it the same endpoint or not.
+    two_devices.save_device(FIRST, LATER)
+    two_devices.save_device(SECOND, LATER)
+    again = two_devices.sent_tags(REFUSED)
+
+    assert without == [refused_tag(SECOND.endpoint)]
+    assert again == []
+
+
+def test_no_device_gets_anything_since_the_last_of_them_was_refused(two_devices: Store) -> None:
+    none = two_devices.refused_since()
+    two_devices.save_refusals([FIRST.endpoint], [], NOW)
+    one = two_devices.refused_since()
+    two_devices.save_refusals([SECOND.endpoint], [], LATER)
+    both = two_devices.refused_since()
+    two_devices.remove_device(SECOND.endpoint)
+    the_first_alone = two_devices.refused_since()
+    two_devices.remove_device(FIRST.endpoint)
+    no_device = two_devices.refused_since()
+
+    assert (none, one, both) == (None, None, LATER)
+    assert the_first_alone == NOW
+    assert no_device is None
+
+
+def test_an_empty_store_has_no_refusal_and_makes_no_file(store: Store) -> None:
+    store.save_refusals([FIRST.endpoint], [SECOND.endpoint], NOW)
+    since = store.refused_since()
+    made = store.path.exists()
+
+    assert since is None
+    assert not made
+
+
+def test_a_locked_store_is_waited_for_as_long_as_it_is_told(two_devices: Store) -> None:
+    hurried = Store(two_devices.path, patience=0)
+    with closing(sqlite3.connect(two_devices.path)) as other:
+        other.execute("BEGIN EXCLUSIVE")
+
+        with pytest.raises(StoreError, match="OperationalError"):
+            hurried.refused_since()

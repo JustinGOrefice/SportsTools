@@ -43,7 +43,6 @@ from sportstools.push.watch import (
     RETRY,
     WAITS,
     Write,
-    device_name,
     flush,
     known_waits,
     minute_up,
@@ -52,7 +51,7 @@ from sportstools.push.watch import (
     weeks_waits,
     why,
 )
-from sportstools.push.webpush import Subscription
+from sportstools.push.webpush import Subscription, device_name
 from sportstools.store import Store, StoreError
 
 

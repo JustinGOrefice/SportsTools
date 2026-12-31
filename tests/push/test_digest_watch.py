@@ -20,13 +20,12 @@ from sportstools.push.notify import Notification, Notifier, Sent
 from sportstools.push.watch import (
     WAITS,
     WeekGames,
-    device_name,
     expires,
     wait_prefix,
     wait_tag,
     week_tag,
 )
-from sportstools.push.webpush import PushKey, Subscription
+from sportstools.push.webpush import PushKey, Subscription, device_name
 from sportstools.sleeper import SleeperError
 from sportstools.store import FILE_NAME, Store, StoreError
 from sportstools.weekly import PastWeek

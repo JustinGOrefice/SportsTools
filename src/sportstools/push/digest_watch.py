@@ -84,7 +84,6 @@ from sportstools.push.watch import (
     Write,
     again_for,
     device_and_time,
-    device_name,
     fate,
     flush,
     held_back,
@@ -101,7 +100,7 @@ from sportstools.push.watch import (
     whole,
     why,
 )
-from sportstools.push.webpush import Subscription
+from sportstools.push.webpush import Subscription, device_name
 from sportstools.services import After, keep_looking
 from sportstools.store import Store, StoreError
 from sportstools.weekly import PastWeek

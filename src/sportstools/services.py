@@ -37,6 +37,16 @@ SPORTSTOOLS_OFFSITE_FILE names: `copied` and a time once a copy went through, `s
 time before the first has, or `not set up`. A copy that failed writes nothing, and once one
 has gone through, neither does a copier with no bucket set, whose settings may be lost.
 
+The two watches that send notifications can look well while no device gets any, as once the
+key they sign with was replaced. So the store keeps since when each device's push service has
+refused what it is sent (`push/notify.py`), and while every device's does, both watches are
+flagged, as the owner chose on 2026-12-31. How is Claude's choice. A device whose push service
+takes one again, or is only busy, is not refused, so one of two refused flags neither.
+Nothing is said of it with no device, with no key, when nothing can be sent at all and the
+page says so, or with a store that cannot be read. A watch with another problem says that one,
+which comes first. No notification can tell of this, so the line says that it is `refused`,
+and `push/overdue.py` sends none.
+
 `service_lines` alone decides what is flagged, and the page and the notification both take it
 from there, so they never disagree. The limits are Claude's choices.
 """
@@ -54,6 +64,7 @@ from typing import NoReturn, Protocol
 from sportstools.clock import EASTERN
 from sportstools.config import Settings
 from sportstools.promos.report import when
+from sportstools.store import StoreError, open_store
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +78,8 @@ CLOSES = "close-watch"
 ALERTS = "alerts-watch"
 DIGEST = "digest-watch"
 PLAYERS = "refresh-watch"
+# Those that send what they find to the devices with notifications on.
+SENDERS = (ALERTS, DIGEST)
 
 # How long past the time it should have looked again a service is flagged.
 LATE = timedelta(minutes=30)
@@ -81,6 +94,10 @@ BACKUP_HOURS = 25
 COPY_HOURS = 3
 
 HOURS_IN_DAY = 24
+
+# How long the page waits for the store while another process is writing to it, in seconds.
+# A write takes far less, and a store that is locked for longer flags nothing.
+PATIENCE = 1.0
 
 # The least a watch must have left to wait for the other services to be checked meanwhile, so
 # that a push service slow to answer does not make its own next look late.
@@ -355,6 +372,9 @@ class ServiceLine:
     # Whether it still looks, as far as its record says. One that does can be flagged too, as
     # when every look has a problem.
     running: bool = True
+    # Whether it is flagged only because every device's push service refuses what it sends, of
+    # which no notification can tell.
+    refused: bool = False
 
 
 # Each service as the page names it, and as a sentence does, in the page's order: the last
@@ -377,7 +397,43 @@ def service_lines(settings: Settings, now: datetime) -> list[ServiceLine]:
     # Counted in UTC, where no clock change puts a length of time an hour out.
     now = now.astimezone(UTC)
     found = [_line(settings, service, now) for service in SERVICES]
-    return [line for line in found if line is not None]
+    lines = [line for line in found if line is not None]
+    # The store is read only when there is a line that it could change.
+    since = _refused_since(settings) if any(_sends(line) for line in lines) else None
+    if since is None:
+        return lines
+    return [_refused_line(line, since, now) if _sends(line) else line for line in lines]
+
+
+def _sends(line: ServiceLine) -> bool:
+    """Whether a line is on a watch that sends notifications and has no problem of its own."""
+    return line.service in SENDERS and not line.flagged
+
+
+def _refused_since(settings: Settings) -> datetime | None:
+    """Since when every device's push service has refused what it is sent, as the store keeps
+    it. None while one has not, with no device, with no key to send with, or when the store
+    cannot be read."""
+    store = open_store(settings, patience=PATIENCE) if settings.push_key else None
+    try:
+        return None if store is None else store.refused_since()
+    except StoreError:
+        # The page's part on the notifications says so.
+        return None
+
+
+def _refused_line(line: ServiceLine, since: datetime, now: datetime) -> ServiceLine:
+    """The line on a watch that works, while no device can get what it sends."""
+    _, subject = _SERVICES[line.service]
+    # Either watch's log may have what a push service answered, as may Send a test.
+    text = (
+        f"{subject} runs, but its notifications reach no device: the push service of every "
+        f"device that has them on has refused them since {_when(since, now)}. On each device, "
+        "under Notifications on this page, turn them off and on again, or only on where they "
+        "are off, then press Send a test, which says whether it went through. On the server, "
+        f"`docker compose logs {' '.join(SENDERS)}` shows more."
+    )
+    return replace(line, text=text, flagged=True, refused=True)
 
 
 def _line(settings: Settings, service: str, now: datetime) -> ServiceLine | None:

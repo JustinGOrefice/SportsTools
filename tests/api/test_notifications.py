@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 
 from sportstools.api.notifications import Devices
 from sportstools.config import Settings
-from sportstools.push.watch import WAITS, device_name, read_waits, wait_tag
-from sportstools.push.webpush import PushKey, Subscription
+from sportstools.push.watch import WAITS, read_waits, wait_tag
+from sportstools.push.webpush import PushKey, Subscription, device_name
 from sportstools.store import FILE_NAME, Store
 from tests.api.builders import (
     FROM_APP,

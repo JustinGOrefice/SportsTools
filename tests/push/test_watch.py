@@ -24,7 +24,6 @@ from sportstools.push.watch import (
     WeekGames,
     Write,
     alert_tag,
-    device_name,
     device_tag,
     expires,
     flush,
@@ -41,7 +40,7 @@ from sportstools.push.watch import (
     week_tag,
     weeks_waits,
 )
-from sportstools.push.webpush import PushKey, Subscription
+from sportstools.push.webpush import PushKey, Subscription, device_name
 from sportstools.services import ALERTS, Recorder, ServiceLine, service_lines
 from sportstools.sleeper import SleeperError
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup

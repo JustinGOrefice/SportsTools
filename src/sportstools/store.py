@@ -4,8 +4,9 @@ So far that is the results of the backtests that were run, so the web app can sh
 latest without running one, the web app's login sessions, the devices that turned its
 notifications on, and which weekly digests and lineup alerts were sent, which devices
 were sent a week's lineup alerts with no game, which digests and lineup notifications a
-device's push service could not take, and which backups and watches were reported as needing
-a look, so that a watch started again sends none twice and forgets no device it owes one.
+device's push service could not take, since when one has refused them, and which backups and
+watches were reported as needing a look, so that a watch started again sends none twice and
+forgets no device it owes one.
 The backtests are totals built from nflverse's public results. A run with `--league` names
 that league in its scoring line, which is why the file lives outside the repository, like the
 cache, and is never committed. A session is kept as a hash of its token, which cannot be
@@ -18,13 +19,13 @@ failure, so a broken store never fails a command.
 
 import logging
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
 from sportstools.config import Settings
-from sportstools.push.webpush import Subscription
+from sportstools.push.webpush import Subscription, device_name
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +38,16 @@ SCHEMA_VERSION = 4
 
 # How many backtest runs are kept. Older ones are dropped as new ones are saved.
 KEPT_RUNS = 20
+
+# How long a call waits for another process to be done with the file, in seconds, before it
+# fails: what SQLite's driver for Python waits by itself.
+PATIENCE = 5.0
+
+# What the tag begins with that a device is kept by while its push service refuses what it
+# is sent, as in `push-refused-3f2a9c41d07e5b68`. No other prefix read here matches it: the
+# waits' tags begin with `push-wait-`, the lineup alerts' with `lineup-`, the digest's with
+# `digest-` and an outage's with `service-down-`.
+REFUSED = "push-refused-"
 
 # Each statement makes a table only where it is missing, so a file of an earlier version
 # gains the tables it lacks and keeps what it holds.
@@ -81,7 +92,9 @@ _SCHEMA = (
     # as `digest --send` and the web app's test do, which keep theirs there too.
     # The alerts each lineup notification held are kept by its tag and each alert's, so one
     # sent anew under that tag holds them too. A backup or a watch reported as needing a look
-    # is kept by a tag that names it alone, until it is well again (`push/overdue.py`).
+    # is kept by a tag that names it alone, until it is well again (`push/overdue.py`). A
+    # device whose push service refused the last notification it was asked to take is kept by
+    # its digest too, with when that began, until one goes through or the device is taken out.
     """
     CREATE TABLE IF NOT EXISTS push_sent (
         tag TEXT PRIMARY KEY,
@@ -95,11 +108,18 @@ class StoreError(Exception):
     """The store could not be read or written."""
 
 
-class Store:
-    """The SQLite file. Each call opens it, does one thing and closes it."""
+def refused_tag(endpoint: str) -> str:
+    """The tag a device is kept by while its push service refuses what it is sent."""
+    return f"{REFUSED}{device_name(endpoint)}"
 
-    def __init__(self, path: Path) -> None:
+
+class Store:
+    """The SQLite file. Each call opens it, does one thing and closes it. One waits for
+    another process to be done with the file for `patience` seconds."""
+
+    def __init__(self, path: Path, *, patience: float = PATIENCE) -> None:
         self.path = path
+        self._patience = patience
 
     def save_backtest(self, generated: datetime, source: str, payload: str) -> None:
         """Keep a backtest's results, as JSON, and drop the oldest past `KEPT_RUNS`."""
@@ -157,13 +177,14 @@ class Store:
 
     def save_device(self, device: Subscription, now: datetime) -> None:
         """Keep a device that turned notifications on. One that turns them on again with
-        new keys keeps the new ones."""
+        new keys keeps the new ones, and starts anew, with no refusal kept."""
         with self._open() as connection:
             connection.execute(
                 "INSERT OR REPLACE INTO push_devices (endpoint, p256dh, auth, added) "
                 "VALUES (?, ?, ?, ?)",
                 (device.endpoint, device.p256dh, device.auth, _seconds(now)),
             )
+            _forget(connection, refused_tag(device.endpoint))
 
     def devices(self) -> list[Subscription]:
         """Every device that has notifications turned on, the first to turn them on first."""
@@ -176,12 +197,54 @@ class Store:
         return [Subscription(str(endpoint), str(key), str(auth)) for endpoint, key, auth in rows]
 
     def remove_device(self, endpoint: str) -> bool:
-        """Stop sending to a device. Whether it was there to remove."""
+        """Stop sending to a device, and forget that its push service refused what it was
+        sent, if it did. Whether it was there to remove."""
         if not self.path.exists():
             return False
         with self._open() as connection:
             cursor = connection.execute("DELETE FROM push_devices WHERE endpoint = ?", (endpoint,))
+            _forget(connection, refused_tag(endpoint))
         return cursor.rowcount > 0
+
+    def save_refusals(
+        self, refused: Collection[str], reached: Collection[str], now: datetime
+    ) -> None:
+        """Keep since when the push services of the devices with the endpoints in `refused`
+        have refused what they are sent: now, or since a refusal kept before. For those in
+        `reached`, which one took, that is over.
+
+        It writes only when something changes, and nothing for a device that was taken out
+        while it was sent to.
+        """
+        if not self.path.exists():
+            return
+        with self._open() as connection:
+            kept = _refusals(connection)
+            on = set(_endpoints(connection))
+            for endpoint in refused:
+                if endpoint in on and refused_tag(endpoint) not in kept:
+                    connection.execute(
+                        # Of two sends at once that are refused, the first to be kept stays.
+                        "INSERT OR IGNORE INTO push_sent (tag, sent) VALUES (?, ?)",
+                        (refused_tag(endpoint), _seconds(now)),
+                    )
+            for endpoint in reached:
+                if refused_tag(endpoint) in kept:
+                    _forget(connection, refused_tag(endpoint))
+
+    def refused_since(self) -> datetime | None:
+        """Since when the push service of every device with notifications on has refused what
+        it was sent, which is when the last of them began to. None while one of them has not,
+        and with no device."""
+        if not self.path.exists():
+            return None
+        with self._open() as connection:
+            kept = _refusals(connection)
+            found = [kept.get(refused_tag(endpoint)) for endpoint in _endpoints(connection)]
+        since = [began for began in found if began is not None]
+        if not since or len(since) < len(found):
+            return None
+        return datetime.fromtimestamp(max(since), UTC)
 
     def save_sent(self, tag: str, now: datetime, *, replacing: str | None = None) -> None:
         """Keep that the notification with this tag was sent, so it is not sent again.
@@ -207,7 +270,7 @@ class Store:
         if not self.path.exists():
             return
         with self._open() as connection:
-            connection.execute("DELETE FROM push_sent WHERE tag = ?", (tag,))
+            _forget(connection, tag)
 
     def sent_at(self, tag: str) -> datetime | None:
         """When the notification with this tag was sent, or None if it has not been."""
@@ -247,7 +310,8 @@ class Store:
     def _open(self) -> Iterator[sqlite3.Connection]:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            with closing(sqlite3.connect(self.path)) as connection, connection:
+            opened = sqlite3.connect(self.path, timeout=self._patience)
+            with closing(opened) as connection, connection:
                 version = int(connection.execute("PRAGMA user_version").fetchone()[0])
                 if version > SCHEMA_VERSION:
                     raise StoreError(f"{self.path} was written by a newer version of sportstools.")
@@ -262,11 +326,34 @@ class Store:
             ) from error
 
 
+def _forget(connection: sqlite3.Connection, tag: str) -> None:
+    connection.execute("DELETE FROM push_sent WHERE tag = ?", (tag,))
+
+
+def _refusals(connection: sqlite3.Connection) -> dict[str, int]:
+    """Since when each device kept by a `refused_tag` has been refused, by that tag, in
+    seconds since 1970."""
+    rows = connection.execute(
+        # A prefix, letter for letter, as in `Store.sent_tags`.
+        "SELECT tag, sent FROM push_sent WHERE substr(tag, 1, ?) = ?",
+        (len(REFUSED), REFUSED),
+    ).fetchall()
+    return {str(tag): int(sent) for tag, sent in rows}
+
+
+def _endpoints(connection: sqlite3.Connection) -> list[str]:
+    """The endpoints of the devices with notifications on."""
+    rows = connection.execute("SELECT endpoint FROM push_devices").fetchall()
+    return [str(row[0]) for row in rows]
+
+
 def _seconds(moment: datetime) -> int:
     """A time as whole seconds since 1970, which is how the sessions and the sends keep it."""
     return int(moment.timestamp())
 
 
-def open_store(settings: Settings) -> Store | None:
+def open_store(settings: Settings, *, patience: float = PATIENCE) -> Store | None:
     """The store the settings name. None when they name no data directory."""
-    return None if settings.data_dir is None else Store(settings.data_dir / FILE_NAME)
+    if settings.data_dir is None:
+        return None
+    return Store(settings.data_dir / FILE_NAME, patience=patience)

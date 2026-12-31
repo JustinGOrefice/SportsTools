@@ -15,7 +15,8 @@ from sportstools.push import watch as alerts_watch
 from sportstools.push.digest_watch import owed_tag, waited_tag
 from sportstools.push.notify import NO_DEVICES, NOT_SENT, Notifier
 from sportstools.push.overdue import APART, DOWN, ServiceCheck, down_tag
-from sportstools.push.watch import LINEUP, WAITS, device_name, wait_tag
+from sportstools.push.watch import LINEUP, WAITS, wait_tag
+from sportstools.push.webpush import device_name
 from sportstools.services import (
     ALERTS,
     BACKUP,
