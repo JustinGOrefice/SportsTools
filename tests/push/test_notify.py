@@ -22,6 +22,9 @@ LAPTOP = Subscription(
     "https://wns2-by3p.notify.windows.com/w/?token=made-up", RFC_RECEIVER, RFC_SECRET
 )
 
+# What the phone is kept by while its push service refuses what it is sent.
+PHONE_REFUSED = refused_tag(PHONE.endpoint)
+
 NOTE = Notification("2 lineup alerts", "First line\nSecond line", "/#/alerts", "lineup")
 
 
@@ -402,7 +405,7 @@ def test_a_device_refused_is_kept_as_such_until_a_send_goes_through(store: Store
         at(store, services, NOW + timedelta(days=days)).send(NOTE, timedelta(hours=1))
         kept.append(store.sent_times(REFUSED))
 
-    assert kept == [{refused_tag(PHONE.endpoint): NOW}] * 4 + [{}]
+    assert kept == [{PHONE_REFUSED: NOW}] * 4 + [{}]
 
 
 def test_a_device_that_was_never_refused_is_not_kept_when_a_send_fails(store: Store) -> None:
@@ -424,7 +427,7 @@ def test_a_device_refused_and_then_gone_leaves_nothing_behind(store: Store) -> N
     notifier(store, services).send(NOTE, timedelta(hours=1))
     after = store.sent_tags(REFUSED)
 
-    assert before == [refused_tag(PHONE.endpoint)]
+    assert before == [PHONE_REFUSED]
     assert after == []
 
 

@@ -40,7 +40,7 @@ SCHEMA_VERSION = 4
 KEPT_RUNS = 20
 
 # How long a call waits for another process to be done with the file, in seconds, before it
-# fails: what SQLite's driver for Python waits by itself.
+# fails: the default of Python's sqlite3.
 PATIENCE = 5.0
 
 # What the tag begins with that a device is kept by while its push service refuses what it
@@ -114,8 +114,8 @@ def refused_tag(endpoint: str) -> str:
 
 
 class Store:
-    """The SQLite file. Each call opens it, does one thing and closes it. One waits for
-    another process to be done with the file for `patience` seconds."""
+    """The SQLite file. Each call opens it, does one thing and closes it, and waits up to
+    `patience` seconds for another process to be done with it."""
 
     def __init__(self, path: Path, *, patience: float = PATIENCE) -> None:
         self.path = path

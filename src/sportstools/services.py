@@ -40,12 +40,11 @@ has gone through, neither does a copier with no bucket set, whose settings may b
 The two watches that send notifications can look well while no device gets any, as once the
 key they sign with was replaced. So the store keeps since when each device's push service has
 refused what it is sent (`push/notify.py`), and while every device's does, both watches are
-flagged, as the owner chose on 2026-12-31. How is Claude's choice. A device whose push service
-takes one again, or is only busy, is not refused, so one of two refused flags neither.
-Nothing is said of it with no device, with no key, when nothing can be sent at all and the
-page says so, or with a store that cannot be read. A watch with another problem says that one,
-which comes first. No notification can tell of this, so the line says that it is `refused`,
-and `push/overdue.py` sends none.
+flagged, as the owner chose on 2026-12-31. The rest is Claude's choice. One device of two that
+is refused flags neither. Nor does having no device, or no key, when nothing can be sent at
+all and the page says so, or a store that cannot be read. A watch with a problem of its own
+says that one, which comes first. No notification can tell of this, so the line says that it
+is `refused`, and `push/overdue.py` sends none.
 
 `service_lines` alone decides what is flagged, and the page and the notification both take it
 from there, so they never disagree. The limits are Claude's choices.

@@ -260,6 +260,7 @@ says what is wrong and which log shows why:
 | The same | It runs, but none of its looks has gone well for 2 hours, as when Sleeper or The Odds API does not answer. Time in which it did not run, as while the server was off, does not count |
 | `backup` | The newest archive in the volume is over 28 hours old. It makes one in each UTC day, after 03:00, so one you make by hand just after midnight UTC is followed by one up to about 27 hours later. With an `--hour` later than 3, it has as many hours more |
 | `backup-offsite` | The last copy that went through was over 3 hours ago, or none has gone through for 3 hours. It copies every hour. With no bucket in `offsite.env` the line says that it is not set up, and is not marked. Once copies have gone through, the last one's time stays and is marked instead, since the file may have been lost |
+| `alerts-watch`, `digest-watch` | It runs, but the push service of every device with notifications on refuses what it is sent, so nothing reaches you |
 
 A lineup check or a digest that failed counts as a problem until one goes well or the week
 has none left to make. A price that `close-watch` lost to a short outage does until The Odds
@@ -270,11 +271,26 @@ that failed, a read of prices until the next goes well. Once you know why, start
 watch again takes the mark out. A file that says what a service last did and cannot be read
 is marked too, and the line says so.
 
-A season that is over, a week with no games and a device that takes no notification are not
-problems of a watch's. So the lines of `alerts-watch` and `digest-watch` read fine while
-every push service refuses what they send, as once the key in `.env` was replaced. Their
-logs say so, and the Settings page shows notifications as off on each device until you turn
-them on there again.
+A season that is over, a week with no games and a push service that is busy or cannot be
+reached are not problems of a watch's.
+
+**When every push service refuses the notifications,** as once the key in `.env` was
+replaced, both `alerts-watch` and `digest-watch` are marked, and say since when nothing
+reaches any device. One refuses by answering HTTP 400, 401, 403 or 413
+([Lineup alerts](Fantasy-Football#on-your-phone-before-each-round-of-kickoffs)), whether to
+an alert, a digest or a test. While one device still gets them neither is marked, and only
+the logs say that another was refused. To get them again:
+
+1. On each device, open the Settings page. Under **Notifications**, press **Turn off** and
+   then **Turn on notifications on this device**. Once the key was replaced, the page shows
+   them as off, with only the second to press.
+2. Press **Send a test**. It says whether the notification went through, and why not.
+3. Open the page again: the mark is gone once one device is on anew, or gets a notification.
+
+If the test is refused on a device that was just turned on, look at `SPORTSTOOLS_PUSH_KEY`
+and `SPORTSTOOLS_PUSH_CONTACT` in `.env`: Apple's push service, for one, may refuse
+notifications without a contact. `docker compose logs alerts-watch digest-watch` has what the
+push services answered the watches.
 
 **What to do,** in `SportsTools/deploy`, with the service that the line names:
 
@@ -309,12 +325,14 @@ marked for a moment, until each has looked again.
   dropped if the service is well by then.
 - It says what the page says, and a tap opens the page. It names no league, player or bet.
 - It needs the key in `.env`, as the lineup alerts do. Without one it is only in the log.
+- None goes to say that every push service refuses them, since it would be refused too. The
+  page alone says that.
 
 **No notification does not prove that all is well.** When both `alerts-watch` and
 `digest-watch` have stopped, or the whole server, Docker or its network has, nothing is left
-to send one. Neither is one sent when no device has notifications on. The Settings page shows
-the first of these, as long as the app opens, and an app that does not open is a sign of the
-second.
+to send one. None arrives either when no device has notifications on, or while every push
+service refuses them. The Settings page shows each of these but the server's, and an app that
+does not open is a sign of that one.
 
 Each service keeps what it last did in the data volume, in
 `/data/store/services/<service>.json`, which holds times and flags and nothing else, and the

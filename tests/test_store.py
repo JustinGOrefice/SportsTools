@@ -1,5 +1,6 @@
 """The SQLite store, in a folder of the test's own."""
 
+import re
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -294,6 +295,8 @@ def test_a_file_of_version_3_keeps_its_devices_and_gains_what_was_sent(store: St
 
 FIRST = Subscription("https://fcm.googleapis.com/fcm/send/made-up-first", "a key", "a secret")
 SECOND = Subscription("https://fcm.googleapis.com/fcm/send/made-up-second", "a key", "a secret")
+FIRST_REFUSED = refused_tag(FIRST.endpoint)
+SECOND_REFUSED = refused_tag(SECOND.endpoint)
 LATER = NOW + timedelta(days=1)
 
 
@@ -312,14 +315,12 @@ def test_a_refusal_is_kept_from_the_first_until_one_goes_through(two_devices: St
     two_devices.save_refusals([], [FIRST.endpoint], LATER)
     last = two_devices.sent_times(REFUSED)
 
-    assert first == {refused_tag(FIRST.endpoint): NOW}
-    assert second == {refused_tag(FIRST.endpoint): NOW, refused_tag(SECOND.endpoint): LATER}
-    assert last == {refused_tag(SECOND.endpoint): LATER}
-    # By a digest, as an endpoint is a capability URL.
-    names = [tag.removeprefix(REFUSED) for tag in second]
-    lengths = [len(name) for name in names]
-    assert lengths == [16, 16]
-    assert "made-up" not in "".join(names)
+    # Named by a digest, as an endpoint is a capability URL.
+    in_full = [tag for tag in second if re.fullmatch(r"push-refused-[0-9a-f]{16}", tag)]
+    assert first == {FIRST_REFUSED: NOW}
+    assert second == {FIRST_REFUSED: NOW, SECOND_REFUSED: LATER}
+    assert last == {SECOND_REFUSED: LATER}
+    assert len(in_full) == 2
 
 
 def test_a_refusal_already_kept_writes_nothing(two_devices: Store) -> None:
@@ -344,7 +345,7 @@ def test_a_refusal_goes_with_its_device(two_devices: Store) -> None:
     two_devices.save_device(SECOND, LATER)
     again = two_devices.sent_tags(REFUSED)
 
-    assert without == [refused_tag(SECOND.endpoint)]
+    assert without == [SECOND_REFUSED]
     assert again == []
 
 

@@ -190,7 +190,8 @@ code the command line runs, so the two cannot disagree:
   test, as [Lineup alerts](Fantasy-Football#on-your-phone-before-each-round-of-kickoffs) describes.
   Under **Backups and watches** it says when the last backup was made, when it was last
   copied off the server and when each watch last looked, and marks one that has stopped or
-  keeps failing, with which log shows why.
+  keeps failing, with which log shows why. It marks the lineup alerts and the weekly digest
+  too while every device's push service refuses their notifications, with what to do.
   [Hosting](Hosting#when-a-backup-or-a-watch-needs-a-look) has when one is marked, what to do
   then and the notification that says so. Only those that have run are listed, so a computer
   that never ran a watch or `backup --nightly` shows none. There, Ctrl+C takes a watch's line
