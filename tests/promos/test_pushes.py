@@ -396,11 +396,39 @@ def test_a_profit_boost_that_takes_parlays_keeps_its_boost_down_to_one_leg() -> 
     assert option.expected_value == pytest.approx(expected)
 
 
-def test_a_search_starts_from_the_legs_that_give_least_away_with_the_push_counted() -> None:
+def test_a_search_starts_from_the_legs_that_give_least_away_with_the_push_counted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The spreads give more away than the totals at their prices, and less once the dollar that
+    # comes back on a push is counted. The moneylines, the longest legs and the shortest, give
+    # the most away.
+    others = moneyline(-260, 165), total(-109, -109, 44.5)
+    whole = spread(-110, -110, -3.0)
+    games = [
+        event(book("fanduel", *each), event_id=f"game-{n}", kickoff=KICKOFF + timedelta(hours=n))
+        for n, each in enumerate([(*others, whole), others, (*others, whole)])
+    ]
+    entry = promotion("parlay_boost", boost=1, legs=2, max_stake=25, parlay_type="across_games")
+    # A search that swaps no leg ends on the best parlay of the legs it starts from, and one
+    # that starts from two games has one parlay to make of them.
+    monkeypatch.setattr(optimizer, "MAX_PARLAYS_TRIED", 0)
+    monkeypatch.setattr(optimizer, "PARLAY_POOL", 2)
+    monkeypatch.setattr(optimizer, "_better_by_one_swap", lambda *_: None)
+    monkeypatch.setattr(optimizer, "_better_by_two_swaps", lambda *_: None)
+
+    counted, without = played(one(entry, games)), played(one(entry, games, None))
+
+    started = [(leg.event.event_id, leg.market) for leg in counted.legs]
+    before = [(leg.event.event_id, leg.market) for leg in without.legs]
+    # Both the leg taken from each game and the games taken go by the push.
+    assert started == [("game-0", "spreads"), ("game-2", "spreads")]
+    assert before == [("game-0", "totals"), ("game-1", "totals")]
+
+
+def test_a_dollar_that_comes_back_on_a_push_gives_nothing_away() -> None:
     games = whole_spread()
     leg = optimizer._legs(BOOST, games, fair_chances(games), pushes=ON_THREE)[0]
 
-    # A dollar that comes back on a push gives nothing away.
     assert leg.push_chance == 0.1
     assert leg.fair_return == pytest.approx(leg.probability * leg.price)
     assert leg.return_with_push == pytest.approx(0.9 * leg.fair_return + 0.1)
@@ -644,7 +672,13 @@ COMES_OUT = (
         (
             promotion("parlay_boost", boost_by_legs={2: 10, 3: 30, 4: 60}, **SPREADS),
             slate(),
-            "with a 30% boost for 3 left, a 10% boost for 2 left and no boost for 1 left.",
+            ("with a boost of 30% for 3 left, a boost of 10% for 2 left and no boost for 1 left."),
+        ),
+        # No article stands before the figure: "a 8%" and "a 11%" would read wrongly.
+        (
+            promotion("parlay_boost", boost_by_legs={2: 8, 3: 11, 4: 60}, **SPREADS),
+            slate(),
+            ("with a boost of 11% for 3 left, a boost of 8% for 2 left and no boost for 1 left."),
         ),
         (
             promotion("parlay_boost", boost=30, legs=3, **SPREADS),
@@ -662,7 +696,7 @@ COMES_OUT = (
             ("and no refund is counted if one of them loses, since the promotion asks for 3 legs."),
         ),
     ],
-    ids=["grows", "three legs", "a single too", "insurance"],
+    ids=["grows", "eight and eleven", "three legs", "a single too", "insurance"],
 )
 def test_a_parlay_says_what_the_legs_left_are_paid(
     entry: AnyPromotion, games: list[Event], kept: str

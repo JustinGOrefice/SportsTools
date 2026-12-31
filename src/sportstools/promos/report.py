@@ -756,7 +756,7 @@ def _boost_kept(promotion: ParlayBoost | ProfitBoost, legs: int, fewest: int) ->
     if boosts == {boost_at(promotion, legs)}:
         return f"with the same {boost_at(promotion, legs):g}% boost"
     each = [
-        f"a {boost:g}% boost for {count} left" if boost else f"no boost for {count} left"
+        f"a boost of {boost:g}% for {count} left" if boost else f"no boost for {count} left"
         for count, boost in left
     ]
     first, last = ", ".join(each[:-1]), each[-1]

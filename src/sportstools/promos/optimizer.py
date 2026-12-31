@@ -401,7 +401,9 @@ def _push_unknown(leg: Leg) -> bool:
 def _push(
     pushes: PushLookup | None, event: Event, market: str, point: float | None
 ) -> PushChance | None:
-    """The chance of a push on a line. An alternate line lands as the main market's does."""
+    """The chance of a push on a line. An alternate line is given the main market's chance at
+    its number, whatever its game's own line is, which is rough for one far from it: see
+    ROADMAP.md, Phase 5."""
     return None if pushes is None else pushes.chance(event.sport, family(market), point)
 
 
