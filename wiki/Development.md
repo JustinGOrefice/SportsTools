@@ -83,7 +83,8 @@ src/sportstools/   the package
                     the promotions and the bankroll rules, and the nightly loop
   push/             web push (its encryption and signing), the lineup alerts sent before
                     each round of kickoffs, the weekly digest sent before each week's first
-                    game, and the `alerts --watch`, `digest` and `push-key` commands
+                    game, the notification that a backup or a watch needs a look, and the
+                    `alerts --watch`, `digest` and `push-key` commands
   weekly.py         which week or season it is, and one week's lineup, waiver, value, trade,
                     alert, matchup, playoff and exposure work, shared by the CLI and the
                     service
@@ -96,6 +97,8 @@ src/sportstools/   the package
   places.py         where each league tool's notes send you next, on the command line or
                     in the web app
   cli.py            the command line
+  services.py       what the nightly backup and each watch keep of their last look, and the
+                    line on each that the Settings page and that notification show
   clock.py          the time now, for the command line, the service and its login
   config.py         the settings, read from the environment and `.env`
 web/                the web app: React and TypeScript, built by Vite

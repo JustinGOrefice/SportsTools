@@ -5750,6 +5750,34 @@ def test_a_read_that_failed_is_no_problem_once_no_bet_waits_for_one(
     assert (failed, watcher.well) == (False, True)
 
 
+def test_a_read_given_up_is_a_problem_until_the_next_game_s_goes_well(
+    bets: Bets, settings: Settings
+) -> None:
+    next_week = SUNDAY + timedelta(days=7)
+    later = {"event_id": NEXT_EVENT_ID, "kickoff": next_week.replace(hour=13, minute=0)}
+    write_log(settings.bets_file, [open_bet(), open_bet(id=2, **later)])
+    said: list[str] = []
+    bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), said)
+    # Both tries at this week's game fail, after the client's own.
+    bets.odds_api.failing[ODDS_PATH] = [httpx.ConnectError("down")] * 8
+    watcher.step()
+    bets.at(SUNDAY.replace(minute=51))
+    watcher.step()
+    # Nothing has been read since, however long the wait for next week's.
+    bets.at(SUNDAY + timedelta(days=2))
+    watcher.step()
+    waiting = watcher.well
+    bets.odds_api.routes[ODDS_PATH] = [
+        event_json(NEXT_EVENT_ID, commence_time="2026-12-20T18:00:00Z")
+    ]
+    bets.at(next_week.replace(minute=50))
+    watcher.step()
+
+    assert "Not tried again: bet #1." in said[1]
+    assert (waiting, watcher.well) == (False, True)
+
+
 def test_a_log_that_cannot_be_read_is_a_problem_until_it_can(
     bets: Bets, settings: Settings
 ) -> None:
