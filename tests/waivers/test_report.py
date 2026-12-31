@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import pytest
 
+from sportstools.lineup.playoffs import Out
 from sportstools.lineup.report import html_prose
 from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.baseline import Baseline
@@ -31,7 +32,11 @@ from sportstools.waivers.report import (
     dynasty_note,
     footnotes_for,
     html_section,
+    idle_line,
+    intro,
     league_note,
+    no_move,
+    no_moves,
     render_text,
     rests_on_later_cuts,
     roster_locked,
@@ -446,6 +451,41 @@ def test_the_html_section_says_when_there_is_no_move() -> None:
     section = html_section(DYNASTY, advise(("Depth", 6.0)))
 
     assert section == f"<h3>Waiver targets for week 15</h3>\n<p>{NO_MOVE}</p>"
+
+
+def test_the_weeks_that_count_nothing_for_a_team_are_named_above_its_moves() -> None:
+    lines = [idle_line(idle) for idle in ((), (15,), (15, 16), (14, 15, 16))]
+    advice = replace(advise(("Wire", 15.0)), idle=(14,))
+    line = idle_line(advice.idle) or ""
+    above = intro(advice)
+    text = render_text(report(advice))
+    none = no_move(replace(advise(("Depth", 6.0)), idle=(14,)))
+
+    after = "of the league's playoffs, so a move's points then are not counted."
+    assert lines == [
+        None,
+        f"Your team has no game in week 15 {after}",
+        f"Your team has no game in weeks 15 and 16 {after}",
+        f"Your team has no game in weeks 14, 15 and 16 {after}",
+    ]
+    assert above == f"{line} {INTRO}"
+    assert f"  {line}\n  Waiver targets for week 15\n" in text
+    assert none == f"{line} {NO_MOVE}"
+
+
+def test_a_team_with_nothing_left_to_play_for_is_told_why_no_move_is_suggested() -> None:
+    lines = [no_moves(out) for out in Out]
+
+    assert lines == [
+        (
+            "Your team can no longer make the playoffs, so what a move adds this season is not "
+            "counted, and none is suggested."
+        ),
+        (
+            "Your team can no longer play for first, second or third place, so what a move adds "
+            "this season is not counted, and none is suggested."
+        ),
+    ]
 
 
 def test_a_dynasty_league_s_targets_say_they_count_the_seasons_after() -> None:

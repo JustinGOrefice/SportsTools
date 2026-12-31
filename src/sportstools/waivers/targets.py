@@ -40,7 +40,7 @@ the probability that it does has to be outside the coin-flip range the start/sit
 A week that counts nothing for the team, such as one of its bye in the league's playoffs, can
 be named (`idle`). The first week given is still the one whose injury report is known and whose
 games may have started, but nothing a move does in an idle week is counted, and no reason
-speaks of it.
+gives points in it.
 
 In a league that cuts the lowest score each week, each week after the next cut's counts at
 the chance the team is still in then (`weights`): its gain and cover times the chance, their

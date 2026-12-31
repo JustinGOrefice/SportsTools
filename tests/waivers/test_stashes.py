@@ -1,9 +1,10 @@
 """The stashes suggested between seasons in a dynasty league renewed for the next one. The
 players are made up."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 
+from sportstools.lineup.playoffs import Out
 from sportstools.lineup.report import html_prose
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
@@ -13,12 +14,15 @@ from sportstools.waivers.pool import Spot, reserve_spots
 from sportstools.waivers.report import (
     NO_BID,
     NO_STASH,
+    OUT_NO_BID,
+    OUT_STASHES_NOTE,
     STASHES_INTRO,
     STASHES_NOTE,
     TeamWaivers,
     WaiverReport,
     heading,
     html_section,
+    later_only,
     league_note,
     no_move,
     render_text,
@@ -63,6 +67,8 @@ def find(  # noqa: PLR0913 - the options are find_stashes', named
     budget_left: int | None = None,
     *,
     reserve_spots: Sequence[Spot] = (),
+    started: Collection[str] = (),
+    in_season: bool = False,
 ) -> WaiverAdvice:
     values = LeagueValues((), 2, (*mine, *found), {}, True, None, Ended(2026, 18))
     pool = [value.player_id for value in found]
@@ -74,7 +80,9 @@ def find(  # noqa: PLR0913 - the options are find_stashes', named
         counted=COUNTED,
         open_spots=open_spots,
         reserve_spots=reserve_spots,
+        started=started,
         budget_left=budget_left,
+        in_season=in_season,
     )
 
 
@@ -234,6 +242,13 @@ def test_a_player_on_the_reserve_or_taxi_list_is_not_the_drop() -> None:
     assert moves(find(free(1), stowed, mine)) == [("Free 0", "Starter", 140.0)]
 
 
+def test_a_player_whose_game_has_started_is_not_the_drop() -> None:
+    found = moves(find(free(2), started=[SCRUB.player_id]))
+
+    # Scrub is worth least, and Passer more than the second free agent.
+    assert found == [("Free 0", "Starter", 140.0)]
+
+
 def test_with_nobody_to_drop_and_no_open_spot_there_is_no_move() -> None:
     assert moves(find(free(2), mine=())) == []
 
@@ -318,6 +333,35 @@ def test_a_league_with_a_budget_is_told_why_there_is_no_bid() -> None:
     )
     assert league_note(DYNASTY, find(free(1))) == STASHES_NOTE
     assert league_note(DYNASTY, find(free(1), budget_left=0)) == f"{STASHES_NOTE} {NO_BID}"
+
+
+def test_during_the_season_the_notes_say_that_none_of_its_weeks_counts_for_the_team() -> None:
+    advice = find(free(1), in_season=True)
+    found = league_note(DYNASTY, advice)
+    with_budget = league_note(DYNASTY, find(free(1), budget_left=63, in_season=True))
+
+    assert found == OUT_STASHES_NOTE
+    assert with_budget == f"{OUT_STASHES_NOTE} {OUT_NO_BID}"
+    # The same as between seasons but for why, and who else is never the drop.
+    rest = STASHES_NOTE.removeprefix("This is a dynasty league between seasons")
+    assert (
+        f"This is a dynasty league{rest[:-1]}, nor is one whose game this week has started."
+    ) == OUT_STASHES_NOTE
+    assert OUT_NO_BID == (
+        "No bid is suggested, because a bid goes by the points a move adds in a season's weeks, "
+        "and no week left of this season counts for your team."
+    )
+    lines = [later_only(out, COUNTED) for out in Out]
+    assert lines == [
+        (
+            "Your team can no longer make the playoffs, so a move counts only the seasons from "
+            "2027 on."
+        ),
+        (
+            "Your team can no longer play for first, second or third place, so a move counts "
+            "only the seasons from 2027 on."
+        ),
+    ]
 
 
 def test_the_note_leaves_the_seasons_counted_to_the_line_above() -> None:

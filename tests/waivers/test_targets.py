@@ -110,6 +110,11 @@ def test_the_horizon_after_the_fantasy_season_is_the_week_itself() -> None:
         (0.01, 100.0, 100, 1),  # a target is worth at least a dollar
         (4.0, 0.0, 100, 50),
         (4.0, 100.0, 0, 0),
+        # A stash can add nothing this season, and then the bid is the least there is,
+        (0.0, 100.0, 100, 1),
+        (0.0, 0.0, 100, 1),  # also for a lineup that scores nothing
+        (-2.0, 0.0, 100, 1),
+        (0.0, 0.0, 0, 0),
     ],
 )
 def test_a_bid_follows_the_size_of_the_gain(
@@ -131,6 +136,7 @@ def test_a_bid_follows_the_size_of_the_gain(
         (4.0, None, True, Bid(20)),  # and a small gain is still a small bid in it
         (50.0, 60, True, Bid(61, 60, over_half=True)),
         (50.0, 40, True, Bid(41, 40)),
+        (0.0, None, True, Bid(1)),  # nothing is still worth a dollar alone in it
     ],
 )
 def test_a_bid_counts_the_richest_rival_and_the_league_s_last_week(
@@ -148,6 +154,8 @@ def test_a_spent_budget_bids_nothing_even_in_the_last_week() -> None:
 def test_targets_need_at_least_one_week() -> None:
     with pytest.raises(ValueError, match="at least one week"):
         find_targets(team_lineup([]), [], [], BEFORE)
+    with pytest.raises(ValueError, match="at least one week that counts"):
+        find_targets(team_lineup([]), [], weeks([], []), BEFORE, idle=(15, 16))
 
 
 def test_a_free_agent_who_beats_a_starter_is_a_target() -> None:
@@ -2320,3 +2328,120 @@ def test_the_drop_among_players_who_cost_nothing_goes_by_their_points_at_the_wei
 
     assert targets(plain) == [("Wire", "Depth")]
     assert targets(weighted) == [("Wire", "Able")]
+
+
+# A week that counts nothing for the team.
+
+
+def test_a_week_that_counts_nothing_is_left_out_of_a_move() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    wire = player("Wire", "WR", 15.0, covering=("Absent",), covering_points=4.0)
+    later = [next_week(found) for found in (starter, scrub, wire)]
+    outlooks = weeks([starter, scrub, wire], later, later)
+
+    every = find_targets(one_receiver_team(starter, [scrub]), ["Wire"], outlooks, BEFORE)
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]), ["Wire"], outlooks, BEFORE, idle=(15,)
+    )
+
+    assert (every.weeks, every.idle) == ((15, 16, 17), ())
+    assert [week.gain for week in every.targets[0].weeks] == pytest.approx([7.0, 7.0, 7.0])
+    assert (advice.weeks, advice.idle) == ((16, 17), (15,))
+    target = advice.targets[0]
+    gains = [week.gain for week in target.weeks]
+    covers = [week.cover for week in target.weeks]
+    # Week 15 has a gain and an absent teammate's chances, and neither is a reason here.
+    named = [reason for reason in target.reasons if "Week 15" in reason]
+    assert [week.week for week in target.weeks] == [16, 17]
+    assert gains == pytest.approx([7.0, 7.0])
+    assert target.gain == pytest.approx(gains[0] + gains[1] + covers[0] + covers[1])
+    assert named == []
+
+
+def test_a_pickup_who_adds_points_only_in_a_week_that_counts_nothing_is_no_target() -> None:
+    # Wire would start in week 15, which Starter's team does not play, and in no other.
+    starter, scrub = player("Starter", "WR", 12.0), player("Scrub", "WR", 1.0)
+    wire = player("Wire", "WR", 9.0)
+    outlooks = weeks([bye(starter), scrub, wire], [next_week(starter), next_week(scrub), bye(wire)])
+    team = one_receiver_team(starter, [scrub])
+
+    every = targets(find_targets(team, ["Wire"], outlooks, BEFORE))
+    advice = targets(find_targets(team, ["Wire"], outlooks, BEFORE, idle=(15,)))
+
+    assert every == [("Wire", "Scrub")]
+    assert advice == []
+
+
+def test_the_week_s_injury_report_is_read_though_the_week_counts_nothing() -> None:
+    # Doubtful covers this week alone, so Hurt plays in week 16 and Cover would sit then. IR
+    # does not, so he is out in week 16 as well.
+    scrub, cover = player("Scrub", "WR", 1.0), player("Cover", "WR", 10.0)
+
+    def gain(status: str) -> float:
+        hurt = player("Hurt", "WR", 12.0, injury_status=status)
+        each = [hurt, scrub, cover]
+        advice = find_targets(
+            one_receiver_team(hurt, [scrub]),
+            ["Cover"],
+            weeks(each, [next_week(found) for found in each]),
+            BEFORE,
+            idle=(15,),
+        )
+        return sum(week.gain for target in advice.targets for week in target.weeks)
+
+    found = [gain("Doubtful"), gain("IR")]
+
+    assert found == pytest.approx([0.0, 9.0])
+
+
+def test_a_pickup_who_would_start_only_in_a_week_that_counts_nothing_is_cover_alone() -> None:
+    starter, spare = player("Starter", "RB", 10.0), player("Spare", "RB", 6.0)
+    each = [starter, spare]
+    outlooks = weeks([bye(starter), spare], each, each)
+
+    advice = find_targets(
+        one_back_team(starter), ["Spare"], outlooks, BEFORE, open_spots=1, idle=(15,)
+    )
+
+    # He starts in week 15 in place of nobody. In weeks 16 and 17 he only sits, so he adds
+    # points if Starter misses a game and he scores more than nobody.
+    target = advice.targets[0]
+    beats = chance_to_outscore(6.0, 5.0, 0.0, 0.0)
+    assert target.chance == pytest.approx(1 - (1 - 0.055 * beats) * (1 - 0.087 * beats))
+    assert target.gain == pytest.approx(target.cover)
+    assert (
+        "He would only sit, so the move adds points only in a week a starter misses and he "
+        "fills in: 12% over these weeks."
+    ) in target.reasons
+
+
+@pytest.mark.parametrize("idle", [(15,), (16,), (15, 16)])
+def test_the_moves_found_with_an_idle_week_do_not_change_without_the_bounds(
+    idle: tuple[int, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner, receiver = player("Runner", "RB", 10.0), player("Receiver", "WR", 10.0)
+    backs = [player("Back One", "RB", 5.0), player("Back Two", "RB", 6.0)]
+    free = [
+        player("Spare Back", "RB", 7.0),
+        player("Spare Wide", "WR", 9.0),
+        player("Big Wide", "WR", 13.0),
+    ]
+    each = [runner, receiver, *backs, *free]
+    # Runner is on a bye in week 15 and Receiver in week 16.
+    first = [bye(runner), receiver, *backs, *free]
+    second = [runner, bye(receiver), *backs, *free]
+    lineup = team_lineup([("RB", runner), ("WR", receiver), ("FLEX", backs[0])], backs[1:])
+    pool = [found.player_id for found in free]
+
+    def found() -> list[tuple[str, str | None, float]]:
+        advice = find_targets(lineup, pool, weeks(first, second, each), BEFORE, idle=idle)
+        moves = targets(advice)
+        return [(*move, target.gain) for move, target in zip(moves, advice.targets, strict=True)]
+
+    bounded = found()
+    monkeypatch.setattr(targets_module._Roster, "_most_cover", lambda *_: math.inf)
+    monkeypatch.setattr(targets_module._Roster, "_most_together", lambda *_: math.inf)
+    unbounded = found()
+
+    assert bounded
+    assert unbounded == bounded
