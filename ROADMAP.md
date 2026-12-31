@@ -477,8 +477,14 @@ What the baseline leaves out:
     and holds any for five minutes at least.
   - Tests run each weekly command and the web app's pages on made-up data with the
     statistics missing, before the first game and the morning after it, and the alert and
-    digest watches before it. nflverse answered 404 for 2027's file on 2026-12-23. The
-    betting lines the owner chose for week 1 are shelved
+    digest watches before it. nflverse answered 404 for 2027's file on 2026-12-23.
+  - nflreadpy 0.2.0 does not ask for a season's player statistics before its own current
+    season, which changes in the week after Labor Day, and gives an error of its own in place
+    of the 404. Its update failed these tests on 2026-12-31. That error now counts as the 404
+    does, under the same rule, and the tests set nflreadpy's season, which it otherwise takes
+    from the computer's date. Without this, the weekly pages and the reviews would have failed
+    from the day Sleeper moved on to 2027 until 2027-09-08.
+  - The betting lines the owner chose for week 1 are shelved
     ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)): on 2026-12-24 the owner
     chose no paid plan of The Odds API, and the free plan cannot give the data they need to
     work, as "Decisions" records.
