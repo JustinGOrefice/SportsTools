@@ -442,6 +442,19 @@ def test_a_whole_number_line_says_how_often_it_pushes_and_what_that_leaves() -> 
     assert RESULTS_NOTE in lines
 
 
+def test_a_spread_off_its_game_s_own_says_which_games_were_counted() -> None:
+    # The books' middle spread is 2.5, and this book's is 3.
+    found = PushChance(0.091, 894, 0.5, 2015, 2026, spread=2.5, favourite_by=3)
+
+    out = render_text(SmartBetReport(THURSDAY, [spread_bet(found)], games=1))
+
+    assert (
+        "The Home Team can win by exactly 3, which is a push: the stake comes back. 9.1% of the "
+        "894 NFL games from 2015 to 2026 that closed within 0.5 points of this game's spread of "
+        "2.5 ended with the favourite winning by exactly 3. So it wins 44.5% of the time"
+    ) in out
+
+
 def test_a_push_chance_from_games_further_out_says_how_far() -> None:
     found = PushChance(0.03, 402, 1.5, 2020, 2020)
     bet = replace(spread_bet(found), leg=replace(spread_bet(found).leg, market="totals"))

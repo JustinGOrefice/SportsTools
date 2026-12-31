@@ -241,6 +241,27 @@ def test_both_sides_of_every_line_have_the_same_chance() -> None:
     assert kept == sides
 
 
+def test_the_games_nearest_to_an_own_spread_are_chosen_once_for_all_its_lines(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    chosen: list[float] = []
+    usual = PushChances._margins
+
+    def counting(chances: PushChances, gives: float) -> list[tuple[float, int, int]]:
+        chosen.append(gives)
+        return usual(chances, gives)
+
+    monkeypatch.setattr(PushChances, "_margins", counting)
+    chances = PushChances([*CLOSED_AT_SEVEN, *CLOSED_AT_THREE], min_games=10)
+
+    # Every line of two games, each from both of its sides.
+    for own in (7.0, -7.0, 3.0, -3.0):
+        for point in range(-14, 15):
+            chances.spread(point, own)
+
+    assert chosen == [7.0, 3.0]
+
+
 def test_a_total_pushes_when_the_points_land_on_it() -> None:
     games = [closed_total(44.0, 44), closed_total(44.0, 41), closed_total(43.5, 44)]
 

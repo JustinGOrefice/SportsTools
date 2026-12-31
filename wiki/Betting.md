@@ -447,11 +447,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   line, and the stake comes back. The books' prices leave that out, so for an NFL spread or
   total on a whole number the tool counts the chance of a push before it picks a bet, from
   the same past results the [smart bets](#smart-bets) use. The report says beside the play
-  how often past games landed on that number, what comes back then, and that the expected
-  value counts it. The chance is that of games that closed at the number, so it is a rough one
-  for an alternate spread far from its game's own, most of all where the underdog gives points:
-  there it is too high, and the expected value a little low. What a push leaves of a promotion
-  is a careful reading and not the books' own words, so check your promotion's terms:
+  how often past games ended on that number, what comes back then, and that the expected
+  value counts it. An alternate spread goes by its game's own spread: for an underdog of 7
+  that gives 3 points, the tool counts how often underdogs of about 7 won by exactly 3, about
+  one game in twenty, and not how often a favourite of 3 did, about one in ten. The game's own
+  spread is the middle one of the books' main spreads, or, where only alternate ones were read,
+  the one priced nearest to even, so finding it costs nothing. If the prices cannot tell, the
+  line goes by its own number. An alternate total always does. What a push leaves of a
+  promotion is a careful reading and not the books' own words, so check your promotion's terms:
 
   | Promotion | What a push is counted as |
   |-----------|---------------------------|
@@ -548,7 +551,10 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   spread or total on a whole number the list says so and works the chance of a push into
   the edge: the share of past games that landed on the line, among the 400 or more games
   since 2015 whose closing line was nearest to it, from nflverse's results. A favourite of
-  3 won by exactly 3 in about one game in ten. The fair price and the stake are the same
+  3 won by exactly 3 in about one game in ten. Where a book's spread is not the middle one
+  of all the books', the games counted are those that closed nearest to the middle one, and the
+  list says which they are and who had to win by how many. `scripts/alternate_pushes.py`
+  measures that way of counting on past seasons. The fair price and the stake are the same
   with or without a push; only the edge shrinks. The results are read only when such a
   line could make the list, and kept for a day. If they cannot be read, the list says so and each
   such edge is a little high.

@@ -8,15 +8,15 @@ from itertools import combinations, product
 
 import pytest
 
-from sportstools.odds.consensus import fair_chances
-from sportstools.odds.models import Event
+from sportstools.odds.consensus import FairChance, fair_chances
+from sportstools.odds.models import Event, Outcome
 from sportstools.odds.the_odds_api import NBA, NFL
 from sportstools.projections.nflverse import NflverseError
 from sportstools.promos import optimizer, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import AnyPromotion
 from sportstools.promos.optimizer import Option, Recommendation, boost_at, recommend
-from sportstools.promos.report import RESULTS_NOTE, PromoReport, render_text
+from sportstools.promos.report import RESULTS_NOTE, PromoReport, landed, render_text
 from sportstools.promos.same_game import SameGameParlay
 from sportstools.smart_bets.pushes import (
     LazyPushes,
@@ -262,6 +262,101 @@ def test_a_bonus_bet_s_hedge_can_gain_from_a_push() -> None:
 
     assert without.legs[0].outcome.point == 44.5
     assert counted.legs[0].outcome.point == -3.0
+
+
+# An alternate spread far from its game's own
+
+
+def far_from_its_own() -> list[Event]:
+    """The example of ROADMAP.md: an underdog of 7 whose alternate line gives 3 at +320, and an
+    Over 44.5."""
+    return [
+        event(
+            book(
+                "fanduel",
+                spread(-110, -110, 7.0),
+                total(-108, -122, 44.5),
+                alternate_spreads((-3.0, 320, -430)),
+            ),
+            book(
+                "draftkings",
+                spread(-110, -110, 7.0),
+                total(-108, -112, 44.5),
+                alternate_spreads((-3.0, 310, -400)),
+            ),
+        )
+    ]
+
+
+def closed_at(line: float, by: dict[int, int], rest: int) -> list[PastGame]:
+    """A hundred made-up games closed at a spread, by how many the favourite won by each
+    margin, and the rest by one that no line here is on."""
+    margins = [margin for margin, count in by.items() for _ in range(count)]
+    margins += [rest] * (100 - len(margins))
+    return [PastGame(2024, line, margin, None, 40) for margin in margins]
+
+
+# A tenth of the games closed at 3 landed on it. An underdog of 7 won by 3 half as often.
+PAST = PushChances(
+    [*closed_at(3.0, {3: 10}, 20), *closed_at(7.0, {-3: 5, 3: 6, 7: 8, 0: 1}, 20)], min_games=100
+)
+FAR = {"boost": 30, "max_stake": 50, "markets": ["alternate_spreads", "totals"]}
+
+
+def test_an_alternate_spread_goes_by_its_game_s_own_and_so_keeps_its_place() -> None:
+    entry = promotion("profit_boost", **FAR)
+    # The chance the line's number alone gave it, which valued it under the total.
+    too_often = KnownPushes({("spreads", 3.0): 0.1})
+
+    before = played(one(entry, far_from_its_own(), too_often))
+    after = played(one(entry, far_from_its_own(), LazyPushes(lambda: PAST)))
+    without = played(one(entry, far_from_its_own(), None))
+
+    (total_leg,), (spread_leg,) = before.legs, after.legs
+    assert (total_leg.outcome.name, before.expected_value) == (
+        "Over",
+        pytest.approx(3.97, abs=0.01),
+    )
+    assert (spread_leg.market, spread_leg.outcome.point) == ("alternate_spreads", -3.0)
+    assert spread_leg.push == PushChance(0.05, 100, 0.0, 2024, 2024, spread=7.0, favourite_by=-3)
+    assert after.expected_value == pytest.approx(0.95 * without.expected_value)
+    assert after.expected_value == pytest.approx(4.13, abs=0.01)
+
+
+def test_a_hedge_has_the_chance_of_the_bet_it_is_for() -> None:
+    # Either side can be the bet, and the hedge is the other side at the other book.
+    for side, prices in (("Home Team", {"min_odds": 200}), ("Away Team", {"max_odds": -200})):
+        settings = {"boost": 30, "max_stake": 50, "markets": ["alternate_spreads"], **prices}
+        entry = promotion("profit_boost", **settings)
+        found = hedged(one(entry, far_from_its_own(), LazyPushes(lambda: PAST)))
+        (leg,), hedge_leg = found.legs, found.hedge_leg
+        assert hedge_leg is not None
+        assert (leg.outcome.name, hedge_leg.push) == (side, leg.push)
+        assert leg.push_chance == 0.05
+
+
+def test_a_boosted_alternate_spread_goes_by_its_game_s_own_too() -> None:
+    entry = promotion(
+        "boosted_price",
+        odds=360,
+        max_stake=20,
+        games=["Home Team"],
+        market="alternate_spreads",
+        pick="Home Team",
+        point=-3,
+        expires=NOW + timedelta(days=7),
+    )
+    # The same game with no main spread read, whose most even alternate is the 7.
+    lines = (7.0, -110, -110), (-3.0, 320, -430)
+    alone = event(*(book(key, alternate_spreads(*lines)) for key in ("fanduel", "draftkings")))
+
+    found = [
+        played(one(entry, games, LazyPushes(lambda: PAST)))
+        for games in (far_from_its_own(), [alone])
+    ]
+
+    chances = [option.legs[0].push_chance for option in found]
+    assert chances == [0.05, 0.05]
 
 
 # Parlays across games
@@ -570,6 +665,120 @@ def test_a_play_that_can_push_says_how_often_and_that_its_value_counts_it() -> N
     assert RESULTS_NOTE in said
     assert f"    {optimizer.PUSH}" not in said
     assert f"    {optimizer.HEDGE_PUSH}" not in said
+
+
+def test_an_alternate_spread_says_which_games_were_counted() -> None:
+    said = lines(promotion("profit_boost", **FAR), far_from_its_own(), LazyPushes(lambda: PAST))
+
+    pushes = (
+        "      The Home Team can win by exactly 3, which is a push: the stake comes back, and the "
+        "boost is counted as used up. 5.0% of the 100 NFL games in 2024 that closed at this "
+        "game's spread of 7 ended with the underdog winning by exactly 3. So it wins 20.0% of "
+        "the time and loses 75.0%, and the expected value counts that."
+    )
+    assert pushes in said
+
+
+def line_at(name: str, point: float, market: str = "spreads") -> Leg:
+    """A leg on one side of a line, at a price that does not matter here."""
+    game = event()
+    outcome = Outcome(name, 1.9, point)
+    return Leg(game, "fanduel", market, outcome, NOW, FairChance(0.5, 5))
+
+
+# The words before what the games ended with, for the made-up games closed at each spread.
+OF_THE_HUNDRED = "of the 100 NFL games in 2024 that closed at this"
+
+
+@pytest.mark.parametrize(
+    ("point", "own", "said"),
+    [
+        # The line is the game's own spread, or its own is not known.
+        (-7.0, -7.0, f"8.0% {OF_THE_HUNDRED} spread landed on it."),
+        (7.0, 7.0, f"8.0% {OF_THE_HUNDRED} spread landed on it."),
+        (-3.0, None, f"10.0% {OF_THE_HUNDRED} spread landed on it."),
+        # An underdog giving points, and the favourite taking them.
+        (
+            -3.0,
+            7.0,
+            f"5.0% {OF_THE_HUNDRED} game's spread of 7 ended with the underdog winning by "
+            "exactly 3.",
+        ),
+        (
+            3.0,
+            -7.0,
+            f"5.0% {OF_THE_HUNDRED} game's spread of 7 ended with the underdog winning by "
+            "exactly 3.",
+        ),
+        # A favourite giving fewer than the game's own, and the underdog taking them.
+        (
+            -3.0,
+            -7.0,
+            f"6.0% {OF_THE_HUNDRED} game's spread of 7 ended with the favourite winning by "
+            "exactly 3.",
+        ),
+        (
+            3.0,
+            7.0,
+            f"6.0% {OF_THE_HUNDRED} game's spread of 7 ended with the favourite winning by "
+            "exactly 3.",
+        ),
+        (0.0, 7.0, f"1.0% {OF_THE_HUNDRED} game's spread of 7 ended in a tie."),
+        # No game ended so.
+        (
+            -10.0,
+            -7.0,
+            f"0.0% {OF_THE_HUNDRED} game's spread of 7 ended with the favourite winning by "
+            "exactly 10.",
+        ),
+    ],
+)
+def test_the_report_says_which_side_had_to_win_and_by_how_many(
+    point: float, own: float | None, said: str
+) -> None:
+    found = PAST.spread(point, own)
+
+    assert found is not None
+    text = landed(found, line_at("Home Team", point))
+    assert text == said
+
+
+def test_the_report_says_how_far_out_the_games_counted_go() -> None:
+    games = [PastGame(2020, 7.0, -3, None, 40), PastGame(2024, 6.0, 7, None, 40)]
+    past = PushChances(games, min_games=2)
+    leg = line_at("Home Team", -3.0)
+
+    texts = [
+        landed(found, leg) for own in (7.0, 6.5) if (found := past.spread(-3.0, own)) is not None
+    ]
+
+    which = "50.0% of the 2 NFL games from 2020 to 2024 that closed within"
+    ended = "ended with the underdog winning by exactly 3."
+    assert texts == [
+        f"{which} 1 point of this game's spread of 7 {ended}",
+        f"{which} 0.5 points of this game's spread of 6.5 {ended}",
+    ]
+
+
+def test_the_report_says_that_half_are_counted_where_no_team_is_the_favourite() -> None:
+    margins = (3, -3, 3, 0, 7)
+    past = PushChances([PastGame(2024, 0.0, margin, None, 40) for margin in margins], min_games=5)
+
+    by_three, tie = past.spread(-3.0, 0.0), past.spread(0.0, 0.0)
+
+    assert by_three is not None
+    assert tie is not None
+    texts = [
+        landed(by_three, line_at("Home Team", -3.0)),
+        landed(tie, line_at("Home Team", 0.0)),
+    ]
+    assert texts == [
+        (
+            "60.0% of the 5 NFL games in 2024 that closed at this game's spread of 0 ended with "
+            "either team winning by exactly 3, and half of those are counted, 30.0%."
+        ),
+        "20.0% of the 5 NFL games in 2024 that closed at this spread landed on it.",
+    ]
 
 
 @pytest.mark.parametrize(
