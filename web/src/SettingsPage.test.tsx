@@ -108,8 +108,8 @@ function standing(devices: number): Notifications {
   };
 }
 
-function answer(text: string, devices: number): NotificationsChanged {
-  return { text, notifications: standing(devices) };
+function answer(text: string, devices: number, on = true): NotificationsChanged {
+  return { text, on, notifications: standing(devices) };
 }
 
 /** Open the settings of a service with a key, on a device that stands as `state` says. */
@@ -118,7 +118,7 @@ async function settingsOn(state: Awaited<ReturnType<typeof pushState>>) {
   vi.mocked(pushState).mockResolvedValue(state);
   serve({ "/api/settings": settingsWithPush });
   render(<SettingsPage />);
-  await screen.findByText(/No device has them on yet/);
+  await screen.findByText(/No device has them on\./);
 }
 
 describe("notifications on the settings page", () => {
@@ -245,6 +245,24 @@ describe("notifications on the settings page", () => {
     expect(screen.queryByText(ON)).toBeNull();
   });
 
+  it("offers to turn them on again when a test finds that they had ended", async () => {
+    await settingsOn("on");
+    vi.mocked(sendTest).mockResolvedValue(
+      answer("Not sent: this device's push service said that its notifications have ended.", 0, false),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Send a test" }));
+
+    // In the service's words, both of the test and of the devices left.
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Not sent: this device's push service said that its notifications have ended.",
+    );
+    expect(screen.getByText(/0 device\(s\) have them on/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Turn on notifications on this device" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send a test" })).toBeNull();
+    expect(screen.queryByText(ON)).toBeNull();
+  });
+
   it("offers to turn them on again when the service does not have this device", async () => {
     await settingsOn("on");
     vi.mocked(sendTest).mockRejectedValue(
@@ -270,7 +288,7 @@ describe("notifications on the settings page", () => {
 
   it("turns them off", async () => {
     await settingsOn("on");
-    vi.mocked(turnOff).mockResolvedValue(answer("Notifications are off for this device.", 0));
+    vi.mocked(turnOff).mockResolvedValue(answer("Notifications are off for this device.", 0, false));
 
     fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
 

@@ -18,6 +18,11 @@ goes out from `Notifier.send`, so it is kept there, whoever sends: from the firs
 until one goes through or the device is taken out. A push service that is busy or cannot be
 reached says nothing of the next one, so it changes nothing. What cannot be kept is a line in
 the log and no failure of the send.
+
+When the device taken out here was the last with notifications on, the store keeps when
+(`Store.drop_device`), for the page to say the same: the owner did not turn it off in the
+app, and may not know. A push service does not say why a subscription ended, so one that ended
+since the owner blocked the notifications in the browser or the phone counts too.
 """
 
 import json
@@ -242,7 +247,7 @@ class Notifier:
                 elif delivery.outcome is Outcome.GONE:
                     ended.append(device.endpoint)
                     try:
-                        self._store.remove_device(device.endpoint)
+                        self._store.drop_device(device.endpoint, self._now())
                     except StoreError as error:
                         # Not raised: the devices before it may have got the notification,
                         # and a caller told it went nowhere would send it again.
@@ -280,6 +285,9 @@ class Notifier:
         if not refused and not reached:
             return
         try:
-            store.save_refusals(refused, reached, datetime.fromtimestamp(self._clock(), UTC))
+            store.save_refusals(refused, reached, self._now())
         except StoreError as error:
             logger.warning("Which push services refuse notifications cannot be kept: %s", error)
+
+    def _now(self) -> datetime:
+        return datetime.fromtimestamp(self._clock(), UTC)

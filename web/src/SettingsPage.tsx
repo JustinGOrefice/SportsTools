@@ -136,7 +136,10 @@ function NotificationsSection({ start }: { start: Notifications }) {
             <button
               type="button"
               onClick={() => {
-                act("test", async () => ({ state: "on", changed: await sendTest() }));
+                act("test", async () => {
+                  const changed = await sendTest();
+                  return { state: changed.on ? "on" : "off", changed };
+                });
               }}
               disabled={busy}
               aria-busy={doing === "test"}

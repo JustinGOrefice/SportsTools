@@ -598,7 +598,8 @@ class NotificationsOut(Schema):
     # The public half of the service's key, which a browser subscribes with. None when the
     # service has no key to sign notifications with, so none can be turned on.
     key: str | None
-    # What is sent and when, and how many devices have them on, or why none can.
+    # What is sent and when, and how many devices have them on, or why none can. With none
+    # on, when the last was dropped, if its push service ended it.
     text: str
     devices: int
 
@@ -654,10 +655,20 @@ class EndpointIn(Schema):
     endpoint: str = Field(min_length=1, max_length=MOST_ENDPOINT)
 
 
+class DeviceOut(Schema):
+    """Where a device stands with the service, which never sends its address back."""
+
+    # Whether the service has it as one with notifications on.
+    on: bool
+
+
 class NotificationsChangedOut(Schema):
     """What the service did for a device, and the notifications as they now stand."""
 
     text: str
+    # Whether the device has them on now. It does not after a test whose push service says that
+    # its subscription has ended.
+    on: bool
     notifications: NotificationsOut
 
 
