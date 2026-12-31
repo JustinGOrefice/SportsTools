@@ -27,7 +27,7 @@ changes this list too.
 |------|----------------|
 | Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
-| What a push leaves of a promotion ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | Whether each reading the promotions' values rest on is right, most of all that a bet-and-get then earns no reward. They are Claude's choices, listed under "What a push is worth" in Phase 5, and in use until the owner says otherwise |
+| What a push leaves of a promotion ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | Whether each reading the promotions' values rest on is right, most of all that a bet-and-get then earns no reward. They are Claude's choices, listed under "What a push is worth" in Phase 5, and in use until the owner says otherwise. The last of them is how often an alternate line pushes, which the smart bets work out in the same way: whether to go by the game's own spread, where the chance now counted is too high |
 | nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
@@ -4898,17 +4898,23 @@ it is worth $4.19, and the total is picked. Built that day:
   wins that chance of the rest of the time, and a push is worth what the table at the top of
   this phase says. The promotions page, a bet logged from it and the command line all count it
   alike, so the bet logged is the one shown. nflverse's results are read only once a promotion
-  covers a line that can push, and kept for a day, as they are for the smart bets.
+  covers a line that can push, and kept for a day, as they are for the smart bets. They can
+  fail to be read, or be read again, between loading the page and pressing Log it, so a bet not
+  found then is looked for as the page would have picked it: with the last results read, or
+  with no push counted.
 - **A hedge** at the same number pushes with the bet. What it locks in is held only when it is
   not a push, so the hedged bets are ranked by that amount for the rest of the time and by what
   a push is worth for its own, and the report says how often and what comes back.
 - **Parlays across games** are valued over every way their legs can push, exactly: the
   products are summed by how many legs are out and not one by one, except where a cap on the
   boost's extra depends on which. Tests check them against every outcome counted one by one.
-  The search for a parlay was made quicker to pay for it: on a made-up slate of 16 games at 8
-  books with 40 alternate lines each, a boost on 3 legs or more took 127 seconds before the
-  change and 88 after it on the owner's computer, and one on 3 legs of the main lines under a
-  second both times.
+  The search for a parlay was made quicker to pay for it, which covers the cost on some slates
+  and not on others. A boost on 3 legs or more was timed on three made-up slates of 16 games at
+  8 books with 40 alternate lines each, twice before the change and twice after it, on the
+  owner's computer. With the lines a whole point apart it went from 47 seconds to 62 and 64.
+  With them half a point apart it went from 62 seconds to 69 and 73 on one slate, and from 123
+  and 139 to 92 and 108 on the other, whose boost had a cap. One on 3 legs of the main lines
+  took under a second both times.
 - **What leaves it out.** Same-game parlays, SGP+ and SGPx, which the books price again,
   player props, and every other sport, whose chances are not measured. Those keep their
   sentence that a push is left out. So does every line when nflverse's results cannot be read,
@@ -4936,6 +4942,16 @@ choices, for the owner to confirm or change:
    asks for.
 7. A promotion's limits on odds and on legs are checked when the bet is placed, and not again
    once a leg has pushed.
+8. An alternate line is counted as a push as often as past games that closed at its number
+   landed on it, whatever its own game's spread is, as in the smart bets since #80. That is too
+   often for a spread far from the game's own, most of all where the underdog gives points, so
+   such a bet is mostly valued too low and can lose its place to a lesser one. In nflverse's
+   results since 2015, the underdog won by exactly 3 in 5.4% of the 705 games closed within a
+   point of 7 and by exactly 7 in 1.7%, where 10.3% and 7.4% are counted. The favourite won by
+   exactly 3 in 5.8% of them and by exactly 7 in 6.8%. On made-up prices, with a 30% boost and a
+   $50 stake, an underdog of 7 giving 3 at +320 is valued at $3.94 and would be at $4.15 by the
+   5.4%, so a total worth $4.00 is picked over it. Going by the game's own spread changes which
+   past games count, and fewer closed near a large one, so it is the owner's to choose.
 
 ### Phase 6: Smart bets and tracking
 

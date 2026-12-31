@@ -448,8 +448,10 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   total on a whole number the tool counts the chance of a push before it picks a bet, from
   the same past results the [smart bets](#smart-bets) use. The report says beside the play
   how often past games landed on that number, what comes back then, and that the expected
-  value counts it. What a push leaves of a promotion is a careful reading and not the books'
-  own words, so check your promotion's terms:
+  value counts it. The chance is that of games that closed at the number, so it is a rough one
+  for an alternate spread far from its game's own, most of all where the underdog gives points:
+  there it is too high, and the expected value a little low. What a push leaves of a promotion
+  is a careful reading and not the books' own words, so check your promotion's terms:
 
   | Promotion | What a push is counted as |
   |-----------|---------------------------|
