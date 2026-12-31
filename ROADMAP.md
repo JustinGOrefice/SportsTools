@@ -16,7 +16,7 @@ changes this list too.
 
 | Item | What to do |
 |------|------------|
-| Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit but still on the reserve list counts is for the owner, with the figures |
+| Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit, or listed Out or Doubtful, but still on the reserve list counts is for the owner, with the figures |
 | Playoff weeks with no game ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | Stop `waivers` suggesting bids for a bye week, or for a team that is out. How a consolation game and the playoff weeks still ahead count is for the owner |
 
 **Needs the owner first**
@@ -705,6 +705,14 @@ What the waiver engine leaves out:
   The bid takes that figure as Sleeper gives it.
 - The drop that comes once a player who was moved to reserve to make room no longer qualifies,
   and has to come off it (below). Each such move says so.
+- The roster spot that a player already on reserve takes once he no longer qualifies. Sleeper
+  locks the roster until he comes off it, and a line above the moves says so (below), but a move
+  can still say that a roster spot is open.
+- Every player on the reserve list, in every week, one listed Out or Doubtful among them. On the
+  bench such a player counts as playing again from the next week on, so once he is moved to
+  reserve as a list says, the next list can give the same pickup more points and a higher bid.
+  Whether he should count there is part of the owner's question in
+  [#365](https://github.com/JustinGOrefice/SportsTools/issues/365).
 - A move to reserve for a player listed for COVID (COV). Sleeper sends a league setting for it,
   which its help pages do not mention.
 - Next season in a keeper league, which gets a warning that a drop can cost more than it
@@ -1148,8 +1156,9 @@ of a suspended player, a holdout or a player listed NA lasts was not measured. H
   `reserve_allow_na` (`reserve_statuses` in `waivers/pool.py`). Sleeper sends them and does not
   document them, and its help pages show a switch for each. One that is missing counts as off.
 - Statuses are compared without case. Sleeper's player list of late December 2026 had players
-  listed Out, NA and, among those with no team, Sus. It had none listed Doubtful or DNR, so those
-  two spellings are taken from the help pages, and that list did not confirm them.
+  listed Out, NA and, among those with no team, Sus, and its answer on one draft's picks had a
+  player listed DNR. No answer kept has one listed Doubtful, so that spelling is taken from the
+  help pages and is not confirmed.
 - An Out or Doubtful tag is for one week. The help page
   ([Injury Statuses and IR Eligibility](https://support.sleeper.com/en/articles/3570017-injury-statuses-and-ir-eligibility))
   says that an Out tag reverts "early Wednesday morning" once its week is over, unless he has been
@@ -1161,21 +1170,42 @@ of a suspended player, a holdout or a player listed NA lasts was not measured. H
   Eastern on, on the last Wednesday up to that week's first game. Before that they are last week's,
   and count only for a player whose team has a bye. This goes by the schedule and by when the list
   was fetched, not by when Sleeper's week moves on, which has not been measured. Claude's choice.
-- Until the week's last game is over, its tags count, so a claim placed on Sunday or Monday that
-  runs on Wednesday can find the tag gone. Claims can run early on Wednesday too, and whether the
-  tags go before them is not known. The wiki says to look again before a claim runs.
+- Until the week's last game is over, its tags count only for a pickup whose own game has not
+  kicked off. One who has played is on waivers until the league's clear day, in the help page's
+  example 12:05 AM Pacific on Wednesday
+  ([Waivers for Regular Season & Playoffs](https://support.sleeper.com/en/articles/3978868-waivers-for-regular-season-playoffs)),
+  so for him the tag has to cover the week after, as through a bye. Otherwise his move names a
+  drop, and the spot goes to a move below for one yet to play. Claude's choice. On Monday evening,
+  for 116 made-up teams with a player listed Out or Doubtful, 47 of 101 moves by his tag were for
+  a pickup whose next game came after the tag, and 19 of 99 are now.
+- Those 19 are pickups whose own team has a bye that week. One can be added at once, while the tag
+  still counts, so no drop is named, as the owner chose, though he first plays once the tag should
+  be gone.
+- A claim that waits for Wednesday can find the tag gone all the same. Claims can run early that
+  day too, and whether the tags go before them is not known. A move by an Out tag that covers this
+  week alone says that the spot is often gone early on that Wednesday, and the wiki says to look
+  again before a claim runs.
+- While a player on the reserve list no longer qualifies by the player list, no move uses a reserve
+  spot, and a line above the moves names him and says that Sleeper locks the roster (`unqualified`
+  in `waivers/pool.py`). A status with a setting of its own qualifies unless Sleeper sends the
+  setting as off, and so does COVID (COV), by `reserve_allow_cov`. The line says it of Wednesday
+  when only last week's Out or Doubtful tag lets him stay. The lock is from the help page on the
+  reserve spots, and no locked roster has been seen.
 - When the tag of a suspended player, a holdout or a player listed NA goes is not known, so none of
   those is held to a week.
 - The stashes between seasons use no spot of a player listed Out or Doubtful, since his tag covers
   none of the seasons they count. The help page on the reserve spots says too that "some players may
   lose temporary injury designations after the season ends".
 - The move's reasons say that once he no longer qualifies, often within a week or two where he is
-  listed Out or Doubtful, he has to come off reserve and somebody else has to go, or Sleeper locks
-  the roster, and that this is not counted. The tool's lineups have a player listed Out or Doubtful
-  playing again from the next week on, and one with any other of these statuses out for the season.
+  listed Out or Doubtful, or on that Wednesday as above, he has to come off reserve and somebody
+  else has to go, or Sleeper locks the roster, and that this is not counted. The tool's lineups
+  have a player listed Out or Doubtful playing again from the next week on while he is on the bench
+  or in a starting slot, and one with any other of these statuses out for the season. Nobody on the
+  reserve list is in them, so a player listed Out or Doubtful who has moved there is in none.
 - With more of these players than free reserve spots, those whose spot should last longest go first
-  during the season: IR and PUP, then suspended, DNR and NA, then Out, then Doubtful, and within
-  each as above. Between seasons the order is as above for them all. Claude's choice.
+  during the season: IR and PUP, then suspended, DNR and NA, then Out, then Doubtful, with those
+  whose Out or Doubtful tag lasts through a bye ahead of those whose tag does not, and within each
+  as above. Between seasons the order is as above for them all. Claude's choice.
 - A bench player whose game this week has kicked off is not moved where the league's `bench_lock` is
   1, whatever his status. Sleeper sends that setting and does not document it, it is 0 in each of
   the owner's leagues from 2021 to 2026, and the help pages do not say whether such a player can be
@@ -1184,8 +1214,9 @@ of a suspended player, a holdout or a player listed NA lasts was not measured. H
   started, and that he can be dropped after it when the setting is off. So where it is off or
   missing he can be moved, as before. Claude's choice.
 - On 1,100 made-up teams, 300 of them between seasons, with the five settings off or missing or
-  with nobody on the team so listed, the text was that of the version before. No result from a real
-  league is recorded here.
+  with nobody on the team so listed, the text was that of the version before. It was on 600 more
+  when the rules on a pickup who has played and on a locked roster came in, none of them with a
+  player on reserve who no longer qualifies. No result from a real league is recorded here.
 
 ### Phase 4: Web app
 
@@ -7724,7 +7755,7 @@ review's issue, #33, is closed.
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2); what putting them right needs, built and not in use: a usage decay for each position, three other shapes of spread, and the scripts that try them, with a trial run (#356) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
-| [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures |
+| [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures, and whether one listed Out or Doubtful does there, as he does on the bench |
 | [#366](https://github.com/JustinGOrefice/SportsTools/issues/366) | Nothing yet | A bye week that counts nothing in `waivers`, and a team that is out told so | Whether a consolation game counts, and whether playoff weeks still ahead are weighed by the chance the team is still playing then, in `waivers` alone or in `values` and `trade` too |
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
 
@@ -9003,7 +9034,7 @@ Settled by the owner on 2026-12-31:
 | How often an alternate spread pushes ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | By the game's own spread, in the promotions and the smart bets, and not only by the line's number, as Claude recommended. How is Claude's choice, and "How often a spread or a total pushes" in Phase 5 has it with the check on past seasons |
 | What a push leaves of each promotion ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | As the table of promotions in Phase 5 has it, as Claude proposed |
 | Whether a player listed Out or Doubtful goes to an open reserve spot before a drop is named ([#367](https://github.com/JustinGOrefice/SportsTools/issues/367)) | Yes, like one on injured reserve, where the league's settings let him: no drop is named. The owner chose this over Claude's recommendation, to mention the spot and still name and count the drop, knowing that the spot is gone by the team's next game for 50% of those listed Out and 66% of those listed Doubtful, against none on injured reserve, so that many pickups look better than they are |
-| Whether suspended, holdout and NA players do too ([#367](https://github.com/JustinGOrefice/SportsTools/issues/367)) | Yes, by the same rule, as Claude proposed. How long their spots last was not measured. When a one-week tag counts, who moves first and what a locked bench does are Claude's choices, for them all (Phase 3) |
+| Whether suspended, holdout and NA players do too ([#367](https://github.com/JustinGOrefice/SportsTools/issues/367)) | Yes, by the same rule, as Claude proposed. How long their spots last was not measured. When a one-week tag counts, who moves first and what a locked bench or roster does are Claude's choices, for them all (Phase 3) |
 | Whether a backup or a watch that is overdue also sends a notification ([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)) | Yes, to the phone. Which watch sends it, when, and what counts as overdue are Claude's choices ("Whether the backups and the watches still run" in Phase 4) |
 | Whether the Settings page marks the lineup alerts and the weekly digest while every device's push service refuses their notifications | Yes, as Claude recommended. How it is done is Claude's choice ("Whether the backups and the watches still run" in Phase 4) |
 | Whether the Settings page flags them too when the last phone was dropped, and says how to turn it back on | Yes, as Claude recommended, as a pull request of its own. Turning notifications off yourself does not flag them. How it is done, and what makes the buttons work on a phone that was dropped, are Claude's choices (the same part of Phase 4) |

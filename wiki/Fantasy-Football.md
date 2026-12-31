@@ -1486,11 +1486,21 @@ Synthetic League (2026), week 15: Synthetic Squad
   - He stays on your team, so nothing is taken off the move's points for him, and he is not the
     drop for a move below. Moving him costs your lineup nothing, since he is ruled out this week
     already. From next week on, your lineups count a player listed Out or Doubtful as playing
-    again, and one with any other of these statuses as out for the season.
+    again, and one with any other of these statuses as out for the season. That is while he is on
+    your bench or in your lineup. The tool counts nobody on your reserve list in any week, so once
+    you have moved a player listed Out or Doubtful, the next list can give the same pickup more
+    points and a higher bid than this one did.
   - The spot is only borrowed. Once he no longer qualifies he has to come off reserve, and
     somebody else has to go then: Sleeper's help page "How does Injured Reserve (IR) work?" says
     that a team with a player on reserve who is no longer eligible cannot add, claim or adjust
     its roster. Nothing is counted for that later drop, and the move says so.
+  - When a player on your reserve list no longer qualifies by Sleeper's player list, a line above
+    the moves names him and says that your roster is locked, and no move uses a reserve spot. He
+    qualifies as IR or PUP, and with any of the other statuses, COVID (COV) among them, unless
+    your league's setting for it is off. When only last week's Out or Doubtful tag still lets him
+    stay, as on a Tuesday, the line says that it should go on Wednesday. The roster spot he takes
+    when he comes off reserve is not counted, so a move below the line can still say that you
+    have an open one.
   - So a pickup that borrows the spot of a player listed Out or Doubtful often looks better than
     it is. In nflverse's injury reports for 2021 to 2025, over players at 4 or more PPR points a
     game, the spot was gone by the team's next game for 50% of those listed Out and 66% of those
@@ -1504,9 +1514,16 @@ Synthetic League (2026), week 15: Synthetic Squad
     that week starts. That rule is Claude's choice: the page gives no hour or time zone, and does
     not say when a Doubtful tag goes. When the tag of a suspended player, a holdout or a player
     listed NA goes is not known, so those are not held to a week.
-  - Until the week's last game is over its tags do make room. A claim you place on Sunday or
-    Monday and that runs on Wednesday can come after the tag has gone, so look at his status
-    again before it runs.
+  - Until the week's last game is over its tags do make room, but only for a pickup who has not
+    played yet. Sleeper's help page "Waivers for Regular Season & Playoffs" says that a player is
+    locked at his kickoff and stays on waivers until the league's clear day, in its example after
+    midnight on Wednesday in Pacific time. The tag should be gone about then, so a move for him
+    names a drop unless there is other room, or the tag lasts through a bye. A pickup whose own
+    team has a bye this week can be added at once, so he does use the spot, though he first plays
+    after the tag should have gone. That rule is Claude's choice too.
+  - A claim that waits for Wednesday can come after the tag has gone all the same, and the roster
+    is locked then. So a move by an Out tag that covers this week alone says that the spot is
+    often gone early on that Wednesday. Look at his status again before the claim runs.
   - A team over its roster limit has room only once enough of these players have moved to bring
     it under, so its first move names each one it takes. With too few of them for that, each move
     names a drop as before, and does not say that the team is over its limit. Sleeper's help page
@@ -1514,7 +1531,8 @@ Synthetic League (2026), week 15: Synthetic Squad
     down to the limit first: move the players who can go to reserve, and drop others if that is
     not enough.
   - With more of them than free reserve spots, those whose spot should last longest go first
-    during the season: IR and PUP, then suspended, DNR and NA, then Out, then Doubtful. Within
+    during the season: IR and PUP, then suspended, DNR and NA, then Out, then Doubtful, with
+    those whose Out or Doubtful tag lasts through a bye ahead of those whose tag does not. Within
     each of those, and between seasons among them all, a dynasty league's go by what they are
     worth after this season: first those with no value counted, since between seasons they are
     never the drop, and then the ones worth most. In any other league the first by name go first.
@@ -1522,8 +1540,10 @@ Synthetic League (2026), week 15: Synthetic Squad
   - A starter whose game this week has kicked off is not moved, since he is locked in your
     lineup and Sleeper's help pages do not say whether he can be. A bench player who has played
     is not moved either where your league locks its bench. Sleeper sends a setting for that,
-    `bench_lock`, which its API's documentation does not name. No league with it on has been
-    seen, so what it does is read from its name, and that is Claude's choice too.
+    `bench_lock`, which its API's documentation does not name, and no league with it on has been
+    seen. A search result's extract of a fantasy site's page, which could not be opened, says that
+    the setting "Locked Bench Players" keeps a bench player from being dropped once his game has
+    started. That it keeps him from going to reserve as well is Claude's reading.
 - **The moves fit on your roster together.** The first is the move that adds most to your
   roster as it is. Each after it is counted with the moves above it made: their pickups
   are on your bench, their drops are gone and their open roster spots are used, and it
