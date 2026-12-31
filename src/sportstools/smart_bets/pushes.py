@@ -269,6 +269,11 @@ class LazyPushes:
         # Why the results could not be read, once a read has failed.
         self.error: str | None = None
 
+    @property
+    def counted(self) -> bool:
+        """Whether any line asked for so far was given a chance."""
+        return any(found is not None for found in self._found.values())
+
     def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
         if point is None or not measured(sport, market, point):
             return None

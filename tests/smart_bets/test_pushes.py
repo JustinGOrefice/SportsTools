@@ -315,3 +315,16 @@ def test_a_failed_read_is_kept_and_not_tried_again() -> None:
     assert lazy.chance(NFL, "spreads", 3.0) is None
     assert loads == [1]
     assert lazy.error == "Could not load nflverse's results: offline"
+    assert not lazy.counted
+
+
+def test_it_says_whether_any_line_was_given_a_chance() -> None:
+    lazy = LazyPushes(lambda: PushChances([home_favourite(3.0, 3)]))
+
+    before = lazy.counted
+    unknown, after_unknown = lazy.chance(NFL, "totals", 44.0), lazy.counted
+    known, after_known = lazy.chance(NFL, "spreads", 3.0), lazy.counted
+
+    assert unknown is None
+    assert known is not None
+    assert (before, after_unknown, after_known) == (False, False, True)
