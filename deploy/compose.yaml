@@ -161,10 +161,10 @@ services:
   # push service last asked. The store keeps too since when a device's push service has
   # refused what it is sent, and when the last device was dropped, as its push service said
   # that its subscription had ended, so the Settings page can mark this watch and digest-watch
-  # while no device gets anything. It also notifies each device when backup, backup-offsite or another watch
-  # needs a look (wiki/Hosting.md). It needs SPORTSTOOLS_PUSH_KEY in .env, and without it only
-  # prints. What it prints names your leagues and players: `docker compose logs alerts-watch`,
-  # which only root on the server can read.
+  # while no device gets anything. It also notifies each device when backup, backup-offsite or
+  # another watch needs a look (wiki/Hosting.md). It needs SPORTSTOOLS_PUSH_KEY in .env, and
+  # without it only prints. What it prints names your leagues and players:
+  # `docker compose logs alerts-watch`, which only root on the server can read.
   alerts-watch:
     image: sportstools
     # The image built for the service above, never one of that name from a registry.

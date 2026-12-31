@@ -3401,9 +3401,8 @@ The rest is Claude's choice:
   answered HTTP 400, 401, 403 or 413 the last time its push service took or refused one, whoever
   sent it, a test from the app included. One that is busy or cannot be reached changes nothing. One
   device of two is not marked, nor is having no device when none was dropped, or no key, which the
-  page says already. The
-  time named is when the last of them was first refused, as another got them until then. A watch
-  that has stopped or keeps failing says that instead.
+  page says already. The time named is when the last of them was first refused, as another got them
+  until then. A watch that has stopped or keeps failing says that instead.
 - **How it is kept:** `Notifier.send`, which every notification goes through, keeps the first
   refusal of each device in the store's `push_sent`, as `push-refused-` and a digest of its
   endpoint, until one goes through, or the device is taken out or turned on anew. So the store's
@@ -3428,8 +3427,8 @@ The rest is Claude's choice:
   notifications on gave the service the same ended subscription again. Now the page asks the service
   whether it has this device, by its address in the body of a request, which no answer and no log
   names, and goes by the browser only when the service cannot say. Turning on always makes a new
-  subscription, and takes the old one out of the service first where it has it. One that fails
-  leaves the mark as it was. After a test that finds the subscription ended, the page shows the
+  subscription, and takes the old one out of the service first where it has it. When it fails on
+  a phone that was dropped, the mark stays. After a test that finds the subscription ended, the page shows the
   device as off, with the button that turns it on.
 - **No notification says either,** since it would reach no device, at every look for as long as it
   lasts. The check that sends them takes such a line as one that is well, and still reports a watch

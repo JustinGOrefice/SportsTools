@@ -200,6 +200,6 @@ class Devices:
         return self._changed(sent.text, on=True)
 
     def _now(self) -> datetime:
-        """The time now in Eastern time, which a test's answer gives a time in, as the
-        watches' lines do."""
+        """The time now in Eastern time, which a test's answer and what the page says of the
+        last device dropped give a time in, as the watches' lines do."""
         return datetime.fromtimestamp(self._clock(), PENNSYLVANIA)
