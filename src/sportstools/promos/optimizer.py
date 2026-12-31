@@ -6,6 +6,11 @@ recommendation is the candidate with the highest expected value, and, where the 
 other book prices the opposite side, the candidate that locks in the most with a hedge
 there. The two can be different bets.
 
+A bet on a whole-number line can push, which returns the stake. Where the chance of that is
+known, as `sportstools.smart_bets.pushes` has it for the NFL's spreads and totals, it is
+counted before the candidates are ranked: in a single bet, a hedge at the same number and a
+parlay's legs. Same-game parlays leave it out, since the books reprice those.
+
 A boosted price is the exception: the promotion names its bet and gives its price, so
 there is nothing to choose. It is valued against what the books read pay for the same
 bet, when any of them prices both of its sides.
@@ -20,6 +25,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import combinations, permutations, product
+from typing import NamedTuple
 
 from sportstools.bets.models import LONGEST_ODDS
 from sportstools.odds.consensus import (
@@ -42,6 +48,7 @@ from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, sgp_plus, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
+    DEFAULT_BONUS_BET_VALUE,
     AnyPromotion,
     BetAndGet,
     BonusBet,
@@ -66,6 +73,7 @@ from sportstools.promos.same_game import (
     needs_spread,
 )
 from sportstools.promos.valuation import Position
+from sportstools.smart_bets.pushes import PushChance, PushLookup
 
 # What a boosted price is told when none of the sport's games is its own.
 NO_GAME = (
@@ -119,8 +127,8 @@ ONLY_SAME_GAME = "Only the same-game parlays below fit this promotion's limits."
 ONLY_WITH_SGP_PLUS = "Only the same-game parlays and {name} below fit this promotion's limits."
 ONLY_SGP_PLUS = "Only the {name} below fit this promotion's limits."
 
-# What a play on a whole number is told: a single, a parlay with such a leg, and a bet
-# with a hedge. See `_with_pushes`.
+# What a play on a whole number is told when the chance of a push is not known: a single, a
+# parlay with such a leg, and a bet with a hedge. See `_with_unknown_pushes`.
 PUSH = (
     "Its line is a whole number, so it can push, which returns the stake. The expected value "
     "leaves that out."
@@ -128,6 +136,11 @@ PUSH = (
 PARLAY_PUSH = (
     "A leg on a whole number can push, which takes it out of the parlay and shortens its "
     "price. The expected value leaves that out."
+)
+# A parlay with such a leg beside one whose chance is known, which the report gives.
+OTHER_LEG_PUSH = (
+    "A leg on a whole number whose chance of a push is not given above can push too, and the "
+    "expected value leaves that out."
 )
 HEDGE_PUSH = (
     "The hedged bet's line is a whole number: if it pushes, the hedge pushes too, both stakes "
@@ -278,7 +291,7 @@ class Recommendation:
         return self.unhedged is not None and self.unhedged.expected_value > 0.0
 
 
-def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by name
+def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
     promotions: Iterable[AnyPromotion],
     events: Mapping[str, Sequence[Event]],
     now: datetime,
@@ -286,6 +299,7 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
     *,
     offered: PaMarkets | None = None,
     players: Players | None = None,
+    pushes: PushLookup | None = None,
 ) -> list[Recommendation]:
     """A recommendation for each promotion still active at `now`, in the order given.
 
@@ -295,6 +309,10 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
     market it has at that book for the sport, and the markets it leaves out are named.
     `players`, each player's team and position, lets a parlay boost pair a player prop
     with its game in a same-game parlay.
+
+    With `pushes`, a whole-number line has the chance of a push counted before the bets are
+    ranked. Without it, or where the chance is not known, a play on one says that it can push
+    and that its value leaves that out.
     """
     recommendations = []
     for promotion in promotions:
@@ -307,9 +325,8 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
             if not event.started(now) and promotion.names(event)
         ]
         if isinstance(promotion, BoostedPrice):
-            recommendations.append(
-                _with_pushes(_boosted_game(promotion, events, now, method, offered))
-            )
+            found = _boosted_game(promotion, events, now, method, offered, pushes)
+            recommendations.append(_with_unknown_pushes(found))
             continue
         sports = promotion.valued_sports
         left_out = offered.unlisted(promotion.book, sports, promotion.markets) if offered else []
@@ -321,7 +338,11 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
         if props:
             # A prop is valued across its market and the alternate lines beside it.
             chances |= family_chances(games, props, method)
-        legs = _legs(promotion, games, chances, offered, props)
+        # A boost for same-game parlays alone counts no push, so it asks for no chance of one.
+        same_game_only = isinstance(promotion, ParlayBoost) and promotion.parlay_type == "same_game"
+        legs = _legs(
+            promotion, games, chances, offered, props, pushes=None if same_game_only else pushes
+        )
         if isinstance(promotion, ParlayBoost | ParlayInsurance):
             found = _parlay_recommendation(promotion, legs, players)
         elif isinstance(promotion, EarlyWin):
@@ -340,26 +361,48 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
             spreads = _spreads_read(promotion, left_out)
             found = replace(found, remarks=(*said, _partly_listed(promotion, left_out), *spreads))
-        recommendations.append(_with_pushes(found))
+        recommendations.append(_with_unknown_pushes(found))
     return recommendations
 
 
-def _with_pushes(found: Recommendation) -> Recommendation:
-    """The recommendation, with a word on each play whose line the result can land on.
+def _with_unknown_pushes(found: Recommendation) -> Recommendation:
+    """The recommendation, with a word on each play whose line can push when the chance of it
+    is not known, and so not counted.
 
     A spread or a total on a whole number pushes when the result lands on it, and the
     stake comes back. The fair chances are a book's two sides with the push left out, so
-    the expected value is a little high, and a hedge's amount is not won on a push.
-    Alternate lines are where whole numbers are most often offered.
+    the expected value is then mostly a little high, and a hedge's amount is not won on a push.
+    Alternate lines are where whole numbers are most often offered. Where the chance is
+    known it is counted, and the report gives it beside the bet.
     """
     said = []
     option = found.unhedged
-    if option is not None and any(_whole(leg) for leg in option.legs):
-        said.append(PARLAY_PUSH if len(option.legs) > 1 else PUSH)
+    if option is not None and any(_push_unknown(leg) for leg in option.legs):
+        if len(option.legs) == 1:
+            said.append(PUSH)
+        else:
+            known = any(leg.push is not None for leg in option.legs)
+            said.append(OTHER_LEG_PUSH if known else PARLAY_PUSH)
     hedged = found.hedged
-    if hedged is not None and hedged.hedge is not None and any(_whole(leg) for leg in hedged.legs):
+    if (
+        hedged is not None
+        and hedged.hedge is not None
+        and any(_push_unknown(leg) for leg in hedged.legs)
+    ):
         said.append(HEDGE_PUSH)
     return replace(found, remarks=(*found.remarks, *said)) if said else found
+
+
+def _push_unknown(leg: Leg) -> bool:
+    """Whether a leg can push and the chance of it is not known."""
+    return leg.can_push and leg.push is None
+
+
+def _push(
+    pushes: PushLookup | None, event: Event, market: str, point: float | None
+) -> PushChance | None:
+    """The chance of a push on a line. An alternate line lands as the main market's does."""
+    return None if pushes is None else pushes.chance(event.sport, family(market), point)
 
 
 def _with_only_same_game(found: Recommendation) -> Recommendation:
@@ -467,12 +510,6 @@ def _and(names: Sequence[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-def _whole(leg: Leg) -> bool:
-    """Whether a leg's line is a whole number, which the result can land on."""
-    point = leg.outcome.point
-    return point is not None and point.is_integer()
-
-
 def _single_recommendation(  # noqa: PLR0913 - what a single bet's search needs
     promotion: BonusBet | ProfitBoost | NoSweat | DepositMatch | BetAndGet,
     games: Sequence[Event],
@@ -564,7 +601,8 @@ def position(
     """The promotion played with one bet at `price`."""
     match promotion:
         case BonusBet():
-            return valuation.bonus_bet(promotion.amount, price)
+            # A push gives it back as a bonus bet, which counts as one does elsewhere.
+            return valuation.bonus_bet(promotion.amount, price, DEFAULT_BONUS_BET_VALUE / 100.0)
         case ProfitBoost():
             boost = promotion.boost / 100.0
             stake = valuation.largest_boosted_stake(
@@ -684,14 +722,17 @@ def _unpaired(props: Collection[str], players: Players | None, *, asked: bool) -
     )
 
 
-def _legs(
+def _legs(  # noqa: PLR0913 - the push chances are a keyword with a default
     promotion: AnyPromotion,
     games: Sequence[Event],
     chances: Mapping[Selection, FairChance],
     offered: PaMarkets | None = None,
     props: Collection[str] = (),
+    *,
+    pushes: PushLookup | None = None,
 ) -> list[Leg]:
-    """Every outcome the promotion's book offers that has a fair chance, in a fixed order.
+    """Every outcome the promotion's book offers that has a fair chance, in a fixed order,
+    each with the chance of a push where `pushes` knows it.
 
     A player prop's fair chance is looked up by its market family, as `family_chances`
     keys it, so a line in the alternate market finds the consensus of the main one.
@@ -714,8 +755,17 @@ def _legs(
                     key = replace(key, market=family(market.key))
                 chance = chances.get(key)
                 if chance is not None and loggable(outcome.price):
+                    push = _push(pushes, event, market.key, outcome.point)
                     legs.append(
-                        Leg(event, promotion.book, market.key, outcome, market.updated, chance)
+                        Leg(
+                            event,
+                            promotion.book,
+                            market.key,
+                            outcome,
+                            market.updated,
+                            chance,
+                            push,
+                        )
                     )
     return sorted(legs, key=_order)
 
@@ -736,13 +786,20 @@ def _best_single(
     legs: Sequence[Leg],
     offered: PaMarkets | None = None,
 ) -> Recommendation:
+    """The best single bet for a promotion, and the best with a hedge.
+
+    The hedged bets are ranked by the amount locked in. A line that can push locks nothing in
+    when it does, since the hedge pushes with it, so there the amount counts for the rest of
+    the time and what a push is worth for its own.
+    """
     unhedged: Option | None = None
     hedged: Option | None = None
+    most_locked_in = -math.inf
     for leg in legs:
         if not promotion.accepts(leg.price):
             continue
         played = position(promotion, leg.price)
-        value = played.expected_value(leg.probability)
+        value = played.expected_value(leg.probability, leg.push_chance)
         if unhedged is None or value > unhedged.expected_value:
             unhedged = Option((leg,), played.stake, value)
         if promotion.futures:
@@ -751,18 +808,26 @@ def _best_single(
         if hedge_leg is None:
             continue
         hedge = played.hedge(hedge_leg.price)
-        if hedged is None or hedged.hedge is None or hedge.guaranteed > hedged.hedge.guaranteed:
-            both = (
-                leg.probability * hedge.profit_if_bet_wins
-                + (1.0 - leg.probability) * hedge.profit_if_hedge_wins
-            )
-            hedged = Option((leg,), played.stake, both, hedge_leg, hedge)
+        locked_in = played.with_push(hedge.guaranteed, leg.push_chance)
+        if locked_in > most_locked_in:
+            most_locked_in = locked_in
+            hedged = _with_hedge(played, leg, hedge_leg, hedge)
     no_hedge = None
     if promotion.futures:
         no_hedge = FUTURES_NO_HEDGE
     elif hedged is None and offered is not None:
         no_hedge = _hedge_unlisted(promotion, promotion.markets, offered)
     return Recommendation(promotion, unhedged, hedged, no_hedge=no_hedge)
+
+
+def _with_hedge(played: Position, leg: Leg, hedge_leg: Leg, hedge: Hedge) -> Option:
+    """A bet with its hedge, valued with the push counted: both bets push together."""
+    either = (
+        leg.probability * hedge.profit_if_bet_wins
+        + (1.0 - leg.probability) * hedge.profit_if_hedge_wins
+    )
+    value = played.with_push(either, leg.push_chance)
+    return Option((leg,), played.stake, value, hedge_leg, hedge)
 
 
 def lead_and_lose(promotion: EarlyWin, leg: Leg) -> float:
@@ -961,12 +1026,13 @@ def _break_even(promotion: BoostedPrice, quotes: Sequence[_Quote]) -> str:
     )
 
 
-def _boosted_game(
+def _boosted_game(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passed on whole
     promotion: BoostedPrice,
     events: Mapping[str, Sequence[Event]],
     now: datetime,
     method: MarginMethod,
     offered: PaMarkets | None,
+    pushes: PushLookup | None,
 ) -> Recommendation:
     """A boosted price on its one game, however many of its team's games are listed."""
     if not loggable(promotion.price):
@@ -984,7 +1050,7 @@ def _boosted_game(
         return Recommendation(promotion, remarks=(NO_GAME,))
     if game.started(now):
         return Recommendation(promotion, remarks=(KICKED_OFF,))
-    return _boosted(promotion, game, method, offered)
+    return _boosted(promotion, game, method, offered, pushes)
 
 
 def _none_listed_boost(promotion: BoostedPrice, left_out: Sequence[tuple[str, str]]) -> str:
@@ -999,7 +1065,11 @@ def _none_listed_boost(promotion: BoostedPrice, left_out: Sequence[tuple[str, st
 
 
 def _boosted(
-    promotion: BoostedPrice, game: Event, method: MarginMethod, offered: PaMarkets | None
+    promotion: BoostedPrice,
+    game: Event,
+    method: MarginMethod,
+    offered: PaMarkets | None,
+    pushes: PushLookup | None,
 ) -> Recommendation:
     """The promotion's own bet at its own price, against the books' fair chance for it."""
     quotes = _quotes(promotion, [game])
@@ -1031,11 +1101,13 @@ def _boosted(
         quote.outcome.name, promotion.price, quote.outcome.point, quote.outcome.description
     )
     seen = max(other.market.updated for other in used)
-    leg = Leg(quote.event, promotion.book, quote.market.key, outcome, seen, chance)
+    push = _push(pushes, quote.event, quote.market.key, outcome.point)
+    leg = Leg(quote.event, promotion.book, quote.market.key, outcome, seen, chance, push)
     played = Position(
         promotion.max_stake, promotion.max_stake * (promotion.price - 1.0), -promotion.max_stake
     )
-    unhedged = Option((leg,), played.stake, played.expected_value(chance.probability))
+    value = played.expected_value(leg.probability, leg.push_chance)
+    unhedged = Option((leg,), played.stake, value)
     hedged = _boosted_hedge(promotion, leg, played, used, offered)
     no_hedge = None
     if hedged is None and offered is not None:
@@ -1087,18 +1159,19 @@ def _boosted_hedge(
         other = opposite(quote.market, quote.outcome)
         if other is None or not loggable(other.price):
             continue
-        hedge = played.hedge(other.price)
-        both = (
-            leg.probability * hedge.profit_if_bet_wins
-            + (1.0 - leg.probability) * hedge.profit_if_hedge_wins
-        )
         chance = FairChance(1.0 - leg.probability, leg.chance.books, leg.chance.estimated)
         # The hedge is in the market the other book prices it in, which need not be the
         # one the bet itself is shown in: each book is counted from any market named.
         hedge_leg = Leg(
-            leg.event, promotion.other_book, quote.market.key, other, quote.market.updated, chance
+            leg.event,
+            promotion.other_book,
+            quote.market.key,
+            other,
+            quote.market.updated,
+            chance,
+            leg.push,
         )
-        return Option((leg,), played.stake, both, hedge_leg, hedge)
+        return _with_hedge(played, leg, hedge_leg, played.hedge(other.price))
     return None
 
 
@@ -1131,9 +1204,10 @@ def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = No
     if found is None:
         return None
     market, outcome = found
-    # The two sides cover every result, so the hedge wins when the bet loses.
+    # The two sides cover every result but a push, which is one on both, so the hedge wins
+    # when the bet loses.
     chance = FairChance(1.0 - leg.probability, leg.chance.books, leg.chance.estimated)
-    return Leg(event, promotion.other_book, market.key, outcome, market.updated, chance)
+    return Leg(event, promotion.other_book, market.key, outcome, market.updated, chance, leg.push)
 
 
 def _family_markets(event: Event, book_key: str, market_key: str) -> list[Market]:
@@ -1258,7 +1332,7 @@ def _with_parlays(
     same_game = _same_game(parlay, legs, players)
     tried: list[tuple[int, Option | None]] = [(1, found.unhedged)]
     if parlay.parlay_type != "same_game":
-        tried += [(count, _best_parlay(parlay, legs, count)) for count, _ in parlay.schedule]
+        tried += [(count, _best_parlay(promotion, legs, count)) for count, _ in parlay.schedule]
     options = [option for _, option in tried if option is not None]
     if len(tried) == 1 or not options:
         return replace(found, same_game=same_game)
@@ -1269,8 +1343,45 @@ def _with_parlays(
     return replace(found, unhedged=best, by_legs=by_legs, same_game=same_game)
 
 
+def boost_at(promotion: ParlayBoost | ProfitBoost, legs: int) -> float:
+    """The boost, as a percentage, for a bet of this many legs: 0 where it gives none.
+
+    A parlay that pushes have shortened gets the one for the legs it has left. A profit boost
+    that takes a parlay as well as a single is the same at any number of legs, one included.
+    """
+    if legs < 1:
+        return 0.0
+    if isinstance(promotion, ProfitBoost):
+        return promotion.boost
+    return promotion.boost_for(legs) or 0.0
+
+
+@dataclass(frozen=True)
+class _Terms:
+    """What a promotion's parlays of one number of legs are valued by, worked out once for a
+    search."""
+
+    promotion: ParlayBoost | ParlayInsurance
+    # The boost as a share for each number of legs left once some have pushed, from none to
+    # every one. Empty for parlay insurance.
+    boosts: tuple[float, ...]
+    # Whether any leg there is to choose from has a chance of a push to count.
+    can_push: bool
+
+    @classmethod
+    def of(
+        cls, promotion: ParlayBoost | ParlayInsurance | ProfitBoost, legs: Iterable[Leg], count: int
+    ) -> _Terms:
+        can_push = any(leg.push_chance > 0.0 for leg in legs)
+        if isinstance(promotion, ParlayInsurance):
+            return cls(promotion, (), can_push)
+        boosts = tuple(boost_at(promotion, left) / 100.0 for left in range(count + 1))
+        parlay = promotion.as_parlay() if isinstance(promotion, ProfitBoost) else promotion
+        return cls(parlay, boosts, can_push)
+
+
 def _best_parlay(
-    promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg], count: int
+    promotion: ParlayBoost | ParlayInsurance | ProfitBoost, legs: Sequence[Leg], count: int
 ) -> Option | None:
     """The best parlay of `count` legs with one leg from each of its games.
 
@@ -1278,9 +1389,10 @@ def _best_parlay(
     tried here: `sportstools.promos.same_game` finds pairs to look up at the book instead.
     Every parlay is tried when there are few enough to try, which covers a parlay of two
     or three legs on a full slate. Beyond that the result is a search and not a proof:
-    see `_search`.
+    see `_search`. A profit boost that takes parlays is tried as one of these is.
     """
-    floor = promotion.min_leg_price
+    terms = _Terms.of(promotion, legs, count)
+    floor = terms.promotion.min_leg_price
     by_game: dict[str, list[Leg]] = {}
     for leg in legs:
         if floor is None or leg.price >= floor:
@@ -1290,19 +1402,17 @@ def _best_parlay(
     most = max(len(options) for options in by_game.values())
     if math.comb(len(by_game), count) * most**count <= MAX_PARLAYS_TRIED:
         return _best_of(
-            promotion,
+            terms,
             (
                 parlay
                 for games in combinations(by_game.values(), count)
                 for parlay in product(*games)
             ),
         )
-    return _search(promotion, by_game, count)
+    return _search(terms, by_game, count)
 
 
-def _search(
-    promotion: ParlayBoost | ParlayInsurance, by_game: Mapping[str, Sequence[Leg]], count: int
-) -> Option | None:
+def _search(terms: _Terms, by_game: Mapping[str, Sequence[Leg]], count: int) -> Option | None:
     """A good parlay, found without trying them all.
 
     A climb starts from one leg of each game, takes the best parlay of those, and swaps
@@ -1319,7 +1429,7 @@ def _search(
     """
     allowed = [leg for options in by_game.values() for leg in options]
     found = [
-        _climb(promotion, [max(options, key=start) for options in by_game.values()], allowed, count)
+        _climb(terms, [max(options, key=start) for options in by_game.values()], allowed, count)
         for start in (_least_given_away, _longest, _shortest)
     ]
     inside = [candidate.option for candidate in found if candidate.outside == 0.0]
@@ -1327,7 +1437,7 @@ def _search(
 
 
 def _least_given_away(leg: Leg) -> float:
-    return leg.fair_return
+    return leg.return_with_push
 
 
 def _longest(leg: Leg) -> float:
@@ -1338,54 +1448,53 @@ def _shortest(leg: Leg) -> float:
     return -leg.price
 
 
-def _climb(
-    promotion: ParlayBoost | ParlayInsurance,
-    starts: Sequence[Leg],
-    allowed: Sequence[Leg],
-    count: int,
-) -> _Candidate:
+def _climb(terms: _Terms, starts: Sequence[Leg], allowed: Sequence[Leg], count: int) -> _Candidate:
     """The parlay of `count` legs a climb from these legs, one from each game, ends on."""
-    pool = sorted(starts, key=lambda leg: -leg.fair_return)[: max(PARLAY_POOL, count)]
-    best = max(
-        (_candidate(promotion, legs) for legs in combinations(pool, count)),
-        key=_rank,
-    )
+    pool = sorted(starts, key=lambda leg: -leg.return_with_push)[: max(PARLAY_POOL, count)]
+    best = max((_candidate(terms, legs) for legs in combinations(pool, count)), key=_rank)
     while True:
-        better = _better_by_one_swap(promotion, best, allowed) or _better_by_two_swaps(
-            promotion, best, allowed
+        better = _better_by_one_swap(terms, best, allowed) or _better_by_two_swaps(
+            terms, best, allowed
         )
         if better is None:
             return best
         best = better
 
 
-def _best_of(
-    promotion: ParlayBoost | ParlayInsurance, parlays: Iterable[Sequence[Leg]]
-) -> Option | None:
-    best: Option | None = None
+def _best_of(terms: _Terms, parlays: Iterable[tuple[Leg, ...]]) -> Option | None:
+    """The best of these parlays whose price is inside the promotion's odds limits."""
+    best: _Candidate | None = None
     for legs in parlays:
-        option = _parlay(promotion, legs)
-        if option is not None and (best is None or option.expected_value > best.expected_value):
-            best = option
-    return best
+        candidate = _candidate(terms, legs)
+        if candidate.outside == 0.0 and (best is None or candidate.value > best.value):
+            best = candidate
+    return None if best is None else best.option
 
 
-@dataclass(frozen=True)
-class _Candidate:
+class _Candidate(NamedTuple):
     """A parlay the search is looking at, which may be outside the promotion's odds limits."""
 
-    option: Option
+    legs: tuple[Leg, ...]
+    stake: float
+    # The expected profit in dollars.
+    value: float
     # How far the parlay's price is outside the limits, as a ratio in logs. Zero is inside.
     outside: float
+
+    @property
+    def option(self) -> Option:
+        """The parlay as a use of the promotion, its legs in order. Made only for one that is
+        kept, since a search looks at a great many."""
+        return Option(tuple(sorted(self.legs, key=_order)), self.stake, self.value)
 
 
 def _rank(candidate: _Candidate) -> tuple[float, float]:
     """Closer to the odds limits is better, and then a higher expected value."""
-    return (-candidate.outside, candidate.option.expected_value)
+    return (-candidate.outside, candidate.value)
 
 
 def _better_by_one_swap(
-    promotion: ParlayBoost | ParlayInsurance, current: _Candidate, allowed: Sequence[Leg]
+    terms: _Terms, current: _Candidate, allowed: Sequence[Leg]
 ) -> _Candidate | None:
     """The best parlay that differs from `current` in one leg, if any beats it."""
     best: _Candidate | None = None
@@ -1396,14 +1505,14 @@ def _better_by_one_swap(
         for leg in allowed:
             if leg.event.event_id in taken:
                 continue
-            candidate = _candidate(promotion, (*others, leg))
+            candidate = _candidate(terms, (*others, leg))
             if _rank(candidate) > _rank(best or current):
                 best = candidate
     return best
 
 
 def _better_by_two_swaps(
-    promotion: ParlayBoost | ParlayInsurance, current: _Candidate, allowed: Sequence[Leg]
+    terms: _Terms, current: _Candidate, allowed: Sequence[Leg]
 ) -> _Candidate | None:
     """The best parlay that swaps one leg for any other and a second within its own game.
 
@@ -1421,17 +1530,17 @@ def _better_by_two_swaps(
             if leg.event.event_id in taken:
                 continue
             for other in same_game:
-                candidate = _candidate(promotion, (*others, leg, other))
+                candidate = _candidate(terms, (*others, leg, other))
                 if _rank(candidate) > _rank(best or current):
                     best = candidate
     return best
 
 
-def _candidate(promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg]) -> _Candidate:
+def _candidate(terms: _Terms, legs: tuple[Leg, ...]) -> _Candidate:
     prices = [leg.price for leg in legs]
-    stake, value = _parlay_value(promotion, prices, [leg.probability for leg in legs])
-    option = Option(tuple(sorted(legs, key=_order)), stake, value)
-    return _Candidate(option, _outside(promotion, valuation.parlay_price(prices)))
+    price = valuation.parlay_price(prices)
+    stake, value = _parlay_value(terms, legs, prices, price)
+    return _Candidate(legs, stake, value, _outside(terms.promotion, price))
 
 
 def _outside(promotion: ParlayBoost | ParlayInsurance, price: float) -> float:
@@ -1444,22 +1553,29 @@ def _outside(promotion: ParlayBoost | ParlayInsurance, price: float) -> float:
     return 0.0
 
 
-def _parlay(promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg]) -> Option | None:
-    """The parlay of these legs, unless its price is outside the promotion's odds limits."""
-    candidate = _candidate(promotion, legs)
-    return candidate.option if candidate.outside == 0.0 else None
-
-
 def _parlay_value(
-    promotion: ParlayBoost | ParlayInsurance, prices: Sequence[float], chances: Sequence[float]
+    terms: _Terms, legs: Sequence[Leg], prices: Sequence[float], price: float
 ) -> tuple[float, float]:
-    """The stake for a parlay and its expected value."""
+    """The stake for a parlay and its expected value, with the chance that its legs push.
+
+    A parlay with no leg that can push is valued without a look at the ways to push. The
+    stake and the odds limits go by the whole parlay, which is what is placed.
+    """
+    promotion = terms.promotion
+    chances = [leg.probability for leg in legs]
+    pushes = [leg.push_chance for leg in legs] if terms.can_push else ()
     if isinstance(promotion, ParlayInsurance):
         stake = promotion.max_stake
+        if any(pushes):
+            return stake, valuation.parlay_insurance_with_pushes(
+                stake, prices, chances, pushes, promotion.refund_value
+            )
         return stake, valuation.parlay_insurance(stake, prices, chances, promotion.refund_value)
     # The legs are always a number the promotion gives a boost for.
-    boost = (promotion.boost_for(len(prices)) or 0.0) / 100.0
-    stake = valuation.largest_boosted_stake(
-        valuation.parlay_price(prices), boost, promotion.max_stake, promotion.max_extra
-    )
+    boost = terms.boosts[-1]
+    stake = valuation.largest_boosted_stake(price, boost, promotion.max_stake, promotion.max_extra)
+    if any(pushes):
+        return stake, valuation.parlay_boost_with_pushes(
+            stake, prices, chances, pushes, terms.boosts, promotion.max_extra
+        )
     return stake, valuation.parlay_boost(stake, prices, chances, boost, promotion.max_extra)

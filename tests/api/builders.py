@@ -22,6 +22,7 @@ from sportstools.projections.history import PastSeasons
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper import SleeperClient
+from sportstools.smart_bets.pushes import PushChances
 from sportstools.store import Store
 from tests.fakes import USER_ID, FakeSleeper, clock_at
 from tests.markets import write_markets
@@ -123,8 +124,9 @@ def make_engine(recorder: Recorder, settings: Settings, **stand_ins: Any) -> Eng
         datasets=recorder.datasets,
         schedules=recorder.schedules,
         clock=recorder.clock,
-        # Nothing is known of the players' earlier seasons unless a test says otherwise.
-        **({"past": PastSeasons} | stand_ins),
+        # Nothing is known of the players' earlier seasons, or of the past games a push's
+        # chance is taken from, unless a test says otherwise.
+        **({"past": PastSeasons, "pushes": lambda _: PushChances([])} | stand_ins),
     )
 
 

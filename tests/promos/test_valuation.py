@@ -1,3 +1,8 @@
+import math
+import random
+from collections.abc import Iterator
+from itertools import product
+
 import pytest
 
 from sportstools.odds.maths import equal_profit_hedge, expected_value
@@ -118,7 +123,8 @@ def test_a_bet_and_get_that_needs_a_win() -> None:
 def test_a_deposit_match_costs_the_margin_on_its_wagering() -> None:
     position = valuation.deposit_match(100.0, 1000.0, 1.9)
 
-    assert position == Position(1000.0, pytest.approx(1000.0), -900.0)
+    # A push is not counted as wagered, so it has no worth of its own.
+    assert position == Position(1000.0, pytest.approx(1000.0), -900.0, None)
     # The bonus, minus the expected cost of the wagering: 5% of 1,000 here.
     assert position.expected_value(0.5) == pytest.approx(100.0 - 50.0)
     assert position.expected_value(1 / 1.9) == pytest.approx(100.0)
@@ -250,3 +256,166 @@ def test_prices_are_checked(price: float) -> None:
         valuation.early_win(25.0, price)
     with pytest.raises(ValueError, match="price"):
         valuation.both_paid(valuation.early_win(25.0, 2.0).hedge(2.0), price)
+
+
+def test_a_push_scales_a_value_and_adds_its_own_worth() -> None:
+    # Half the time a push, which returns the stake and is worth nothing.
+    boost = valuation.profit_boost(50.0, 2.0, 0.3)
+    # Half the time a push, which gives back a bonus bet counted at 70%.
+    bonus = valuation.bonus_bet(100.0, 3.0, 0.7)
+    # A pushed bet is made again, so the value is the same with it.
+    match = valuation.deposit_match(100.0, 500.0, 2.0)
+
+    boosted, returned = boost.expected_value(0.5, 0.5), bonus.expected_value(0.4, 0.5)
+
+    assert boosted == pytest.approx(0.5 * boost.expected_value(0.5))
+    assert returned == pytest.approx(0.5 * 80.0 + 0.5 * 70.0)
+    assert match.expected_value(0.48, 0.5) == match.expected_value(0.48)
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        boost.expected_value(0.5, 1.5)
+    with pytest.raises(ValueError, match="bonus bet's value"):
+        valuation.bonus_bet(100.0, 3.0, -0.1)
+
+
+Ways = Iterator[tuple[float, list[str]]]
+
+
+def every_way(probabilities: list[float], pushes: list[float]) -> Ways:
+    """Every way a parlay's legs can end, each with its chance: "win", "lose" or "push"."""
+    for ends in product(("win", "lose", "push"), repeat=len(pushes)):
+        chance = 1.0
+        for end, probability, push in zip(ends, probabilities, pushes, strict=True):
+            chance *= {
+                "win": probability * (1.0 - push),
+                "lose": (1.0 - probability) * (1.0 - push),
+                "push": push,
+            }[end]
+        yield chance, list(ends)
+
+
+def left_price(prices: list[float], ends: list[str]) -> float:
+    """What the legs that won multiply to: 1 when every leg pushed."""
+    return math.prod(price for price, end in zip(prices, ends, strict=True) if end == "win")
+
+
+def boosted_every_way(
+    stake: float,
+    legs: tuple[list[float], list[float], list[float]],
+    boosts: list[float],
+    max_extra: float | None,
+) -> float:
+    """A boosted parlay's expected profit, by trying every outcome of every leg."""
+    prices, probabilities, pushes = legs
+    total = 0.0
+    for chance, ends in every_way(probabilities, pushes):
+        if "lose" in ends:
+            total -= chance * stake
+            continue
+        profit = stake * (left_price(prices, ends) - 1.0)
+        extra = profit * boosts[ends.count("win")]
+        total += chance * (profit + (extra if max_extra is None else min(extra, max_extra)))
+    return total
+
+
+def insured_every_way(
+    stake: float, legs: tuple[list[float], list[float], list[float]], refund_value: float
+) -> float:
+    prices, probabilities, pushes = legs
+    total = 0.0
+    for chance, ends in every_way(probabilities, pushes):
+        if "lose" not in ends:
+            total += chance * stake * (left_price(prices, ends) - 1.0)
+        elif ends.count("lose") == 1 and "push" not in ends:
+            total += chance * stake * (refund_value - 1.0)
+        else:
+            total -= chance * stake
+    return total
+
+
+def made_up_legs(seed: int, count: int) -> tuple[list[float], list[float], list[float]]:
+    """Prices, fair chances and push chances for a made-up parlay. About a third of the legs
+    cannot push."""
+    pick = random.Random(seed)  # noqa: S311 - made-up figures for a test
+    prices = [round(pick.uniform(1.05, 4.5), 3) for _ in range(count)]
+    chances = [min(0.97, pick.uniform(0.9, 1.0) / price) for price in prices]
+    pushes = [pick.choice([0.0, 0.03, 0.1, 0.35]) for _ in range(count)]
+    return prices, chances, pushes
+
+
+# The boost with each number of legs left, from none to five.
+BOOSTS = {
+    "for five legs alone": [0.0, 0.0, 0.0, 0.0, 0.0, 0.5],
+    "for three or more": [0.0, 0.0, 0.0, 0.3, 0.3, 0.3],
+    "that grows": [0.0, 0.0, 0.05, 0.1, 0.2, 0.4],
+    "a single keeps": [0.0, 0.25, 0.25, 0.25, 0.25, 0.25],
+    "with a gap": [0.0, 0.0, 0.6, 0.0, 0.1, 0.2],
+    "larger for fewer legs": [0.0, 0.0, 1.5, 0.9, 0.4, 0.1],
+    "none": [0.0] * 6,
+}
+
+
+@pytest.mark.parametrize("max_extra", [None, 5.0, 40.0, 1000.0])
+@pytest.mark.parametrize("schedule", BOOSTS.values(), ids=BOOSTS)
+def test_a_boosted_parlay_with_pushes_matches_every_outcome_tried(
+    schedule: list[float], max_extra: float | None
+) -> None:
+    for seed in range(12):
+        count = 2 + seed % 4
+        legs = made_up_legs(seed, count)
+        # The boosts for the legs left, up to every leg of this parlay.
+        boosts = schedule[-count - 1 :] if schedule[-1] > schedule[1] else schedule[: count + 1]
+        # Once at the stake a cap allows the whole parlay, which can still bind on a shorter
+        # one with a larger boost, and once at a stake past it.
+        price = math.prod(legs[0])
+        for stake in (
+            valuation.largest_boosted_stake(price, boosts[-1], 25.0, max_extra),
+            25.0,
+        ):
+            expected = boosted_every_way(stake, legs, boosts, max_extra)
+
+            found = valuation.parlay_boost_with_pushes(stake, *legs, boosts, max_extra)
+
+            assert found == pytest.approx(expected, abs=1e-9)
+
+
+def test_an_insured_parlay_with_pushes_matches_every_outcome_tried() -> None:
+    for seed in range(24):
+        legs = made_up_legs(seed, 2 + seed % 4)
+        expected = insured_every_way(25.0, legs, 0.7)
+
+        found = valuation.parlay_insurance_with_pushes(25.0, *legs, 0.7)
+
+        assert found == pytest.approx(expected, abs=1e-9)
+
+
+def test_a_parlay_whose_legs_cannot_push_is_worth_what_it_was() -> None:
+    prices, chances, _ = made_up_legs(3, 3)
+    never = [0.0, 0.0, 0.0]
+
+    boosted = valuation.parlay_boost_with_pushes(
+        25.0, prices, chances, never, [0.0, 0.3, 0.3, 0.3], 9.0
+    )
+    insured = valuation.parlay_insurance_with_pushes(25.0, prices, chances, never, 0.7)
+
+    assert boosted == pytest.approx(valuation.parlay_boost(25.0, prices, chances, 0.3, 9.0))
+    assert insured == pytest.approx(valuation.parlay_insurance(25.0, prices, chances, 0.7))
+
+
+def test_a_parlay_whose_every_leg_pushes_returns_the_stake() -> None:
+    always = [1.0, 1.0]
+
+    boosted = valuation.parlay_boost_with_pushes(
+        25.0, [2.0, 3.0], [0.5, 0.3], always, [0.0, 0.5, 0.5]
+    )
+    insured = valuation.parlay_insurance_with_pushes(25.0, [2.0, 3.0], [0.5, 0.3], always, 0.7)
+
+    assert (boosted, insured) == (0.0, 0.0)
+
+
+def test_a_parlay_with_pushes_needs_a_figure_for_each_leg() -> None:
+    with pytest.raises(ValueError, match="one chance for each leg"):
+        valuation.parlay_boost_with_pushes(10.0, [2.0, 2.0], [0.5, 0.5], [0.1], [0.0, 0.0, 0.1])
+    with pytest.raises(ValueError, match="each number of legs left"):
+        valuation.parlay_boost_with_pushes(10.0, [2.0, 2.0], [0.5, 0.5], [0.1, 0.0], [0.1])
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        valuation.parlay_insurance_with_pushes(10.0, [2.0, 2.0], [0.5, 0.5], [0.1, 1.2], 0.7)

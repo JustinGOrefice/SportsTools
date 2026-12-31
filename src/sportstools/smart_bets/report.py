@@ -7,15 +7,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sportstools.odds.consensus import TYPICAL_ESTIMATE_MISS, FairChance, family
+from sportstools.odds.consensus import TYPICAL_ESTIMATE_MISS, FairChance
 from sportstools.odds.metered import Spent
-from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, SPREADS, TOTALS, Usage
+from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, Usage
 from sportstools.odds.pa_markets import LIST_NAME
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.report import (
+    RESULTS_NOTE,
     age,
     american,
     game,
+    landed,
+    landing,
     money,
     pick,
     spent_note,
@@ -29,7 +32,6 @@ from sportstools.smart_bets.finder import (
     Stake,
     StakeLimits,
 )
-from sportstools.smart_bets.pushes import PushChance
 
 NOTES = (
     "The edges are small estimates. Most posted prices lose money on average, and a list "
@@ -49,9 +51,6 @@ NO_LIMITS_NOTE = (
     "No bankroll was given, so each stake is a share of one. Pass --bankroll for dollars, "
     "or set your bankroll rules in bankroll.toml."
 )
-
-# Shown when a bet's push chance comes from nflverse's results.
-RESULTS_NOTE = "Past results for the chance of a push: nflverse (CC BY 4.0)."
 
 RULES_NOTE = (
     "The stakes are held to your bankroll rules as they stand now, with your bet log "
@@ -343,51 +342,17 @@ def estimated(chance: FairChance) -> str:
 
 def _push(bet: SmartBet) -> str:
     """What a whole-number line's chance of a push is, and what it does to the bet."""
-    landing = _landing(bet)
+    lands = landing(bet.leg)
     found = bet.push
     if found is None:
         return (
-            f"{landing}, which is a push, and the chance of that is not counted, so the edge "
+            f"{lands}, which is a push, and the chance of that is not counted, so the edge "
             "is a little high."
         )
     return (
-        f"{landing}, which is a push: the stake comes back. "
-        f"{_landed(found, family(bet.leg.market))} So it wins {bet.win_chance:.1%} of the time and "
+        f"{lands}, which is a push: the stake comes back. "
+        f"{landed(found, bet.leg)} So it wins {bet.win_chance:.1%} of the time and "
         f"loses {bet.lose_chance:.1%}, and the edge counts only the games that are not a push."
-    )
-
-
-def _landing(bet: SmartBet) -> str:
-    """How the game can end on the bet's line, in words."""
-    outcome = bet.leg.outcome
-    point = outcome.point or 0.0
-    market = family(bet.leg.market)
-    if market == TOTALS:
-        return f"The two teams can score exactly {point:g} points"
-    if market != SPREADS:
-        return f"The result can land on exactly {point:g}"
-    if point == 0:
-        return "The game can end in a tie"
-    side = "win" if point < 0 else "lose"
-    return f"The {outcome.name} can {side} by exactly {abs(point):g}"
-
-
-def _landed(found: PushChance, market: str) -> str:
-    """The share of past games that landed on the line, and which games they were."""
-    seasons = (
-        f"in {found.first_season}"
-        if found.first_season == found.last_season
-        else f"from {found.first_season} to {found.last_season}"
-    )
-    kind = "spread" if market == SPREADS else "total"
-    near = (
-        f"closed at this {kind}"
-        if found.reach == 0
-        else f"closed within {found.reach:g} points of this {kind}"
-    )
-    return (
-        f"{found.probability:.1%} of the {found.games:,} NFL games {seasons} that {near} "
-        "landed on it."
     )
 
 

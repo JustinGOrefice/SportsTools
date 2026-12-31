@@ -835,7 +835,16 @@ class Engine:
         offered = self._offered() if active else PaMarkets(frozenset())
         players = self._players() if pairs_props(active, offered) else None
         try:
-            report = promo_report(active, expired, kept, now, offered, rules, players)
+            report = promo_report(
+                active,
+                expired,
+                kept,
+                now,
+                offered,
+                rules,
+                players,
+                pushes=self._lazy_pushes(now),
+            )
         except OddsNotKeptError:
             report = None
         cost = sum(
@@ -906,7 +915,15 @@ class Engine:
             # The prices are the ones the page read for every promotion, so the parlays are
             # the ones it lists, whatever markets this promotion names itself.
             report = promo_report(
-                chosen, [], KeptPrices(self._prices), now, offered, rules, players, read_for=active
+                chosen,
+                [],
+                KeptPrices(self._prices),
+                now,
+                offered,
+                rules,
+                players,
+                read_for=active,
+                pushes=self._lazy_pushes(now),
             )
         except OddsNotKeptError:
             raise CannotError(PRICES_NOT_KEPT) from None
@@ -1016,9 +1033,16 @@ class Engine:
             raise CannotError(PROMOTION_GONE)
         try:
             # Worked out from the prices the page read for every promotion, as a same-game
-            # price is checked. No player's team is needed: that is for same-game parlays.
+            # price is checked. No player's team is needed: that is for same-game parlays. The
+            # chance of a push is, or the bet found could be another than the page shows.
             report = promo_report(
-                chosen, [], KeptPrices(self._prices), now, self._offered(), read_for=active
+                chosen,
+                [],
+                KeptPrices(self._prices),
+                now,
+                self._offered(),
+                read_for=active,
+                pushes=self._lazy_pushes(now),
             )
         except OddsNotKeptError:
             raise CannotError(PLAY_NOT_KEPT) from None
@@ -1075,8 +1099,9 @@ class Engine:
         markets = smart_bet_markets(choices, offered)
         kept = KeptPrices(self._prices)
         try:
-            pushes = LazyPushes(lambda: self._pushes(now.date()))
-            report = smart_bet_report(choices, plan, kept, now, offered, pushes=pushes)
+            report = smart_bet_report(
+                choices, plan, kept, now, offered, pushes=self._lazy_pushes(now)
+            )
         except OddsNotKeptError:
             report = None
         fresh = not markets or kept.holds(choices.sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE)
@@ -1498,6 +1523,10 @@ class Engine:
     def _open_odds(self, cache: Cache) -> Iterator[OddsSource]:
         with TheOddsApiClient(self.settings.odds_api_key, cache=cache) as source:
             yield source
+
+    def _lazy_pushes(self, now: datetime) -> LazyPushes:
+        """The chance of a push on a whole-number line, read only once one is found."""
+        return LazyPushes(lambda: self._pushes(now.date()))
 
     def _load_pushes(self, today: date) -> PushChances:
         cache_dir = self.settings.cache_dir

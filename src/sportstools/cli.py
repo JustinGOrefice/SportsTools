@@ -988,8 +988,16 @@ def run_age_curves(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
-def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
-    """The promos command. It needs no Sleeper account, and no API key until prices are read."""
+def run_promos(
+    args: argparse.Namespace,
+    settings: Settings,
+    odds: OddsSource | None,
+    pushes: PushChances | None = None,
+) -> int:
+    """The promos command. It needs no Sleeper account, and no API key until prices are read.
+
+    `pushes` is for tests, as it is for `run_smart_bets`.
+    """
     if problem := check_promo_arguments(args):
         print(f"error: {problem}", file=sys.stderr)
         return 2
@@ -1030,7 +1038,15 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
                 promo_players(settings, args.refresh) if pairs_props(active, offered) else None
             )
             report = promo_report(
-                active, expired, metered, now, offered, rules, players, read_for=read_for
+                active,
+                expired,
+                metered,
+                now,
+                offered,
+                rules,
+                players,
+                read_for=read_for,
+                pushes=lazy_pushes(settings, now, pushes),
             )
         if args.same_game is not None:
             text = check_same_game(report, args.same_game, args.price)
@@ -1041,6 +1057,18 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
     except (PromoFileError, MarketsListError, BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+
+
+def lazy_pushes(settings: Settings, now: datetime, pushes: PushChances | None) -> LazyPushes:
+    """The chance of a push on a whole-number NFL spread or total, read from nflverse only once
+    such a line is found. `pushes` takes its place in tests."""
+    if pushes is not None:
+        return LazyPushes(lambda: pushes)
+    return LazyPushes(
+        lambda: load_push_chances(
+            settings.cache_dir / "nflverse", FileCache(settings.cache_dir), now.date()
+        )
+    )
 
 
 def promo_players(settings: Settings, refresh: bool) -> Players | None:
@@ -1239,13 +1267,7 @@ def run_smart_bets(
         props=tuple(args.props),
         teams=tuple(args.games),
     )
-    lazy = LazyPushes(
-        (lambda: pushes)
-        if pushes is not None
-        else lambda: load_push_chances(
-            settings.cache_dir / "nflverse", FileCache(settings.cache_dir), now.date()
-        )
-    )
+    lazy = lazy_pushes(settings, now, pushes)
     try:
         plan = stake_plan(settings, now, args.bankroll, args.max_stake)
         offered = load_pa_markets(settings.markets_file)
@@ -1627,7 +1649,7 @@ def main(  # noqa: PLR0913 - every argument after `argv` is a stand-in for tests
             sleep=pause,
         )
     betting: dict[str, Callable[[argparse.Namespace, Settings, OddsSource | None], int]] = {
-        "promos": run_promos,
+        "promos": lambda args, settings, odds: run_promos(args, settings, odds, pushes),
         "smart-bets": lambda args, settings, odds: run_smart_bets(args, settings, odds, pushes),
         "bets": run_bets,
         "check-estimate": run_check_estimate,

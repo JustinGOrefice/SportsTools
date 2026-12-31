@@ -34,6 +34,7 @@ from sportstools.promos.early_win import (
 )
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
+    DEFAULT_BONUS_BET_VALUE,
     END_OF_DAY,
     PENNSYLVANIA,
     AnyPromotion,
@@ -54,6 +55,7 @@ from sportstools.promos.optimizer import (
     SPORT_NAMES,
     Option,
     Recommendation,
+    boost_at,
     lead_and_lose,
 )
 from sportstools.promos.same_game import (
@@ -66,6 +68,7 @@ from sportstools.promos.same_game import (
     boost_for,
 )
 from sportstools.promos.valuation import both_paid, parlay_price, parlay_probability
+from sportstools.smart_bets.pushes import PushChance, measured
 
 NOTES = (
     "Expected value is the average profit in dollars if the same bet were made many times.",
@@ -76,6 +79,9 @@ NOTES = (
     "Each promotion's own terms apply, and the tool checks only the limits entered with it.",
     "Every bet is placed by you, by hand, in your own account, while in Pennsylvania.",
 )
+
+# Shown when a bet's push chance comes from nflverse's results.
+RESULTS_NOTE = "Past results for the chance of a push: nflverse (CC BY 4.0)."
 
 # Bet Better's closing win chances, credited as their licence asks: by name, with a link to
 # the dataset and to the licence.
@@ -145,6 +151,9 @@ class PromoReport:
     # The credits the report's own read used. None when it did not count them, as on a
     # page made from prices already read.
     spent: Spent | None = None
+    # Why nflverse's results could not be read for the chance of a push, when they could
+    # not. None when they were read, or not needed.
+    push_error: str | None = None
 
 
 def money(amount: float) -> str:
@@ -220,6 +229,40 @@ def game(leg: Leg, zone: tzinfo | None, now: datetime | None = None) -> str:
         # which can be in another year.
         return f"{event.title or event.sport}, played from {when(event.kickoff, zone, now)}"
     return f"{_teams(event)}, {when(event.kickoff, zone)}"
+
+
+def landing(leg: Leg) -> str:
+    """How the game can end on a bet's whole-number line, in words."""
+    outcome = leg.outcome
+    point = outcome.point or 0.0
+    market = family(leg.market)
+    if market == TOTALS:
+        return f"The two teams can score exactly {point:g} points"
+    if market != SPREADS:
+        return f"The result can land on exactly {point:g}"
+    if point == 0:
+        return "The game can end in a tie"
+    side = "win" if point < 0 else "lose"
+    return f"The {outcome.name} can {side} by exactly {abs(point):g}"
+
+
+def landed(found: PushChance, leg: Leg) -> str:
+    """The share of past games that landed on a bet's line, and which games they were."""
+    seasons = (
+        f"in {found.first_season}"
+        if found.first_season == found.last_season
+        else f"from {found.first_season} to {found.last_season}"
+    )
+    kind = "spread" if family(leg.market) == SPREADS else "total"
+    near = (
+        f"closed at this {kind}"
+        if found.reach == 0
+        else f"closed within {found.reach:g} points of this {kind}"
+    )
+    return (
+        f"{found.probability:.1%} of the {found.games:,} NFL games {seasons} that {near} "
+        "landed on it."
+    )
 
 
 def bonus_bets(promotion: NoSweat | BetAndGet | ParlayInsurance) -> str:
@@ -456,11 +499,12 @@ def kept_under(line: str) -> str:
 def _leg_lines(leg: Leg, now: datetime) -> list[str]:
     chance = leg.chance
     books = "1 book" if chance.books == 1 else f"{chance.books} books"
+    if_not = " if it is not a push" if leg.push is not None else ""
     lines = [
         f"    {pick(leg)}",
         f"      {game(leg, now.tzinfo, now)}",
         (
-            f"      Fair chance {chance.probability:.1%} from {books}. "
+            f"      Fair chance {chance.probability:.1%} from {books}{if_not}. "
             f"Price seen {age(now - leg.updated)} ago."
         ),
     ]
@@ -472,6 +516,47 @@ def _leg_lines(leg: Leg, now: datetime) -> list[str]:
     if chance.estimated:
         lines.append(f"      {_estimated(chance)}")
     return lines
+
+
+def _play_push(promotion: AnyPromotion, leg: Leg) -> list[str]:
+    """For a play on a line whose chance of a push is known: that chance, what comes back, and
+    what the push leaves of the bet. Where it is not known, the optimizer's remark says that
+    the value leaves it out."""
+    if leg.push is None:
+        return []
+    counted = (
+        "a push leaves the expected value as it is"
+        if isinstance(promotion, DepositMatch)
+        else "the expected value counts that"
+    )
+    return [
+        f"      {landing(leg)}, which is a push: {_comes_back(promotion)}. "
+        f"{landed(leg.push, leg)} So it wins {leg.win_chance:.1%} of the time and loses "
+        f"{leg.lose_chance:.1%}, and {counted}."
+    ]
+
+
+def _comes_back(promotion: AnyPromotion) -> str:
+    """What a single bet that pushes returns, and what becomes of its promotion, as its value
+    counts them. How the books' own terms have it was not read, so each is the careful
+    reading: see ROADMAP.md, Phase 5."""
+    match promotion:
+        case BonusBet():
+            return (
+                "the bonus bet comes back as one, counted at "
+                f"{DEFAULT_BONUS_BET_VALUE:g}% of its face value"
+            )
+        case DepositMatch():
+            return "the stake comes back and is counted as not wagered, so the bet is made again"
+        case BetAndGet():
+            return "the stake comes back, and no reward is counted"
+        case NoSweat():
+            used = "the no-sweat"
+        case BoostedPrice():
+            used = "the boosted price"
+        case _:
+            used = "the boost"
+    return f"the stake comes back, and {used} is counted as used up"
 
 
 def _early_win_lines(promotion: AnyPromotion, leg: Leg) -> list[str]:
@@ -610,12 +695,18 @@ def _unhedged(
     for leg in option.legs:
         lines += _leg_lines(leg, now)
         lines += _early_win_lines(promotion, leg)
+        lines += _leg_push(leg, "it comes out of the parlay") if parlay else []
     if parlay:
         price = parlay_price([leg.price for leg in option.legs])
         chance = parlay_probability([leg.probability for leg in option.legs])
+        pushes = any(leg.push is not None for leg in option.legs)
+        if_not = " if no leg pushes" if pushes else ""
         lines.append(
-            f"    Together {american(price)} before the promotion, fair chance {chance:.1%}"
+            f"    Together {american(price)} before the promotion, fair chance {chance:.1%}{if_not}"
         )
+        lines += _parlay_push(promotion, option)
+    else:
+        lines += _play_push(promotion, option.legs[0])
     lines.append(f"    {_stake(promotion, option)}")
     lines += _stake_warning(promotion, option, standing)
     lines += _settles(promotion, option, now)
@@ -625,6 +716,51 @@ def _unhedged(
             "    Not worth using at these prices: even the best bet loses money on average."
         )
     return lines
+
+
+def _leg_push(leg: Leg, what: str) -> list[str]:
+    """How often a line pushes, for a parlay's leg or a bet that is hedged."""
+    if leg.push is None:
+        return []
+    return [f"      {landing(leg)}, which is a push: {what}. {landed(leg.push, leg)}"]
+
+
+def _parlay_push(promotion: AnyPromotion, option: Option) -> list[str]:
+    """For a parlay with a leg whose chance of a push is known: what the rest are paid once
+    one comes out, and that the value counts it."""
+    can_push = sum(leg.push is not None for leg in option.legs)
+    if not can_push:
+        return []
+    legs = len(option.legs)
+    if isinstance(promotion, ParlayBoost | ProfitBoost):
+        kept = _boost_kept(promotion, legs, max(legs - can_push, 1))
+    else:
+        kept = (
+            "and no refund is counted if one of them loses, since the promotion asks for "
+            f"{legs} legs"
+        )
+    every = " If every leg pushes, the stake comes back." if can_push == legs else ""
+    return [
+        f"    A leg that pushes comes out, and the legs left are paid at their own prices "
+        f"multiplied, {kept}.{every} The expected value counts that."
+    ]
+
+
+def _boost_kept(promotion: ParlayBoost | ProfitBoost, legs: int, fewest: int) -> str:
+    """The boost a parlay of this many legs keeps once pushes leave it fewer, down to
+    `fewest`."""
+    left = [(count, boost_at(promotion, count)) for count in range(legs - 1, fewest - 1, -1)]
+    boosts = {boost for _, boost in left}
+    if boosts == {0.0}:
+        return "with no boost, since the promotion gives none for that many legs"
+    if boosts == {boost_at(promotion, legs)}:
+        return f"with the same {boost_at(promotion, legs):g}% boost"
+    each = [
+        f"a {boost:g}% boost for {count} left" if boost else f"no boost for {count} left"
+        for count, boost in left
+    ]
+    first, last = ", ".join(each[:-1]), each[-1]
+    return f"with {first} and {last}" if first else f"with {last}"
 
 
 def _legs_taken(recommendation: Recommendation) -> list[str]:
@@ -643,9 +779,9 @@ def _legs_taken(recommendation: Recommendation) -> list[str]:
     for legs, value in recommendation.by_legs:
         none = "no bet fits" if legs == 1 else "no parlay fits"
         worth = none if value is None else money(value)
-        each.append(f"{_count(legs)} at {_boost_at(promotion, legs):g}%, {worth}")
+        each.append(f"{_count(legs)} at {boost_at(promotion, legs):g}%, {worth}")
     return [
-        f"    Take {_count(taken)}, for the {_boost_at(promotion, taken):g}% boost: of "
+        f"    Take {_count(taken)}, for the {boost_at(promotion, taken):g}% boost: of "
         f"{fewest} to {most} legs, it has the highest expected value at these prices.",
         f"    Expected value by number of legs: {'; '.join(each)}.",
     ]
@@ -653,13 +789,6 @@ def _legs_taken(recommendation: Recommendation) -> list[str]:
 
 def _count(legs: int) -> str:
     return "a single" if legs == 1 else f"{legs} legs"
-
-
-def _boost_at(promotion: ParlayBoost | ProfitBoost, legs: int) -> float:
-    """The boost, as a percentage, for a bet of this many legs."""
-    if isinstance(promotion, ProfitBoost):
-        return promotion.boost
-    return promotion.boost_for(legs) or 0.0
 
 
 def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | None) -> list[str]:
@@ -678,6 +807,7 @@ def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | 
     if not same:
         lines += _leg_lines(option.legs[0], now)
         lines += _early_win_lines(promotion, option.legs[0])
+        lines += _leg_push(option.legs[0], "the hedge pushes with it")
         lines.append(f"    {_stake(promotion, option)}")
         lines += _stake_warning(promotion, option, standing)
     hedge = option.hedge
@@ -686,13 +816,29 @@ def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | 
         f"Price seen {age(now - option.hedge_leg.updated)} ago."
     )
     lines += _hedge_warning(promotion, option, hedge.stake, standing)
-    lines.append(f"    {_locked_in(promotion, hedge)}")
+    push = option.legs[0].push
+    lines.append(f"    {_locked_in(promotion, hedge, can_push=push is not None)}")
     lines += _not_cash(promotion)
+    if push is not None:
+        lines.append(
+            f"    A push, {push.probability:.1%} of the time, is one on both: "
+            f"{_both_come_back(promotion)}."
+        )
     lines += _both_paid(promotion, option, option.hedge_leg, hedge)
     return lines
 
 
-def _locked_in(promotion: AnyPromotion, hedge: Hedge) -> str:
+def _both_come_back(promotion: AnyPromotion) -> str:
+    """What comes back when a bet and its hedge both push."""
+    match promotion:
+        case BonusBet():
+            return f"the hedge's stake comes back, and {_comes_back(promotion)}"
+        case DepositMatch():
+            return "both stakes come back, and the two bets are made again"
+    return "both stakes come back and nothing is locked in"
+
+
+def _locked_in(promotion: AnyPromotion, hedge: Hedge, *, can_push: bool) -> str:
     """What a hedge locks in, whichever bet wins.
 
     An Early Win's hedge also wins when the first bet's team leads by the margin and loses,
@@ -702,7 +848,11 @@ def _locked_in(promotion: AnyPromotion, hedge: Hedge) -> str:
     locked = money(hedge.guaranteed)
     first = f"{money(hedge.profit_if_bet_wins)} if the first bet wins"
     if not isinstance(promotion, EarlyWin):
-        return f"Locks in {locked}: {first}, {money(hedge.profit_if_hedge_wins)} if the hedge wins."
+        if_not = " if it is not a push" if can_push else ""
+        return (
+            f"Locks in {locked}{if_not}: {first}, {money(hedge.profit_if_hedge_wins)} if the "
+            "hedge wins."
+        )
     return (
         f"Locks in at least {locked}: {first}, {money(hedge.profit_if_hedge_wins)} if the hedge "
         f"wins without the first bet's team going up by {promotion.margin}."
@@ -1400,11 +1550,40 @@ def sections(report: PromoReport, commands: bool = False) -> list[str]:
 
 
 def remarks(report: PromoReport) -> list[str]:
-    """What the report says beside the promotions: that none is active, and which expired."""
+    """What the report says beside the promotions: that none is active, that no push could be
+    counted, and which expired."""
     found = []
     if not report.recommendations:
         found.append("No promotion in the file is active.")
+    if (left_out := _push_error(report)) is not None:
+        found.append(left_out)
     return found + expiry_remarks(report.removed, report.expired)
+
+
+def _push_error(report: PromoReport) -> str | None:
+    """Why no whole-number line has the chance of a push counted, when a play is on one that
+    would have."""
+    missed = any(
+        leg.push is None and measured(leg.event.sport, family(leg.market), leg.outcome.point)
+        for leg in _played(report)
+    )
+    if report.push_error is None or not missed:
+        return None
+    return (
+        f"The chance of a push could not be worked out ({report.push_error}), so no expected "
+        "value on a whole-number line counts it."
+    )
+
+
+def _played(report: PromoReport) -> list[Leg]:
+    """Every leg of a play the report recommends, with a hedge or without."""
+    return [
+        leg
+        for recommendation in report.recommendations
+        for option in (recommendation.unhedged, recommendation.hedged)
+        if option is not None
+        for leg in option.legs
+    ]
 
 
 def expiry_remarks(
@@ -1433,6 +1612,8 @@ def footnotes(report: PromoReport) -> list[str]:
         for recommendation in report.recommendations
     ):
         notes.append(EARLY_WIN_NOTE)
+    if any(leg.push is not None for leg in _played(report)):
+        notes.append(RESULTS_NOTE)
     if report.spent is not None:
         notes.append(spent_note(report.spent))
     if report.usage is not None:

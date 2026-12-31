@@ -19,6 +19,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import Protocol
 
 from sportstools.odds.models import SPREADS, TOTALS
 from sportstools.odds.the_odds_api import NFL
@@ -80,9 +81,22 @@ class PushChance:
     last_season: int
 
 
+class PushLookup(Protocol):
+    """Where the chance of a push on a line comes from: see `LazyPushes`."""
+
+    def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
+        """The chance a line is a push, or None when it is not known."""
+
+
 def whole(point: float | None) -> bool:
     """Whether a line is a whole number of points, which a result can land on."""
     return point is not None and math.isfinite(point) and point == round(point)
+
+
+def measured(sport: str, market: str, point: float | None) -> bool:
+    """Whether a line is one whose chance of a push is taken from past results: a whole-number
+    NFL spread or total. `market` is the main one an alternate line belongs to."""
+    return sport == NFL and market in {SPREADS, TOTALS} and whole(point)
 
 
 class PushChances:
@@ -242,19 +256,29 @@ def load_push_chances(
 class LazyPushes:
     """The push chances, read from nflverse only once a line that can push is found.
 
-    Most runs of the smart bets list no whole-number spread or total, and need no read.
-    A read that fails is kept as `error`, and every line is then left without a chance.
+    Many runs of the smart bets and the promotions find no whole-number spread or total, and
+    need no read. A read that fails is kept as `error`, and every line is then left without a
+    chance. Each line's chance is kept once worked out, since that sorts every past game and
+    the promotions ask for the same lines again and again.
     """
 
     def __init__(self, load: Callable[[], PushChances]) -> None:
         self._load = load
         self._chances: PushChances | None = None
+        self._found: dict[tuple[str, float], PushChance | None] = {}
         # Why the results could not be read, once a read has failed.
         self.error: str | None = None
 
     def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
-        if sport != NFL or market not in {SPREADS, TOTALS} or not whole(point):
+        if point is None or not measured(sport, market, point):
             return None
+        # Both sides of a spread push on the same result.
+        line = (market, abs(point))
+        if line not in self._found:
+            self._found[line] = self._read(sport, market, point)
+        return self._found[line]
+
+    def _read(self, sport: str, market: str, point: float) -> PushChance | None:
         if self._chances is None and self.error is None:
             try:
                 self._chances = self._load()

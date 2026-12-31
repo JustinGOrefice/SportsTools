@@ -7,6 +7,7 @@ from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.models import BookOdds, Event, Market, Outcome
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.models import AnyPromotion, parse_promotions
+from sportstools.smart_bets.pushes import PushChance
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
 KICKOFF = datetime(2026, 12, 13, 18, 0, tzinfo=UTC)
@@ -55,6 +56,20 @@ def event(*books: BookOdds, event_id: str = "game-1", **overrides: Any) -> Event
         "books": books,
     }
     return Event(**(values | overrides))
+
+
+class KnownPushes:
+    """A made-up chance of a push for the lines named, by market and the size of the number,
+    and none for any other. It counts what it was asked for."""
+
+    def __init__(self, chances: dict[tuple[str, float], float]) -> None:
+        self.chances = chances
+        self.asked: list[tuple[str, str, float | None]] = []
+
+    def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
+        self.asked.append((sport, market, point))
+        found = None if point is None else self.chances.get((market, abs(point)))
+        return None if found is None else PushChance(found, 430, 0.0, 2015, 2026)
 
 
 def promotion(kind: str, **settings: Any) -> AnyPromotion:
