@@ -1,5 +1,6 @@
+import json
 import tarfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from sportstools.backup.archive import archive_name
 from sportstools.backup.command import HOUR_ALONE, NO_FOLDER, back_up_command
 from sportstools.cli import build_parser, main
 from sportstools.config import Settings
+from sportstools.services import BACKUP, FOLDER
 
 NOW = datetime(2026, 12, 21, 5, 0, tzinfo=UTC)
 
@@ -185,3 +187,75 @@ def test_nightly_without_its_folder_stops(
     assert code == 1
 
     assert capsys.readouterr().err.startswith(f"error: could not make {under_a_file}: ")
+
+
+def nightly_records(settings: Settings, folder: Path, now: datetime) -> list[dict[str, object]]:
+    """What the nightly loop keeps after its first look at `now`, before Ctrl+C, and that
+    after it nothing is left."""
+    assert settings.data_dir is not None
+    record = settings.data_dir / FOLDER / f"{BACKUP}.json"
+    kept: list[dict[str, object]] = []
+
+    def pause(_seconds: float) -> None:
+        kept.append(json.loads(record.read_text(encoding="utf-8")))
+        raise KeyboardInterrupt
+
+    args = build_parser().parse_args(["backup", "--nightly", "--to", str(folder)])
+    code = back_up_command(args, settings, clock=lambda: now, sleep=pause)
+    left = record.exists()
+    assert (code, left) == (0, False)
+    return kept
+
+
+def test_nightly_keeps_when_the_newest_archive_was_made(settings: Settings, tmp_path: Path) -> None:
+    folder = tmp_path / "backups"
+    by_hand = build_parser().parse_args(["backup", "--to", str(folder)])
+
+    made = nightly_records(settings, folder, NOW)
+    # One made by hand the same day, by another command, counts too.
+    later = NOW + timedelta(hours=4)
+    code = back_up_command(by_hand, settings, clock=lambda: later, sleep=stop)
+    after = nightly_records(settings, folder, NOW + timedelta(hours=5))
+
+    assert code == 0
+    assert made == [
+        {
+            "looked": "2026-12-21T05:00:00+00:00",
+            "due": "2026-12-21T05:10:00+00:00",
+            "well": "2026-12-21T05:00:00+00:00",
+            "archive": "2026-12-21T05:00:00+00:00",
+            "nothing": False,
+        }
+    ]
+    assert after[0]["archive"] == "2026-12-21T09:00:00+00:00"
+
+
+def test_nightly_keeps_that_there_was_nothing_to_back_up(
+    settings: Settings, tmp_path: Path
+) -> None:
+    settings.bets_file.unlink()
+
+    kept = nightly_records(settings, tmp_path / "backups", NOW)
+
+    assert [(one["archive"], one["nothing"]) for one in kept] == [(None, True)]
+
+
+def test_nightly_keeps_a_backup_that_failed_as_no_good_look(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "backups"
+    assert settings.data_dir is not None
+    record = settings.data_dir / FOLDER / f"{BACKUP}.json"
+    record.parent.mkdir(parents=True)
+    before = "2026-12-21T04:00:00+00:00"
+    record.write_text(
+        json.dumps({"looked": before, "due": before, "well": before}), encoding="utf-8"
+    )
+
+    def refuse(_self: Path) -> bytes:
+        raise PermissionError(13, "Permission denied", "bets.csv")
+
+    monkeypatch.setattr(Path, "read_bytes", refuse)
+    kept = nightly_records(settings, folder, NOW)
+
+    assert [(one["looked"], one["well"]) for one in kept] == [("2026-12-21T05:00:00+00:00", before)]

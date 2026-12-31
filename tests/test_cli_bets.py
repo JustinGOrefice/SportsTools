@@ -1,12 +1,13 @@
 """The bets commands, run against a stand-in for The Odds API with made-up games and bets."""
 
 import io
+import json
 import os
 import sys
 import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager, redirect_stderr, redirect_stdout
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, TextIO
@@ -29,6 +30,7 @@ from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsSource, Usage
 from sportstools.projections.models import Game
 from sportstools.promos.models import PENNSYLVANIA
+from sportstools.services import CLOSES, FOLDER
 from tests.bets.builders import bet as open_bet
 from tests.bets.builders import settled as settled_bet
 from tests.bets.holder import held_elsewhere
@@ -5708,3 +5710,98 @@ def test_the_watch_says_and_spends_what_a_prop_on_an_alternate_line_costs(
     (closed,) = read_log(settings.bets_file)
     assert closed.closing_odds == 175
     assert closed.closing_fair is not None
+
+
+# Whether each look went well, which the watch's record tells the Settings page.
+
+
+def test_a_read_that_fails_is_a_problem_until_one_goes_well(bets: Bets, settings: Settings) -> None:
+    added = bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")
+    bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(bets, settings, bets.odds_api.client(), [])
+    bets.odds_api.failing[ODDS_PATH] = [httpx.ConnectError("down")] * 4
+
+    watcher.step()
+    failed = watcher.well
+    watcher.step()
+    waiting = watcher.well
+    bets.at(SUNDAY.replace(minute=51))
+    watcher.step()
+    read = watcher.well
+
+    assert added == 0
+    assert (failed, waiting, read) == (False, False, True)
+
+
+def test_a_read_that_failed_is_no_problem_once_no_bet_waits_for_one(
+    bets: Bets, settings: Settings
+) -> None:
+    added = bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")
+    bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(bets, settings, bets.odds_api.client(), [])
+    bets.odds_api.failing[ODDS_PATH] = [httpx.ConnectError("down")] * 4
+    watcher.step()
+    failed = watcher.well
+    # The game kicks off with no other try made, as on a computer that slept.
+    bets.at(AFTER_KICKOFF)
+    watcher.step()
+
+    assert added == 0
+    assert (failed, watcher.well) == (False, True)
+
+
+def test_a_log_that_cannot_be_read_is_a_problem_until_it_can(
+    bets: Bets, settings: Settings
+) -> None:
+    watcher = a_watch(bets, settings, bets.odds_api.client(), [])
+    settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+    watcher.step()
+    spoiled = watcher.well
+    # With no log at all there is nothing to read a price for, which is no problem.
+    settings.bets_file.unlink()
+    watcher.step()
+
+    assert (spoiled, watcher.well) == (False, True)
+
+
+def test_a_list_of_games_that_cannot_be_read_is_a_problem_at_that_look_alone(
+    bets: Bets, settings: Settings
+) -> None:
+    added = bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")
+    bets.at(SUNDAY)
+    watcher = a_watch(bets, settings, bets.odds_api.client(), [])
+    bets.odds_api.failing[EVENTS_PATH] = [httpx.ConnectError("down")] * 4
+    watcher.step()
+    unlisted = watcher.well
+    bets.at(SUNDAY + RECHECK)
+    watcher.step()
+
+    assert added == 0
+    assert (unlisted, watcher.well) == (False, True)
+
+
+def test_the_watch_keeps_a_record_until_it_is_stopped(
+    bets: Bets, settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    bets.settings = replace(settings, data_dir=tmp_path / "data")
+    record = tmp_path / "data" / FOLDER / f"{CLOSES}.json"
+    bets.at(SUNDAY)
+    kept: list[dict[str, str]] = []
+
+    def pause(_seconds: float) -> None:
+        kept.append(json.loads(record.read_text(encoding="utf-8")))
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "pause", pause)
+    code = bets("close", "--watch")
+    left = record.exists()
+
+    assert code == 0
+    assert kept == [
+        {
+            "looked": "2026-12-13T17:30:00+00:00",
+            "due": "2026-12-13T17:35:00+00:00",
+            "well": "2026-12-13T17:30:00+00:00",
+        }
+    ]
+    assert left is False

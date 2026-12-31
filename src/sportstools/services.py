@@ -351,7 +351,7 @@ def _record_line(service: str, record: Record, now: datetime) -> ServiceLine:
     last = f"Last looked at {_when(record.looked, now)}."
     if service == BACKUP:
         old = record.archive is not None and now - record.archive > timedelta(hours=BACKUP_HOURS)
-        last = _last_backup(record, now, old=old)
+        last = _last_backup(record, now, old=old, stopped=not running)
         problem = f"{problem} {last}" if problem else last if old else None
     if problem is None:
         return ServiceLine(service, name, last)
@@ -359,13 +359,13 @@ def _record_line(service: str, record: Record, now: datetime) -> ServiceLine:
     return ServiceLine(service, name, text, flagged=True, running=running)
 
 
-def _last_backup(record: Record, now: datetime, *, old: bool) -> str:
-    """When the newest archive was made, or why there is none."""
+def _last_backup(record: Record, now: datetime, *, old: bool, stopped: bool) -> str:
+    """When the newest archive was made, or that there was none at the last look, whose time
+    the line on a loop that has stopped says already."""
     if record.archive is None:
-        looked = _when(record.looked, now)
-        if record.nothing:
-            return f"There was nothing to back up yet when it last looked, at {looked}."
-        return f"No backup has been made yet. It last looked at {looked}."
+        none = "There was nothing to back up" if record.nothing else "No backup had been made"
+        looked = "" if stopped else f" when it last looked, at {_when(record.looked, now)}"
+        return f"{none} yet{looked}."
     made = f"The last backup was made at {_when(record.archive, now)}"
     if not old:
         return f"{made}."

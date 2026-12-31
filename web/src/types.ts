@@ -490,6 +490,14 @@ export interface NotificationsChanged {
   notifications: Notifications;
 }
 
+/** What a backup or a watch that runs beside the service last did. */
+export interface Service {
+  name: string;
+  text: string;
+  /** Whether it needs a look, as one that has stopped does. `text` says why, and what to do. */
+  flagged: boolean;
+}
+
 export interface Settings {
   version: string;
   sleeper_username: string | null;
@@ -500,6 +508,8 @@ export interface Settings {
   /** Until when this device is logged in, or why no password is asked for. */
   login: string;
   notifications: Notifications;
+  /** The backups and the watches with a record of what they did, in the order to show. */
+  services: Service[];
 }
 
 /** What the service says once the app has logged in or out. */

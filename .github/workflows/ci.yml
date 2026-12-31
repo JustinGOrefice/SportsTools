@@ -329,3 +329,30 @@ jobs:
           test "$(docker inspect --format \
             '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
             sportstools-refresh-watch-1)" = none
+      # What each of the services above left for the Settings page, read as the web service
+      # reads it: as its own user, with the copier's volume read only.
+      - name: The Settings page can say when each backup and watch last worked
+        working-directory: deploy
+        run: |
+          cat > "$RUNNER_TEMP/lines.py" <<'EOF'
+          from datetime import UTC, datetime
+          from sportstools.config import load_settings
+          from sportstools.services import service_lines
+          for line in service_lines(load_settings(), datetime.now(UTC)):
+              print("FLAGGED" if line.flagged else "fine", line.name, line.text, sep="|")
+          EOF
+          for i in $(seq 1 15); do
+            docker compose run --rm --no-deps -T sportstools python - \
+              < "$RUNNER_TEMP/lines.py" > "$RUNNER_TEMP/lines.txt"
+            [ "$(grep -c '^fine|' "$RUNNER_TEMP/lines.txt")" = 6 ] && break
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/lines.txt"
+          test "$(grep -c '^fine|' "$RUNNER_TEMP/lines.txt")" = 6
+          grep -q '^fine|Backup|The last backup was made at ' "$RUNNER_TEMP/lines.txt"
+          grep -q '^fine|Off-server copy|The last copy off the server went through at ' \
+            "$RUNNER_TEMP/lines.txt"
+          test "$(grep -c '|Last looked at ' "$RUNNER_TEMP/lines.txt")" = 4
+          echo "Only the copier can write to its volume"
+          if docker compose run --rm --no-deps -T --user 0 sportstools \
+            touch /offsite-status/last-copy; then exit 1; fi

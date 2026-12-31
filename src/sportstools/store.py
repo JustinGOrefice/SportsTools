@@ -80,7 +80,8 @@ _SCHEMA = (
     # that tag names no week, so the wait holds into the next, and both watches keep to it,
     # as `digest --send` and the web app's test do, which keep theirs there too.
     # The alerts each lineup notification held are kept by its tag and each alert's, so one
-    # sent anew under that tag holds them too.
+    # sent anew under that tag holds them too. A backup or a watch reported as needing a look
+    # is kept by a tag that names it alone, until it is well again (`push/overdue.py`).
     """
     CREATE TABLE IF NOT EXISTS push_sent (
         tag TEXT PRIMARY KEY,

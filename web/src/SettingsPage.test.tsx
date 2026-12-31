@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "./api";
-import { pushKey, settings, settingsWithPush } from "./fixtures";
+import { pushKey, settings, settingsWithPush, settingsWithServices } from "./fixtures";
 import { useInstall } from "./install";
 import { pushState, sendTest, turnOff, turnOn } from "./push";
 import { BLOCKED, NOT_ALLOWED, ON, SettingsPage, UNSUPPORTED } from "./SettingsPage";
@@ -277,5 +277,47 @@ describe("notifications on the settings page", () => {
     expect((await screen.findByRole("status")).textContent).toBe("Notifications are off for this device.");
     expect(screen.getByRole("button", { name: "Turn on notifications on this device" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send a test" })).toBeNull();
+  });
+});
+
+describe("the backups and watches on the settings page", () => {
+  it("shows what each last did in the service's words, in its order", async () => {
+    browser({ canInstall: false, installed: true });
+    serve({ "/api/settings": settingsWithServices });
+
+    render(<SettingsPage />);
+
+    expect(await screen.findByRole("heading", { name: "Backups and watches" })).toBeTruthy();
+    const cards = screen.getAllByRole("listitem");
+    expect(cards.map((card) => card.textContent)).toEqual(
+      settingsWithServices.services.map(({ name, text }) => name + text.replaceAll("`", "")),
+    );
+    // The command to run is shown as code, as elsewhere.
+    expect(screen.getByText("docker compose logs alerts-watch").tagName).toBe("CODE");
+  });
+
+  it("marks one that needs a look at its edge and in bold, and no other", async () => {
+    browser({ canInstall: false, installed: true });
+    serve({ "/api/settings": settingsWithServices });
+
+    render(<SettingsPage />);
+
+    const flagged = await screen.findByText(/seems to have stopped/);
+    expect(flagged.tagName).toBe("STRONG");
+    expect(flagged.closest("li")?.className).toBe("card alert");
+    const fine = screen.getByText(/^The last backup was made/);
+    expect(fine.closest("strong")).toBeNull();
+    expect(fine.closest("li")?.className).toBe("card");
+  });
+
+  it("says nothing of them where none has a record", async () => {
+    browser({ canInstall: false, installed: true });
+    serve({ "/api/settings": settings });
+
+    render(<SettingsPage />);
+
+    expect(await screen.findByText("test_manager")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Backups and watches" })).toBeNull();
+    expect(screen.queryByRole("listitem")).toBeNull();
   });
 });

@@ -15,6 +15,14 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
+# Where the web service and the two watches that send notifications read when a copy off the
+# server last went through, on the volume backup-offsite writes it to.
+x-offsite-file: &offsite-file
+  SPORTSTOOLS_OFFSITE_FILE: /offsite-status/last-copy
+
+# backup and each watch below keep what they last did in /data/store/services. The Settings
+# page shows it with the last copy off the server, and alerts-watch, or digest-watch in its
+# place, notifies the phone when one needs a look (wiki/Hosting.md).
 services:
   # The service and the web app. Its port isn't published: only Caddy reaches it, over the
   # network below, which is what makes trusting the proxy's forwarded address
@@ -24,8 +32,10 @@ services:
     image: sportstools
     restart: unless-stopped
     env_file: .env
+    environment: *offsite-file
     volumes:
       - data:/data
+      - offsite-status:/offsite-status:ro
     networks:
       - proxy
     # Twice the most it was measured to use (345 MB, running a backtest), so that it can
@@ -55,7 +65,8 @@ services:
   # Every hour, copies each new archive to the bucket NoNews's backups go to, under
   # sportstools/, once deploy/offsite.env names it. Only this container gets those keys, and
   # it reads the backups without being able to change them. A copy never overwrites one
-  # already there, and the bucket's lifecycle rule deletes it after 30 days.
+  # already there, and the bucket's lifecycle rule deletes it after 30 days. When each copy
+  # went through is kept on a small volume of its own, which nothing else can write to.
   backup-offsite:
     image: rclone/rclone:1
     restart: unless-stopped
@@ -65,10 +76,24 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
+        # What the Settings page says of the copies, for src/sportstools/services.py to read,
+        # as another user. Renamed into place, so it is never read half written.
+        umask 022
+        keep() {
+          echo "$$1" > /status/last-copy.new && mv /status/last-copy.new /status/last-copy \
+            || echo "what the Settings page says of the copies could not be kept"
+        }
+        now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
         if [ -z "$$OFFSITE_BUCKET" ]; then
           echo "offsite.env sets no OFFSITE_BUCKET: backups stay on this server only."
+          keep "not set up"
           exec sleep infinity
         fi
+        # Until a first copy goes through, since when none has. A restart keeps what is there.
+        case "$$(cat /status/last-copy 2> /dev/null)" in
+          "copied "* | "started "*) ;;
+          *) keep "started $$(now)" ;;
+        esac
         export RCLONE_CONFIG_OFFSITE_TYPE=s3
         export RCLONE_CONFIG_OFFSITE_PROVIDER="$${OFFSITE_PROVIDER:-Other}"
         export RCLONE_CONFIG_OFFSITE_ENDPOINT="$${OFFSITE_ENDPOINT:-}"
@@ -78,13 +103,17 @@ services:
         # The backup service makes the folder as it starts.
         until [ -d /data/backups ]; do sleep 10; done
         while true; do
-          rclone copy /data/backups "offsite:$$OFFSITE_BUCKET/sportstools" \
-            --include "sportstools-*.tar.gz" --immutable \
-            || echo "off-server backup copy failed; trying again in an hour"
+          if rclone copy /data/backups "offsite:$$OFFSITE_BUCKET/sportstools" \
+            --include "sportstools-*.tar.gz" --immutable; then
+            keep "copied $$(now)"
+          else
+            echo "off-server backup copy failed; trying again in an hour"
+          fi
           sleep 3600
         done
     volumes:
       - data:/data:ro
+      - offsite-status:/status
     # rclone copying a few small files uses well under this.
     mem_limit: 128m
     logging: *logging
@@ -124,9 +153,10 @@ services:
   # restart or a deploy does not send again an alert with no game, or a round, that reached
   # one before, a device turned on in the middle of a week gets them at the next check, not
   # at every restart, and a device owed a notification gets it once, and no sooner than its
-  # push service last asked. It needs SPORTSTOOLS_PUSH_KEY in .env, and without it only
-  # prints. What it prints names your leagues and players: `docker compose logs
-  # alerts-watch`, which only root on the server can read.
+  # push service last asked. It also notifies each device when backup, backup-offsite or
+  # another watch needs a look (wiki/Hosting.md). It needs SPORTSTOOLS_PUSH_KEY in .env, and
+  # without it only prints. What it prints names your leagues and players: `docker compose
+  # logs alerts-watch`, which only root on the server can read.
   alerts-watch:
     image: sportstools
     # The image built for the service above, never one of that name from a registry.
@@ -134,8 +164,10 @@ services:
     restart: unless-stopped
     command: ["sportstools", "alerts", "--watch"]
     env_file: .env
+    environment: *offsite-file
     volumes:
       - data:/data
+      - offsite-status:/offsite-status:ro
     # The image's check asks the web service, which runs in its own container.
     healthcheck:
       disable: true
@@ -149,9 +181,11 @@ services:
   # on a computer (wiki/Fantasy-Football.md#weekly-digest). A device whose push service could not take it
   # is sent it again, alone, at the tries before the first kickoff, by the lineup alerts'
   # rules. A device whose push service asked either watch, `digest --send` or the web app's
-  # test to wait is sent nothing before then. The store in the volume keeps which weeks' digests were sent, each device one is
-  # owed to, and the waits, so a restart or a deploy never sends one twice, and sends a
-  # device owed it the digest alone, no sooner than its push service asked. It needs
+  # test to wait is sent nothing before then. The store in the volume keeps which weeks'
+  # digests were sent, each device one is owed to, and the waits, so a restart or a deploy
+  # never sends one twice, and sends a device owed it the digest alone, no sooner than its
+  # push service asked. It also notifies each device when alerts-watch needs a look, and
+  # reports on the rest while that one has stopped (wiki/Hosting.md). It needs
   # SPORTSTOOLS_PUSH_KEY in .env, and without it only prints. What it prints names your
   # leagues: `docker compose logs digest-watch`, which only root on the server can read.
   digest-watch:
@@ -161,8 +195,10 @@ services:
     restart: unless-stopped
     command: ["sportstools", "digest", "--watch"]
     env_file: .env
+    environment: *offsite-file
     volumes:
       - data:/data
+      - offsite-status:/offsite-status:ro
     # The image's check asks the web service, which runs in its own container.
     healthcheck:
       disable: true
@@ -195,8 +231,11 @@ services:
 
 volumes:
   # The bet log, promotions, bankroll rules, their backups, the store of backtest runs,
-  # logins, devices with notifications on and digests sent, and the download cache.
+  # logins, devices with notifications on and digests sent, what each backup and watch last
+  # did, and the download cache.
   data:
+  # One line on when a copy off the server last went through. Only backup-offsite writes to it.
+  offsite-status:
 
 networks:
   # Made by NoNews's deploy/compose.yaml, where Caddy joins it too. Nothing else is on it.

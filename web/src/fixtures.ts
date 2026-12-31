@@ -884,6 +884,24 @@ export const settings: Settings = {
     text: "This service has no key to sign notifications with, so they cannot be turned on. `sportstools push-key` makes one; see the Fantasy Football guide's Lineup alerts section.",
     devices: 0,
   },
+  services: [],
+};
+
+/** The settings of a service on a server, one of whose watches has stopped. */
+export const settingsWithServices: Settings = {
+  ...settings,
+  services: [
+    {
+      name: "Backup",
+      text: "The last backup was made at Wed Dec 16, 10:00 PM EST.",
+      flagged: false,
+    },
+    {
+      name: "Lineup alerts",
+      text: "The lineup alerts' watch seems to have stopped: it last looked at Thu Dec 17, 4:00 AM EST, and should have looked again by Thu Dec 17, 4:30 AM EST. On the server, `docker compose logs alerts-watch` shows why.",
+      flagged: true,
+    },
+  ],
 };
 
 /** The public half of a made-up key for notifications: 65 bytes, as P-256's are. */

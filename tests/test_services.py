@@ -3,6 +3,7 @@ time here is made up."""
 
 import json
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -14,11 +15,14 @@ from sportstools.services import (
     ALERTS,
     BACKUP,
     CLOSES,
+    COPIED,
     DIGEST,
     FOLDER,
+    NOT_SET_UP,
     OFFSITE,
     PLAYERS,
     SERVICES,
+    STARTED,
     Recorder,
     ServiceLine,
     after_look,
@@ -348,7 +352,11 @@ def nightly_look(
             True,
             "There was nothing to back up yet when it last looked, at Thu Dec 31, 1:00 PM EST.",
         ),
-        (None, False, "No backup has been made yet. It last looked at Thu Dec 31, 1:00 PM EST."),
+        (
+            None,
+            False,
+            "No backup had been made yet when it last looked, at Thu Dec 31, 1:00 PM EST.",
+        ),
     ],
 )
 def test_the_backup_says_when_the_last_was_made(
@@ -525,3 +533,13 @@ def test_a_file_that_may_not_be_read_names_why(
     assert [found.service for found in lines] == list(SERVICES)
     unsaid = [found.name for found in lines if "now (PermissionError)" not in found.text]
     assert unsaid == []
+
+
+def test_the_copier_s_words_and_the_services_names_are_the_compose_file_s() -> None:
+    compose = (Path(__file__).parents[1] / "deploy" / "compose.yaml").read_text(encoding="utf-8")
+
+    named = re.findall(r"^  ([a-z-]+):$", compose, flags=re.MULTILINE)
+    said = re.findall(r"""keep "([a-z ]+?) ?(?:\$\$\(now\))?\"""", compose)
+
+    assert set(SERVICES) <= set(named)
+    assert set(said) == {COPIED, STARTED, NOT_SET_UP}
