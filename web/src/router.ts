@@ -26,6 +26,8 @@ export type ReviewTab = "lineups" | RosterTab;
 export type Route =
   | { page: "dashboard"; week?: number }
   | { page: "alerts"; week?: number }
+  // The week is the one the notification that was tapped is of. The page is always this week's.
+  | { page: "digest"; week?: number }
   | {
       page: "league";
       leagueId: string;
@@ -163,7 +165,7 @@ export function parse(hash: string): Route {
     }
     return { page: "unknown" };
   }
-  if (first === "alerts" || first === "exposure") {
+  if (first === "alerts" || first === "digest" || first === "exposure") {
     return parts.length === 1 ? { page: first, week } : { page: "unknown" };
   }
   if (first === "draft") {
@@ -185,6 +187,7 @@ function withSeason(season: number | undefined): string {
 export const links = {
   dashboard: (week?: number) => `#/${withWeek(week)}`,
   alerts: (week?: number) => `#/alerts${withWeek(week)}`,
+  digest: "#/digest",
   lineup: (leagueId: string, week?: number) =>
     `#/leagues/${encodeURIComponent(leagueId)}${withWeek(week)}`,
   waivers: (leagueId: string, week?: number) =>

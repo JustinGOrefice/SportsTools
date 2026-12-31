@@ -29,7 +29,7 @@ changes this list too.
 | nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
-| A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
+| A league's own page, the start/sit page and the weekly digest's short notification with its page ([#388](https://github.com/JustinGOrefice/SportsTools/issues/388)) on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
 
 **Waiting for a date or an event**
 
@@ -87,7 +87,9 @@ by web push before each round of kickoffs to each device with notifications on, 
 evening a test reached the owner's Android phone. The weekly digest goes the same way
 before each week's first game. It was tried with made-up leagues and a stand-in push
 service, and on the server the digest watch recorded week 16's as sent on 2026-12-24
-([#6](https://github.com/JustinGOrefice/SportsTools/issues/6), Phase 4). The
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6), Phase 4). Since 2026-12-31 the
+notification is a short line for each league, and a tap on it opens the whole digest in the app
+([#388](https://github.com/JustinGOrefice/SportsTools/issues/388)). The
 player list's daily fetch, `refresh --watch`, was built on 2026-12-21 (#209). Of the other
 extras, the draft assistant is built and the rest are not. Merged on 2026-12-22 and
 2026-12-23: a bet logged by mistake can be removed, and a settled bet's result changed,
@@ -2476,10 +2478,11 @@ playoffs ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)):
   are not counted. With no lineup that decides anything, as in week 18, nothing is sent.
   When the injury statuses may be out of date, the digest starts with start/sit's warning.
 - `digest --watch` sends it 3 hours before the week's first kickoff (`--lead` changes it),
-  to every device with notifications on, as the alerts go, and a tap opens the Leagues page.
-  The owner chose the week's first game over Sunday morning on 2026-12-21, because week 16
-  has games on Christmas Day and the Saturday, which a Sunday digest would come after. It
-  rests on the news as it stands then, and the lineup alerts carry what comes after.
+  to every device with notifications on, as the alerts go, and a tap opened the Leagues page
+  until the short notification below. The owner chose the week's first game over Sunday
+  morning on 2026-12-21, because week 16 has games on Christmas Day and the Saturday, which a
+  Sunday digest would come after. It rests on the news as it stands then, and the lineup
+  alerts carry what comes after.
 - The store keeps which weeks' digests reached a device, so a restart or a deploy never
   sends one twice. Its new table held only each digest's tag, such as `digest-2026-16`,
   and when it went. The schema moved to version 4. Since 2026-12-22 the same table, with
@@ -2490,6 +2493,45 @@ playoffs ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)):
   nflverse's data on the owner's computer.
 
 It was tested with made-up leagues and a stand-in push service.
+
+Since 2026-12-31 the digest's notification is short
+([#388](https://github.com/JustinGOrefice/SportsTools/issues/388)). The owner got one on a phone
+that day and could not read the whole of it, since a phone shows only part of a long
+notification. The owner chose one short line for each league, none for a league with nothing
+left to decide, and a tap that opens the whole digest in the app, in the same words as before.
+What the digest works out, and when it is sent, stay as they were. The rest is Claude's choice:
+
+- One function makes both forms from the same reports, and the figures in both come from the
+  reports' own functions, so the two cannot disagree. A league's line is, for example, "1 change
+  (+9.9), win 7% → >99%, title 7%, 1 alert". `sportstools digest` prints the whole digest, and
+  `--send` the notification under it. The watch's log has the notification alone.
+- Left out are a league whose season is over, one that has cut your team, and one your team has
+  no game in, unless it may still win the title. A playoff bye keeps its line, and so does a
+  best-ball league while your team has a game. When no lineup decides anything nothing is sent,
+  as before.
+- Where a re-seeding league's seeds cannot be followed, and Sleeper has yet to name the teams on
+  a bye, a team in none of the bracket's matches was told that it is not in the bracket, a first
+  seed too. The digest, `playoffs` and the Playoffs tab now say that Sleeper does not say yet
+  which teams have a bye, and the league keeps its line in the notification. A team with a game
+  in the first round's weeks has no bye, so it is still told that it is not in the bracket.
+- What is measured is characters. Beside the league's name a line is meant to take 60 or fewer: a
+  usual one takes about 50, where the whole digest's takes about 175, and the longest of the
+  made-up ones takes 68. A name over 24 characters is cut at its end, or in its middle where two
+  leagues would then read alike. How many lines a phone shows is up to the phone, and the short
+  form has not been seen on a real phone yet.
+- The Weekly digest page works the digest out when it is opened, with the same function, and says
+  when that was. On three made-up leagues of 12 teams it took 3 seconds in week 12 and 8 in
+  week 5, about as long as the pages of its reports together, nearly all of it the chances at the
+  title. The notification's address names its week, so that a tap in an app left open on the last
+  week's digest reads the new one. An app left open since before the deploy has to be reloaded
+  once before a tap finds the page.
+- "Refresh from Sleeper", `--refresh` and the watches now ask Sleeper once for what the reports of
+  one run share, such as the rosters. In that measurement the digest's refresh went from 75 calls
+  to 21. Where the cache cannot be written, as on a full disk, each report asks again, as before.
+- The lineup alerts' notification is as it was. It has a line for each alert, of about 40
+  characters with a short league name, or 90 for a starter in a later round, whose line has his
+  kickoff. So a round with several alerts may be too long for a phone in the same way, which is
+  left for a change of its own.
 
 Every notification has gone at normal urgency since 2026-12-21, when the owner chose it for
 all of them: the lineup alerts, which had gone at high, as well as the digest and the test.
@@ -3279,8 +3321,9 @@ Once a parlay with a leg in another sport than its first is logged from the Prom
 the server can't go back to a version from before #239. A page left open from before the
 deploy can't log a same-game parlay: its request is refused and nothing is written, so the
 app is to be reloaded on each device. A same-game parlay logged before #239 is still not
-known as logged, as Phase 5 says. Still to be seen on the server after it: week 17's digest
-with the new work, and Log this bet used against the owner's own promotions.
+known as logged, as Phase 5 says. Still to be seen on the server after it: Log this bet used
+against the owner's own promotions. Week 17's digest, the first with the new work, reached the
+owner's phone on 2026-12-31, and what it showed is under "The weekly digest followed" above.
 
 What merged from #316 to #337 followed the same day at about 5:10 PM Eastern, and #338 at about
 6:27 PM: the draft assistant's command, team defences and individual defenders, a player on
@@ -7588,7 +7631,8 @@ Each open issue, with what has merged, what is left and what is parked or waits 
 owner, checked on 2026-12-31. "What's next" at the top has the short list. Merged is not
 deployed: Phase 4 records what went to the server.
 
-Closed since the table was last refreshed on 2026-12-25: #76 (#323), #270 (#277), #290
+Closed since the table was last refreshed on 2026-12-25: #388 (#389), the weekly digest's
+short notification, filed on 2026-12-31, and before it #76 (#323), #270 (#277), #290
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
@@ -8024,7 +8068,9 @@ rough order of value for the effort:
    match them, teams, byes and pairs. The title chance is left out, each time with its own
    reason, when it does not, when the league has divisions, when Sleeper does not say how
    many teams make the playoffs, and when the bracket's rounds do not pair the teams left
-   in them, as in a ladder. A round whose teams are not set yet has no match to name, so
+   in them, as in a ladder. Until Sleeper names the teams on a bye there, a team in none of the
+   bracket's matches is told so since 2026-12-31, not that it is outside the bracket. A round
+   whose teams are not set yet has no match to name, so
    the next match and the bracket's lines wait for Sleeper to set them; the table of each
    team's chance is given. Before the playoffs, each seeding the regular season may end
    with is re-seeded the same way.
@@ -8896,6 +8942,7 @@ Settled by the owner on 2026-12-31:
 | Whether a backup or a watch that is overdue also sends a notification ([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)) | Yes, to the phone. Which watch sends it, when, and what counts as overdue are Claude's choices ("Whether the backups and the watches still run" in Phase 4) |
 | Whether the Settings page marks the lineup alerts and the weekly digest while every device's push service refuses their notifications | Yes, as Claude recommended. How it is done is Claude's choice ("Whether the backups and the watches still run" in Phase 4) |
 | Whether the Settings page flags them too when the last phone was dropped, and says how to turn it back on | Yes, as Claude recommended, as a pull request of its own. Turning notifications off yourself does not flag them. How it is done, and what makes the buttons work on a phone that was dropped, are Claude's choices (the same part of Phase 4) |
+| How the weekly digest's notification fits on a phone ([#388](https://github.com/JustinGOrefice/SportsTools/issues/388)) | One short line for each league, none for a league with nothing left to decide, and a tap that opens the whole digest in the app, as Claude recommended, as a pull request of its own. What each line says, when a league has nothing left to decide and how the page works are Claude's choices (after "The weekly digest followed" in Phase 4) |
 
 Still open:
 

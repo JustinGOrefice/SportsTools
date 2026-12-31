@@ -113,6 +113,7 @@ from sportstools.promos.plays import Play, plays, same_game_play
 from sportstools.promos.prune import Pruned, prune_promotions
 from sportstools.promos.report import log_values, pair_name, same_game_note
 from sportstools.promos.same_game import SameGameCheck
+from sportstools.push.digest import Digest, week_digest
 from sportstools.review import report as review_report
 from sportstools.review.draft_review import DraftsReview, Results, review_drafts, rookie_years
 from sportstools.review.season import Past, SeasonReview, after_last, past_weeks, review_season
@@ -342,6 +343,18 @@ class AlertsWeek:
 
 
 @dataclass(frozen=True)
+class DigestWeek:
+    """The weekly digest, worked out when its page was opened."""
+
+    season: int
+    week: int
+    # In the zone the page says it in.
+    now: datetime
+    # None when no lineup decides anything this week.
+    digest: Digest | None
+
+
+@dataclass(frozen=True)
 class WaiverWeek:
     """The waiver targets for a week."""
 
@@ -548,6 +561,17 @@ class Engine:
         with self._week(week, refresh) as (context, lineups, weeks):
             report = lineup_alerts(context.client, context.user, context.game_week(), lineups)
             return AlertsWeek(report, weeks)
+
+    def digest(self, *, refresh: bool = False) -> DigestWeek:
+        """The weekly digest, whole, which a tap on its notification opens.
+
+        It is built as the notification is, by `week_digest`, from the lineups as they are
+        now, so there is only this week's. Its reports are built one after another, as each
+        is for its own page, and share one reading of the week.
+        """
+        with self._week(None, refresh) as (context, lineups, _weeks):
+            built = week_digest(context, lineups)
+            return DigestWeek(context.season, context.week, context.now, built)
 
     def lineup(
         self, league_id: str, week: int | None = None, *, refresh: bool = False
