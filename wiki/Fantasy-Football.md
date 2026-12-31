@@ -1469,6 +1469,31 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **The drop** is the player whose loss costs your lineup least over those weeks. With an
   open roster spot nobody is dropped. A player with no projection, one ruled out by
   injury and one whose game has started are never suggested as the drop.
+- **An open reserve spot comes before a drop.** A player on injured reserve who sits on your
+  bench or in your lineup fills a roster spot. When your league has a reserve spot free,
+  moving him there makes room for a pickup. So once your open roster spots are used, a move
+  names him in place of a drop, "Add Wire Wonder (WR, DET), move Hurt Runner (RB, SEA) [IR] to
+  reserve first", and its reasons say that nobody has to be dropped. Move him before you claim:
+  Sleeper's help page "Why was my waiver claim invalid?" says that a claim with no room on your
+  roster and no drop does not go through.
+  - He stays on your team, so nothing is taken off the move's points for him, and he is not the
+    drop for a move below. Moving him costs your lineup nothing, since he counts as out already.
+  - The spot is only borrowed. Once he is fit he has to come off reserve, and somebody else has
+    to go then: Sleeper's help page "How does Injured Reserve (IR) work?" says that a team with
+    a player on reserve who is no longer eligible cannot add, claim or adjust its roster. The
+    tool counts your own players on injured reserve as out for the season, so it counts nothing
+    for that later drop, and the move says so.
+  - It counts the players Sleeper lists as IR or PUP (physically unable to perform). Sleeper's
+    help page "Injury Statuses and IR Eligibility" says that a player listed PUP is
+    "automatically eligible for IR", and the league settings its help pages show have none for
+    either. A player listed Out, Doubtful, suspended, NA or DNR can go on reserve only where the
+    league's settings let him, so none of those counts, even in a league that does.
+  - A team over its roster limit has room only once enough of these players have moved to bring
+    it under, so its first move names all of them.
+  - With more of them than free reserve spots, the ones worth most after this season go first in
+    a dynasty league, and otherwise the first by name. That order is Claude's choice.
+  - A starter whose game this week has kicked off is not moved, since he is locked in your
+    lineup and Sleeper's help pages do not say whether he can be.
 - **The moves fit on your roster together.** The first is the move that adds most to your
   roster as it is. Each after it is counted with the moves above it made: their pickups
   are on your bench, their drops are gone and their open roster spots are used, and it
@@ -1566,7 +1591,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   is headed with its name and no week, as between seasons, and its Waivers tab answers at the
   address of either league. The stashes count only the seasons to come, as
   [`values`](#between-seasons) does then: the free agent worth most then goes with the player
-  on your roster worth least, and open roster spots are filled first. Each move has to add at
+  on your roster worth least, and open roster spots are filled first, then those that a move to
+  an open reserve spot makes, as during the season. Each move has to add at
   least 60 points with the moves above it made, as a stash does during the season, and a
   player with no later value is never the drop. Pairing the free agents with your players and
   open spots another way can list more moves of 60 points or more each, up to five, but they

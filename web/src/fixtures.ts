@@ -521,7 +521,10 @@ export const waiversPage: WaiversPage = {
         stash: false,
         verdict: "+7.1 points, 91% to add points",
         trending: true,
-        reasons: ["Trending on Sleeper: added 2,600 times in the last 24 hours."],
+        reasons: [
+          "Move Hurt Runner (RB, SEA) [IR] to reserve first.",
+          "Trending on Sleeper: added 2,600 times in the last 24 hours.",
+        ],
       },
       {
         player: player("Young Stash", { position: "WR", team: "MIA", game: "NYJ" }),

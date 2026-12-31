@@ -53,8 +53,8 @@ code the command line runs, so the two cannot disagree:
   `matchups` prints: the chance to win the week's matchup, or in a playoff round over two
   weeks the round, as set and with the changes, the riskier or steadier choice, and both
   teams' starters with their points and spreads. In a guillotine league it has the chance
-  to survive the week's cut in their place, with the table of teams left and your starters. Waivers has the waiver targets with a
-  drop and a bid for each.
+  to survive the week's cut in their place, with the table of teams left and your starters. Waivers has the waiver targets, each with a bid and who
+  to drop for him, or to move to an open reserve spot.
   Playoffs has what `playoffs` prints: the chance to make the playoffs while the regular
   season has games left, with each team's record, points and chances, then the chance to
   win the title and the next match on the way, and each team that can still win it with

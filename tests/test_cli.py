@@ -1088,6 +1088,34 @@ def test_waivers_use_an_open_reserve_spot_before_a_drop(
     ) in lines
 
 
+def test_waivers_move_no_starter_whose_game_has_kicked_off(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """He is locked in his slot, and Sleeper does not say whether he can go to reserve then."""
+    fake = waiver_sleeper()
+    fake.routes["/players/nfl"]["102"]["injury_status"] = "IR"
+    league = fake.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0]
+    # Hurt Runner has one of the two reserve spots.
+    league["settings"] = {**league["settings"], "reserve_slots": 2}
+
+    def shown(now: datetime) -> str:
+        monkeypatch.setattr(cli, "current_time", lambda: now)
+        argv = ["waivers", "--league", LEAGUE_ID]
+        client = fake.client(clock=clock_at(now))
+        code = main(argv, settings=settings, client=client, dataset=waiver_dataset())
+        assert code == 0
+        return capsys.readouterr().out
+
+    friday, sunday = shown(FRIDAY), shown(SUNDAY_NIGHT)
+
+    assert (
+        "    1. Add Wire Wonder (WR, DET), move Rush Carrier (RB, DAL) [IR] to reserve first: "
+    ) in friday
+    # Everyone on the bench has played too, so nobody can be dropped either.
+    assert "  No move this week: nobody available clearly beats your bench.\n" in sunday
+    assert "to reserve first" not in sunday
+
+
 @pytest.mark.usefixtures("friday")
 def test_waivers_leave_out_players_on_another_team(
     settings: Settings, capsys: pytest.CaptureFixture[str]
