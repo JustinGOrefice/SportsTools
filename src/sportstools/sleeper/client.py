@@ -7,6 +7,7 @@ only documented endpoints. ROADMAP.md, "Phase 0 findings", has the terms it work
 
 import json
 import logging
+import math
 import re
 import time
 from collections.abc import Callable, Mapping
@@ -164,8 +165,9 @@ class SleeperClient:
         self._max_retries = max_retries
         self._backoff = backoff
         self._refresh = refresh
-        # The cache's keys this client has fetched, which a refresh need not fetch again.
-        self._fetched: set[str] = set()
+        # When this client fetched each of the cache's keys it has, which a refresh need not
+        # fetch again.
+        self._fetched: dict[str, float] = {}
         self._sleep = sleep
         self._clock = clock
         self._players: dict[str, Player] | None = None
@@ -419,15 +421,18 @@ class SleeperClient:
     ) -> tuple[float, object]:
         """The response and when it was fetched, from the cache if it holds a recent one."""
         key = f"{path}?{urlencode(sorted(params.items()))}" if params else path
-        if ignore_refresh or not self._refresh or key in self._fetched:
+        # The oldest copy to take. A refresh takes none from before its own fetch: where the cache
+        # could not be written, what it holds is still what another run kept.
+        oldest = self._fetched.get(key) if self._refresh and not ignore_refresh else -math.inf
+        if oldest is not None:
             cached = self._cache.entry(key, max_age)
-            if cached is not None:
+            if cached is not None and cached[0] >= oldest:
                 return cached
         fetched_at = self._clock()
         data = self._fetch(path, params)
         if data is not None:
+            self._fetched[key] = self._clock()
             self._cache.set(key, data)
-            self._fetched.add(key)
         return fetched_at, data
 
     def _fetch(self, path: str, params: Mapping[str, int] | None) -> object:
