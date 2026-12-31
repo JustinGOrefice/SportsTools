@@ -1,4 +1,5 @@
-"""The free agents worth picking up between seasons in a dynasty league renewed for the next.
+"""The free agents worth picking up between seasons in a dynasty league renewed for the next,
+and in one still playing for a team with no week left that counts.
 
 Until the next season has a week 1, no week is left for a pickup to add points in, so a move
 counts only the seasons to come: the target's later value less the drop's, from the league's
@@ -20,10 +21,14 @@ or more each, but they add less than `STASH_MARGIN` points over the moves listed
 more. A player with no later value is never the drop, because what he would cost is not known, as
 in a trade between seasons.
 
+A dynasty team with no week left that counts while its league's season goes on gets the same
+list (`in_season`): one that can no longer play for first, second or third place, or make the
+playoffs. Its players whose games this week have kicked off are not the drop.
+
 No bid is suggested: a bid goes by the points a move adds in a season's weeks.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 
 from sportstools.sleeper.lineup import TeamLineup
 from sportstools.values.worth import LeagueValues, PlayerValue
@@ -73,14 +78,19 @@ def find_stashes(  # noqa: PLR0913 - the optional arguments are named
     counted: str,
     open_spots: int = 0,
     reserve_spots: Sequence[Spot] = (),
+    started: Collection[str] = (),
     budget_left: int | None = None,
+    in_season: bool = False,
 ) -> WaiverAdvice:
     """The free agents worth picking up for the seasons to come, best first, with a drop for
     each once the open roster spots are used, and the `reserve_spots` that a move to reserve
     opens, as `pool.reserve_spots` gives them.
 
-    `values` are the league's values between seasons, `over` says that the season before is
-    over, and `counted` names the seasons the values count, as in "the seasons from 2027 on".
+    `values` are the league's values, of which only what each player is worth after the season
+    counts, `over` says why, that the season is over or that no week left of it counts for the
+    team, and `counted` names the seasons that do, as in "the seasons from 2027 on". `started`
+    are the players whose games this week have kicked off, and `in_season` says that the
+    league's season goes on.
     """
     if not has_players(lineup):
         return without_players(())
@@ -90,6 +100,8 @@ def find_stashes(  # noqa: PLR0913 - the optional arguments are named
     # Every spot a move to reserve opens is used before anybody is dropped, so by then each of
     # these players has moved.
     members -= {player.player_id for spot in reserve_spots for player in spot}
+    # A player whose game has kicked off is never the drop, as in the lists during the season.
+    members -= set(started)
     valued = [value for value in values.values if value.later is not None]
     best = sorted(
         (value for value in valued if value.player_id in pool),
@@ -136,4 +148,5 @@ def find_stashes(  # noqa: PLR0913 - the optional arguments are named
         counts_later=True,
         later_cap=values.later_cap,
         over=over,
+        in_season=in_season,
     )

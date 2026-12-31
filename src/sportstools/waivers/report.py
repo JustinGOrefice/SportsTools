@@ -9,7 +9,9 @@ from dataclasses import dataclass
 from html import escape
 
 from sportstools.lineup.guillotine import BEST_BALL_LATER
+from sportstools.lineup.playoffs import Out
 from sportstools.lineup.playoffs_report import chance_text
+from sportstools.lineup.playoffs_report import weeks_label as named_weeks
 from sportstools.lineup.report import (
     describe,
     html_card,
@@ -63,20 +65,48 @@ DYNASTY_NOTE = (
     f"after it together, {MARGIN_BASIS}."
 )
 
-# The same between seasons.
-STASHES_NOTE = (
-    "This is a dynasty league between seasons, so each move counts what the players are worth "
-    "in the seasons to come, from `sportstools values`: the target's later value less the "
-    "drop's. The drop is the player worth least then, and a move is listed only when it adds at "
-    f"least {STASH_MARGIN:.0f} points, {MARGIN_BASIS}. A player with no later value is never "
-    "the drop."
+# How a move that counts only the seasons to come is judged.
+_LATER_ONLY = (
+    "so each move counts what the players are worth in the seasons to come, from `sportstools "
+    "values`: the target's later value less the drop's. The drop is the player worth least then, "
+    f"and a move is listed only when it adds at least {STASH_MARGIN:.0f} points, {MARGIN_BASIS}. "
+    "A player with no later value is never the drop"
+)
+# The note between seasons, and for a team with no week left that counts while the season goes
+# on.
+STASHES_NOTE = f"This is a dynasty league between seasons, {_LATER_ONLY}."
+OUT_STASHES_NOTE = (
+    f"This is a dynasty league, {_LATER_ONLY}, nor is one whose game this week has started."
 )
 
-# Why a stash has no bid between seasons, in a league with a waiver budget.
-NO_BID = (
-    "No bid is suggested, because a bid goes by the points a move adds in a season's weeks, "
-    "and none is counted between seasons."
-)
+# Why a stash has no bid then, in a league with a waiver budget.
+_NO_BID = "No bid is suggested, because a bid goes by the points a move adds in a season's weeks,"
+NO_BID = f"{_NO_BID} and none is counted between seasons."
+OUT_NO_BID = f"{_NO_BID} and no week left of this season counts for your team."
+
+
+def no_moves(out: Out) -> str:
+    """Why a team with no week left that counts gets no move, outside a dynasty league."""
+    return (
+        f"Your team {out}, so what a move adds this season is not counted, and none is suggested."
+    )
+
+
+def later_only(out: Out, counted: str) -> str:
+    """Why the moves of a dynasty team with no week left that counts are stashes alone, for the
+    seasons `counted`, as "the seasons from 2027 on"."""
+    return f"Your team {out}, so a move counts only {counted}."
+
+
+def idle_line(idle: Sequence[int]) -> str | None:
+    """That the weeks left in which a team has no game in its league's playoffs, such as one of
+    its bye, are not counted. None where there is none."""
+    if not idle:
+        return None
+    return (
+        f"Your team has no game in {named_weeks(idle)} of the league's playoffs, so a move's "
+        "points then are not counted."
+    )
 
 
 def closed(over: str, following: int, *, championship: bool = True) -> str:
@@ -508,6 +538,13 @@ DYNASTY_INTRO = (
 STASHES_INTRO = "What each move adds in those seasons, with the moves above it made."
 
 
+def _above(advice: WaiverAdvice) -> list[str]:
+    """What the report says above the moves: which seasons and weeks count, where not every one
+    left does, and why the moves may have to wait."""
+    lines = (advice.over, idle_line(advice.idle), advice.caution)
+    return [line for line in lines if line is not None]
+
+
 def _figures(advice: WaiverAdvice) -> str:
     if advice.over is not None:
         return STASHES_INTRO
@@ -515,16 +552,18 @@ def _figures(advice: WaiverAdvice) -> str:
 
 
 def intro(advice: WaiverAdvice) -> str:
-    """What the figures beside each target are, after which seasons count and why the moves
-    may have to wait, where the report says so."""
-    return " ".join(part for part in (advice.over, advice.caution, _figures(advice)) if part)
+    """What the figures beside each target are, after what is said above the moves."""
+    return " ".join((*_above(advice), _figures(advice)))
 
 
 def no_move(advice: WaiverAdvice) -> str:
     """Why there are no targets."""
     if advice.note is not None:
         return advice.note
-    return NO_MOVE if advice.over is None else f"{advice.over} {NO_STASH}"
+    if advice.over is not None:
+        return f"{advice.over} {NO_STASH}"
+    idle = idle_line(advice.idle)
+    return NO_MOVE if idle is None else f"{idle} {NO_MOVE}"
 
 
 def _capped(note: str, cap: int | None) -> str:
@@ -541,9 +580,10 @@ def dynasty_note(cap: int | None) -> str:
 
 
 def _stashes_note(advice: WaiverAdvice) -> str:
-    """How the stashes are counted between seasons, and why they have no bid. The line above
-    them names the seasons counted."""
-    return STASHES_NOTE if advice.budget_left is None else f"{STASHES_NOTE} {NO_BID}"
+    """How the stashes are counted where only the seasons to come count, and why they have no
+    bid. The line above them names the seasons counted."""
+    note, no_bid = (OUT_STASHES_NOTE, OUT_NO_BID) if advice.in_season else (STASHES_NOTE, NO_BID)
+    return note if advice.budget_left is None else f"{note} {no_bid}"
 
 
 def league_note(league: League, advice: WaiverAdvice) -> str | None:
@@ -570,7 +610,7 @@ def _text_team(team: TeamWaivers, week: int | None) -> str:
     if not advice.targets:
         lines.append(f"  {no_move(advice)}")
     else:
-        lines += [f"  {line}" for line in (advice.over, advice.caution) if line is not None]
+        lines += [f"  {line}" for line in _above(advice)]
         lines.append(f"  {heading(advice)}")
         for rank, target in enumerate(advice.targets, start=1):
             lines.append(f"    {rank}. {describe_move(target)}: {verdict(target)}")

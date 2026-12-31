@@ -37,12 +37,16 @@ from sportstools.lineup.matchup import (
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
 from sportstools.lineup.playoffs import (
     FINAL_WEEK,
+    Duel,
+    Out,
     last_playoff_week,
     last_week,
+    place_weeks,
     reseeded_odds,
     round_chance,
     round_weeks,
     scored,
+    third_place,
     title_odds,
     title_path,
 )
@@ -61,6 +65,7 @@ from sportstools.lineup.race import (
     Score,
     finish_chances,
     median_chance,
+    past_reach,
     race_odds,
     seeded_in_order,
     seeded_title,
@@ -87,6 +92,7 @@ from sportstools.sleeper import SleeperClient, SleeperNotFoundError
 from sportstools.sleeper.lineup import (
     UNKNOWN_SLOT,
     LeagueLineup,
+    LineupPlayer,
     TeamLineup,
     build_lineup,
     fetch_lineups,
@@ -107,6 +113,7 @@ from sportstools.sleeper.models import (
     Draft,
     DraftPick,
     League,
+    LeagueSettings,
     Matchup,
     NflState,
     Player,
@@ -156,14 +163,17 @@ from sportstools.waivers.pool import (
     unqualified,
 )
 from sportstools.waivers.report import (
+    KEEPER_TYPES,
     TeamWaivers,
     WaiverReport,
     after_draft,
     closed,
     footnotes_for,
+    later_only,
     may_wait,
     no_date,
     no_draft,
+    no_moves,
     roster_locked,
     roster_will_lock,
 )
@@ -191,6 +201,9 @@ NO_WEEK_LEFT = ", so there is no week left to look at."
 # Reads a season's schedule, apart from the statistics, which a new season has none of yet.
 # Raises NflverseError.
 ReadSchedule = Callable[[int], Schedule]
+
+# What a keeper league is told once nothing is left to count of its season.
+ONLY_DYNASTY = "Only a dynasty league counts the seasons after it."
 
 # The youngest age taken as a player's own. A younger one comes from a wrong birth date or
 # age, and is treated as unknown.
@@ -444,7 +457,7 @@ def roster_outlooks(context: Week, entry: LeagueLineup) -> list[PlayerOutlook]:
     )
 
 
-def team_waivers(
+def team_waivers(  # noqa: PLR0911 - one return for each reason there are no targets
     context: Week, entry: LeagueLineup, trending: Mapping[str, int]
 ) -> WaiverAdvice | None:
     """The waiver targets for a team. None when the user has no team in the league.
@@ -458,6 +471,10 @@ def team_waivers(
     those of the leagues seen to take no add before their draft, once that draft has a date,
     until it is over. Where nothing shows whether it takes adds yet, its moves say so. A renewed
     team with no players is told it has none, in place of any line on the draft.
+
+    While the season goes on only the weeks that may still bring the team first, second or third
+    place are counted (`_team_weeks`). With none of them left, a dynasty team gets stashes for
+    the seasons to come alone, and any other team no move, with the reason.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
@@ -481,6 +498,9 @@ def team_waivers(
         return without_players(ahead, CUT_WAIVERS) if cut else without_players(ahead)
     rosters = _rosters(context, league, cutting)
     mine = find_roster(rosters, context.user.user_id)
+    counted = _team_weeks(context, league, rosters, mine, ahead)
+    if counted.out is not None:
+        return _when_out(context, league, lineup, rosters, counted.out)
     pool = free_agents(league, rosters, context.players)
     wanted = [*places(entry), *pool]
     if cutting is not None:
@@ -511,11 +531,7 @@ def team_waivers(
         for player_id, outlook in weeks[0].outlooks.items()
         if classify(outlook, context.now) is Status.STARTED
     ]
-    everyone = (
-        *(item.player for item in lineup.starters if item.player),
-        *lineup.bench,
-        *lineup.reserve,
-    )
+    everyone = _movable(lineup)
     games, fetched = context.game_week(), context.client.players_as_of
     gone = lapsed(everyone, games, fetched)
     # Gone, too, by the time a pickup who has played this week can play again.
@@ -543,12 +559,55 @@ def team_waivers(
         ),
         priority=priority(rosters, mine),
         weights=weights,
+        idle=counted.idle,
     )
     return replace(
         advice,
         caution=_cautions(caution, _reserve_lock(league, lineup, gone)),
         last_two=_last_two(context, league, rosters),
     )
+
+
+def _movable(lineup: TeamLineup) -> tuple[LineupPlayer, ...]:
+    """A team's players but for those on its taxi list: its starters, its bench and its
+    reserve list."""
+    starters = (item.player for item in lineup.starters if item.player)
+    return (*starters, *lineup.bench, *lineup.reserve)
+
+
+def _when_out(
+    context: Week, league: League, lineup: TeamLineup, rosters: Sequence[Roster], out: Out
+) -> WaiverAdvice:
+    """What a team with no week left that counts gets while its league's season goes on, `out`
+    saying what it can no longer do: in a dynasty league its stashes for the seasons to come,
+    at the later values `values` shows, and in any other league no move."""
+    if not is_dynasty(league):
+        line = no_moves(out)
+        keeper = league.settings.type in KEEPER_TYPES
+        return season_ended(f"{line} {ONLY_DYNASTY}" if keeper else line)
+    ahead = _ahead(context, league)
+    outlooks = _league_outlooks(context, league, _valued_players(context, league, rosters), ahead)
+    values = _league_values(context, league, rosters, ahead, outlooks)
+    games, everyone = context.game_week(), _movable(lineup)
+    started = [player.player_id for player in everyone if games.started(player)]
+    counted = seasons_label(context.season, context.later_cap)
+    advice = find_stashes(
+        lineup,
+        free_agents(league, rosters, context.players),
+        values,
+        later_only(out, counted),
+        counted=counted,
+        open_spots=open_spots(league, lineup),
+        # A status that covers this week alone makes no room for the seasons to come.
+        reserve_spots=reserve_spots(
+            league, lineup, later=values.later(), started=started, between_seasons=True
+        ),
+        started=started,
+        budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
+        in_season=True,
+    )
+    gone = lapsed(everyone, games, context.client.players_as_of)
+    return replace(advice, caution=_reserve_lock(league, lineup, gone))
 
 
 def _reserve_lock(league: League, lineup: TeamLineup, lapsed: Collection[str] = ()) -> str | None:
@@ -947,7 +1006,7 @@ def _nothing_left(
     over = _why_ended(context, league, rosters)
     if is_dynasty(league) or over is None:
         return None
-    return f"{over} Only a dynasty league counts the seasons after it."
+    return f"{over} {ONLY_DYNASTY}"
 
 
 def _later_values(
@@ -1019,6 +1078,12 @@ def _rookie_picks(context: Week, league: League, rosters: Sequence[Roster]) -> L
     return league_picks(context.client, league, names, begun=begun, standings=standings)
 
 
+def _results_a_week(settings: LeagueSettings) -> int:
+    """How many results each team gets in a week of a regular season: two in a league that also
+    plays each team against its median score."""
+    return 2 if settings.league_average_match else 1
+
+
 def _regular_games(league: League) -> int | None:
     """How many results each team has once a league's regular season is over, its games
     against the median included. None when its settings do not say."""
@@ -1026,7 +1091,7 @@ def _regular_games(league: League) -> int | None:
     if not settings.playoff_week_start:
         return None
     weeks = settings.playoff_week_start - (settings.start_week or 1)
-    return weeks * (2 if settings.league_average_match else 1)
+    return weeks * _results_a_week(settings)
 
 
 def _final(league: League, rosters: Sequence[Roster]) -> dict[int, dict[int, float]] | None:
@@ -2131,6 +2196,11 @@ class _LeagueWeeks:
             return None
         return [(first, second) for first, second in games.values()]
 
+    def points(self, roster_id: int, week: int) -> float | None:
+        """Sleeper's points for a team in a week. None where it gives none."""
+        found = self._matchups_in(week).get(roster_id)
+        return found.points if found is not None else None
+
     def has_game(self, roster_id: int, week: int) -> bool:
         """Whether Sleeper pairs a team with another in a week."""
         found = self._matchups_in(week).get(roster_id)
@@ -2262,7 +2332,7 @@ def _weeks_left(context: Week, league: League, records: Mapping[int, Record]) ->
     standings hold say whether this week is still to play.
     """
     settings = league.settings
-    per_week = 2 if settings.league_average_match else 1
+    per_week = _results_a_week(settings)
     done = (context.week - (settings.start_week or 1)) * per_week
     last = (settings.playoff_week_start or 0) - 1
     counted = {record.wins + record.losses + record.ties for record in records.values()}
@@ -2562,6 +2632,202 @@ def _weights(
     return week_weights(survival, roster.roster_id, weeks)
 
 
+@dataclass(frozen=True)
+class _Bracket:
+    """A league's playoff bracket, as the chance at the title and the weeks that count for a
+    team both read it."""
+
+    # The matches on the way to the title, and the weeks of each round.
+    path: Sequence[BracketMatch]
+    weeks: Mapping[int, tuple[int, ...]]
+    # Whether re-seeding pairs its later rounds in another way than the path as drawn does.
+    # Re-seeding pairs the best seed left with the worst after each round, so each round's
+    # pairings then come from the seeds of the teams left in it.
+    reseeds: bool
+
+    @classmethod
+    def of(cls, league: League, bracket: Sequence[BracketMatch]) -> _Bracket:
+        settings = league.settings
+        rounds = max((match.round_number for match in bracket), default=0)
+        weeks = round_weeks(settings.playoff_week_start or 0, settings.playoff_round_type, rounds)
+        reseeds = settings.playoff_seed_type == RESEEDED and rounds > SAME_RESEEDED
+        return cls(title_path(bracket), weeks, reseeds)
+
+    @property
+    def teams(self) -> set[int]:
+        """The teams it names on the way to the title. None in a bracket Sleeper has laid out
+        but not filled."""
+        return {team for match in self.path for team in match.teams}
+
+
+@dataclass(frozen=True)
+class TeamWeeks:
+    """Which of the weeks a command looks at may still bring a team first, second or third
+    place in its league, the places the owner counts, as `_team_weeks` finds them."""
+
+    # Those that count nothing for the team, such as one of its bye in the playoffs. Empty
+    # when every week counts, and when none does.
+    idle: tuple[int, ...] = ()
+    # What the team can no longer do, when none of the weeks counts. None while one may.
+    out: Out | None = None
+
+
+def _team_weeks(
+    context: Week,
+    league: League,
+    rosters: Sequence[Roster],
+    roster: Roster | None,
+    ahead: Sequence[int],
+) -> TeamWeeks:
+    """Which of the weeks `ahead` count for a team of the league, `roster`, which may be any of
+    its teams.
+
+    First, second and third place are the only ones that count, in every league, as the owner
+    chose on 2026-12-31, since those are paid. So a week of the playoffs counts when the team
+    may play in it, as far as is known, a match on the way to the title or the game for third
+    place, and every such week counts in full, however unlikely the team is to get there. A
+    bye, a game for a lower place, one in the bracket of the teams that missed the playoffs and
+    a week with no game count nothing. The regular season's weeks count until the team can no
+    longer make the playoffs on wins (`_misses_on_wins`), and from then on nothing does.
+
+    A week counts when it cannot be told: when the results or the bracket cannot be read, or
+    the bracket does not say who plays (`_place_weeks`). Then this week alone counts nothing
+    where Sleeper lists no game for the team in it, by the start/sit calls' own rule
+    (`no_game`). Every week counts in a league without playoffs and in one that cuts a team
+    each week, for which nothing is read here, and for a team that is not known. No projection
+    is run.
+    """
+    start = league.settings.playoff_week_start
+    if roster is None or league.is_guillotine or not start:
+        return TeamWeeks()
+    if context.week < start and _final(league, rosters) is None:
+        missed = _misses_on_wins(context, league, rosters, roster.roster_id)
+        return TeamWeeks(out=Out.PLAYOFFS if missed else None)
+    idle = {context.week} if _no_playoff_game(context, league, roster) else set()
+    try:
+        found = _place_weeks(context, league, rosters, roster.roster_id)
+    except SleeperNotFoundError:
+        found = None
+    if found is not None:
+        if not found:
+            return TeamWeeks(out=Out.PLACES)
+        idle |= {week for week in ahead if week >= start and week not in found}
+    if idle.issuperset(ahead):
+        return TeamWeeks(out=Out.PLACES)
+    return TeamWeeks(tuple(week for week in ahead if week in idle))
+
+
+def _no_playoff_game(context: Week, league: League, roster: Roster) -> bool:
+    """Whether Sleeper lists no game for a team this week, in a week of its league's playoffs
+    in which it pairs other teams (`no_game`)."""
+    if not in_playoffs(league, context.week):
+        return False
+    try:
+        sides = context.client.matchups(league.league_id, context.week)
+    except SleeperNotFoundError:
+        return False
+    return no_game(league, context.week, *_side_of(sides, roster)) is not None
+
+
+def _misses_on_wins(
+    context: Week, league: League, rosters: Sequence[Roster], roster_id: int
+) -> bool:
+    """Whether a team can no longer make its league's playoffs on wins, with regular-season
+    games left: as many other teams as there are places already have more wins than it can
+    reach by winning every result left to it.
+
+    Only where that is certain. In a league with divisions, or whose bracket does not follow
+    the standings, who gets in is not known (`_race_reason`), nor is it where Sleeper's
+    standings do not match the weeks played so far or it has no bracket to check them by. The
+    bracket is read only once the wins say that the team is out.
+    """
+    settings = league.settings
+    records = {found.roster_id: _record(found) for found in rosters}
+    left, spots = _weeks_left(context, league, records), settings.playoff_teams
+    if isinstance(left, str) or not spots or settings.divisions:
+        return False
+    most = records[roster_id].won + len(left) * _results_a_week(settings)
+    if past_reach(records, roster_id, most) < spots:
+        return False
+    try:
+        bracket = context.client.winners_bracket(league.league_id)
+    except SleeperNotFoundError:
+        return False
+    named, _ = _bracket_places(bracket)
+    return bool(named) and _race_reason(league, records, bracket) is None
+
+
+def _place_weeks(  # noqa: PLR0911 - one return for each way it can and cannot be told
+    context: Week, league: League, rosters: Sequence[Roster], roster_id: int
+) -> frozenset[int] | None:
+    """The weeks of the playoffs a team may play for first, second or third place in, as
+    `place_weeks` gives them: none for a team that is out. None when that cannot be told.
+
+    A round whose weeks are all over goes to the team Sleeper's points put ahead, whether or
+    not Sleeper has filled its bracket in since, and any other may go either way
+    (`_known_duel`), so no projection is needed. A team that has lost a match on the way to the
+    title is followed from it alone. For any other the bracket has to be the final one, once
+    the regular season's results are all in, and before the playoffs begin it has to follow
+    them (`_race_reason`), since it may have been read before the last of them. In a league that
+    re-seeds in a way that cannot be followed, a team in no match is out unless it may have a
+    bye Sleeper has yet to name (`_may_have_bye`), and nothing is told of a team still in.
+    Raises SleeperNotFoundError when Sleeper has no bracket, or no games, to read.
+    """
+    found = context.client.winners_bracket(league.league_id)
+    bracket, third = _Bracket.of(league, found), third_place(found)
+    if not bracket.teams:
+        return None
+    # The points and the pairs alone are read from the weeks, for which no team needs a name.
+    weeks = _LeagueWeeks(context, league, rosters, {})
+    duel = _known_duel(weeks)
+    odds = title_odds(bracket.path, bracket.weeks, duel)
+    lost = any(
+        roster_id in match.match.teams and match.winning.get(roster_id, 0.0) == 0.0
+        for match in odds.matches
+    )
+    if lost:
+        return place_weeks(odds, third, bracket.weeks, roster_id)
+    records = {roster.roster_id: _record(roster) for roster in rosters}
+    if _final(league, rosters) is None or (
+        not in_playoffs(league, context.week) and _race_reason(league, records, found) is not None
+    ):
+        return None
+    if bracket.reseeds:
+        order = _reseeded_order(league, records, found)
+        if not isinstance(order, str):
+            try:
+                odds = reseeded_odds(bracket.path, order, bracket.weeks, duel)
+            except ValueError:
+                return None
+            return place_weeks(odds, third, bracket.weeks, roster_id)
+        if roster_id in bracket.teams:
+            return None
+    if _may_have_bye(league, roster_id, bracket.path, bracket.weeks, weeks):
+        return None
+    return place_weeks(odds, third, bracket.weeks, roster_id)
+
+
+def _known_duel(weeks: _LeagueWeeks) -> Duel:
+    """Who wins a round, by what is known of it: once every game of its weeks is over, the
+    team with more of Sleeper's points over them, and until then, on a tie, or where Sleeper
+    gives no points for one of the two, either."""
+
+    def duel(played: tuple[int, ...], first: int, second: int) -> float:
+        context = weeks.context
+        # A week the schedule has no games for counts as played, so a later one is not asked.
+        if not all(week <= context.week and _played(context, week) for week in played):
+            return 0.5
+        gap = 0.0
+        for week in played:
+            ours, theirs = weeks.points(first, week), weeks.points(second, week)
+            if ours is None or theirs is None:
+                return 0.5
+            gap += ours - theirs
+        return 0.5 if gap == 0 else float(gap > 0)
+
+    return duel
+
+
 def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on whole
     context: Week,
     entry: LeagueLineup,
@@ -2576,19 +2842,13 @@ def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on
     end with. Without, it is through the bracket as Sleeper has it now.
     """
     first_week = entry.league.settings.playoff_week_start or 0
-    path = title_path(bracket)
-    teams = {team for match in path for team in match.teams}
+    drawn = _Bracket.of(entry.league, bracket)
+    path, played, reseeds = drawn.path, drawn.weeks, drawn.reseeds
+    teams = drawn.teams
     # A bracket Sleeper has laid out but not filled has no places to seed or follow yet.
     if not teams:
         return TeamPlayoffs(entry, skipped=playoffs_report.NO_BRACKET)
     # A team outside the bracket still sees it, and the headline says it is not in it.
-    rounds = max(match.round_number for match in bracket)
-    round_type = entry.league.settings.playoff_round_type
-    played = round_weeks(first_week, round_type, rounds)
-    # Re-seeding pairs the best seed left with the worst after each round, which the path
-    # through the bracket as drawn does not follow, so each round's pairings come from the
-    # seeds of the teams left in it.
-    reseeds = entry.league.settings.playoff_seed_type == RESEEDED and rounds > SAME_RESEEDED
     seeded = None
     try:
         if reseeds:
