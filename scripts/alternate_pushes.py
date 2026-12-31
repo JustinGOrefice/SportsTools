@@ -18,7 +18,7 @@ points to the underdog giving as many, and for both no further than that from th
 line. It prints, by how far the line is from the game's own and by which side of it:
 
 - the share that were pushes, and the average chance each way gave them;
-- the log loss and the Brier score of each way, and how much lower the second's are, with a 95%
+- the log loss and the Brier score of each way, and the second's less the first's, with a 95%
   range from drawing the games again. Whole games are drawn and not lines, since the lines of
   one game all rest on the one result;
 - in how many of the held-out seasons the second way's log loss was the lower.
@@ -308,9 +308,9 @@ def rows(tried: Sequence[Tried], draws: int = RESAMPLES) -> list[Row]:
 
 
 def _score(score: Score) -> str:
-    """A score's fall in thousandths, which is the size the differences come in."""
-    fall, low, high = (1000 * value for value in (score.difference, score.low, score.high))
-    return f"{score.by_line:.4f} {score.by_game:.4f} {fall:+.2f} ({low:+.2f} to {high:+.2f})"
+    """A score each way, and its difference in thousandths, the size the differences come in."""
+    gap, low, high = (1000 * value for value in (score.difference, score.low, score.high))
+    return f"{score.by_line:.4f} {score.by_game:.4f} {gap:+.2f} ({low:+.2f} to {high:+.2f})"
 
 
 def report(title: str, found: Sequence[Row]) -> list[str]:

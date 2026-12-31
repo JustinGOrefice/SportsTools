@@ -90,9 +90,9 @@ class PushChance:
     # The seasons the games were played in.
     first_season: int
     last_season: int
-    # For a spread at another number than its game's own: how many points the game's favourite
-    # gives in that, which the games are those closed nearest to. None for any other line,
-    # where they are the games closed nearest to the line's own number.
+    # For a spread that is not its game's own: the points the favourite gives in the game's own,
+    # which the games counted closed nearest to. None for any other line, where the games are
+    # those that closed nearest to the line's own number.
     spread: float | None = None
     # What that favourite wins by when the line is a push: negative when the underdog must win,
     # and 0 for a tie. Where `spread` is 0 there is no favourite, either team can win by it, and

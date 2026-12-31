@@ -688,6 +688,7 @@ def line_at(name: str, point: float, market: str = "spreads") -> Leg:
 
 # The words before what the games ended with, for the made-up games closed at each spread.
 OF_THE_HUNDRED = "of the 100 NFL games in 2024 that closed at this"
+OF_SEVEN = f"{OF_THE_HUNDRED} game's spread of 7 ended"
 
 
 @pytest.mark.parametrize(
@@ -698,39 +699,14 @@ OF_THE_HUNDRED = "of the 100 NFL games in 2024 that closed at this"
         (7.0, 7.0, f"8.0% {OF_THE_HUNDRED} spread landed on it."),
         (-3.0, None, f"10.0% {OF_THE_HUNDRED} spread landed on it."),
         # An underdog giving points, and the favourite taking them.
-        (
-            -3.0,
-            7.0,
-            f"5.0% {OF_THE_HUNDRED} game's spread of 7 ended with the underdog winning by "
-            "exactly 3.",
-        ),
-        (
-            3.0,
-            -7.0,
-            f"5.0% {OF_THE_HUNDRED} game's spread of 7 ended with the underdog winning by "
-            "exactly 3.",
-        ),
+        (-3.0, 7.0, f"5.0% {OF_SEVEN} with the underdog winning by exactly 3."),
+        (3.0, -7.0, f"5.0% {OF_SEVEN} with the underdog winning by exactly 3."),
         # A favourite giving fewer than the game's own, and the underdog taking them.
-        (
-            -3.0,
-            -7.0,
-            f"6.0% {OF_THE_HUNDRED} game's spread of 7 ended with the favourite winning by "
-            "exactly 3.",
-        ),
-        (
-            3.0,
-            7.0,
-            f"6.0% {OF_THE_HUNDRED} game's spread of 7 ended with the favourite winning by "
-            "exactly 3.",
-        ),
-        (0.0, 7.0, f"1.0% {OF_THE_HUNDRED} game's spread of 7 ended in a tie."),
+        (-3.0, -7.0, f"6.0% {OF_SEVEN} with the favourite winning by exactly 3."),
+        (3.0, 7.0, f"6.0% {OF_SEVEN} with the favourite winning by exactly 3."),
+        (0.0, 7.0, f"1.0% {OF_SEVEN} in a tie."),
         # No game ended so.
-        (
-            -10.0,
-            -7.0,
-            f"0.0% {OF_THE_HUNDRED} game's spread of 7 ended with the favourite winning by "
-            "exactly 10.",
-        ),
+        (-10.0, -7.0, f"0.0% {OF_SEVEN} with the favourite winning by exactly 10."),
     ],
 )
 def test_the_report_says_which_side_had_to_win_and_by_how_many(
