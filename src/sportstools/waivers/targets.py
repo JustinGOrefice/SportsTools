@@ -18,11 +18,14 @@ A player the tool cannot judge is never the drop: one with no projection, one ru
 injury, or one whose game has started.
 
 Nobody is dropped while the team has room for the target: first in its open roster spots, and
-then in the spots that open when one of its players listed on injured reserve, or as physically
-unable to perform, moves to an open reserve spot (`pool.reserve_spots`). The move names him. He
-stays on the team, and moving him costs the lineup nothing, as he is ruled out already. Once he
-is fit he has to come off reserve, and somebody else has to go. The team's own players with those
-statuses count as out for the season here, so that drop is not counted, and the move says so.
+then in the spots that open when one of its players moves to an open reserve spot
+(`pool.reserve_spots`): one listed on injured reserve or as physically unable to perform, or, where
+the league's settings let him on reserve, one listed Out, Doubtful, suspended, DNR or NA. The move
+names him. He stays on the team, and moving him costs the lineup nothing, as he is ruled out of
+this week already. Once his status no longer lets him on reserve he has to come off it, and
+somebody else has to go. That drop is not counted, and the move says so. The team's own players
+count as out for the season here with each of those statuses but Out and Doubtful, which cover
+this week alone: a player with either is in the lineups again from the next week on.
 
 A target is listed only when he clearly beats the bench: the move has to add points, and
 the probability that it does has to be outside the coin-flip range the start/sit calls use.
@@ -95,7 +98,7 @@ from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.sleeper.models import RosterSlots
 from sportstools.values.worth import healed
 from sportstools.waivers.cover import COVERED_POSITIONS, chances_label, miss_chance
-from sportstools.waivers.pool import Spot
+from sportstools.waivers.pool import RESERVE_STATUSES, Spot
 from sportstools.waivers.returns import Return
 
 # The most targets listed for a team.
@@ -1657,14 +1660,13 @@ class _DropNote:
 
 def reserve_reasons(to_reserve: Spot) -> list[str]:
     """Why nobody has to be dropped for a pickup once `to_reserve` move to open reserve spots,
-    and that the room lasts only until one of them is fit."""
+    and that the room lasts only as long as each of them can stay there."""
     names = [player.name for player in to_reserve]
     if len(names) == 1:
         makes_room = (
             f"{names[0]} is listed {to_reserve[0].injury_status}, so he can go to an open reserve "
             "spot, and nobody has to be dropped."
         )
-        back = "Once he is fit he"
     else:
         # A team over its limit has no room until enough players have moved to bring it under.
         makes_room = (
@@ -1672,11 +1674,25 @@ def reserve_reasons(to_reserve: Spot) -> list[str]:
             f"{', '.join(names[:-1])} and {names[-1]} have gone to open reserve spots. "
             "Nobody has to be dropped."
         )
-        back = "Once one of them is fit he"
-    return [
-        makes_room,
-        f"{back} has to come off reserve, and somebody else has to go then, which is not counted.",
-    ]
+    return [makes_room, _borrowed(to_reserve)]
+
+
+def _borrowed(to_reserve: Spot) -> str:
+    """What comes after the move, which it does not count: `to_reserve` have to come off reserve
+    again. A suspended player or a holdout is not hurt, so only the reserve lists' own statuses
+    are said to end when he is fit."""
+    who = "he" if len(to_reserve) == 1 else "one of them"
+    statuses = {(player.injury_status or "").casefold() for player in to_reserve}
+    if statuses <= RESERVE_STATUSES:
+        return (
+            f"Once {who} is fit he has to come off reserve, and somebody else has to go then, "
+            "which is not counted."
+        )
+    soon = ", often within a week or two," if statuses & SHORT_TERM else ""
+    return (
+        f"Once {who} no longer qualifies for reserve{soon} he has to come off it and somebody else "
+        "has to go, or Sleeper locks your roster. That is not counted."
+    )
 
 
 def _reasons(

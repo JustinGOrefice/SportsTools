@@ -9,14 +9,16 @@ The first move is the one that adds most to the roster as it is, and each after 
 that adds most with the moves above it made. With no lineup to look at, what one move adds
 does not depend on the others, so the free agent worth most goes with the player who costs
 least, the next with the next, and the open roster spots go first. After those go the spots
-that open when a player listed on injured reserve, or as physically unable to perform, moves to
-an open reserve spot. The move names him, and he can no longer be the drop, as he fills no
-roster spot. During the season the first two moves are also checked as a pair (`targets.py`).
-Here no pair adds more than the first two found this way, so that check would change nothing.
-Pairing the free agents with the players on the roster and the open spots another way can list
-more moves of `STASH_MARGIN` points or more each, but they add less than `STASH_MARGIN` points
-over the moves listed for each move more. A player with no later value is never the drop, because
-what he would cost is not known, as in a trade between seasons.
+that open when a player moves to an open reserve spot: one listed on injured reserve or as
+physically unable to perform, or, where the league's settings let him on reserve, one suspended
+or listed DNR or NA. Out and Doubtful cover one week, which is none of the seasons to come. The
+move names him, and he can no longer be the drop, as he fills no roster spot. During the season
+the first two moves are also checked as a pair (`targets.py`). Here no pair adds more than the
+first two found this way, so that check would change nothing. Pairing the free agents with the
+players on the roster and the open spots another way can list more moves of `STASH_MARGIN` points
+or more each, but they add less than `STASH_MARGIN` points over the moves listed for each move
+more. A player with no later value is never the drop, because what he would cost is not known, as
+in a trade between seasons.
 
 No bid is suggested: a bid goes by the points a move adds in a season's weeks.
 """

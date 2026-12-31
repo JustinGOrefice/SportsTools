@@ -687,6 +687,47 @@ def test_a_renewed_league_s_stash_uses_an_open_reserve_spot_before_a_drop(run: R
     assert ", drop " not in listed
 
 
+@pytest.mark.parametrize("calendar", [WEEK_18, OFFSEASON], ids=["week 18", "between seasons"])
+@pytest.mark.parametrize(
+    ("status", "on", "moves"),
+    [
+        ("Sus", True, True),
+        ("Sus", False, False),
+        ("DNR", True, True),
+        ("NA", True, True),
+        # These cover one week, and the stashes count only the seasons to come.
+        ("Out", True, False),
+        ("Doubtful", True, False),
+    ],
+)
+def test_a_renewed_league_s_stash_uses_the_spot_of_a_status_that_can_last_past_a_week(  # noqa: PLR0913, PLR0917 - the cases, and fixtures
+    run: Run,
+    monkeypatch: pytest.MonkeyPatch,
+    calendar: Mapping[str, Any],
+    status: str,
+    on: bool,
+    moves: bool,
+) -> None:
+    """In the renewed league, whether week 18 is still to be played or the season is over."""
+    if calendar is WEEK_18:
+        before = datetime(2027, 1, 7, 12, tzinfo=UTC)
+        monkeypatch.setattr(cli, "current_time", lambda: before)
+    fake = dynasty_sleeper(calendar)
+    renew(fake)
+    hold_draft(fake, "complete", offseason_adds=0)
+    fake.routes["/players/nfl"]["109"]["injury_status"] = status
+    settings = fake.routes[LEAGUES_2027][0]["settings"]
+    settings |= {"reserve_slots": 2, f"reserve_allow_{status.lower()}": int(on)}
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    listed = shown.league(DYNASTY)
+    assert "    1. Add Sore Catcher (WR, BUF) [Out], " in listed
+    assert (f"move Last Man (WR, DAL) [{status}] to reserve first: stash" in listed) is moves
+    assert ("Once he no longer qualifies for reserve he has to come off it" in listed) is moves
+
+
 @pytest.mark.parametrize("over", [False, True], ids=["week 16", "between seasons"])
 def test_with_one_reserve_spot_the_player_worth_more_later_moves_there(
     run: Run, monkeypatch: pytest.MonkeyPatch, over: bool

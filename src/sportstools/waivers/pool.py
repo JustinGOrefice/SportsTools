@@ -12,16 +12,41 @@ somebody have to be dropped.
 import math
 from collections.abc import Collection, Iterable, Mapping
 
+from sportstools.projections.outlook import SHORT_TERM
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
-from sportstools.sleeper.models import EMPTY_SLOT, League, Player, Roster, RosterSlots
+from sportstools.sleeper.models import (
+    EMPTY_SLOT,
+    TURNED_ON,
+    League,
+    LeagueSettings,
+    Player,
+    Roster,
+    RosterSlots,
+)
 from sportstools.waivers.returns import INJURED_RESERVE
 
-# The injury statuses of the players who can go to a reserve spot, as Sleeper lists them,
+# The injury statuses of the players every league's reserve spots take, as Sleeper lists them,
 # compared without case: injured reserve and physically unable to perform. Sleeper's help pages,
 # read on 2026-12-31, say that a player listed PUP is "automatically eligible for IR", and give no
-# league setting for either. A player listed Out, Doubtful, suspended, NA or DNR can go there only
-# where the league's settings let him, so none of those is here.
+# league setting for either. The other statuses wait on the league's settings
+# (`reserve_statuses`).
 RESERVE_STATUSES = frozenset({INJURED_RESERVE, "pup"})
+
+# Who goes first during the season when more players could move than there are open reserve
+# spots, by status: those whose spot lasts longest. On nflverse's injury reports of 2021 to 2025,
+# over players at 4 or more PPR points a game, the spot was gone by the team's next game for none
+# on injured reserve, half of those listed Out and two thirds of those listed Doubtful. How long
+# it lasts for a player suspended, listed DNR or listed NA was not measured. The order is Claude's
+# choice.
+RESERVE_ORDER: Mapping[str, int] = {
+    INJURED_RESERVE: 0,
+    "pup": 0,
+    "sus": 1,
+    "dnr": 1,
+    "na": 1,
+    "out": 2,
+    "doubtful": 3,
+}
 
 # A roster spot a pickup can take with nobody dropped: the players who have to move to an open
 # reserve spot first. Empty for a spot that is open already.
@@ -82,29 +107,66 @@ def open_spots(league: League, lineup: TeamLineup) -> int:
     return max(_room(league, lineup), 0)
 
 
-def reserve_spots(
+def reserve_statuses(settings: LeagueSettings) -> frozenset[str]:
+    """The injury statuses, in lower case, of the players a league's reserve spots take: those
+    every league's do, and each of the others where the league's own setting for it is on.
+
+    The owner chose on 2026-12-31 to count the others too, knowing that the spot of a player
+    listed Out or Doubtful is often gone by his team's next game. Sleeper lists a suspended
+    player as Sus. That it lists a holdout as DNR is read from its help pages and the setting's
+    name: no player so listed has been seen. COVID (COV) has a setting as well, which no help
+    page mentions, and is left out.
+    """
+    waiting = {
+        "out": settings.reserve_allow_out,
+        "doubtful": settings.reserve_allow_doubtful,
+        "sus": settings.reserve_allow_sus,
+        "dnr": settings.reserve_allow_dnr,
+        "na": settings.reserve_allow_na,
+    }
+    allowed = {status for status, setting in waiting.items() if setting == TURNED_ON}
+    return RESERVE_STATUSES | allowed
+
+
+def _status(player: LineupPlayer) -> str:
+    return (player.injury_status or "").casefold()
+
+
+def reserve_spots(  # noqa: PLR0913 - the optional arguments are named
     league: League,
     lineup: TeamLineup,
     *,
     later: Mapping[str, float] | None = None,
     started: Collection[str] = (),
+    lapsed: Collection[str] = (),
+    between_seasons: bool = False,
 ) -> tuple[Spot, ...]:
     """The roster spots the team can free by moving players to its open reserve spots, in the
     order to use them, once its open roster spots are used.
 
     A player on the bench or in a starting slot can be moved when Sleeper lists him with one of
-    `RESERVE_STATUSES`. `started` are the players whose games this week have kicked off: one of
-    them in a starting slot is not moved, as he is locked in it. Each player moved frees a spot,
-    but a team over its limit frees its first only once enough are moved to bring it under, so
-    that spot names every one of them. With too few of them for that, it frees none.
+    the league's `reserve_statuses`. `lapsed` are the players whose one-week status is an earlier
+    week's, as `tags.lapsed` finds them, and none of them is moved. `started` are the players
+    whose games this week have kicked off: one of them in a starting slot is not moved, as he is
+    locked in it. Each player
+    moved frees a spot, but a team over its limit frees its first only once enough are moved to
+    bring it under, so that spot names every one of them. With too few of them for that, it frees
+    none.
 
-    With more such players than open reserve spots, the order is Claude's choice. Those `later`
-    has no value for go first, then those it says are worth most after this season, and then the
-    first by name. Between seasons one who is left can be the drop, so he should be the cheapest,
-    and one with no later value is never the drop, so left behind he only fills a spot.
+    With more such players than open reserve spots, the order is Claude's choice. During the
+    season those whose status lasts longest go first (`RESERVE_ORDER`). Then those `later` has no
+    value for, then those it says are worth most after this season, and then the first by name.
+
+    `between_seasons` is for a list that counts only the seasons to come. A status that covers one
+    week covers none of theirs, so no such player is moved. The order there starts from `later`:
+    one who is left can be the drop, so he should be the cheapest, and one with no later value is
+    never the drop, so left behind he only fills a spot.
     """
+    statuses = reserve_statuses(league.settings)
+    if between_seasons:
+        statuses -= SHORT_TERM
     free = max((league.settings.reserve_slots or 0) - len(lineup.reserve), 0)
-    listed = {player.player_id for player in (*lineup.reserve, *lineup.taxi)}
+    staying = {player.player_id for player in (*lineup.reserve, *lineup.taxi)} | set(lapsed)
     starters = [
         item.player
         for item in lineup.starters
@@ -113,11 +175,17 @@ def reserve_spots(
     able = [
         player
         for player in (*starters, *lineup.bench)
-        if (player.injury_status or "").casefold() in RESERVE_STATUSES
-        and player.player_id not in listed
+        if _status(player) in statuses and player.player_id not in staying
     ]
     worth = later or {}
-    able.sort(key=lambda item: (-worth.get(item.player_id, math.inf), item.name, item.player_id))
+    able.sort(
+        key=lambda item: (
+            0 if between_seasons else RESERVE_ORDER[_status(item)],
+            -worth.get(item.player_id, math.inf),
+            item.name,
+            item.player_id,
+        )
+    )
     moved = able[:free]
     first = max(-_room(league, lineup), 0) + 1
     if len(moved) < first:

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -1127,6 +1128,122 @@ def test_waivers_move_no_starter_whose_game_has_kicked_off(
     # Everyone on the bench has played too, so nobody can be dropped either.
     assert "  No move this week: nobody available clearly beats your bench.\n" in sunday
     assert "to reserve first" not in sunday
+
+
+ShowWaivers = Callable[..., str]
+
+
+@pytest.fixture
+def show_waivers(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> ShowWaivers:
+    """What `waivers` prints at a time, with the player list fetched then unless told otherwise,
+    in a league with one open reserve spot and the other settings given."""
+
+    def show(
+        now: datetime,
+        statuses: dict[str, str],
+        *,
+        week: int = 15,
+        fetched: datetime | None = None,
+        **league_settings: int,
+    ) -> str:
+        fake = waiver_sleeper()
+        set_week(fake, week)
+        for player_id, status in statuses.items():
+            fake.routes["/players/nfl"][player_id]["injury_status"] = status
+        league = fake.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0]
+        # Hurt Runner has one of the two reserve spots.
+        league["settings"] = {**league["settings"], "reserve_slots": 2, **league_settings}
+        monkeypatch.setattr(cli, "current_time", lambda: now)
+        client = fake.client(clock=clock_at(fetched or now))
+        argv = ["waivers", "--league", LEAGUE_ID]
+        code = main(argv, settings=settings, client=client, dataset=waiver_dataset())
+        assert code == 0
+        return capsys.readouterr().out
+
+    return show
+
+
+@pytest.mark.parametrize(
+    ("status", "often"),
+    [
+        ("Out", ", often within a week or two,"),
+        ("Doubtful", ", often within a week or two,"),
+        ("Sus", ""),
+        ("DNR", ""),
+        ("NA", ""),
+    ],
+)
+def test_waivers_move_a_player_to_reserve_where_the_league_s_setting_lets_him(
+    show_waivers: ShowWaivers, status: str, often: str
+) -> None:
+    setting, listed = f"reserve_allow_{status.lower()}", {"109": status}
+
+    missing = show_waivers(FRIDAY, listed)
+    off, on = (show_waivers(FRIDAY, listed, **{setting: value}) for value in (0, 1))
+
+    assert missing == off
+    assert "to reserve first" not in off
+    assert "    1. Add Wire Wonder (WR, DET), drop " in off
+    assert (
+        f"    1. Add Wire Wonder (WR, DET), move Last Man (WR, DAL) [{status}] to reserve first: "
+    ) in on
+    assert (
+        f"         - Last Man is listed {status}, so he can go to an open reserve spot, and nobody "
+        "has to be dropped.\n"
+        f"         - Once he no longer qualifies for reserve{often} he has to come off it and "
+        "somebody else has to go, or Sleeper locks your roster. That is not counted.\n"
+    ) in on
+
+
+# The Tuesday and the Wednesday after week 15's games, at the time the player list is fetched.
+TUESDAY = datetime(2026, 12, 22, 16, 40, tzinfo=UTC)
+WEDNESDAY = TUESDAY + timedelta(days=1)
+
+
+@pytest.mark.parametrize(
+    ("now", "fetched", "moves"),
+    [
+        (TUESDAY, TUESDAY, False),
+        # Wednesday in UTC, and still Tuesday evening in Eastern.
+        (datetime(2026, 12, 23, 1, tzinfo=UTC), TUESDAY, False),
+        (WEDNESDAY, TUESDAY, False),
+        (WEDNESDAY, WEDNESDAY, True),
+    ],
+    ids=["Tuesday", "Tuesday evening", "Wednesday, an old list", "Wednesday"],
+)
+def test_waivers_do_not_move_a_player_by_last_week_s_tag(
+    show_waivers: ShowWaivers, now: datetime, fetched: datetime, moves: bool
+) -> None:
+    """Last Man's team plays in week 16, which is Sleeper's week by then."""
+    shown = show_waivers(now, {"109": "Out"}, week=16, fetched=fetched, reserve_allow_out=1)
+
+    assert ("move Last Man (WR, DAL) [Out] to reserve first: " in shown) is moves
+
+
+def test_waivers_do_not_move_him_before_sleeper_s_week_moves_on_either(
+    show_waivers: ShowWaivers,
+) -> None:
+    """On Tuesday every game of week 15 is over, whatever week Sleeper says it is. A player on
+    injured reserve is moved all the same."""
+    out, reserve = (
+        show_waivers(TUESDAY, {"109": status}, reserve_allow_out=1) for status in ("Out", "IR")
+    )
+
+    assert "to reserve first" not in out
+    assert "move Last Man (WR, DAL) [IR] to reserve first: " in reserve
+
+
+def test_waivers_move_a_player_on_tuesday_when_his_team_has_a_bye_next(
+    show_waivers: ShowWaivers,
+) -> None:
+    """Sleeper keeps his tag through it. DET has no game in week 16."""
+    shown = show_waivers(TUESDAY, {"106": "Out"}, week=16, reserve_allow_out=1)
+
+    assert "move Tad Ender (TE, DET) [Out] to reserve first: " in shown
+    # He stays on the team, so no move below drops him.
+    assert "drop Tad Ender" not in shown
 
 
 @pytest.mark.usefixtures("friday")

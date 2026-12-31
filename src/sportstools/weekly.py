@@ -166,6 +166,7 @@ from sportstools.waivers.report import (
 )
 from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return
 from sportstools.waivers.stashes import find_stashes
+from sportstools.waivers.tags import lapsed
 from sportstools.waivers.targets import (
     CUT_WAIVERS,
     TRENDING_HOURS,
@@ -513,7 +514,17 @@ def team_waivers(
         weeks,
         context.now,
         open_spots=open_spots(league, lineup),
-        reserve_spots=reserve_spots(league, lineup, later=later, started=started),
+        reserve_spots=reserve_spots(
+            league,
+            lineup,
+            later=later,
+            started=started,
+            lapsed=lapsed(
+                (*(item.player for item in lineup.starters if item.player), *lineup.bench),
+                context.game_week(),
+                context.client.players_as_of,
+            ),
+        ),
         trending=trending,
         budget_left=budget_left(league, mine),
         rival_budget=rival_budget(league, rosters, mine),
@@ -691,7 +702,7 @@ def _stashes(
         f"The {context.season} season is over, so a move counts only {counted}.",
         counted=counted,
         open_spots=open_spots(league, lineup),
-        reserve_spots=reserve_spots(league, lineup, later=values.later()),
+        reserve_spots=reserve_spots(league, lineup, later=values.later(), between_seasons=True),
         budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
     )
     return replace(advice, caution=caution)

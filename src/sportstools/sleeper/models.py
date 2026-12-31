@@ -52,6 +52,10 @@ NO_OFFSEASON_ADDS = 0
 # bracket as it was drawn.
 RESEEDED = 1
 
+# The value of a league's setting that is turned on, as those that say whom its reserve spots
+# take.
+TURNED_ON = 1
+
 # What Sleeper's season type says before, during and after the regular season, the three its
 # documentation lists. What it says between seasons, and how its week counts in the
 # preseason, are not documented, and no answer of Sleeper's has shown either yet. Its week is
@@ -228,6 +232,14 @@ class LeagueSettings(SleeperModel):
     # The first week of the regular season.
     start_week: int | None = None
     reserve_slots: int | None = None
+    # 1 where the reserve spots take a player listed Out, Doubtful, suspended (Sus), as a
+    # holdout (DNR) or NA. Sleeper sends them and does not document them. Its help pages have a
+    # switch in the league's settings for each. Missing is read as off.
+    reserve_allow_out: int | None = None
+    reserve_allow_doubtful: int | None = None
+    reserve_allow_sus: int | None = None
+    reserve_allow_dnr: int | None = None
+    reserve_allow_na: int | None = None
     taxi_slots: int | None = None
     waiver_type: int | None = None
     waiver_budget: int | None = None
