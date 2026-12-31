@@ -261,8 +261,11 @@ says what is wrong and which log shows why:
 | `backup` | The newest archive in the volume is over 28 hours old. It makes one in each UTC day, after 03:00, so one you make by hand just after midnight UTC is followed by one up to about 27 hours later |
 | `backup-offsite` | The last copy that went through was over 3 hours ago, or none has gone through for 3 hours. It copies every hour. With no bucket in `offsite.env` the line says that it is not set up, and is not marked |
 
-A season that is over, a week with no games and a device that takes no notification are not
-problems of a watch's. A line that cannot be read is marked too, and says so.
+A read of prices, a check or a digest that failed counts as a problem until the next one
+goes well or none is left to make, so the mark can outlast what caused it: a closing price
+missed on Sunday is marked until the next game's is read. A season that is over, a week with
+no games and a device that takes no notification are not problems of a watch's. A line that
+cannot be read is marked too, and says so.
 
 **What to do,** in `SportsTools/deploy`, with the service that the line names:
 

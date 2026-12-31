@@ -1672,6 +1672,17 @@ def test_no_games_are_no_problem(store: Store, week: PastWeek | None) -> None:
     assert harness.turns == [(eastern(16, 12), True)]
 
 
+def test_a_week_whose_games_have_no_time_yet_is_no_problem(store: Store) -> None:
+    harness = Harness(eastern(16, 12), eastern(16, 14), store)
+    unset = Schedule([Game(2026, 15, "KC", "DAL", kickoff=None)])
+    harness.week_failures = [SleeperError("Sleeper answered 503")]
+    harness.week_at = lambda _: WeekGames(2026, 15, unset)
+
+    harness.run()
+
+    assert harness.turns == [(eastern(16, 12), False), (eastern(16, 12, 5), True)]
+
+
 def test_a_push_service_that_takes_nothing_is_no_problem_of_the_watch_s(store: Store) -> None:
     harness = Harness(DUE, DUE + timedelta(hours=1), store)
     harness.answers = [Sent("Not sent: its push service answered HTTP 503.", again=True)] * 20
