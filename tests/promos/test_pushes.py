@@ -361,8 +361,9 @@ def test_a_parlay_s_value_counts_every_way_its_legs_can_push(
     option = played(one(entry, slate(), LANDINGS))
 
     best = best_by_brute_force(entry, slate(), 3)
+    its_own = every_outcome(entry, option.legs, option.stake)
     assert option.expected_value == pytest.approx(best)
-    assert option.expected_value == pytest.approx(every_outcome(entry, option.legs, option.stake))
+    assert option.expected_value == pytest.approx(its_own)
 
 
 def test_a_boost_that_grows_pays_the_boost_for_the_legs_left() -> None:
@@ -391,7 +392,8 @@ def test_a_profit_boost_that_takes_parlays_keeps_its_boost_down_to_one_leg() -> 
     assert pairs[1] is not None
     assert pairs[0] > pairs[1]
     option = played(either)
-    assert option.expected_value == pytest.approx(every_outcome(entry, option.legs, option.stake))
+    expected = every_outcome(entry, option.legs, option.stake)
+    assert option.expected_value == pytest.approx(expected)
 
 
 def test_a_search_starts_from_the_legs_that_give_least_away_with_the_push_counted() -> None:
@@ -516,11 +518,12 @@ def test_a_play_that_can_push_says_how_often_and_that_its_value_counts_it() -> N
 
     start = said.index("    Home Team -3 +100 at FanDuel")
     back = "the stake comes back, and the boost is counted as used up"
+    pushes = f"      {WINS_BY_3.format(back=back)}{SO_IT_WINS}the expected value counts that."
     assert said[start + 2] == (
         "      Fair chance 48.1% from 2 books if it is not a push. Price seen 12 min ago."
     )
     assert said[start + 4 : start + 11] == [
-        f"      {WINS_BY_3.format(back=back)}{SO_IT_WINS}the expected value counts that.",
+        pushes,
         "    Stake: $50.00",
         "    Expected value: $4.83",
         "  With a hedge, on the same bet:",
@@ -565,13 +568,15 @@ def test_each_kind_says_what_comes_back_on_a_push(
 ) -> None:
     said = lines(promotion(kind, **settings), whole_spread(), ON_THREE)
 
-    assert f"      {WINS_BY_3.format(back=back)}{SO_IT_WINS}the expected value counts that." in said
+    pushes = f"      {WINS_BY_3.format(back=back)}{SO_IT_WINS}the expected value counts that."
+    assert pushes in said
 
 
 def test_a_pushed_bonus_bet_comes_back_beside_the_hedge_s_stake() -> None:
     said = lines(promotion("bonus_bet", amount=25), whole_spread(), ON_THREE)
 
-    assert said[said.index("  With a hedge, on the same bet:") + 3] == (
+    start = said.index("  With a hedge, on the same bet:")
+    assert said[start + 3] == (
         "    A push, 10.0% of the time, is one on both: the hedge's stake comes back, and the "
         "bonus bet comes back as one, counted at 70% of its face value."
     )
@@ -584,7 +589,8 @@ def test_a_deposit_match_says_a_pushed_bet_is_made_again() -> None:
 
     back = "the stake comes back and is counted as not wagered, so the bet is made again"
     leaves = "a push leaves the expected value as it is."
-    assert f"      {WINS_BY_3.format(back=back)}{SO_IT_WINS}{leaves}" in said
+    pushes = f"      {WINS_BY_3.format(back=back)}{SO_IT_WINS}{leaves}"
+    assert pushes in said
     assert (
         "    A push, 10.0% of the time, is one on both: both stakes come back, and the two bets "
         "are made again."
@@ -622,7 +628,8 @@ def test_a_hedge_on_another_bet_that_can_push_says_how_often() -> None:
 
     start = said.index("  With a hedge, on a different bet:")
     assert said[start + 1] == "    Home Team -3 +100 at FanDuel"
-    assert said[start + 5] == f"      {WINS_BY_3.format(back='the hedge pushes with it')}"
+    pushes = WINS_BY_3.format(back="the hedge pushes with it")
+    assert said[start + 5] == f"      {pushes}"
 
 
 SPREADS = {"markets": ["spreads"], "max_stake": 25}
@@ -664,8 +671,9 @@ def test_a_parlay_says_what_the_legs_left_are_paid(
 
     assert f"{COMES_OUT}{kept} The expected value counts that." in said
     together = [line for line in said if line.startswith("    Together ")]
+    if_none_pushes = [line for line in together if line.endswith(" if no leg pushes")]
     assert len(together) == 1
-    assert together[0].endswith(" if no leg pushes")
+    assert if_none_pushes == together
     leg = "The {side} by exactly 3, which is a push: it comes out of the parlay. 10.0% of the 430 "
     ways = [leg.format(side="Home Team can win"), leg.format(side="Away Team can lose")]
     assert any(way in line for way in ways for line in said)
@@ -701,8 +709,8 @@ def test_results_that_cannot_be_read_are_named_once_and_nothing_is_counted() -> 
         "The chance of a push could not be worked out (Could not load nflverse's results: "
         "offline), so no expected value on a whole-number line counts it."
     )
-    assert said.count(why) == 1
-    assert said.count(f"    {optimizer.PUSH}") == 2
+    named, plays = said.count(why), said.count(f"    {optimizer.PUSH}")
+    assert (named, plays) == (1, 2)
     assert RESULTS_NOTE not in said
 
 

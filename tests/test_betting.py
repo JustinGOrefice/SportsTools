@@ -11,6 +11,7 @@ from sportstools.betting import (
     pairs_props,
     players_from,
     promo_markets,
+    promo_report,
     read_cost,
     smart_bet_report,
     smart_prop_reads,
@@ -360,6 +361,35 @@ def test_the_smart_bets_count_a_push_and_say_when_its_chance_could_not_be_read()
     # Every past game near the line landed on it, so the bet always pushes and has no edge.
     assert read.bets == []
     assert read.push_error is None
+
+
+def test_the_promotions_count_a_push_and_say_when_its_chance_could_not_be_read() -> None:
+    game = event(
+        book("fanduel", spread(-105, -115, point=-3.0)),
+        book("draftkings", spread(-105, -115, point=-3.0)),
+    )
+    source = Games(game)
+    source.odds = lambda sport, markets, books: [game]  # type: ignore[method-assign]
+    entry = promotion("profit_boost", boost=30, max_stake=50, markets=["spreads"])
+
+    def offline() -> PushChances:
+        raise NflverseError("Could not load nflverse's results: offline")
+
+    def known() -> PushChances:
+        return PushChances([PastGame(2020, 3.0, 3, None, 40)], min_games=1)
+
+    failed, read, without = (
+        promo_report([entry], [], source, NOW, EVERYTHING, pushes=pushes)
+        for pushes in (LazyPushes(offline), LazyPushes(known), None)
+    )
+
+    assert failed.push_error == "Could not load nflverse's results: offline"
+    assert failed.recommendations == without.recommendations
+    assert (read.push_error, without.push_error) == (None, None)
+    # The one past game near the line landed on it, so the bet always pushes.
+    (recommendation,) = read.recommendations
+    assert recommendation.unhedged is not None
+    assert recommendation.unhedged.expected_value == 0.0
 
 
 def test_only_props_in_a_sport_whose_same_game_parlays_pair_them_ask_for_the_players() -> None:

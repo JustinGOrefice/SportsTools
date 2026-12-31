@@ -25,6 +25,7 @@ from sportstools.config import Settings
 from sportstools.promos.optimizer import TOO_LONG_TO_LOG
 from sportstools.promos.plays import MANY_BETS, RECORDS_ONLY
 from sportstools.sleeper.cache import MemoryCache
+from sportstools.smart_bets.pushes import PastGame, PushChances
 from tests.api.builders import (
     FROM_APP,
     Recorder,
@@ -50,6 +51,7 @@ from tests.odds.fakes import (
     futures_json,
     market_json,
     sports_json,
+    whole_spread_json,
 )
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
@@ -878,3 +880,30 @@ def test_logging_a_recommended_bet_needs_a_login_on_a_network(
     assert response.status_code == 401
     assert response.json() == {"detail": NOT_LOGGED_IN}
     assert not settings.bets_file.exists()
+
+
+def test_the_bet_logged_is_the_one_shown_with_the_chance_of_a_push_counted(
+    recorder: Recorder, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    settings.promos_file.write_text(
+        entry("profit_boost", "boost = 30", "max_stake = 50"), encoding="utf-8"
+    )
+    odds_api.routes[ODDS_PATH] = [whole_spread_json()]
+    recorder.now = NOW
+    past = [PastGame(2024, 3.0, 3 if n == 0 else 7, None, 44) for n in range(10)]
+    engine = make_engine(
+        recorder,
+        settings,
+        prices=MemoryCache(clock=odds_api.clock),
+        odds=lambda cache: odds_api.client(cache=cache),
+        pushes=lambda _: PushChances(past),
+    )
+    client = make_client(engine)
+    play = only_play(read_page(client))
+
+    bet = logged(client, play, settings)
+
+    # Without the push the spread of 3 is worth more, and logging the total shown would be
+    # refused as a bet no longer recommended.
+    assert play["bet"] == "Over 44.5 at FanDuel"
+    assert (bet.market, bet.selection, bet.point) == ("totals", "Over", 44.5)

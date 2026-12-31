@@ -124,7 +124,8 @@ def test_a_deposit_match_costs_the_margin_on_its_wagering() -> None:
     position = valuation.deposit_match(100.0, 1000.0, 1.9)
 
     # A push is not counted as wagered, so it has no worth of its own.
-    assert position == Position(1000.0, pytest.approx(1000.0), -900.0, None)
+    made_again = Position(1000.0, pytest.approx(1000.0), -900.0, None)
+    assert position == made_again
     # The bonus, minus the expected cost of the wagering: 5% of 1,000 here.
     assert position.expected_value(0.5) == pytest.approx(100.0 - 50.0)
     assert position.expected_value(1 / 1.9) == pytest.approx(100.0)
@@ -266,11 +267,13 @@ def test_a_push_scales_a_value_and_adds_its_own_worth() -> None:
     # A pushed bet is made again, so the value is the same with it.
     match = valuation.deposit_match(100.0, 500.0, 2.0)
 
-    boosted, returned = boost.expected_value(0.5, 0.5), bonus.expected_value(0.4, 0.5)
+    without, boosted = boost.expected_value(0.5), boost.expected_value(0.5, 0.5)
+    returned = bonus.expected_value(0.4, 0.5)
+    once, again = match.expected_value(0.48), match.expected_value(0.48, 0.5)
 
-    assert boosted == pytest.approx(0.5 * boost.expected_value(0.5))
+    assert boosted == pytest.approx(0.5 * without)
     assert returned == pytest.approx(0.5 * 80.0 + 0.5 * 70.0)
-    assert match.expected_value(0.48, 0.5) == match.expected_value(0.48)
+    assert again == once
     with pytest.raises(ValueError, match="between 0 and 1"):
         boost.expected_value(0.5, 1.5)
     with pytest.raises(ValueError, match="bonus bet's value"):
@@ -397,8 +400,10 @@ def test_a_parlay_whose_legs_cannot_push_is_worth_what_it_was() -> None:
     )
     insured = valuation.parlay_insurance_with_pushes(25.0, prices, chances, never, 0.7)
 
-    assert boosted == pytest.approx(valuation.parlay_boost(25.0, prices, chances, 0.3, 9.0))
-    assert insured == pytest.approx(valuation.parlay_insurance(25.0, prices, chances, 0.7))
+    usual_boost = valuation.parlay_boost(25.0, prices, chances, 0.3, 9.0)
+    usual_insurance = valuation.parlay_insurance(25.0, prices, chances, 0.7)
+    assert boosted == pytest.approx(usual_boost)
+    assert insured == pytest.approx(usual_insurance)
 
 
 def test_a_parlay_whose_every_leg_pushes_returns_the_stake() -> None:
