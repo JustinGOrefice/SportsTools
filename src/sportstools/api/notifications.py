@@ -1,8 +1,9 @@
 """The web app's notifications: turning them on and off on a device, and sending a test.
 
 Each device that turns them on is kept in the store, and the watches send to it: the alerts
-watch the lineup alerts (`push/watch.py`), and the digest watch each week's digest
-(`push/digest_watch.py`). So the service itself only adds, takes out and tests a device.
+watch the lineup alerts (`push/watch.py`), the digest watch each week's digest
+(`push/digest_watch.py`), and the two between them that a backup or a watch needs a look
+(`push/overdue.py`). So the service itself only adds, takes out and tests a device.
 A test keeps to a push service's wait, as the watches do (`push/at_once.py`): a device whose
 push service asked to be sent nothing before a time still to come is not sent it, and the
 answer says when the wait ends; a wait a test is asked for is kept for the watches. Like
@@ -34,7 +35,8 @@ SENT_BY_THE_WATCH = (
     "Each device that turns notifications on here gets the lineup alerts before each round of "
     "kickoffs while `sportstools alerts --watch` runs, and each league's week in one digest "
     "before the week's first game while `sportstools digest --watch` runs, as the "
-    "alerts-watch and digest-watch services do on the server."
+    "alerts-watch and digest-watch services do on the server. Those two also send one when a "
+    "backup or a watch needs a look."
 )
 TURNED_ON = "Notifications are on for this device. Send a test to see one."
 TURNED_OFF = "Notifications are off for this device."

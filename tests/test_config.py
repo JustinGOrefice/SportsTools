@@ -281,6 +281,18 @@ def test_the_bet_log_and_the_bankroll_rules_can_be_moved(tmp_path: Path) -> None
     assert settings.bankroll_file == tmp_path / "rules.toml"
 
 
+def test_the_off_server_copier_s_file_is_known_only_when_set(tmp_path: Path) -> None:
+    kept = tmp_path / "offsite" / "last-copy"
+
+    unset = load_settings({}, tmp_path / ".env")
+    empty = load_settings({"SPORTSTOOLS_OFFSITE_FILE": ""}, tmp_path / ".env")
+    moved = load_settings({"SPORTSTOOLS_OFFSITE_FILE": str(kept)}, tmp_path / ".env")
+
+    assert unset.offsite_file is None
+    assert empty.offsite_file is None
+    assert moved.offsite_file == kept
+
+
 def test_the_pennsylvania_markets_list_is_the_one_in_the_working_directory_unless_set(
     tmp_path: Path,
 ) -> None:

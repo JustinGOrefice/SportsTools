@@ -7,7 +7,8 @@ history (`bets/history.py`), the two of which together keep every bet.
 import argparse
 import sys
 import time
-from datetime import UTC, datetime
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sportstools.backup.archive import (
@@ -17,11 +18,13 @@ from sportstools.backup.archive import (
     Clock,
     Nightly,
     Sleep,
+    archives,
     back_up,
     describe,
 )
 from sportstools.bets.history import history_path
 from sportstools.config import Settings
+from sportstools.services import BACKUP, Recorder
 
 HOURS_IN_DAY = 24
 NO_FOLDER = "error: there is no data folder to keep backups in. Pass --to DIR."
@@ -109,27 +112,53 @@ def back_up_command(
         settings.bankroll_file,
     ]
     if args.nightly:
-        nightly = Nightly(
-            files,
-            folder,
-            keep_days=args.keep,
-            hour=DEFAULT_HOUR if args.hour is None else args.hour,
-            clock=clock,
-            sleep=sleep,
-            say=lambda line: print(line, flush=True),
-        )
-        try:
-            nightly.run()
-        except BackupError as error:
-            print(f"error: {error}", file=sys.stderr)
-            return 1
-        except KeyboardInterrupt:
-            print("Stopped backing up.", flush=True)
-        return 0
+        hour = DEFAULT_HOUR if args.hour is None else args.hour
+        record = Recorder(settings.data_dir, BACKUP, clock)
+        return _back_up_nightly(files, folder, args.keep, hour, record, clock=clock, sleep=sleep)
     try:
         backup = back_up(files, folder, args.keep, clock())
     except BackupError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     print(describe(backup, files, args.keep))
+    return 0
+
+
+def _back_up_nightly(  # noqa: PLR0913 - what the loop is given, each named
+    files: Sequence[Path],
+    folder: Path,
+    keep_days: int,
+    hour: int,
+    record: Recorder,
+    *,
+    clock: Clock,
+    sleep: Sleep,
+) -> int:
+    """`backup --nightly`: back up once a day until stopped."""
+
+    def looked(wait: timedelta, well: bool) -> timedelta:
+        # The newest in the folder, so one made by hand, as by `backup`, counts.
+        found = archives(folder)
+        made = found[-1][0] if found else None
+        record.looked(wait, well=well, archive=made, nothing=nightly.nothing)
+        return wait
+
+    nightly = Nightly(
+        files,
+        folder,
+        keep_days=keep_days,
+        hour=hour,
+        clock=clock,
+        sleep=sleep,
+        say=lambda line: print(line, flush=True),
+        after=looked,
+    )
+    try:
+        nightly.run()
+    except BackupError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        record.forget()
+        print("Stopped backing up.", flush=True)
     return 0

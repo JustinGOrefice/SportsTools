@@ -52,6 +52,9 @@ class Settings:
     # A mailto: or https: address the push services may write to about the notifications.
     # Apple's asks for one.
     push_contact: str | None = None
+    # Where the off-server copier says when a copy last went through (`services.py`), as on
+    # the server. None where nothing is copied off this computer.
+    offsite_file: Path | None = None
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -130,6 +133,7 @@ def load_settings(
     bankroll_file = _setting(environ, file_values, "BANKROLL_FILE")
     data_dir = _setting(environ, file_values, "DATA_DIR")
     markets_file = _setting(environ, file_values, "MARKETS_FILE")
+    offsite_file = _setting(environ, file_values, "OFFSITE_FILE")
     return Settings(
         sleeper_username=values.get("SLEEPER_USERNAME") or None,
         cache_dir=Path(cache_dir) if cache_dir else default_cache_dir(environ),
@@ -148,4 +152,5 @@ def load_settings(
         password_hash=values.get(PASSWORD_HASH) or None,
         push_key=_setting(environ, file_values, "PUSH_KEY") or None,
         push_contact=(_setting(environ, file_values, "PUSH_CONTACT") or "").strip() or None,
+        offsite_file=Path(offsite_file) if offsite_file else None,
     )

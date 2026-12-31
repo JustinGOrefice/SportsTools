@@ -1,0 +1,399 @@
+"""Whether the backups and the watches that run beside the web app still work: what each last
+did, kept in a small file of its own, and one line on each, for the web app's Settings page
+and the notification that says one needs a look (`push/overdue.py`).
+
+On the server each is a service of its own (deploy/compose.yaml), whose failures went only to
+its log, so a lineup alerts' watch that had stopped looked the same as one with nothing to
+say. Now each keeps three times after every look: when it looked, when it will look again,
+and when a look last went without a problem, or when it first looked if none has yet. The
+nightly backup keeps too when the newest archive in its folder was made. The files are in the
+data folder, `services/close-watch.json` and so on, and not a table in the store: a new
+version of the store's layout would make an older image refuse the whole store, logins
+included, after a rollback. They hold times and flags alone, and name no league, player or
+bet.
+
+A record never fails or slows what keeps it. One that cannot be written is a warning, and
+grows old, which is then what the page says. Ctrl+C takes the record out, since the owner
+stopped the watch on purpose. A watch that was killed or crashed leaves it, which is the point.
+
+A watch can run and still fail every time, so each says whether its look went `well`
+(`Watching`). A problem in a try, such as a lineup check that could not read the leagues,
+stands until a try goes well or nothing is left to try, so the looks that only wait for the
+next try do not hide it.
+
+The off-server copier is rclone's own image, with no Python in it. Its loop in
+deploy/compose.yaml writes a line to a file on a volume of its own, which the setting
+SPORTSTOOLS_OFFSITE_FILE names: `copied` and a time once a copy went through, `started` and a
+time before the first has, or `not set up`. A copy that failed writes nothing.
+
+`service_lines` alone decides what is flagged, and the page and the notification both take it
+from there, so they never disagree. The limits are Claude's choices.
+"""
+
+import contextlib
+import json
+import logging
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import NoReturn, Protocol
+
+from sportstools.clock import EASTERN
+from sportstools.config import Settings
+from sportstools.promos.report import when
+
+logger = logging.getLogger(__name__)
+
+# The folder in the data folder that holds a file for each service.
+FOLDER = "services"
+
+# The services, by their names in deploy/compose.yaml, which the logs go by.
+BACKUP = "backup"
+OFFSITE = "backup-offsite"
+CLOSES = "close-watch"
+ALERTS = "alerts-watch"
+DIGEST = "digest-watch"
+PLAYERS = "refresh-watch"
+
+# How long past the time it should have looked again a service is flagged.
+LATE = timedelta(minutes=30)
+# How long one that runs may go without a look that went well before it is flagged.
+TROUBLED = timedelta(hours=2)
+# How old the newest archive may be. The loop backs up once in each UTC day, after 03:00, so
+# one made by hand just after midnight is followed by one up to about 27 hours later.
+BACKUP_HOURS = 28
+# How old the last copy off the server may be. The copier runs every hour.
+COPY_HOURS = 3
+
+# The least a watch must have left to wait for the other services to be checked meanwhile, so
+# that a push service slow to answer does not make its own next look late.
+ROOM = timedelta(minutes=1)
+
+# What the copier's file says, before a time but for the last (deploy/compose.yaml).
+COPIED = "copied"
+STARTED = "started"
+NOT_SET_UP = "not set up"
+
+Clock = Callable[[], datetime]
+Sleep = Callable[[float], None]
+# What is done after each look, given how long the watch is to wait and whether the look went
+# well: how long is left of the wait.
+After = Callable[[timedelta, bool], timedelta]
+
+
+class Watching(Protocol):
+    """A watch, or the nightly backup, as `keep_looking` runs it."""
+
+    @property
+    def well(self) -> bool:
+        """Whether the last look went without a problem, with none left from a try before."""
+
+    def step(self) -> timedelta:
+        """Look once, and say how long to wait before looking again."""
+
+
+def keep_looking(watch: Watching, sleep: Sleep, after: After | None) -> NoReturn:
+    """Look again and again until stopped, with `after` done after each look, if given."""
+    while True:
+        wait = watch.step()
+        if after is not None:
+            wait = after(wait, watch.well)
+        sleep(wait.total_seconds())
+
+
+@dataclass(frozen=True)
+class Record:
+    """What a service last did, in UTC."""
+
+    looked: datetime
+    # When it will look again.
+    due: datetime
+    # When a look last went without a problem, or, before one has, when it first looked.
+    well: datetime
+    # For the backup: when the newest archive in its folder was made, and whether there was
+    # nothing to back up at its last try.
+    archive: datetime | None = None
+    nothing: bool = False
+
+
+class _NoRecordError(Exception):
+    """A file that holds no record."""
+
+
+def _moment(value: object) -> datetime:
+    """A time from a record, which names its zone. Raises _NoRecordError for anything else."""
+    try:
+        found = datetime.fromisoformat(value) if isinstance(value, str) else None
+        if found is None or found.tzinfo is None:
+            raise _NoRecordError
+        # By way of the zone the lines show it in, so a time too far off to show is refused.
+        return found.astimezone(EASTERN).astimezone(UTC)
+    except (ValueError, OverflowError) as error:
+        raise _NoRecordError from error
+
+
+def _read_record(path: Path) -> Record | None:
+    """The record in a file, or None when there is no such file. Raises OSError, or
+    _NoRecordError for a file that holds none."""
+    text = _read(path)
+    if text is None:
+        return None
+    try:
+        kept = json.loads(text)
+    except ValueError as error:
+        raise _NoRecordError from error
+    if not isinstance(kept, dict):
+        raise _NoRecordError
+    archive = kept.get("archive")
+    return Record(
+        looked=_moment(kept.get("looked")),
+        due=_moment(kept.get("due")),
+        well=_moment(kept.get("well")),
+        archive=None if archive is None else _moment(archive),
+        nothing=kept.get("nothing") is True,
+    )
+
+
+def _read(path: Path) -> str | None:
+    """The text of a file, or None when there is no such file. Raises OSError, or
+    _NoRecordError for one that is not text."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError, NotADirectoryError:
+        return None
+    except UnicodeDecodeError as error:
+        raise _NoRecordError from error
+
+
+def _write(path: Path, text: str) -> None:
+    """Write a file beside its name and rename it, so it is never read half written. Raises
+    OSError."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w",
+            encoding="utf-8",
+            newline="",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as file:
+            partial = Path(file.name)
+            file.write(text)
+        partial.replace(path)
+    except OSError:
+        if partial is not None:
+            with contextlib.suppress(OSError):
+                partial.unlink(missing_ok=True)
+        raise
+
+
+class Recorder:
+    """Keeps what one service last did, in a file of its own in the data folder.
+
+    With no data folder it keeps nothing. A record that cannot be written is a warning, said
+    once until one can, and never a failure.
+    """
+
+    def __init__(self, data_dir: Path | None, service: str, clock: Clock) -> None:
+        self._path = None if data_dir is None else data_dir / FOLDER / f"{service}.json"
+        self._clock = clock
+        # When a look last went well, which a service started again goes on from, so one that
+        # fails at every start is known by it too.
+        self._well: datetime | None = None
+        if self._path is not None:
+            with contextlib.suppress(OSError, _NoRecordError):
+                kept = _read_record(self._path)
+                self._well = None if kept is None else kept.well
+        self._warned = False
+
+    def looked(
+        self,
+        wait: timedelta,
+        *,
+        well: bool,
+        archive: datetime | None = None,
+        nothing: bool = False,
+    ) -> None:
+        """Keep that the service looked now, and looks again after `wait`."""
+        if self._path is None:
+            return
+        # In UTC, where a wait over a clock change is as long as it is.
+        now = self._clock().astimezone(UTC)
+        if well or self._well is None:
+            self._well = now
+        kept: dict[str, str | bool | None] = {
+            "looked": now.isoformat(timespec="seconds"),
+            "due": (now + wait).isoformat(timespec="seconds"),
+            "well": self._well.isoformat(timespec="seconds"),
+        }
+        if archive is not None or nothing:
+            kept["archive"] = None if archive is None else archive.isoformat(timespec="seconds")
+            kept["nothing"] = nothing
+        try:
+            _write(self._path, json.dumps(kept) + "\n")
+        except OSError as error:
+            self._warn("kept", error)
+        else:
+            self._warned = False
+
+    def forget(self) -> None:
+        """Take the record out, once the owner has stopped the service."""
+        if self._path is None:
+            return
+        try:
+            self._path.unlink(missing_ok=True)
+        except OSError as error:
+            self._warn("taken out", error)
+
+    def _warn(self, what: str, error: OSError) -> None:
+        if not self._warned:
+            logger.warning(
+                "The record of when this last looked, %s, could not be %s (%s)",
+                self._path,
+                what,
+                type(error).__name__,
+            )
+        self._warned = True
+
+
+def after_look(record: Recorder, clock: Clock, check: Callable[[], None] | None = None) -> After:
+    """What a watch does after each look: keep its record, then `check` the other services, if
+    given, while it has a minute or more to wait. What that took comes off the wait, so the
+    watch's own next look is not late."""
+
+    def after(wait: timedelta, well: bool) -> timedelta:
+        record.looked(wait, well=well)
+        if check is None or wait < ROOM:
+            return wait
+        began = clock().astimezone(UTC)
+        check()
+        return max(wait - (clock().astimezone(UTC) - began), timedelta(0))
+
+    return after
+
+
+@dataclass(frozen=True)
+class ServiceLine:
+    """What the Settings page says of one service, and the notification of a flagged one."""
+
+    # The service, as `docker compose logs` takes it, and as the page names it.
+    service: str
+    name: str
+    text: str
+    flagged: bool = False
+    # Whether it still looks, as far as its record says. One that does can be flagged too, as
+    # when every look has a problem.
+    running: bool = True
+
+
+# Each service as the page names it, and as a sentence does, in the page's order: the last
+# backup first, then the copy off the server, then the watches.
+_SERVICES = {
+    BACKUP: ("Backup", "The nightly backup"),
+    OFFSITE: ("Off-server copy", "The off-server copier"),
+    CLOSES: ("Closing prices", "The closing-price watch"),
+    ALERTS: ("Lineup alerts", "The lineup alerts' watch"),
+    DIGEST: ("Weekly digest", "The weekly digest's watch"),
+    PLAYERS: ("Player list", "The player list's watch"),
+}
+SERVICES = tuple(_SERVICES)
+
+
+def service_lines(settings: Settings, now: datetime) -> list[ServiceLine]:
+    """A line on each service that has a record, in the page's order. One with none is left
+    out, so a computer that never ran a watch has no lines. A record that cannot be read is
+    flagged and says so. Times are Eastern."""
+    # Counted in UTC, where no clock change puts a length of time an hour out.
+    now = now.astimezone(UTC)
+    found = [_line(settings, service, now) for service in SERVICES]
+    return [line for line in found if line is not None]
+
+
+def _line(settings: Settings, service: str, now: datetime) -> ServiceLine | None:
+    try:
+        if service == OFFSITE:
+            text = None if settings.offsite_file is None else _read(settings.offsite_file)
+            return None if text is None else _copy_line(text.strip(), now)
+        if settings.data_dir is None:
+            return None
+        record = _read_record(settings.data_dir / FOLDER / f"{service}.json")
+    except (OSError, _NoRecordError) as error:
+        reason = type(error).__name__ if isinstance(error, OSError) else "it holds no record"
+        name, subject = _SERVICES[service]
+        text = f"{subject} keeps a record of what it did, which cannot be read now ({reason})."
+        said = f"{text} {_see_log(service, 'whether it still works')}"
+        return ServiceLine(service, name, said, flagged=True, running=False)
+    return None if record is None else _record_line(service, record, now)
+
+
+def _see_log(service: str, what: str) -> str:
+    """What to do about a flagged service."""
+    return f"On the server, `docker compose logs {service}` shows {what}."
+
+
+def _record_line(service: str, record: Record, now: datetime) -> ServiceLine:
+    """The line on a watch or the nightly backup."""
+    name, subject = _SERVICES[service]
+    problem = None
+    running = now - record.due < LATE
+    if not running:
+        problem = (
+            f"{subject} seems to have stopped: it last looked at {_when(record.looked, now)}, "
+            f"and should have looked again by {_when(record.due, now)}."
+        )
+    elif now - record.well >= TROUBLED:
+        problem = f"{subject} runs, but has had a problem since {_when(record.well, now)}."
+    last = f"Last looked at {_when(record.looked, now)}."
+    if service == BACKUP:
+        old = record.archive is not None and now - record.archive > timedelta(hours=BACKUP_HOURS)
+        last = _last_backup(record, now, old=old)
+        problem = f"{problem} {last}" if problem else last if old else None
+    if problem is None:
+        return ServiceLine(service, name, last)
+    text = f"{problem} {_see_log(service, 'why')}"
+    return ServiceLine(service, name, text, flagged=True, running=running)
+
+
+def _last_backup(record: Record, now: datetime, *, old: bool) -> str:
+    """When the newest archive was made, or why there is none."""
+    if record.archive is None:
+        looked = _when(record.looked, now)
+        if record.nothing:
+            return f"There was nothing to back up yet when it last looked, at {looked}."
+        return f"No backup has been made yet. It last looked at {looked}."
+    made = f"The last backup was made at {_when(record.archive, now)}"
+    if not old:
+        return f"{made}."
+    nothing = ", and there was nothing to back up at the last try" if record.nothing else ""
+    return f"{made}, over {BACKUP_HOURS} hours ago{nothing}."
+
+
+def _copy_line(text: str, now: datetime) -> ServiceLine:
+    """The line on the copies off the server, from what the copier's file says. Raises
+    _NoRecordError for a file that says none of what the copier writes."""
+    name, subject = _SERVICES[OFFSITE]
+    if text == NOT_SET_UP:
+        return ServiceLine(
+            OFFSITE, name, "Not set up, so the backups stay on this server only.", running=False
+        )
+    kind, _, rest = text.partition(" ")
+    at = _moment(rest)
+    if kind == COPIED:
+        said = f"The last copy off the server went through at {_when(at, now)}"
+    elif kind == STARTED:
+        said = f"{subject} started at {_when(at, now)}, and no copy has gone through yet"
+    else:
+        raise _NoRecordError
+    if now - at <= timedelta(hours=COPY_HOURS):
+        return ServiceLine(OFFSITE, name, f"{said}.")
+    text = f"{said}, over {COPY_HOURS} hours {'ago' if kind == COPIED else 'on'}."
+    return ServiceLine(OFFSITE, name, f"{text} {_see_log(OFFSITE, 'why')}", flagged=True)
+
+
+def _when(moment: datetime, now: datetime) -> str:
+    return when(moment, EASTERN, now)

@@ -111,6 +111,7 @@ from sportstools.push.command import (
 from sportstools.review.command import ReadWorths, add_review_command, run_review
 from sportstools.review.season import Past, past_weeks
 from sportstools.review.today import LeagueWorths
+from sportstools.services import CLOSES, Recorder, after_look
 from sportstools.sleeper import SleeperClient, SleeperError
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.command import add_refresh_command, run_refresh
@@ -1452,6 +1453,7 @@ def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource 
 
     Each read is a fresh one, since a price kept from minutes before is not the close.
     """
+    record = Recorder(settings.data_dir, CLOSES, pennsylvania_now)
     try:
         watcher = Watch(
             args.file or settings.bets_file,
@@ -1461,12 +1463,14 @@ def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource 
             clock=pennsylvania_now,
             sleep=pause,
             say=lambda line: print(line, flush=True),
+            after=after_look(record, pennsylvania_now),
         )
         watcher.run()
     except BetsError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
+        record.forget()
         print("Stopped watching.", flush=True)
     return 0
 

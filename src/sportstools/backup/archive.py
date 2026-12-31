@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from sportstools.backtest.report import join
+from sportstools.services import After, keep_looking
 
 PREFIX = "sportstools-"
 SUFFIX = ".tar.gz"
@@ -148,7 +149,8 @@ class Nightly:
     A day whose hour passed while it wasn't running is backed up as soon as it starts, and
     a day already backed up, by the archives in the folder, is not backed up again.
     `clock`, `sleep` and `say` are the time now, a pause of some seconds, and where its
-    lines go: the command line passes the real ones, and tests their stand-ins.
+    lines go: the command line passes the real ones, and tests their stand-ins. `after` is
+    done after each look at the clock, as keeping when it was (`services.py`).
     """
 
     def __init__(  # noqa: PLR0913 - every argument after `hour` is a stand-in for tests
@@ -161,6 +163,7 @@ class Nightly:
         clock: Clock,
         sleep: Sleep,
         say: Say,
+        after: After | None = None,
     ) -> None:
         self._files = files
         self._folder = folder
@@ -169,6 +172,11 @@ class Nightly:
         self._clock = clock
         self._sleep = sleep
         self._say = say
+        self._after = after
+        # Whether the last try to back up went well, which one that failed is not until one
+        # does, and whether it found nothing to back up.
+        self.well = True
+        self.nothing = False
         found = archives(folder)
         self._last: date | None = found[-1][0].date() if found else None
 
@@ -186,8 +194,7 @@ class Nightly:
             f"Backing up {names} to {self._folder} each day after {self._hour:02d}:00 UTC, "
             f"and keeping {self._keep_days} days of backups. Stop with Ctrl+C."
         )
-        while True:
-            self._sleep(self.step().total_seconds())
+        keep_looking(self, self._sleep, self._after)
 
     def step(self) -> timedelta:
         """Back up if today's backup is due and not yet made, and say how long to wait."""
@@ -197,9 +204,12 @@ class Nightly:
         try:
             backup = back_up(self._files, self._folder, self._keep_days, now)
         except BackupError as error:
+            self.well = False
             minutes = int(CHECK_EVERY.total_seconds() // 60)
             self._say(f"error: {error} Trying again in {minutes} minutes.")
             return CHECK_EVERY
+        self.well = True
+        self.nothing = backup.archive is None
         self._last = now.date()
         self._say(describe(backup, self._files, self._keep_days))
         return CHECK_EVERY

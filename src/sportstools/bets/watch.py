@@ -59,6 +59,7 @@ from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsError, OddsKeyError, OddsQuotaError
 from sportstools.odds.the_odds_api import credit_cost
 from sportstools.promos.report import when
+from sportstools.services import After, keep_looking
 
 # How often the log is read again, so a bet added while the watch runs is seen, and a
 # computer that slept past a read catches up when it wakes.
@@ -157,7 +158,8 @@ class Watch:
     """Reads closing prices near each kickoff until it is stopped.
 
     `clock`, `sleep` and `say` are the time now, a pause of some seconds, and where its
-    lines go: the command line passes the real ones, and tests their stand-ins.
+    lines go: the command line passes the real ones, and tests their stand-ins. `after` is
+    done after each look, as keeping when it was (`services.py`).
     """
 
     def __init__(  # noqa: PLR0913 - every argument after `odds` is a stand-in for tests
@@ -170,6 +172,7 @@ class Watch:
         clock: Clock,
         sleep: Sleep,
         say: Say,
+        after: After | None = None,
     ) -> None:
         if lead <= timedelta(0):
             raise BetsError("--lead is a number of minutes above zero")
@@ -180,6 +183,12 @@ class Watch:
         self._clock = clock
         self._sleep = sleep
         self._say = say
+        self._after = after
+        # Whether the last look went without a problem, and whether the last read of prices
+        # had one. That stands until a read goes well or no bet waits for one, so the looks
+        # that only wait for the next read do not hide it.
+        self.well = True
+        self._read_failed = False
         # The bets and legs this watch is done with, read or not, and when a failed one
         # is tried again.
         self._done: set[Key] = set()
@@ -207,16 +216,17 @@ class Watch:
             f"Watching {self._path}. Each open bet's closing price is read {minutes} minutes "
             f"before its game kicks off, once a game. {props} Stop with Ctrl+C."
         )
-        while True:
-            self._sleep(self.step().total_seconds())
+        keep_looking(self, self._sleep, self._after)
 
     def step(self) -> timedelta:
         """Read whatever is due now, and say how long to wait before looking again."""
         now = self._clock()
+        self.well = True
         try:
             bets = read_log(self._path, missing_ok=True)
         except BetsError as error:
             # The owner may be part way through editing the log. Look again shortly.
+            self.well = False
             self._tell(f"The bet log cannot be read now, so it is read again shortly. {error}")
             return RECHECK
         self._reopen_corrected(bets)
@@ -227,7 +237,11 @@ class Watch:
             pending = self._pending(bets, now)
         due = [target for target in pending if self._read_at(target) <= now]
         if due:
-            self._read(due, now)
+            self._read_failed = not self._read(due, now)
+        elif not pending:
+            self._read_failed = False
+        self.well = self.well and not self._read_failed
+        if due:
             self._announced = None
             return timedelta(0)
         return self._wait(pending, now)
@@ -293,6 +307,7 @@ class Watch:
             with self._odds() as source:
                 listed = [event for sport in sports for event in source.events(sport)]
         except OddsError as error:
+            self.well = False
             line = (
                 "The kickoffs in the log could not be checked against The Odds API's list of "
                 f"games ({str(error).rstrip('.')}), so each game is read at the kickoff in "
@@ -315,6 +330,7 @@ class Watch:
         except BetsError as error:
             # The owner may be part way through editing the log. The next look finds the
             # moves again, and writes them then.
+            self.well = False
             problem, made = error, list(moves)
         # A move said while the log could not take it is not said again.
         news = [move for move in made if _mark(move) not in self._unkept]
@@ -355,7 +371,11 @@ class Watch:
             self._say(line)
             self._announced = line
 
-    def _read(self, due: Sequence[Target], now: datetime) -> None:
+    def _read(self, due: Sequence[Target], now: datetime) -> bool:
+        """Read the prices due, and keep them. Whether that went without a problem: not when
+        no game asked for could be read, or the log could not keep the prices. One game's
+        props that could not be read, beside prices that were, is said and is no problem of
+        the watch's."""
         featured = [target for target in due if not target.by_game]
         props = [target for target in due if target.by_game]
         games = prop_reads(props, featured_markets(featured))
@@ -372,7 +392,7 @@ class Watch:
         reading = [*featured, *props]
         if not reading:
             self._say("\n".join([f"Closing prices at {when(now, now.tzinfo)}", "", *unread]))
-            return
+            return True
         try:
             with self._odds() as source:
                 events, failed = read_prices(source, featured, reads)
@@ -383,7 +403,7 @@ class Watch:
                 f"Closing prices at {when(now, now.tzinfo)}: The Odds API could not be read "
                 f"({str(error).rstrip('.')}). {_later(again, given_up)}"
             )
-            return
+            return False
         # A game whose props or alternate lines the provider would not answer gets its own
         # second try.
         answered = [target for target in reading if failure(target, failed) is None]
@@ -404,13 +424,14 @@ class Watch:
                 f"Closing prices at {when(now, now.tzinfo)}: read, but not kept, because the "
                 f"bet log cannot be read or written now. {error} {_later(again, given_up)}"
             )
-            return
+            return False
         # A bet corrected during the read was priced as it now is, so it is done with that
         # way too, and starts afresh if it is corrected back.
         found = [each.target for each in result.missed if each not in missed]
         self._done.update(key(target) for target in [*answered, *result.captured, *found])
         self._note(result.bets)
         self._say(render_capture(result, now, usage, unread, steps=COMMANDS))
+        return bool(answered)
 
     def _keep(
         self,

@@ -148,6 +148,7 @@ from sportstools.push.lineup import (
 )
 from sportstools.push.notify import Notification, Sent
 from sportstools.push.webpush import Subscription
+from sportstools.services import After, keep_looking
 from sportstools.sleeper import SleeperError
 from sportstools.store import Store, StoreError
 from sportstools.weekly import PastWeek
@@ -704,7 +705,8 @@ class AlertWatch:
 
     `store` keeps what was sent, and None keeps it in memory alone. `clock`, `sleep` and
     `say` are the time now, a pause of some seconds, and where its lines go: the command
-    line passes the real ones, and tests their stand-ins.
+    line passes the real ones, and tests their stand-ins. `after` is done after each look, as
+    keeping when it was and checking the services beside this one (`services.py`).
     """
 
     def __init__(  # noqa: PLR0913 - every argument after `store` is a named stand-in for tests
@@ -718,6 +720,7 @@ class AlertWatch:
         clock: Clock,
         sleep: Sleep,
         say: Say,
+        after: After | None = None,
     ) -> None:
         self._read_week = read_week
         self._check_lineups = check
@@ -727,6 +730,14 @@ class AlertWatch:
         self._clock = clock
         self._sleep = sleep
         self._say = say
+        self._after = after
+        # Whether the last look went without a problem, and whether the last check had one:
+        # the lineups or the devices could not be read, or what was sent not kept. That stands
+        # until a check goes well or none is left to make, so the looks that only wait for the
+        # next check do not hide it. A push service that does not take a notification is no
+        # problem of the watch's.
+        self.well = True
+        self._check_failed = False
         # The week watched, as its season and number, none yet; the kickoffs of its rounds
         # done with, sent or not; and the alerts sent: of those, the store keeps only what
         # reached a device or is owed to one.
@@ -779,12 +790,12 @@ class AlertWatch:
             "before it, and what needs fixing is sent to each device with notifications "
             "turned on. Stop with Ctrl+C."
         )
-        while True:
-            self._sleep(self.step().total_seconds())
+        keep_looking(self, self._sleep, self._after)
 
     def step(self) -> timedelta:
         """Check whatever round is due now, and say how long to wait before looking again."""
         now = self._clock()
+        self.well = False
         try:
             games = self._read_week()
         except FAILURES as error:
@@ -794,15 +805,21 @@ class AlertWatch:
             )
             return RETRY
         if games is None or isinstance(games, PastWeek):
+            self._check_failed, self.well = False, True
             self._tell(nothing_on(games))
             return RECHECK
         unread = self._start(games)
         rounds = slates(games.schedule, games.season, games.week, self._lead)
         found = self._next_try(rounds, now)
         if found is not None and found.moment <= now:
+            self._check_failed = unread is not None
             self._check(games, _Try(found.slate, tuple(rounds), now, found.alone), unread)
+            self.well = not self._check_failed
             self._announced = None
             return timedelta(0)
+        if found is None:
+            self._check_failed = False
+        self.well = unread is None and not self._check_failed
         if unread is not None and found is not None:
             # With no round left to check, what was sent is of no use, so the week's line
             # below is said instead, and the store read again with the week.
@@ -948,6 +965,7 @@ class AlertWatch:
         error = flush(self._store, self._unkept)
         if error is None:
             return ""
+        self._check_failed = True
         # With nothing of this check's held, what is held is all an earlier's.
         what = "What was sent" if anything else "What earlier checks sent"
         return (
@@ -1207,6 +1225,7 @@ class AlertWatch:
         try:
             report = self._check_lineups(games, at.now)
         except FAILURES as error:
+            self._check_failed = True
             later = "" if self._done_with(at) else self._later(at)
             notes = self._wrap_up(at, owed)
             # What devices are owed no more, and what could not be kept before, is kept now.
@@ -1310,6 +1329,7 @@ class AlertWatch:
             devices = self._store.devices()
             self._read_waits(self._store)
         except StoreError as error:
+            self._check_failed = True
             sends.unreadable = error
             sends.blocked = Sent(
                 f"Not sent: the devices cannot be read ({why(error)}).", again=True
@@ -1562,6 +1582,7 @@ class AlertWatch:
         try:
             sent = self._send(batch.notification, batch.until, to=to)
         except FAILURES as error:
+            self._check_failed = True
             return Sent(f"Not sent: the devices cannot be read ({why(error)}).", again=True)
         sends.gone.update(sent.gone)
         return sent

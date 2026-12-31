@@ -894,7 +894,7 @@ export const settingsWithPush: Settings = {
   ...settings,
   notifications: {
     key: pushKey,
-    text: "Each device that turns notifications on here gets the lineup alerts before each round of kickoffs while `sportstools alerts --watch` runs, and each league's week in one digest before the week's first game while `sportstools digest --watch` runs, as the alerts-watch and digest-watch services do on the server. No device has them on yet.",
+    text: "Each device that turns notifications on here gets the lineup alerts before each round of kickoffs while `sportstools alerts --watch` runs, and each league's week in one digest before the week's first game while `sportstools digest --watch` runs, as the alerts-watch and digest-watch services do on the server. Those two also send one when a backup or a watch needs a look. No device has them on yet.",
     devices: 0,
   },
 };

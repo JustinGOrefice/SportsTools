@@ -22,9 +22,11 @@ from sportstools.push import digest_watch
 from sportstools.push.at_once import send_at_once
 from sportstools.push.digest import NOTHING, kickoffs, week_digest
 from sportstools.push.digest_watch import DigestWatch
-from sportstools.push.notify import Notification, Notifier, Sent
+from sportstools.push.notify import NOT_SENT, Notification, Notifier, Sent
+from sportstools.push.overdue import ServiceCheck
 from sportstools.push.watch import DEFAULT_LEAD, AlertWatch, SendTo, Sleep, WeekGames, expires
 from sportstools.push.webpush import PUSH_KEY, PushError, PushKey, Subscription
+from sportstools.services import ALERTS, DIGEST, After, Recorder, after_look, service_lines
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups, select_leagues
@@ -46,7 +48,6 @@ NO_KEY = (
     "No key for notifications is set, so nothing is sent: each check's alerts are only "
     "printed here. `sportstools push-key` makes one."
 )
-NOT_SENT = "Not sent: no key for notifications is set."
 NO_KEY_FOR_DIGEST = (
     "No key for notifications is set, so nothing is sent: each week's digest is only printed "
     "here. `sportstools push-key` makes one."
@@ -333,10 +334,23 @@ def _watching(args: argparse.Namespace, settings: Settings) -> tuple[str, Notifi
         return None
 
 
-def _keep_watching(watch: AlertWatch | DigestWatch) -> int:
+def _beside(
+    service: str, settings: Settings, found: Notifier | None, clock: Callable[[], datetime]
+) -> tuple[Recorder, After]:
+    """What keeps a watch's record, and what is done after each of its looks: keeping it, then
+    checking the services beside it, which sends a notification when one needs a look."""
+    record = Recorder(settings.data_dir, service, clock)
+    check = ServiceCheck(
+        service, lambda now: service_lines(settings, now), found, clock=clock, say=say
+    )
+    return record, after_look(record, clock, check)
+
+
+def _keep_watching(watch: AlertWatch | DigestWatch, record: Recorder) -> int:
     try:
         watch.run()
     except KeyboardInterrupt:
+        record.forget()
         say("Stopped watching.")
     return 0
 
@@ -358,6 +372,7 @@ def watch_alerts(  # noqa: PLR0913 - the arguments after `settings` are stand-in
     leagues = Leagues(settings, username, args.league, client, dataset)
     if found is None:
         say(NO_KEY)
+    record, after = _beside(ALERTS, settings, found, clock)
     watch = AlertWatch(
         leagues.week,
         leagues.check,
@@ -369,8 +384,9 @@ def watch_alerts(  # noqa: PLR0913 - the arguments after `settings` are stand-in
         clock=clock,
         sleep=sleep,
         say=say,
+        after=after,
     )
-    return _keep_watching(watch)
+    return _keep_watching(watch, record)
 
 
 def watch_digest(  # noqa: PLR0913 - the arguments after `settings` are stand-ins for tests
@@ -390,6 +406,7 @@ def watch_digest(  # noqa: PLR0913 - the arguments after `settings` are stand-in
     leagues = Leagues(settings, username, args.league, client, dataset, args.source)
     if found is None:
         say(NO_KEY_FOR_DIGEST)
+    record, after = _beside(DIGEST, settings, found, clock)
     watch = DigestWatch(
         leagues.week,
         leagues.digest,
@@ -403,5 +420,6 @@ def watch_digest(  # noqa: PLR0913 - the arguments after `settings` are stand-in
         clock=clock,
         sleep=sleep,
         say=say,
+        after=after,
     )
-    return _keep_watching(watch)
+    return _keep_watching(watch, record)
