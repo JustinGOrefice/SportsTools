@@ -5,7 +5,7 @@ The watch keeps running. It reads the week it is and its games, as the alerts wa
 sleeps until a set time before the week's first kickoff, builds the digest as `sportstools
 digest` does, projections and all, and sends its short form (`digest.py`) to each device that
 turned notifications on in the web app. Its lines have the notification as it was sent, and
-the app's Digest page the whole digest. Sent before the first game, it leaves every call of
+the app's Weekly digest page the whole. Sent before the first game, it leaves every call of
 the week to act on, a Thursday or a Christmas Day game included. News after that reaches the
 phone through the lineup alerts before each round of kickoffs.
 

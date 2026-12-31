@@ -1,19 +1,19 @@
 """The weekly digest: each league's week in a line, from the engine's own reports, in two forms.
 
-The whole digest is what `sportstools digest` prints and the app's Digest page shows. For each
-league with a team of yours, one line: start/sit's changes and the points they
+The whole digest is what `sportstools digest` prints and the app's Weekly digest page shows.
+For each league with a team of yours, one line: start/sit's changes and the points they
 gain, the chance to win the matchup as set and with the changes, or in a league that cuts the
 lowest score each week the chance to survive the week's cut, the chance to win the title, or
 in such a league the chance to be the last team left, and how many lineup alerts the lineup
-has, in the words the reports use. A lineup
-that decides nothing this week, with no game in the league's playoffs, once the league's
-season is over or in a best-ball league, gets the lineup alerts' reason in place of its
-changes. It rests on the news as it stands when it is built. What changes after that
-reaches the phone through the lineup alerts before each round of kickoffs.
+has, in the words the reports use. A lineup that decides nothing this week, with no game in
+the league's playoffs, once the league's season is over or in a best-ball league, gets the
+lineup alerts' reason in place of its changes. It rests on the news as it stands when it is
+built. What changes after that reaches the phone through the lineup alerts before each round
+of kickoffs.
 
-The notification is short, since a phone shows only part of a long one: the owner could not
-read the whole of the first on 2026-12-31, and chose one short line a league, none for a
-league with nothing left to decide, and a tap that opens the whole digest in the app (#388).
+The notification is short, since a phone shows only part of a long one: on 2026-12-31 the
+owner could not read the whole of one, and chose one short line a league, none for a league
+with nothing left to decide, and a tap that opens the whole digest in the app (#388).
 Both forms are made here from the same reports, and their figures by the reports' own functions
 (`matchup_report.brief` and `playoffs_report.brief` beside the headlines), so the two cannot
 disagree. What each short line says, and which leagues are left out, are Claude's choices:
@@ -24,9 +24,10 @@ disagree. What each short line says, and which leagues are left out, are Claude'
 - Left out are a league whose season is over, one that has cut your team, and one your team has
   no game in this week, unless it may still win the title, as on a playoff bye. A best-ball
   league stays while your team has a game, for its chances.
-- Beside the league's name a line is meant to take 60 characters or fewer, and a name over
-  `NAME_LENGTH` is cut. What is measured is characters: how many lines they take is up to the
-  phone, its font and its settings.
+- Beside the league's name a line is meant to take 60 characters or fewer. A usual one takes
+  about 50, and one with every part at its longest a few over 60. A name over `NAME_LENGTH`
+  is cut. What is measured is characters: how many lines they take, and how many of those are
+  shown, is up to the phone, its font and its settings.
 - The warning that the injury statuses may be out of date, and what is said while nflverse has
   no statistics of the season, come first, in a few words each.
 """
