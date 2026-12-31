@@ -11,10 +11,12 @@ import pytest
 from sportstools.config import Settings
 from sportstools.push.webpush import Subscription
 from sportstools.store import (
+    DROPPED,
     FILE_NAME,
     KEPT_RUNS,
     REFUSED,
     SCHEMA_VERSION,
+    Reach,
     Store,
     StoreError,
     open_store,
@@ -168,8 +170,10 @@ LAPTOP = Subscription("https://fcm.googleapis.com/fcm/send/made-up-laptop", "lap
 
 
 def test_an_empty_store_has_no_devices_and_makes_no_file(store: Store) -> None:
+    off = store.turn_off_device(PHONE.endpoint)
+
     assert store.devices() == []
-    assert store.remove_device(PHONE.endpoint) is False
+    assert off is False
     assert not store.path.exists()
 
 
@@ -193,8 +197,10 @@ def test_a_device_taken_out_is_no_longer_sent_to(store: Store) -> None:
     store.save_device(PHONE, NOW)
     store.save_device(LAPTOP, NOW)
 
-    assert store.remove_device(PHONE.endpoint) is True
-    assert store.remove_device(PHONE.endpoint) is False
+    first = store.turn_off_device(PHONE.endpoint)
+    again = store.turn_off_device(PHONE.endpoint)
+
+    assert (first, again) == (True, False)
     assert store.devices() == [LAPTOP]
 
 
@@ -342,7 +348,7 @@ def test_a_refusal_already_kept_writes_nothing(two_devices: Store) -> None:
 def test_a_refusal_goes_with_its_device(two_devices: Store) -> None:
     two_devices.save_refusals([FIRST.endpoint, SECOND.endpoint], [], NOW)
 
-    two_devices.remove_device(FIRST.endpoint)
+    two_devices.turn_off_device(FIRST.endpoint)
     # Taken out while a send to it was on its way, which then comes back refused.
     two_devices.save_refusals([FIRST.endpoint], [], LATER)
     without = two_devices.sent_tags(REFUSED)
@@ -356,15 +362,15 @@ def test_a_refusal_goes_with_its_device(two_devices: Store) -> None:
 
 
 def test_no_device_gets_anything_since_the_last_of_them_was_refused(two_devices: Store) -> None:
-    none = two_devices.refused_since()
+    none = two_devices.reach().refused_since
     two_devices.save_refusals([FIRST.endpoint], [], NOW)
-    one = two_devices.refused_since()
+    one = two_devices.reach().refused_since
     two_devices.save_refusals([SECOND.endpoint], [], LATER)
-    both = two_devices.refused_since()
-    two_devices.remove_device(SECOND.endpoint)
-    the_first_alone = two_devices.refused_since()
-    two_devices.remove_device(FIRST.endpoint)
-    no_device = two_devices.refused_since()
+    both = two_devices.reach().refused_since
+    two_devices.turn_off_device(SECOND.endpoint)
+    the_first_alone = two_devices.reach().refused_since
+    two_devices.turn_off_device(FIRST.endpoint)
+    no_device = two_devices.reach().refused_since
 
     assert (none, one, both) == (None, None, LATER)
     assert the_first_alone == NOW
@@ -373,10 +379,10 @@ def test_no_device_gets_anything_since_the_last_of_them_was_refused(two_devices:
 
 def test_an_empty_store_has_no_refusal_and_makes_no_file(store: Store) -> None:
     store.save_refusals([FIRST.endpoint], [SECOND.endpoint], NOW)
-    since = store.refused_since()
+    reach = store.reach()
     made = store.path.exists()
 
-    assert since is None
+    assert reach == Reach(devices=0, refused_since=None, dropped_at=None)
     assert not made
 
 
@@ -389,7 +395,7 @@ def test_a_locked_store_is_waited_for_as_long_as_it_is_told(
         store_waits.clear()
 
         with pytest.raises(StoreError, match="OperationalError"):
-            hurried.refused_since()
+            hurried.reach()
 
     assert store_waits == [0]
 
@@ -403,9 +409,9 @@ def test_a_damaged_time_is_no_refusal_until_the_next_one(
     two_devices.save_refusals([FIRST.endpoint, SECOND.endpoint], [], NOW)
     damage(two_devices, "UPDATE push_sent SET sent = ? WHERE tag = ?", (damaged, FIRST_REFUSED))
 
-    since_damaged = two_devices.refused_since()
+    since_damaged = two_devices.reach().refused_since
     two_devices.save_refusals([FIRST.endpoint], [], LATER)
-    since_refused_again = two_devices.refused_since()
+    since_refused_again = two_devices.reach().refused_since
     damage(two_devices, "UPDATE push_sent SET sent = ? WHERE tag = ?", (damaged, FIRST_REFUSED))
     two_devices.save_refusals([], [FIRST.endpoint], LATER)
     left = two_devices.sent_tags(REFUSED)
@@ -416,6 +422,134 @@ def test_a_damaged_time_is_no_refusal_until_the_next_one(
     assert left == [SECOND_REFUSED]
 
 
+def test_when_the_last_device_was_dropped_is_kept(two_devices: Store) -> None:
+    gone = [two_devices.drop_device(FIRST.endpoint, NOW)]
+    one_left = two_devices.reach()
+    gone.append(two_devices.drop_device(SECOND.endpoint, LATER))
+    none_left = two_devices.reach()
+    # Of two sends at once that find it gone, the second takes nothing out and changes nothing.
+    gone.append(two_devices.drop_device(SECOND.endpoint, LATER + timedelta(hours=1)))
+    again = two_devices.reach()
+
+    assert gone == [True, True, False]
+    assert one_left == Reach(devices=1)
+    assert none_left == Reach(devices=0, dropped_at=LATER)
+    assert again == none_left
+
+
+def test_a_device_turned_on_ends_that_the_last_was_dropped(two_devices: Store) -> None:
+    for device in (FIRST, SECOND):
+        two_devices.drop_device(device.endpoint, NOW)
+
+    two_devices.save_device(FIRST, LATER)
+    on = two_devices.reach()
+    kept = two_devices.sent_at(DROPPED)
+    two_devices.turn_off_device(FIRST.endpoint)
+    off = two_devices.reach()
+
+    assert on == Reach(devices=1)
+    assert kept is None
+    assert off == Reach()
+
+
+def test_a_device_turned_off_in_the_app_is_not_one_dropped(two_devices: Store) -> None:
+    two_devices.drop_device(FIRST.endpoint, NOW)
+    two_devices.turn_off_device(SECOND.endpoint)
+    turned_off = two_devices.reach()
+    # A send to it was on its way, and its push service then says that it has ended.
+    late = two_devices.drop_device(SECOND.endpoint, LATER)
+    after = two_devices.reach()
+
+    assert turned_off == Reach()
+    assert not late
+    assert after == Reach()
+
+
+def test_turning_off_a_device_that_was_dropped_ends_it_too(two_devices: Store) -> None:
+    for device in (FIRST, SECOND):
+        two_devices.drop_device(device.endpoint, NOW)
+
+    # As from a page left open since before, which still has the button.
+    there = two_devices.turn_off_device(SECOND.endpoint)
+    reach = two_devices.reach()
+
+    assert not there
+    assert reach == Reach()
+
+
+def test_a_device_dropped_takes_its_refusal_with_it(two_devices: Store) -> None:
+    two_devices.save_refusals([FIRST.endpoint, SECOND.endpoint], [], NOW)
+
+    two_devices.drop_device(FIRST.endpoint, LATER)
+    one_left = two_devices.reach()
+    two_devices.drop_device(SECOND.endpoint, LATER)
+    none_left = two_devices.reach()
+    refusals = two_devices.sent_tags(REFUSED)
+
+    # The one left is refused still, which is said in place of the one dropped.
+    assert one_left == Reach(devices=1, refused_since=NOW)
+    assert none_left == Reach(dropped_at=LATER)
+    assert refusals == []
+
+
+def test_an_empty_store_drops_no_device_and_makes_no_file(store: Store) -> None:
+    dropped = store.drop_device(FIRST.endpoint, NOW)
+    made = store.path.exists()
+
+    assert not dropped
+    assert not made
+
+
+def test_a_store_an_older_version_wrote_to_since_is_read_right(two_devices: Store) -> None:
+    for device in (FIRST, SECOND):
+        two_devices.drop_device(device.endpoint, NOW)
+    # As after a rollback: it turns a device on, and leaves the tag, which it does not know.
+    damage(
+        two_devices,
+        "INSERT INTO push_devices (endpoint, p256dh, auth, added) VALUES (?, ?, ?, ?)",
+        (FIRST.endpoint, FIRST.p256dh, FIRST.auth, 1),
+    )
+    on = two_devices.reach()
+    two_devices.drop_device(FIRST.endpoint, LATER)
+    dropped_again = two_devices.reach()
+    with closing(sqlite3.connect(two_devices.path)) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+
+    assert on == Reach(devices=1)
+    assert dropped_again == Reach(dropped_at=LATER)
+    # The layout is the one that version reads.
+    assert version == 4
+
+
+def test_nothing_else_the_store_does_takes_out_when_the_last_was_dropped(
+    two_devices: Store,
+) -> None:
+    for device in (FIRST, SECOND):
+        two_devices.drop_device(device.endpoint, NOW)
+
+    two_devices.save_refusals([FIRST.endpoint], [SECOND.endpoint], LATER)
+    two_devices.save_sent("push-wait-3f2a9c41d07e5b68-1", LATER, replacing="push-wait-")
+    two_devices.save_backtest(LATER, "the app", "{}")
+    two_devices.save_session("a hash", "a salt", LATER, LATER)
+    two_devices.forget_sent("push-wait-3f2a9c41d07e5b68-1")
+
+    reach = two_devices.reach()
+    assert reach == Reach(dropped_at=NOW)
+
+
+@pytest.mark.parametrize("damaged", [2**60, -(2**60), "not a time", b"\xff", -62135596800])
+def test_a_damaged_time_is_no_device_dropped(
+    two_devices: Store, damaged: int | str | bytes
+) -> None:
+    for device in (FIRST, SECOND):
+        two_devices.drop_device(device.endpoint, NOW)
+    damage(two_devices, "UPDATE push_sent SET sent = ? WHERE tag = ?", (damaged, DROPPED))
+
+    reach = two_devices.reach()
+
+    assert reach == Reach()
+
+
 def test_a_table_whose_name_is_damaged_is_a_store_that_cannot_be_used(two_devices: Store) -> None:
     whole = two_devices.path.read_bytes()
     # As SQLite keeps the table's name, before what makes it.
@@ -424,4 +558,4 @@ def test_a_table_whose_name_is_damaged_is_a_store_that_cannot_be_used(two_device
     with pytest.raises(StoreError, match="UnicodeDecodeError"):
         two_devices.devices()
     with pytest.raises(StoreError, match="UnicodeDecodeError"):
-        two_devices.refused_since()
+        two_devices.reach()

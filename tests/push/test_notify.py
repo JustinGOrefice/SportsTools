@@ -11,7 +11,7 @@ import pytest
 
 from sportstools.push.notify import NO_DEVICES, NO_STORE, Notification, Notifier, Sent
 from sportstools.push.webpush import MOST_OCTETS, PushError, PushKey, Subscription
-from sportstools.store import FILE_NAME, REFUSED, Store, StoreError, refused_tag
+from sportstools.store import FILE_NAME, REFUSED, Reach, Store, StoreError, refused_tag
 from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET, decrypt
 
 NOW = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
@@ -136,7 +136,7 @@ def test_with_every_device_gone_nothing_was_sent(store: Store) -> None:
 class Unwritable(Store):
     """A store whose devices can be read but not taken out, as on a full disk."""
 
-    def remove_device(self, endpoint: str) -> bool:
+    def drop_device(self, endpoint: str, now: datetime) -> bool:
         raise StoreError("the store at /data could not be used (OperationalError).")
 
 
@@ -432,6 +432,55 @@ def test_a_device_refused_and_then_gone_leaves_nothing_behind(store: Store) -> N
 
     assert before == [PHONE_REFUSED]
     assert after == []
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_the_store_keeps_when_a_send_dropped_the_last_device(store: Store, status: int) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+    services = PushServices(phone=status)
+    day = timedelta(days=1)
+
+    at(store, services, NOW + day).send(NOTE, timedelta(hours=1))
+    one_left = store.reach()
+    services.statuses[LAPTOP.endpoint] = status
+    at(store, services, NOW + 2 * day).send(NOTE, timedelta(hours=1))
+    none_left = store.reach()
+    # With no device there is nothing to send to, and the time stays.
+    at(store, services, NOW + 3 * day).send(NOTE, timedelta(hours=1))
+    later = store.reach()
+
+    assert one_left == Reach(devices=1)
+    assert none_left == Reach(dropped_at=NOW + 2 * day)
+    assert later == none_left
+
+
+def test_devices_dropped_by_one_send_are_kept_as_the_last(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+
+    notifier(store, PushServices(phone=410, laptop=404)).send(NOTE, timedelta(hours=1))
+
+    reach = store.reach()
+    assert reach == Reach(dropped_at=NOW)
+
+
+def test_a_device_turned_off_while_it_is_sent_to_is_not_kept_as_dropped(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        store.turn_off_device(PHONE.endpoint)
+        return httpx.Response(410)
+
+    def client() -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(handler))
+
+    Notifier(PushKey.generate(), None, store, http=client, clock=NOW.timestamp).send(
+        NOTE, timedelta(hours=1)
+    )
+
+    reach = store.reach()
+    assert reach == Reach()
 
 
 class KeepsNoRefusal(Store):

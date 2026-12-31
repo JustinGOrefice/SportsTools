@@ -2,6 +2,7 @@
 stand-in push service. The devices are made up."""
 
 import json
+import logging
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -11,13 +12,14 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from sportstools import services
 from sportstools.api.notifications import Devices
 from sportstools.config import Settings
 from sportstools.push.watch import WAITS, read_waits, wait_tag
 from sportstools.push.webpush import PushKey, Subscription, device_name
 from sportstools.services import ALERTS, DIGEST
 from sportstools.services import Recorder as Watching
-from sportstools.store import FILE_NAME, Store
+from sportstools.store import FILE_NAME, PATIENCE, Store, StoreError
 from tests.api.builders import (
     FROM_APP,
     Recorder,
@@ -87,7 +89,7 @@ def test_the_settings_give_the_key_a_browser_subscribes_with(client: TestClient)
 
     assert notifications == {
         "key": KEY.public,
-        "text": f"{SENT_BY_THE_WATCH} No device has them on yet.",
+        "text": f"{SENT_BY_THE_WATCH} No device has them on.",
         "devices": 0,
     }
     assert KEY.setting() not in client.get("/api/settings").text
@@ -99,6 +101,7 @@ def test_a_device_turns_notifications_on_and_off(client: TestClient, settings: S
     assert turned_on.status_code == 200
     assert turned_on.json() == {
         "text": "Notifications are on for this device. Send a test to see one.",
+        "on": True,
         "notifications": {
             "key": KEY.public,
             "text": f"{SENT_BY_THE_WATCH} 1 device has them on.",
@@ -117,8 +120,9 @@ def test_a_device_turns_notifications_on_and_off(client: TestClient, settings: S
         "/api/push/devices/remove", json={"endpoint": ENDPOINT}, headers=FROM_APP
     )
 
-    assert turned_off.json()["text"] == "Notifications are off for this device."
-    assert turned_off.json()["notifications"]["devices"] == 1
+    off = turned_off.json()
+    assert (off["text"], off["on"]) == ("Notifications are off for this device.", False)
+    assert off["notifications"]["devices"] == 1
     assert [device.endpoint for device in store(settings).devices()] == [second["endpoint"]]
     # A device that was not on is off already.
     again = client.post("/api/push/devices/remove", json={"endpoint": ENDPOINT}, headers=FROM_APP)
@@ -151,28 +155,79 @@ def test_a_test_goes_to_this_device_alone(
 
 
 def test_a_test_that_fails_says_why_and_one_gone_is_taken_out(
-    client: TestClient, settings: Settings, push_service: PushService
+    recorder: Recorder, settings: Settings, push_service: PushService
 ) -> None:
+    devices = Devices(settings, http=push_service.client, clock=NOW.timestamp)
+    client = make_client(make_engine(recorder, settings), devices=devices)
     client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
     push_service.status = 500
-    failed = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
-    assert failed.json()["text"] == "Not sent: its push service answered HTTP 500."
+    answer = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+    failed = answer.json()
+    assert failed["text"] == "Not sent: its push service answered HTTP 500."
+    # A later one may go through, so the device still has them on.
+    assert failed["on"] is True
 
     push_service.status = 410
     gone = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
 
     assert gone.json() == {
         "text": (
-            "Not sent to any device. 1 device had turned notifications off, so it is no "
-            "longer sent to."
+            "Not sent: this device's push service said that its notifications have ended. Turn "
+            "them on again, then send a test."
         ),
+        "on": False,
         "notifications": {
             "key": KEY.public,
-            "text": f"{SENT_BY_THE_WATCH} No device has them on yet.",
+            "text": (
+                f"{SENT_BY_THE_WATCH} No device has them on: the last was dropped at Sat Dec 19, "
+                "7:00 PM EST, as its push service said that they had ended there."
+            ),
             "devices": 0,
         },
     }
     assert store(settings).devices() == []
+
+
+def test_a_device_gone_that_cannot_be_taken_out_is_off_too(
+    client: TestClient, push_service: PushService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+    push_service.status = 410
+
+    def unwritable(*_: object) -> bool:
+        raise StoreError("the store could not be used (OperationalError).")
+
+    monkeypatch.setattr(Store, "drop_device", unwritable)
+    answer = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP).json()
+
+    # Its subscription has ended all the same, so the page offers to turn it on again.
+    assert answer["on"] is False
+    assert answer["notifications"]["devices"] == 1
+
+
+def test_the_service_says_whether_it_has_a_device_and_names_none(
+    client: TestClient, settings: Settings, push_service: PushService
+) -> None:
+    def check(endpoint: str) -> str:
+        return client.post(
+            "/api/push/devices/check", json={"endpoint": endpoint}, headers=FROM_APP
+        ).text
+
+    no_store = check(ENDPOINT)
+    made = store(settings).path.exists()
+    client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+    on = check(ENDPOINT)
+    another = check(f"{ENDPOINT}-again")
+    push_service.status = 410
+    client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+    dropped = check(ENDPOINT)
+
+    # Nothing but yes or no, and asking changes nothing.
+    assert no_store == '{"on":false}'
+    assert not made
+    assert on == '{"on":true}'
+    assert another == '{"on":false}'
+    assert dropped == '{"on":false}'
 
 
 def test_a_test_keeps_to_a_push_service_s_wait_and_keeps_one_it_is_given(
@@ -258,6 +313,66 @@ def test_a_refusal_marks_the_watches_until_the_device_is_on_anew(
     assert turned_on == [False, False]
 
 
+def test_a_phone_dropped_is_said_until_it_is_on_anew(
+    recorder: Recorder,
+    settings: Settings,
+    push_service: PushService,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    devices = Devices(settings, http=push_service.client, clock=recorder.now.timestamp)
+    client = make_client(make_engine(recorder, settings), devices=devices)
+    for service in (ALERTS, DIGEST):
+        watch = Watching(settings.data_dir, service, recorder.clock)
+        watch.looked(timedelta(minutes=30), well=True)
+    phone = Subscription(ENDPOINT, RFC_RECEIVER, RFC_SECRET)
+    kept = store(settings)
+
+    def said() -> tuple[list[bool], bool]:
+        """Whether each watch's line is flagged, and whether the part on the notifications says
+        that the last device was dropped."""
+        page = client.get("/api/settings").json()
+        flagged = [line["flagged"] for line in page["services"]]
+        return flagged, "the last was dropped at" in page["notifications"]["text"]
+
+    with caplog.at_level(logging.DEBUG):
+        kept.save_device(phone, NOW)
+        kept.drop_device(ENDPOINT, NOW)
+        dropped = said()
+        page = client.get("/api/settings").text
+        client.post("/api/push/devices/check", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+        # Its browser gives it another address when it is turned on again.
+        again = DEVICE | {"endpoint": f"{ENDPOINT}-again"}
+        client.post("/api/push/devices", json=again, headers=FROM_APP)
+        turned_on = said()
+        client.post(
+            "/api/push/devices/remove", json={"endpoint": f"{ENDPOINT}-again"}, headers=FROM_APP
+        )
+        turned_off = said()
+
+    named = [entry for entry in caplog.records if "made-up" in entry.getMessage()]
+    assert dropped == ([True, True], True)
+    assert turned_on == ([False, False], False)
+    assert turned_off == ([False, False], False)
+    # No device's address is in the page or a log.
+    assert "made-up" not in page
+    assert named == []
+
+
+def test_reading_the_settings_opens_the_store_once_for_each_part(
+    recorder: Recorder, settings: Settings, client: TestClient, store_waits: list[float]
+) -> None:
+    watch = Watching(settings.data_dir, ALERTS, recorder.clock)
+    watch.looked(timedelta(minutes=30), well=True)
+    store(settings).save_device(Subscription(ENDPOINT, RFC_RECEIVER, RFC_SECRET), NOW)
+    store(settings).drop_device(ENDPOINT, NOW)
+    store_waits.clear()
+
+    client.get("/api/settings")
+
+    # For the notifications, and for the lines on the watches, which wait less for it.
+    assert store_waits == [PATIENCE, services.PATIENCE]
+
+
 def test_the_settings_open_with_a_store_that_is_damaged(
     recorder: Recorder, settings: Settings, client: TestClient
 ) -> None:
@@ -297,6 +412,25 @@ def test_the_settings_open_with_a_refusal_whose_time_is_damaged(
     body = answer.json()
     assert answer.status_code == 200
     assert "1 device has them on." in body["notifications"]["text"]
+    assert [line["flagged"] for line in body["services"]] == [False]
+
+
+def test_the_settings_open_with_a_drop_whose_time_is_damaged(
+    recorder: Recorder, settings: Settings, client: TestClient
+) -> None:
+    watch = Watching(settings.data_dir, ALERTS, recorder.clock)
+    watch.looked(timedelta(minutes=30), well=True)
+    kept = store(settings)
+    kept.save_device(Subscription(ENDPOINT, RFC_RECEIVER, RFC_SECRET), NOW)
+    kept.drop_device(ENDPOINT, NOW)
+    with closing(sqlite3.connect(kept.path)) as connection, connection:
+        connection.execute("UPDATE push_sent SET sent = ?", (2**60,))
+
+    answer = client.get("/api/settings")
+
+    body = answer.json()
+    assert answer.status_code == 200
+    assert body["notifications"]["text"] == f"{SENT_BY_THE_WATCH} No device has them on."
     assert [line["flagged"] for line in body["services"]] == [False]
 
 
@@ -341,6 +475,7 @@ def test_a_subscription_the_service_will_not_send_to_is_refused(
     [
         ("/api/push/devices", DEVICE),
         ("/api/push/devices/remove", {"endpoint": ENDPOINT}),
+        ("/api/push/devices/check", {"endpoint": ENDPOINT}),
         ("/api/push/test", {"endpoint": ENDPOINT}),
     ],
 )
@@ -369,9 +504,10 @@ def test_without_a_key_no_device_can_turn_them_on(recorder: Recorder, tmp_path: 
     }
     answer = client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
     assert (answer.status_code, answer.json()) == (409, {"detail": no_key})
-    assert client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP).json() == {
-        "detail": no_key
-    }
+    for path in ("/api/push/test", "/api/push/devices/check"):
+        refused = client.post(path, json={"endpoint": ENDPOINT}, headers=FROM_APP)
+        why = refused.json()
+        assert (refused.status_code, why) == (409, {"detail": no_key})
 
 
 @pytest.mark.parametrize(
@@ -410,6 +546,7 @@ def test_a_store_that_cannot_be_used_is_a_503(client: TestClient, settings: Sett
     for path, body in (
         ("/api/push/devices", DEVICE),
         ("/api/push/devices/remove", {"endpoint": ENDPOINT}),
+        ("/api/push/devices/check", {"endpoint": ENDPOINT}),
         ("/api/push/test", {"endpoint": ENDPOINT}),
     ):
         answer = client.post(path, json=body, headers=FROM_APP)
@@ -428,9 +565,14 @@ def test_on_a_network_the_routes_need_the_login(
     client = network_client(make_engine(recorder, settings))
 
     refused = client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+    unsaid = client.post("/api/push/devices/check", json={"endpoint": ENDPOINT}, headers=FROM_APP)
 
     assert refused.status_code == 401
+    assert unsaid.status_code == 401
     assert store(settings).devices() == []
     log_in(client)
     assert client.post("/api/push/devices", json=DEVICE, headers=FROM_APP).status_code == 200
+    asked = client.post("/api/push/devices/check", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+    said = asked.json()
+    assert said == {"on": True}
     assert devices.notifications().devices == 1

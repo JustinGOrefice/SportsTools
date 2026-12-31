@@ -37,7 +37,7 @@ from sportstools.services import (
     keep_looking,
     service_lines,
 )
-from sportstools.store import FILE_NAME, Store
+from sportstools.store import FILE_NAME, Reach, Store
 
 NEW_YORK = ZoneInfo("America/New_York")
 # 1:00 PM Eastern on a Thursday.
@@ -720,10 +720,10 @@ def test_the_watches_that_send_are_flagged_while_every_push_service_refuses(
     assert alerts.text == f"The lineup alerts' watch {said}"
     assert digest.text == f"The weekly digest's watch {said}"
     # Both still look, and it is the push services alone that they are flagged for.
-    both = [(line.flagged, line.running, line.refused) for line in (alerts, digest)]
+    both = [(line.flagged, line.running, line.reaches_none) for line in (alerts, digest)]
     assert both == [(True, True, True)] * 2
     # The rest send nothing of their own.
-    assert (closes.flagged, closes.refused) == (False, False)
+    assert (closes.flagged, closes.reaches_none) == (False, False)
     assert closes.text == "Last looked at Thu Dec 31, 1:00 PM EST."
 
 
@@ -733,10 +733,10 @@ def test_one_device_that_can_be_sent_to_is_enough(refused: Settings) -> None:
     kept.save_refusals([], [PHONE.endpoint], NOW)
     one_of_two = flagged(refused)
     kept.save_refusals([PHONE.endpoint], [], NOW)
-    kept.remove_device(LAPTOP.endpoint)
+    kept.turn_off_device(LAPTOP.endpoint)
     the_only_one = flagged(refused)
     # Turned off and on again, it has a new address at its push service.
-    kept.remove_device(PHONE.endpoint)
+    kept.turn_off_device(PHONE.endpoint)
     no_device = flagged(refused)
     kept.save_device(replace(PHONE, endpoint=f"{PHONE.endpoint}-again"), NOW)
     on_again = flagged(refused)
@@ -761,7 +761,7 @@ def test_a_watch_s_own_problem_comes_before_the_push_services(
     assert "runs, but has had a problem since" in troubled.text
     assert "seems to have stopped" in stopped.text
     assert [troubled.flagged, stopped.flagged] == [True, True]
-    assert [troubled.refused, stopped.refused] == [False, False]
+    assert [troubled.reaches_none, stopped.reaches_none] == [False, False]
 
 
 def test_with_no_key_nothing_is_sent_so_no_push_service_refuses(refused: Settings) -> None:
@@ -779,7 +779,7 @@ def test_only_a_watch_with_a_record_has_a_line_while_they_refuse(
     found = service_lines(refused, NOW)
 
     assert [line.service for line in found] == [CLOSES, DIGEST]
-    assert found[1].refused
+    assert found[1].reaches_none
 
 
 def test_a_store_that_is_locked_or_damaged_flags_nothing(
@@ -809,10 +809,11 @@ def test_the_store_is_left_alone_where_no_line_could_change(
 ) -> None:
     read: list[Path] = []
 
-    def refused_since(self: Store) -> None:
+    def reach(self: Store) -> Reach:
         read.append(self.path)
+        return Reach()
 
-    monkeypatch.setattr(Store, "refused_since", refused_since)
+    monkeypatch.setattr(Store, "reach", reach)
     service_lines(refused, NOW)
     once = len(read)
     # Hours later both have stopped, and once they are stopped on purpose they have no line.
@@ -823,6 +824,96 @@ def test_the_store_is_left_alone_where_no_line_could_change(
 
     assert once == 1
     assert len(read) == once
+
+
+# When the push service of the last device with notifications on said that they had ended.
+DROPPED_AT = datetime(2026, 12, 25, 0, 15, 5, tzinfo=UTC)
+
+
+@pytest.fixture
+def dropped(refused: Settings) -> Settings:
+    """The settings of a server whose watches work, and whose two devices were dropped, the
+    laptop a day before the phone."""
+    kept = store(refused)
+    kept.drop_device(LAPTOP.endpoint, DROPPED_AT - timedelta(days=1))
+    kept.drop_device(PHONE.endpoint, DROPPED_AT)
+    return refused
+
+
+def test_the_watches_that_send_are_flagged_once_the_last_device_was_dropped(
+    dropped: Settings,
+) -> None:
+    closes, alerts, digest = service_lines(dropped, NOW)
+
+    said = (
+        "runs, but no device gets its notifications: the last one that had them on was dropped "
+        "at Thu Dec 24, 7:15 PM EST, as its push service said that they had ended there. On "
+        "each device, under Notifications on this page, turn them on again, then press Send a "
+        "test, which says whether it went through. This line changes only once the page is "
+        "opened again."
+    )
+    assert alerts.text == f"The lineup alerts' watch {said}"
+    assert digest.text == f"The weekly digest's watch {said}"
+    both = [(line.flagged, line.running, line.reaches_none) for line in (alerts, digest)]
+    assert both == [(True, True, True)] * 2
+    assert not closes.flagged
+
+
+def test_a_device_on_or_turned_off_in_the_app_ends_that_the_last_was_dropped(
+    refused: Settings,
+) -> None:
+    kept = store(refused)
+    # The phone is dropped while the laptop is on, whose push service took one since.
+    kept.save_refusals([], [LAPTOP.endpoint], NOW)
+    kept.drop_device(PHONE.endpoint, DROPPED_AT)
+    one_on = flagged(refused)
+    kept.turn_off_device(LAPTOP.endpoint)
+    turned_off = flagged(refused)
+    kept.save_device(PHONE, NOW)
+    kept.drop_device(PHONE.endpoint, DROPPED_AT)
+    none_on = flagged(refused)
+    kept.save_device(PHONE, NOW)
+    on_again = flagged(refused)
+
+    assert (one_on, turned_off, on_again) == ([], [], [])
+    assert none_on == [ALERTS, DIGEST]
+
+
+def test_a_watch_s_own_problem_comes_before_that_the_last_device_was_dropped(
+    dropped: Settings, clock: Clock
+) -> None:
+    clock.now += timedelta(hours=2)
+    Recorder(dropped.data_dir, ALERTS, clock).looked(HALF_HOUR, well=True)
+
+    _, alerts, digest = service_lines(dropped, clock.now)
+
+    assert "no device gets its notifications" in alerts.text
+    assert "seems to have stopped" in digest.text
+    assert [alerts.reaches_none, digest.reaches_none] == [True, False]
+
+
+def test_a_dropped_device_is_not_said_where_nothing_can_be_sent_or_read(
+    dropped: Settings,
+) -> None:
+    no_key = flagged(replace(dropped, push_key=None))
+    path = store(dropped).path
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("UPDATE push_sent SET sent = 'not a time'")
+    no_time = flagged(dropped)
+    path.write_text("not a database", encoding="utf-8")
+    no_store = flagged(dropped)
+
+    assert (no_key, no_time, no_store) == ([], [], [])
+
+
+def test_the_store_is_opened_once_for_both_lines(
+    dropped: Settings, store_waits: list[float]
+) -> None:
+    store_waits.clear()
+
+    service_lines(dropped, NOW)
+
+    assert store_waits == [services.PATIENCE]
 
 
 def test_the_copier_s_words_and_the_services_names_are_the_compose_file_s() -> None:
