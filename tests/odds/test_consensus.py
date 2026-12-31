@@ -465,6 +465,36 @@ def test_without_a_main_spread_the_game_s_own_is_the_alternate_nearest_to_even()
     assert found == -6.5
 
 
+@pytest.mark.parametrize(
+    ("chance", "found"),
+    [(0.59, -6.5), (0.41, -6.5), (0.61, None), (0.39, None), (0.75, None)],
+)
+def test_an_alternate_spread_stands_in_only_within_ten_points_of_even(
+    chance: float, found: float | None
+) -> None:
+    # Prices with no margin in them, so that the home team's fair chance is the one given.
+    only = spreads("alternate_spreads", (-6.5, 1 / chance, 1 / (1 - chance)))
+
+    own = own_of(("a", (only,)))
+
+    assert own == found
+
+
+@pytest.mark.parametrize(("smaller", "larger"), [(-6.0, -7.0), (6.0, 7.0)])
+def test_of_two_alternate_spreads_as_even_as_each_other_the_smaller_is_the_game_s_own(
+    smaller: float, larger: float
+) -> None:
+    # One book is even at one number and another book at the next.
+    first, second = (
+        (spreads("alternate_spreads", (point, 1.91, 1.91)),) for point in (smaller, larger)
+    )
+
+    # Whichever book comes first.
+    found = [own_of(("a", first), ("b", second)), own_of(("a", second), ("b", first))]
+
+    assert found == [smaller, smaller]
+
+
 def test_a_game_with_no_spread_near_even_has_no_own_spread() -> None:
     far = spreads("alternate_spreads", (3.0, 1.2, 4.5), (7.0, 1.1, 7.0))
     one_sided = spreads("alternate_spreads", (-3.0, 1.91, None))

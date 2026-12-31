@@ -679,6 +679,22 @@ def test_an_alternate_spread_says_which_games_were_counted() -> None:
     assert pushes in said
 
 
+def test_a_main_spread_between_two_of_the_books_names_the_number_halfway() -> None:
+    # Two books at 3 and two at 2.5: the game's own spread is 2.75, which no book offers.
+    owner = [book(key, spread(-105, -115, -3.0)) for key in ("fanduel", "draftkings")]
+    others = [book(key, spread(-120, 100, -2.5)) for key in ("betmgm", "pinnacle")]
+    past = PushChances([*closed_at(3.0, {3: 10}, 20), *closed_at(2.5, {3: 8}, 20)], min_games=200)
+    entry = promotion("profit_boost", boost=30, max_stake=50, markets=["spreads"], min_odds=-110)
+
+    said = "\n".join(lines(entry, [event(*owner, *others)], LazyPushes(lambda: past)))
+
+    assert "    Home Team -3 -105 at FanDuel\n" in said
+    assert (
+        "9.0% of the 200 NFL games in 2024 that closed within 0.25 points of this game's spread "
+        "of 2.75 ended with the favourite winning by exactly 3."
+    ) in said
+
+
 def line_at(name: str, point: float, market: str = "spreads") -> Leg:
     """A leg on one side of a line, at a price that does not matter here."""
     game = event()

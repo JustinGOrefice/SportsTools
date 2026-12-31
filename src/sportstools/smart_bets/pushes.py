@@ -17,10 +17,11 @@ underdog. That was measured on held-out seasons, in `scripts/alternate_pushes.py
 game's own spread is not known, the line's own number stands in for it. A total goes by its
 own number, whatever its game's own total is.
 
-Each estimate rests on at least `MIN_GAMES` games: every game closed at the line itself,
-and the games closed a little either side of it when those are too few. A line with
-fewer games near it, such as a spread of 17, takes in games whose closing line was
-further off, and its chance is the rougher for it; each chance says how far out it went.
+Each estimate rests on at least `MIN_GAMES` games: every game closed at the number they are
+chosen by, which for a spread is its game's own and not the line's, and the games closed a
+little either side of it when those are too few. A number with fewer games near it, such as a
+spread of 17, takes in games whose closing line was further off, and a chance taken from them
+is the rougher for it; each chance says how far out it went.
 """
 
 import math
@@ -84,8 +85,9 @@ class PushChance:
     probability: float
     # How many past games it rests on.
     games: int
-    # The furthest those games' closing lines were from the line, in points: 0 when every
-    # one of them closed at the line itself.
+    # The furthest those games' closing lines were from the number they were chosen by, in
+    # points: `spread` where it is given, and otherwise the line's own number. 0 when every one
+    # of them closed at that number itself.
     reach: float
     # The seasons the games were played in.
     first_season: int

@@ -448,13 +448,16 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   total on a whole number the tool counts the chance of a push before it picks a bet, from
   the same past results the [smart bets](#smart-bets) use. The report says beside the play
   how often past games ended on that number, what comes back then, and that the expected
-  value counts it. An alternate spread goes by its game's own spread: for an underdog of 7
-  that gives 3 points, the tool counts how often underdogs of about 7 won by exactly 3, about
-  one game in twenty, and not how often a favourite of 3 did, about one in ten. The game's own
-  spread is the middle one of the books' main spreads, or, where only alternate ones were read,
-  the one priced nearest to even, so finding it costs nothing. If the prices cannot tell, the
-  line goes by its own number. An alternate total always does. What a push leaves of a
-  promotion is a careful reading and not the books' own words, so check your promotion's terms:
+  value counts it. Every spread, main or alternate, goes by its game's own spread: for an
+  underdog of 7 that gives 3 points, the tool counts how often underdogs of about 7 won by
+  exactly 3, about one game in twenty, and not how often a favourite of 3 did, about one in
+  ten. The game's own spread is the middle one of the books' main spreads, or halfway between
+  the middle two, so it can be a number no book offers: with two books at 3 and two at 2.5 it
+  is 2.75, and the report on a main spread of 3 then names the games that closed near 2.75.
+  Where only alternate spreads were read, it is the one priced nearest to even. Either way it
+  costs nothing to find. If the prices cannot tell, the line goes by its own number. A total,
+  main or alternate, always does. What a push leaves of a promotion is a careful reading and
+  not the books' own words, so check your promotion's terms:
 
   | Promotion | What a push is counted as |
   |-----------|---------------------------|
@@ -552,12 +555,12 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   the edge: the share of past games that landed on the line, among the 400 or more games
   since 2015 whose closing line was nearest to it, from nflverse's results. A favourite of
   3 won by exactly 3 in about one game in ten. Where a book's spread is not the middle one
-  of all the books', the games counted are those that closed nearest to the middle one, and the
-  list says which they are and who had to win by how many. `scripts/alternate_pushes.py`
-  measures that way of counting on past seasons. The fair price and the stake are the same
-  with or without a push; only the edge shrinks. The results are read only when such a
-  line could make the list, and kept for a day. If they cannot be read, the list says so and each
-  such edge is a little high.
+  of all the books', the games counted are those that closed nearest to the middle one, or to
+  halfway between the middle two, and the list says which they are and who had to win by how
+  many. `scripts/alternate_pushes.py` measures that way of counting on past seasons. The fair
+  price and the stake are the same with or without a push; only the edge shrinks. The results
+  are read only when such a line could make the list, and kept for a day. If they cannot be
+  read, the list says so and each such edge is a little high.
 - **Player props** are read with `--props`, one game at a time, which costs a credit for
   each market in each game, so the command says what the read would cost first:
 
