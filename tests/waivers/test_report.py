@@ -34,6 +34,8 @@ from sportstools.waivers.report import (
     league_note,
     render_text,
     rests_on_later_cuts,
+    roster_locked,
+    roster_will_lock,
     still_in_line,
     verdict,
     weeks_label,
@@ -391,6 +393,40 @@ def test_the_html_section_without_a_drop_or_a_budget() -> None:
     assert "Suggested bid" not in section
     assert "<li>You have an open roster spot, so nobody has to be dropped.</li>" in section
     assert "Most added on Sleeper" not in section
+
+
+def test_the_lines_on_a_roster_that_locks_name_who_is_on_reserve() -> None:
+    listed = team_lineup([], [player(name, "RB", None) for name in ("Kept", "Hurt", "Sore")]).bench
+
+    locked = [roster_locked(listed[:count]) for count in (1, 3)]
+    soon = [roster_will_lock(listed[:count]) for count in (1, 2)]
+
+    assert locked == [
+        (
+            "Kept is on reserve and no longer qualifies for it, so Sleeper locks your roster: "
+            "nobody can be added or claimed until he comes off it. These moves do not count the "
+            "roster spot he takes then."
+        ),
+        (
+            "Kept, Hurt and Sore are on reserve and no longer qualify for it, so Sleeper locks "
+            "your roster: nobody can be added or claimed until they come off it. These moves do "
+            "not count the roster spots they take then."
+        ),
+    ]
+    assert soon == [
+        (
+            "Kept is on reserve by an injury tag for one week, which should go early on the "
+            "Wednesday after it. Unless he is ruled out again, Sleeper then locks your roster: "
+            "nobody can be added or claimed until he comes off reserve. These moves do not count "
+            "the roster spot he takes then."
+        ),
+        (
+            "Kept and Hurt are on reserve by an injury tag for one week, which should go early on "
+            "the Wednesday after it. Unless they are ruled out again, Sleeper then locks your "
+            "roster: nobody can be added or claimed until they come off reserve. These moves do "
+            "not count the roster spots they take then."
+        ),
+    ]
 
 
 def test_the_html_section_says_first_who_goes_to_reserve() -> None:

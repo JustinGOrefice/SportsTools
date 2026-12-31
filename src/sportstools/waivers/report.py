@@ -24,7 +24,7 @@ from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.base import ProjectionSource
 from sportstools.projections.model import UsageModel
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.sleeper.lineup import LeagueLineup, LineupPlayer
 from sportstools.sleeper.models import League
 from sportstools.waivers.targets import (
     MARGIN_BASIS,
@@ -131,6 +131,36 @@ def no_draft(season: str) -> str:
     return (
         f"The league has no {season} draft listed, and Sleeper does not document whether this "
         "league takes adds between seasons, so these moves may not be open yet."
+    )
+
+
+def _names(players: Sequence[LineupPlayer]) -> str:
+    *most, last = [player.name for player in players]
+    return f"{', '.join(most)} and {last}" if most else last
+
+
+def roster_locked(players: Sequence[LineupPlayer]) -> str:
+    """Why a team can add and claim nobody for now: `players` are on its reserve list and no
+    longer qualify for it. The moves count nobody on that list."""
+    one = len(players) == 1
+    return (
+        f"{_names(players)} {'is' if one else 'are'} on reserve and no longer "
+        f"{'qualifies' if one else 'qualify'} for it, so Sleeper locks your roster: nobody can be "
+        f"added or claimed until {'he comes' if one else 'they come'} off it. These moves do not "
+        f"count the roster {'spot he takes' if one else 'spots they take'} then."
+    )
+
+
+def roster_will_lock(players: Sequence[LineupPlayer]) -> str:
+    """Why a claim placed now may not go through: `players` are on the reserve list by a status
+    that covers one week, which is over by the week the moves are for (`tags.lapsed`)."""
+    one = len(players) == 1
+    return (
+        f"{_names(players)} {'is' if one else 'are'} on reserve by an injury tag for one week, "
+        "which should go early on the Wednesday after it. Unless "
+        f"{'he is' if one else 'they are'} ruled out again, Sleeper then locks your roster: nobody "
+        f"can be added or claimed until {'he comes' if one else 'they come'} off reserve. These "
+        f"moves do not count the roster {'spot he takes' if one else 'spots they take'} then."
     )
 
 

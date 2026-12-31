@@ -915,11 +915,12 @@ def soon(who: str = "he", when: str = "") -> str:
     """What a move says of a spot borrowed for a player only some leagues let on reserve."""
     return (
         f"Once {who} no longer qualifies for reserve{when} he has to come off it and somebody "
-        "else has to go, or Sleeper locks your roster. That is not counted."
+        "else has to go, or Sleeper locks your roster to adds and claims. That is not counted."
     )
 
 
 OFTEN = ", often within a week or two,"
+WEDNESDAY = ", often early on the Wednesday after this week's games,"
 
 
 @pytest.mark.parametrize(
@@ -951,6 +952,38 @@ def test_a_move_says_what_comes_after_for_each_status(status: str, after: str) -
         ),
         after,
     )
+
+
+@pytest.mark.parametrize(
+    ("statuses", "brief", "when"),
+    [
+        (("Out",), ("Out",), WEDNESDAY),
+        (("Out", "IR"), ("Out",), WEDNESDAY),
+        # He keeps the tag through a bye.
+        (("Out",), (), OFTEN),
+        # Sleeper does not say when this one goes.
+        (("Doubtful",), ("Doubtful",), OFTEN),
+        (("Out", "Doubtful"), ("Doubtful",), OFTEN),
+    ],
+)
+def test_a_move_by_an_out_tag_that_goes_on_wednesday_says_so(
+    statuses: tuple[str, ...], brief: tuple[str, ...], when: str
+) -> None:
+    starter, wire = player("Starter", "WR", 8.0), player("Wire", "WR", 15.0)
+    listed = [player(each, "WR", 9.0, injury_status=each) for each in statuses]
+    lineup = one_receiver_team(starter, listed)
+
+    target = find_targets(
+        lineup,
+        ["Wire"],
+        weeks([starter, *listed, wire]),
+        BEFORE,
+        reserve_spots=[lineup.bench],
+        brief=brief,
+    ).targets[0]
+
+    who = "he" if len(statuses) == 1 else "one of them"
+    assert target.reasons[-1] == soon(who, when)
 
 
 @pytest.mark.parametrize(
@@ -1000,6 +1033,105 @@ def test_a_player_listed_out_who_moves_to_reserve_plays_again_next_week_and_is_n
     assert (first.gain, first.weeks) == (second.gain, second.weeks)
     dropped = [target.drop.name for target in moving.targets if target.drop is not None]
     assert "Hurt" not in dropped
+
+
+MONDAY = AFTER + timedelta(days=1)
+
+
+def monday_search(
+    reserve: list[PlayerOutlook], brief: tuple[str, ...], played: dict[str, float], **to_play: float
+) -> list[tuple[str, str | None, list[str]]]:
+    """The moves on Monday evening for a team of three receivers with two scrubs and `reserve` on
+    the bench, each with his drop and who moves to reserve for him. The free agents, with the
+    points each is projected for, are those who have `played` and those yet `to_play`."""
+    tonight = MONDAY + timedelta(hours=2)
+    starters = [("WR", player(f"Starter {rank}", "WR", 6.0 + rank)) for rank in range(3)]
+    bench = [
+        player("Scrub", "WR", 1.0, kickoff=tonight),
+        player("Spare", "WR", 2.0, kickoff=tonight),
+        *reserve,
+    ]
+    free = [
+        *(player(name, "WR", points) for name, points in played.items()),
+        *(player(name, "WR", points, kickoff=tonight) for name, points in to_play.items()),
+    ]
+    this_week = [*(replace(item, kickoff=tonight) for _, item in starters), *bench, *free]
+    later = [next_week(item) for item in this_week if item.injury_status is None]
+    lineup = team_lineup(starters, bench)
+    found = find_targets(
+        lineup,
+        [item.player_id for item in free],
+        weeks(this_week, later),
+        MONDAY,
+        reserve_spots=[(item,) for item in lineup.bench[2:]],
+        brief=brief,
+    )
+    return [
+        (
+            target.player.name,
+            target.drop.name if target.drop else None,
+            [item.name for item in target.to_reserve],
+        )
+        for target in found.targets
+    ]
+
+
+def test_a_spot_that_lasts_this_week_alone_goes_to_a_pickup_yet_to_play() -> None:
+    """One who has played can be claimed only once it is gone, so he needs a drop, and the spot
+    is left for a move below."""
+    out = player("Hurt", "TE", 9.0, injury_status="Out")
+
+    played = {"First": 70.0, "Second": 60.0}
+
+    all_played = monday_search([out], ("Hurt",), played)
+    second_to_play = monday_search([out], ("Hurt",), {"First": 70.0}, Later=20.0)
+    third_to_play = monday_search([out], ("Hurt",), played, Later=20.0)
+    lasting = monday_search([out], (), played)
+
+    assert all_played == [("First", "Scrub", []), ("Second", "Spare", [])]
+    assert second_to_play == [("First", "Scrub", []), ("Later", None, ["Hurt"])]
+    assert third_to_play == [*all_played, ("Later", None, ["Hurt"])]
+    # Kept through a bye, his tag is there when the claim runs.
+    assert lasting == [("First", None, ["Hurt"]), ("Second", "Scrub", [])]
+
+
+def test_a_pickup_who_has_played_takes_a_spot_that_lasts_before_one_that_does_not() -> None:
+    """The spot of a player on injured reserve is there after the week too."""
+    kept = player("Kept", "TE", None, injury_status="IR")
+    out = player("Hurt", "TE", 9.0, injury_status="Out")
+
+    found = monday_search([kept, out], ("Hurt",), {"First": 70.0, "Second": 60.0})
+
+    assert found == [("First", None, ["Kept"]), ("Second", "Scrub", [])]
+
+
+def test_better_free_agents_who_have_played_do_not_hide_one_who_needs_no_drop() -> None:
+    """Five receivers who have played would each add as much with nobody dropped. Idle, who has a
+    bye, can be added now, so he alone can use the spot, and the drop costs more than he is
+    behind."""
+    tonight = MONDAY + timedelta(hours=2)
+    starter = player("Starter", "WR", 8.0, kickoff=tonight)
+    spare = player("Spare", "QB", 18.0, kickoff=tonight)
+    out = player("Hurt", "TE", 9.0, injury_status="Out")
+    played = [player(f"Played {rank}", "WR", 15.5) for rank in range(MAX_TARGETS)]
+    idle = player("Idle", "WR", 15.0)
+    lineup = team_lineup([("WR", starter), ("QB", spare)], [out])
+    every = weeks(
+        [starter, spare, out, *played, bye(idle)],
+        [next_week(item) for item in (starter, spare, *played, idle)],
+    )
+
+    found = find_targets(
+        lineup,
+        [*(item.player_id for item in played), "Idle"],
+        every,
+        MONDAY,
+        reserve_spots=[lineup.bench],
+        brief=("Hurt",),
+    ).targets[0]
+
+    assert (found.player.name, found.drop) == ("Idle", None)
+    assert found.to_reserve == lineup.bench
 
 
 def test_two_moves_listed_together_take_the_reserve_spot_first() -> None:

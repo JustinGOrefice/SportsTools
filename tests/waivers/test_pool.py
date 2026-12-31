@@ -16,6 +16,7 @@ from sportstools.waivers.pool import (
     rival_budget,
     rostered,
     startable_positions,
+    unqualified,
 )
 from tests.fakes import league_json, players_json, roster_json
 from tests.lineup.builders import player, team_lineup
@@ -153,6 +154,7 @@ def moved(  # noqa: PLR0913 - the options are reserve_spots', named
     later: dict[str, float] | None = None,
     started: tuple[str, ...] = (),
     lapsed: tuple[str, ...] = (),
+    brief: tuple[str, ...] = (),
     between_seasons: bool = False,
 ) -> list[list[str]]:
     """Who has to move to reserve for each spot the team can free, by name."""
@@ -162,6 +164,7 @@ def moved(  # noqa: PLR0913 - the options are reserve_spots', named
         later=later,
         started=started,
         lapsed=lapsed,
+        brief=brief,
         between_seasons=between_seasons,
     )
     return [[item.name for item in spot] for spot in spots]
@@ -349,12 +352,77 @@ def test_during_the_season_those_whose_spot_lasts_longest_move_first() -> None:
     team = with_lists(MIXED)
     league = reserve_league(7, bench=7, **ALL_ON)
 
+    # Within a group, those worth most later, as before. The two whose spot lasts least are worth
+    # most, and still go last.
+    later = {"Ann": 200.0, "Bob": 90.0, "Cal": 10.0, "Dee": 30.0, "Eve": 20.0, "Fay": 5.0}
+
     by_name = moved(league, team)
-    # Within a group, those worth most later, as before.
-    by_worth = moved(league, team, later={item.name: rank for rank, item in enumerate(MIXED)})
+    by_worth = moved(league, team, later={**later, "Gus": 8.0})
 
     assert by_name == [["Fay"], ["Gus"], ["Cal"], ["Dee"], ["Eve"], ["Bob"], ["Ann"]]
-    assert by_worth == [["Gus"], ["Fay"], ["Eve"], ["Dee"], ["Cal"], ["Bob"], ["Ann"]]
+    assert by_worth == [["Gus"], ["Fay"], ["Dee"], ["Eve"], ["Cal"], ["Bob"], ["Ann"]]
+
+
+def test_those_whose_status_covers_this_week_alone_move_last() -> None:
+    """Bob is listed Out and plays next week. Ann, who is Doubtful, keeps her tag through a bye."""
+    team = with_lists(MIXED)
+
+    found = moved(reserve_league(7, bench=7, **ALL_ON), team, brief=("Bob",))
+
+    assert found == [["Fay"], ["Gus"], ["Cal"], ["Dee"], ["Eve"], ["Ann"], ["Bob"]]
+
+
+def locking(status: str | None, **settings: int | None) -> tuple[list[str], list[list[str]]]:
+    """Who on reserve no longer qualifies for it, and who the team can move there, with a player
+    of `status` on reserve, one on injured reserve on the bench and a second reserve spot."""
+    league = reserve_league(2, **settings)
+    team = with_lists([ABLE, hurt("Hurt")], reserve=[hurt("Kept", status)])
+    return [item.name for item in unqualified(league, team)], moved(league, team)
+
+
+LOCKED: tuple[list[str], list[list[str]]] = (["Kept"], [])
+OPEN: tuple[list[str], list[list[str]]] = ([], [["Hurt"]])
+
+
+@pytest.mark.parametrize("status", [None, "", "Questionable"])
+def test_nobody_moves_to_reserve_while_a_player_there_no_longer_qualifies(
+    status: str | None,
+) -> None:
+    """Sleeper locks the roster then."""
+    found = [locking(status, **settings) for settings in ({}, ALL_ON)]
+
+    assert found == [LOCKED, LOCKED]
+
+
+@pytest.mark.parametrize(
+    ("status", "setting"),
+    [*SETTINGS.items(), ("COV", "reserve_allow_cov"), ("out", SETTINGS["Out"])],
+)
+def test_a_player_on_reserve_by_a_setting_qualifies_unless_it_is_off(
+    status: str, setting: str
+) -> None:
+    """A setting that Sleeper does not send does not show that he may not stay."""
+    found = [locking(status, **{setting: value}) for value in (1, None, 0)]
+    missing = locking(status)
+
+    assert found == [OPEN, OPEN, LOCKED]
+    assert missing == OPEN
+
+
+@pytest.mark.parametrize("status", ["IR", "PUP"])
+def test_a_player_on_reserve_whom_every_league_lets_there_locks_nothing(status: str) -> None:
+    found = locking(status, **dict.fromkeys(ALL_ON, 0))
+
+    assert found == OPEN
+
+
+def test_a_player_sleeper_s_list_does_not_have_is_not_said_to_lock_the_roster() -> None:
+    unknown = replace(hurt("Unknown", None), position=None)
+    team = with_lists([ABLE], reserve=[unknown])
+
+    found = unqualified(reserve_league(1), team)
+
+    assert found == ()
 
 
 def test_between_seasons_the_order_is_by_later_value_and_a_one_week_status_does_not_count() -> None:

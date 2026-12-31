@@ -43,10 +43,17 @@ def tagged(status: str | None = "Out", team: str | None = "KC") -> LineupPlayer:
 
 
 def gone(
-    week: int, now: datetime, fetched: datetime | None, player: LineupPlayer | None = None
+    week: int,
+    now: datetime,
+    fetched: datetime | None,
+    player: LineupPlayer | None = None,
+    *,
+    played: bool = False,
 ) -> bool:
-    """Whether the player's tag is not one for `week`, or for the next one once it is over."""
-    found = lapsed([player or tagged()], GameWeek(SCHEDULE, 2026, week, now), fetched)
+    """Whether the player's tag is not one for `week`, or for the next one once it is over, or for
+    a pickup who has `played` in it."""
+    games = GameWeek(SCHEDULE, 2026, week, now)
+    found = lapsed([player or tagged()], games, fetched, played=played)
     return found == {"1"}
 
 
@@ -159,11 +166,33 @@ def test_a_tag_says_nothing_of_a_later_week_asked_for() -> None:
     assert idle == [False, False, True]
 
 
+def test_a_tag_does_not_cover_the_week_after_for_a_pickup_who_has_played() -> None:
+    """He can be claimed only after it. A player whose team has a bye then keeps his tag."""
+    monday = at(10, 12, 18)
+    idle = tagged(team="SEA")
+
+    yet_to_play = [gone(5, monday, SUNDAY, each) for each in (tagged(), idle)]
+    played = [gone(5, monday, SUNDAY, each, played=True) for each in (tagged(), idle)]
+    # The last week has none after it.
+    last = gone(7, at(10, 26, 18), at(10, 25, 12), played=True)
+
+    assert yet_to_play == [False, False]
+    assert played == [True, False]
+    assert last
+
+
+def test_once_the_week_is_over_it_is_the_next_one_for_every_pickup() -> None:
+    """On Wednesday, with Sleeper's own week still the one before."""
+    found = [gone(5, WEDNESDAY, WEDNESDAY, played=each) for each in (False, True)]
+
+    assert found == [False, False]
+
+
 @pytest.mark.parametrize("status", ["IR", "PUP", "Sus", "DNR", "NA", "Questionable", None])
 def test_no_other_status_is_held_to_a_week(status: str | None) -> None:
-    found = gone(6, TUESDAY, SUNDAY, tagged(status))
+    found = [gone(6, TUESDAY, SUNDAY, tagged(status), played=each) for each in (False, True)]
 
-    assert not found
+    assert found == [False, False]
 
 
 def test_a_tag_does_not_count_where_nothing_shows_the_week_it_is_for() -> None:

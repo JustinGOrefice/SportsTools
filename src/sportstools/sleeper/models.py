@@ -52,9 +52,10 @@ NO_OFFSEASON_ADDS = 0
 # bracket as it was drawn.
 RESEEDED = 1
 
-# The value of a league's setting that is turned on, as those that say whom its reserve spots
-# take and whether its bench locks.
+# The value of a league's setting that is turned on, and of one that is off, as those that say
+# whom its reserve spots take and whether its bench locks.
 TURNED_ON = 1
+TURNED_OFF = 0
 
 # What Sleeper's season type says before, during and after the regular season, the three its
 # documentation lists. What it says between seasons, and how its week counts in the
@@ -240,6 +241,8 @@ class LeagueSettings(SleeperModel):
     reserve_allow_sus: int | None = None
     reserve_allow_dnr: int | None = None
     reserve_allow_na: int | None = None
+    # The same for a player listed for COVID (COV), for which the help pages show no switch.
+    reserve_allow_cov: int | None = None
     # Taken to be 1 where a player on the bench is locked once his game has started. Sleeper
     # sends it and does not document it, and no league with it on has been seen: it is 0 in the
     # owner's leagues of 2021 to 2026. Missing is read as off.

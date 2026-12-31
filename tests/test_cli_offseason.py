@@ -728,6 +728,26 @@ def test_a_renewed_league_s_stash_uses_the_spot_of_a_status_that_can_last_past_a
     assert ("Once he no longer qualifies for reserve he has to come off it" in listed) is moves
 
 
+def test_a_renewed_league_s_stashes_say_that_a_player_on_reserve_locks_the_roster(
+    run: Run,
+) -> None:
+    """Sleeper's help page says that some lose their injury tags once the season ends. The line on
+    the draft still comes first."""
+    fake = dynasty_sleeper(OFFSEASON)
+    renew(fake)
+    fake.routes["/players/nfl"]["107"]["injury_status"] = None
+    fake.routes["/players/nfl"]["109"]["injury_status"] = "IR"
+    fake.routes[LEAGUES_2027][0]["settings"]["reserve_slots"] = 2
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    listed = shown.league(DYNASTY)
+    assert f"{no_draft('2027')} Hurt Runner is on reserve and no longer qualifies for it" in listed
+    assert "    1. Add Sore Catcher (WR, BUF) [Out], drop " in listed
+    assert "to reserve first" not in listed
+
+
 @pytest.mark.parametrize("over", [False, True], ids=["week 16", "between seasons"])
 def test_with_one_reserve_spot_the_player_worth_more_later_moves_there(
     run: Run, monkeypatch: pytest.MonkeyPatch, over: bool

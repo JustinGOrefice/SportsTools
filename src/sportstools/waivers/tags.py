@@ -13,6 +13,11 @@ of those goes. Doubtful is read as Out is, since the tool takes both to cover on
 (`SHORT_TERM`), though the page also says that a player listed Out can go back to doubtful. When
 a suspended tag goes, or one of DNR or NA, is not known, so none of those is held to a week.
 
+A pickup who has played this week has to wait longer than one who has not. Sleeper's help page
+"Waivers for Regular Season & Playoffs" says that a player is locked at his kickoff and stays on
+waivers until the league's clear day, in its example after midnight on Wednesday in Pacific time.
+So for him a tag counts only when it covers the week after this one, the first he can play in.
+
 The rule here is Claude's choice, and rests on when the player list was fetched: Sleeper's own
 week may move on before or after its tags do, and that has not been measured.
 """
@@ -49,19 +54,25 @@ def tags_from(schedule: Schedule, season: int, week: int) -> datetime | None:
 
 
 def lapsed(
-    players: Iterable[LineupPlayer], games: GameWeek, fetched: datetime | None
+    players: Iterable[LineupPlayer],
+    games: GameWeek,
+    fetched: datetime | None,
+    *,
+    played: bool = False,
 ) -> frozenset[str]:
     """The ids of the players whose one-week status is not one for the week a pickup is for, so
     that by then it is gone.
 
-    That week is the one `games` looks at, or the first after it once its games are all over.
+    That week is the one `games` looks at, or the first after it once its games are all over, or
+    for a pickup who has `played` in it, whose own game has kicked off.
     `fetched` is when the player list was, and a tag is of the week whose tags the list had then
     (`tags_from`). A tag of an earlier week still counts for a player whose team has had no game
     since that week, as on a bye. Without a time, or a week left, no such tag counts.
     """
     season = {game.week for game in games.schedule.games if game.season == games.season}
+    first = games.week + 1 if played else games.week
     coming = min(
-        (week for week in season if week >= games.week and not games.played(week)), default=None
+        (week for week in season if week >= first and not games.played(week)), default=None
     )
     return frozenset(
         player.player_id

@@ -5,7 +5,7 @@ win each matchup, the chance to win each title and what rides on each game.
 The command line and the web service both call these, so each shows the same answers.
 """
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
@@ -153,6 +153,7 @@ from sportstools.waivers.pool import (
     reserve_spots,
     rival_budget,
     rostered,
+    unqualified,
 )
 from sportstools.waivers.report import (
     TeamWaivers,
@@ -163,6 +164,8 @@ from sportstools.waivers.report import (
     may_wait,
     no_date,
     no_draft,
+    roster_locked,
+    roster_will_lock,
 )
 from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return
 from sportstools.waivers.stashes import find_stashes
@@ -508,6 +511,15 @@ def team_waivers(
         for player_id, outlook in weeks[0].outlooks.items()
         if classify(outlook, context.now) is Status.STARTED
     ]
+    everyone = (
+        *(item.player for item in lineup.starters if item.player),
+        *lineup.bench,
+        *lineup.reserve,
+    )
+    games, fetched = context.game_week(), context.client.players_as_of
+    gone = lapsed(everyone, games, fetched)
+    # Gone, too, by the time a pickup who has played this week can play again.
+    brief = lapsed(everyone, games, fetched, played=True)
     advice = find_targets(
         lineup,
         pool,
@@ -515,16 +527,9 @@ def team_waivers(
         context.now,
         open_spots=open_spots(league, lineup),
         reserve_spots=reserve_spots(
-            league,
-            lineup,
-            later=later,
-            started=started,
-            lapsed=lapsed(
-                (*(item.player for item in lineup.starters if item.player), *lineup.bench),
-                context.game_week(),
-                context.client.players_as_of,
-            ),
+            league, lineup, later=later, started=started, lapsed=gone, brief=brief
         ),
+        brief=brief,
         trending=trending,
         budget_left=budget_left(league, mine),
         rival_budget=rival_budget(league, rosters, mine),
@@ -539,7 +544,26 @@ def team_waivers(
         priority=priority(rosters, mine),
         weights=weights,
     )
-    return replace(advice, caution=caution, last_two=_last_two(context, league, rosters))
+    return replace(
+        advice,
+        caution=_cautions(caution, _reserve_lock(league, lineup, gone)),
+        last_two=_last_two(context, league, rosters),
+    )
+
+
+def _reserve_lock(league: League, lineup: TeamLineup, lapsed: Collection[str] = ()) -> str | None:
+    """That Sleeper locks the team's roster, or soon will, for a player on its reserve list: one
+    who no longer qualifies, or else one of `lapsed`, whose one-week status is gone by the week
+    the moves are for. None where nobody is so."""
+    if locking := unqualified(league, lineup):
+        return roster_locked(locking)
+    leaving = [player for player in lineup.reserve if player.player_id in lapsed]
+    return roster_will_lock(leaving) if leaving else None
+
+
+def _cautions(*lines: str | None) -> str | None:
+    """What is said above a team's moves, or None where there is nothing to say."""
+    return " ".join(line for line in lines if line) or None
 
 
 def _guillotine_rosters(context: Week, league: League) -> Sequence[Roster] | None:
@@ -705,7 +729,7 @@ def _stashes(
         reserve_spots=reserve_spots(league, lineup, later=values.later(), between_seasons=True),
         budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
     )
-    return replace(advice, caution=caution)
+    return replace(advice, caution=_cautions(caution, _reserve_lock(league, lineup)))
 
 
 def returning(context: Week, pool: Iterable[str]) -> dict[str, Return]:

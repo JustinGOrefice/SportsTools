@@ -25,7 +25,13 @@ names him. He stays on the team, and moving him costs the lineup nothing, as he 
 this week already. Once his status no longer lets him on reserve he has to come off it, and
 somebody else has to go. That drop is not counted, and the move says so. The team's own players
 count as out for the season here with each of those statuses but Out and Doubtful, which cover
-this week alone: a player with either is in the lineups again from the next week on.
+this week alone: a player with either is in the lineups again from the next week on. That holds
+while he is on the bench or in a starting slot. The players on the reserve list are in no
+lineup, so once he is there he is counted in no week.
+
+A status that covers this week alone makes no room for a target who has played this week
+(`brief`): he can be claimed only after it, when the status is gone. So such a target needs a
+drop where no other room is left, and the spot goes to a move below for one who has yet to play.
 
 A target is listed only when he clearly beats the bench: the move has to add points, and
 the probability that it does has to be outside the coin-flip range the start/sit calls use.
@@ -71,7 +77,7 @@ ruled out by his injury status, but it is slow to see a role that opens in full.
 import copy
 import math
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
@@ -438,6 +444,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     *,
     open_spots: int = 0,
     reserve_spots: Sequence[Spot] = (),
+    brief: Collection[str] = (),
     trending: Mapping[str, int] | None = None,
     budget_left: int | None = None,
     rival_budget: int | None = None,
@@ -457,12 +464,13 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     `weeks` holds the outlooks for the week being looked at and then each later week to
     count, for the team's players and the free agents alike. `open_spots` is how many roster
     spots are open, and `reserve_spots` those a move to reserve opens once they are used, as
-    `pool.reserve_spots` gives them. `trending` gives Sleeper's add counts by player id.
-    `rival_budget` is the most budget any other team that can bid has left, one with players
-    and a manager, and `last_run` says whether the week looked at is the league's last, as
-    `suggested_bid` takes them. `later` gives each player's
-    value in the seasons after this one, by player id, where they count; a player it leaves
-    out is worth nothing then.
+    `pool.reserve_spots` gives them. `brief` are the ids of the players among them whose status
+    is gone before a target who has played this week plays again, as `tags.lapsed` finds them.
+    `trending` gives Sleeper's add counts by player id. `rival_budget` is the most budget any
+    other team that can bid has left, one with players and a manager, and `last_run` says
+    whether the week looked at is the league's last, as `suggested_bid` takes them. `later`
+    gives each player's value in the seasons after this one, by player id, where they count; a
+    player it leaves out is worth nothing then.
     `later_cap` is the most seasons after this one those values count, where one is set.
     `returns` gives, for free agents on injured reserve, when each may play again and the
     chance that he has by each week. `most` is the most targets to find, at most
@@ -481,10 +489,14 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     if not has_players(lineup):
         return without_players(week.week for week in weeks)
     pool = list(free_agents)
-    roster = _Roster(lineup, weeks, now, later, returns, this_week=this_week, weights=weights)
+    spots = (*[()] * open_spots, *reserve_spots)
+    # Only those who may move matter: with none of them the search is the same as without `brief`.
+    leaving = {player.player_id for spot in spots for player in spot}.intersection(brief)
+    roster = _Roster(
+        lineup, weeks, now, later, returns, this_week=this_week, weights=weights, brief=leaving
+    )
     trending = trending or {}
     budget = None if budget_left is None else _Budget(budget_left, rival_budget, last_run)
-    spots = (*[()] * open_spots, *reserve_spots)
     targets = roster.targets(pool, spots, trending, budget, min(most, MAX_TARGETS))
     targets = tuple(
         replace(
@@ -897,6 +909,7 @@ class _Roster:
         *,
         this_week: int | None = None,
         weights: Mapping[int, float] | None = None,
+        brief: Collection[str] = (),
     ) -> None:
         self.lineup = lineup
         self.now = now
@@ -913,6 +926,14 @@ class _Roster:
         # How each player on injured reserve is shown, before his weeks are counted at the
         # chance he is back.
         self.listed = weeks[0].outlooks
+        # The players whose status lets them on reserve for this week alone, and, where there
+        # are any, those who have played this week, for whom such a spot makes no room.
+        self.brief = frozenset(brief)
+        self.played = frozenset(
+            player_id
+            for player_id, outlook in self.listed.items()
+            if self.brief and classify(outlook, now) is Status.STARTED
+        )
         # The free agents on injured reserve with a chance to come back in these weeks.
         self.returns = {
             player_id: found
@@ -1109,9 +1130,10 @@ class _Roster:
 
         A free agent is left out when enough others at his position are projected for at
         least as many points in every week, and are worth at least as much after this
-        season, because each of them adds at least as much to any lineup. Players ruled out
-        by injury are left out, as when they return is unknown, except those on injured
-        reserve with a chance to come back in these weeks.
+        season, because each of them adds at least as much to any lineup. One who has played
+        this week does not count against one who has not, as he may need a drop where the other
+        needs none. Players ruled out by injury are left out, as when they return is unknown,
+        except those on injured reserve with a chance to come back in these weeks.
         """
         by_position: dict[str | None, list[tuple[tuple[float, ...], str]]] = defaultdict(list)
         for player_id in pool:
@@ -1124,16 +1146,18 @@ class _Roster:
         shortlist = []
         for group in by_position.values():
             group.sort(key=lambda item: (-sum(item[0]), item[1]))
-            kept: list[tuple[tuple[float, ...], float]] = []
+            kept: list[tuple[tuple[float, ...], float, bool]] = []
             for points, player_id in group:
                 later = self.later.get(player_id, 0.0)
+                played = player_id in self.played
                 better = sum(
                     later_then >= later
+                    and (played or not played_then)
                     and all(theirs >= his for theirs, his in zip(other, points, strict=True))
-                    for other, later_then in kept
+                    for other, later_then, played_then in kept
                 )
                 if better < MAX_TARGETS:
-                    kept.append((points, later))
+                    kept.append((points, later, played))
                     shortlist.append(player_id)
         return shortlist
 
@@ -1192,9 +1216,10 @@ class _Roster:
 
         The first is the move that adds most to the roster as it is. Each after it is the
         move that adds most to the roster with the moves above it made. Each takes the next of
-        `spots`, and drops somebody once they are used. Its bid comes from the whole budget, as
-        the first move's does. The first `LEADING_SET` are a set that adds clearly more
-        together, where one does (`_leading_set`).
+        `spots`, and drops somebody once they are used, or where the next is no room for its
+        target. Its bid comes from the whole budget, as the first move's does. The first
+        `LEADING_SET` are a set that adds clearly more together, where one does
+        (`_leading_set`).
         """
         pool = list(pool)
         shortlist = self._shortlist(pool)
@@ -1215,7 +1240,7 @@ class _Roster:
             if len(found) < size:
                 return tuple(found)
         while len(found) < most:
-            target = roster.best(search, spots[len(found) :], budget)
+            target = roster.best(search, _unused(spots, found), budget)
             if target is None:
                 break
             if found:
@@ -1244,7 +1269,8 @@ class _Roster:
             width = LEADING_FIRSTS if place < size - 1 else 1
             grown = []
             for moves, roster, going in sets:
-                found = roster.leading(search, spots[len(moves) :], budget, width) if going else []
+                left = _unused(spots, moves)
+                found = roster.leading(search, left, budget, width) if going else []
                 if not found:
                     grown.append((moves, roster, False))
                 for each in found:
@@ -1277,7 +1303,8 @@ class _Roster:
     ) -> list[Target]:
         """The `count` moves that add most to the roster as it is, each picking up someone
         else, best first: fewer when fewer are worth listing. Each takes the first of the
-        `spots` left, and drops somebody where there is none."""
+        `spots` left, and drops somebody where there is none, or where it is no room for him.
+        """
         # What each free agent adds if nobody has to be dropped: the most he can add, this
         # season and, with his later value, after it. His worth as cover is at first only
         # bounded, and worked out for those who could beat the move found.
@@ -1295,8 +1322,11 @@ class _Roster:
             ),
             key=lambda item: (-item[0], item[1]),
         )
-        droppable = None if spots else self._droppable()
-        to_reserve = spots[0] if spots else ()
+        spot = spots[0] if spots else None
+        # The room for one who has played this week. The spots that are none for him come last
+        # (`pool.reserve_spots`), so where the first is one of them there is no other.
+        after_playing = None if spot is not None and self._is_brief(spot) else spot
+        droppable = self._droppable() if after_playing is None else None
         found: list[Target] = []
         for ceiling, player_id in promising:
             floor = -math.inf if len(found) < count else found[-1].total
@@ -1311,18 +1341,23 @@ class _Roster:
             weeks = each if self.exact else self.swap(player_id, None)
             if _gain(weeks) + self.later.get(player_id, 0.0) < floor:
                 continue
+            room = after_playing if player_id in self.played else spot
             target = self._target(
                 player_id,
                 weeks,
-                droppable,
+                droppable if room is None else None,
                 search.trending,
                 budget,
                 floor=floor,
-                to_reserve=to_reserve,
+                to_reserve=room or (),
             )
             if target is not None:
                 found = sorted([*found, target], key=_order)[:count]
         return found
+
+    def _is_brief(self, spot: Spot) -> bool:
+        """Whether a roster spot is there only while a status that covers this week lasts."""
+        return any(player.player_id in self.brief for player in spot)
 
     def _judge(
         self, player_id: str, drop: Candidate | None, weeks: tuple[WeekGain, ...]
@@ -1419,7 +1454,10 @@ class _Roster:
             # a reason of its own.
             _lineup_gain(alone) - _lineup_gain(weeks),
             _DropNote(
-                counts_later=self.counts_later, passed_over=passed_over, to_reserve=to_reserve
+                counts_later=self.counts_later,
+                passed_over=passed_over,
+                to_reserve=to_reserve,
+                brief=self.brief,
             ),
         )
         if covering := outlook.covering_reason():
@@ -1540,6 +1578,15 @@ class _Roster:
         return tuple(watched[:MAX_WATCHED])
 
 
+def _unused(spots: Sequence[Spot], moves: Iterable[Target]) -> list[Spot]:
+    """The `spots` left once `moves` are made. A move with a drop uses none of them."""
+    left = list(spots)
+    for move in moves:
+        if move.drop is None:
+            left.remove(move.to_reserve)
+    return left
+
+
 def _together(moves: Sequence[Target | None]) -> float:
     """What moves made one after another add together, this season and after it."""
     return sum(move.total for move in moves if move is not None)
@@ -1656,11 +1703,14 @@ class _DropNote:
     passed_over: bool = False
     # The players who move to reserve to open the roster spot. Empty when it was open already.
     to_reserve: Spot = ()
+    # The ids of the players whose status lets them on reserve for this week alone.
+    brief: Collection[str] = ()
 
 
-def reserve_reasons(to_reserve: Spot) -> list[str]:
+def reserve_reasons(to_reserve: Spot, brief: Collection[str] = ()) -> list[str]:
     """Why nobody has to be dropped for a pickup once `to_reserve` move to open reserve spots,
-    and that the room lasts only as long as each of them can stay there."""
+    and that the room lasts only as long as each of them can stay there. `brief` are the ids of
+    the players whose status covers this week and not the next."""
     names = [player.name for player in to_reserve]
     if len(names) == 1:
         makes_room = (
@@ -1674,13 +1724,14 @@ def reserve_reasons(to_reserve: Spot) -> list[str]:
             f"{', '.join(names[:-1])} and {names[-1]} have gone to open reserve spots. "
             "Nobody has to be dropped."
         )
-    return [makes_room, _borrowed(to_reserve)]
+    return [makes_room, _borrowed(to_reserve, brief)]
 
 
-def _borrowed(to_reserve: Spot) -> str:
+def _borrowed(to_reserve: Spot, brief: Collection[str]) -> str:
     """What comes after the move, which it does not count: `to_reserve` have to come off reserve
     again. A suspended player or a holdout is not hurt, so only the reserve lists' own statuses
-    are said to end when he is fit."""
+    are said to end when he is fit. The Wednesday is named for a player listed Out alone, since
+    Sleeper's help page says of no other status when it goes."""
     who = "he" if len(to_reserve) == 1 else "one of them"
     statuses = {(player.injury_status or "").casefold() for player in to_reserve}
     if statuses <= RESERVE_STATUSES:
@@ -1688,10 +1739,18 @@ def _borrowed(to_reserve: Spot) -> str:
             f"Once {who} is fit he has to come off reserve, and somebody else has to go then, "
             "which is not counted."
         )
-    soon = ", often within a week or two," if statuses & SHORT_TERM else ""
+    this_week = {
+        (player.injury_status or "").casefold()
+        for player in to_reserve
+        if player.player_id in brief
+    }
+    if "out" in this_week:
+        soon = ", often early on the Wednesday after this week's games,"
+    else:
+        soon = ", often within a week or two," if statuses & SHORT_TERM else ""
     return (
         f"Once {who} no longer qualifies for reserve{soon} he has to come off it and somebody else "
-        "has to go, or Sleeper locks your roster. That is not counted."
+        "has to go, or Sleeper locks your roster to adds and claims. That is not counted."
     )
 
 
@@ -1704,7 +1763,7 @@ def _reasons(
 ) -> list[str]:
     reasons = [reason for week in weeks if (reason := _week_reason(week, drop)) is not None]
     if note.to_reserve:
-        reasons += reserve_reasons(note.to_reserve)
+        reasons += reserve_reasons(note.to_reserve, note.brief)
     elif drop is None:
         reasons.append("You have an open roster spot, so nobody has to be dropped.")
     elif _clean(drop_cost) > 0:
