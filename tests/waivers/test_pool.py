@@ -223,9 +223,10 @@ def test_the_statuses_that_count_all_rule_a_player_out_and_have_a_place_in_the_o
     """Or moving him to reserve would take a player who can start off the lineup."""
     every = reserve_statuses(reserve_league(1, **ALL_ON).settings)
     none = reserve_statuses(reserve_league(1).settings)
+    placed = set(RESERVE_ORDER)
 
     assert none == RESERVE_STATUSES
-    assert every == RESERVE_ORDER.keys()
+    assert every == placed
     assert every <= RULED_OUT
 
 

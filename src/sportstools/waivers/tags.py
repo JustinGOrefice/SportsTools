@@ -4,8 +4,9 @@ Sleeper takes back the tag of a player listed Out once the NFL week he was ruled
 Its help page "Injury Statuses and IR Eligibility", read on 2026-12-31, says that his status
 "will revert to its previous designation early Wednesday morning" unless he has been ruled out
 for his next game too, and that he keeps the tag through a bye that comes next. So on a Tuesday
-the player list still has last week's tags, and a player moved to reserve by one of them is there
-without the right to be by the time most waiver claims run, with the team's roster locked.
+the player list still has last week's tags, and a player moved to reserve by one of them is soon
+there without the right to be, with the team's roster locked. That can be before the week's waiver
+claims run, which in some leagues is early on Wednesday too: which comes first is not known.
 
 The page says the same of suspended, questionable and doubtful for a bye, but not on which day any
 of those goes. Doubtful is read as Out is, since the tool takes both to cover one week
