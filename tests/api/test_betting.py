@@ -25,6 +25,7 @@ from sportstools.bets.bankroll import HELPLINE as BANKROLL_HELPLINE
 from sportstools.bets.log import read_log, write_log
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.projections.nflverse import NflverseError
 from sportstools.sleeper.cache import MemoryCache
 from sportstools.smart_bets.pushes import PastGame, PushChances
 from sportstools.smart_bets.report import HELPLINE
@@ -55,6 +56,7 @@ from tests.odds.fakes import (
     moneyline_json,
     spreads_json,
     standard_odds_api,
+    whole_spread_json,
 )
 
 EASTERN = ZoneInfo("America/New_York")
@@ -153,9 +155,11 @@ def command_line(
     """Runs the command line at the same moment, on the same files and the same prices."""
     monkeypatch.setattr(cli, "current_time", lambda: NOW.astimezone(EASTERN))
 
-    def run(*argv: str) -> list[str]:
+    def run(*argv: str, pushes: PushChances | None = None) -> list[str]:
         capsys.readouterr()
-        assert main(list(argv), settings=settings, odds=odds_api.client(cache=prices)) == 0
+        odds = odds_api.client(cache=prices)
+        status = main(list(argv), settings=settings, odds=odds, pushes=pushes)
+        assert status == 0
         return said(capsys.readouterr().out.splitlines())
 
     return run
@@ -1009,3 +1013,82 @@ def test_the_smart_bets_page_counts_the_chance_of_a_push(
     # The one past game near the line landed on it, so the bet always pushes: no edge.
     assert page["bets"] == []
     assert asked == [NOW.astimezone(EASTERN).date()]
+
+
+SPREAD_BOOST = """
+[[promotion]]
+name = "Spread boost"
+book = "fanduel"
+kind = "profit_boost"
+boost = 30
+max_stake = 50
+markets = ["spreads"]
+expires = 2026-12-20
+"""
+
+
+def test_the_promotions_page_counts_a_push_as_the_command_line_does(
+    recorder: Recorder,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    prices: MemoryCache,
+    command_line: Any,
+) -> None:
+    write_promos(settings, SPREAD_BOOST)
+    odds_api.routes[ODDS_PATH] = [whole_spread_json()]
+    past = PushChances([PastGame(2024, 3.0, 3 if n == 0 else 7, None, 44) for n in range(10)])
+    asked: list[date] = []
+
+    def pushes(today: date) -> PushChances:
+        asked.append(today)
+        return past
+
+    recorder.now = NOW
+    engine = make_engine(
+        recorder,
+        settings,
+        prices=prices,
+        odds=lambda cache: odds_api.client(cache=cache),
+        pushes=pushes,
+    )
+
+    page = make_client(engine).post("/api/promos/prices", headers=FROM_APP).json()
+
+    lines = [page["heading"], *flat(page["promotions"]), *page["remarks"], *page["notes"]]
+    assert "Expected value: $4.19" in lines
+    assert "Past results for the chance of a push: nflverse (CC BY 4.0)." in lines
+    today = NOW.astimezone(EASTERN).date()
+    assert asked == [today]
+    shown, printed = without_spent(lines), without_spent(command_line("promos", pushes=past))
+    assert shown == printed
+
+
+def test_the_promotions_page_says_when_the_past_results_could_not_be_read(
+    recorder: Recorder, settings: Settings, odds_api: FakeOddsApi, prices: MemoryCache
+) -> None:
+    write_promos(settings, SPREAD_BOOST)
+    odds_api.routes[ODDS_PATH] = [whole_spread_json()]
+
+    def offline(today: date) -> PushChances:
+        raise NflverseError("Could not load nflverse's results: offline")
+
+    recorder.now = NOW
+    engine = make_engine(
+        recorder,
+        settings,
+        prices=prices,
+        odds=lambda cache: odds_api.client(cache=cache),
+        pushes=offline,
+    )
+
+    response = make_client(engine).post("/api/promos/prices", headers=FROM_APP)
+
+    assert response.status_code == 200
+    page = response.json()
+    why = (
+        "The chance of a push could not be worked out (Could not load nflverse's results: "
+        "offline), so no expected value on a whole-number line counts it."
+    )
+    plays = flat(page["promotions"])
+    assert page["remarks"] == [why]
+    assert "Expected value: $4.65" in plays

@@ -357,9 +357,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   book's prices with its margin removed. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
 - **Best play** has the highest expected value. **With a hedge** has the most profit that
-  is locked in by betting the other side at your other book, and it can be a different
-  bet; for an Early Win, whose hedge locks in about nothing, it has the highest expected
-  value with the hedge. Parlays get no hedge.
+  is locked in by betting the other side at your other book, with the chance of a push
+  counted, and it can be a different bet; for an Early Win, whose hedge locks in about
+  nothing, it has the highest expected value with the hedge. Parlays get no hedge.
 - A bonus bet you would win from a promotion counts at 70% of its face value unless the
   promotion sets `bonus_bet_value`. `bets report` measures what your own bonus bets
   returned and were worth at the close ([Bet log](#bet-log)), to replace the 70% once
@@ -441,9 +441,33 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   once, so one book's main line counts for another book's alternate. A hedge is looked for
   at the other book among its main and alternate lines, at the longest price. A parlay
   boost's parlays across games can take an alternate line as a leg; its same-game parlays
-  stay on each game's moneyline, main spread and main total. On a whole number, a line can
-  push, which the report says beside the play: the expected value leaves the push out, and
-  a hedged bet that pushes returns both stakes.
+  stay on each game's moneyline, main spread and main total. Alternate lines are where whole
+  numbers, which can push, are most often offered: see the next point.
+- **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on the
+  line, and the stake comes back. The books' prices leave that out, so for an NFL spread or
+  total on a whole number the tool counts the chance of a push before it picks a bet, from
+  the same past results the [smart bets](#smart-bets) use. The report says beside the play
+  how often past games landed on that number, what comes back then, and that the expected
+  value counts it. The chance is that of games that closed at the number, so it is a rough one
+  for an alternate spread far from its game's own, most of all where the underdog gives points:
+  there it is too high, and the expected value a little low. What a push leaves of a promotion
+  is a careful reading and not the books' own words, so check your promotion's terms:
+
+  | Promotion | What a push is counted as |
+  |-----------|---------------------------|
+  | Profit boost, no-sweat bet, boosted price | The stake comes back, and the promotion is used up |
+  | Bonus bet | It comes back as a bonus bet, worth 70% of its face value |
+  | Bet-and-get | The stake comes back, and no reward is earned |
+  | Deposit match | The bet does not count as wagered and is made again, so the value is the same |
+  | Parlay boost, or a profit boost on a parlay | The leg comes out, and the legs left are paid at their own prices multiplied, with the boost the promotion gives for that many legs, if any |
+  | Parlay insurance | The leg comes out in the same way, and no refund is earned if another leg loses |
+
+  A hedge on the same number pushes with the bet, so nothing is locked in then: the report
+  gives what the hedge locks in if it is not a push, how often it is one, and what comes back.
+  The play with a hedge is picked with that counted. Same-game parlays, SGP+ and SGPx, player
+  props and other sports leave the chance out, and the report says so beside the play. The
+  results are read only when a line that can push is among the prices, and kept for a day. If
+  they cannot be read, the report says so once and the values leave the push out.
 - **What a read costs.** `promos --cost` says what reading the prices would cost and stops:
   it lists the games, which is free, and reads no prices. `promos` reads no game one at a
   time when those reads, for player props, alternate lines and boosted prices, could cost

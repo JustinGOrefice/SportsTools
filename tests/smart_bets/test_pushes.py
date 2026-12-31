@@ -18,6 +18,7 @@ from sportstools.smart_bets.pushes import (
     PushChance,
     PushChances,
     load_push_chances,
+    measured,
     past_games,
     season_of,
     whole,
@@ -248,6 +249,59 @@ def test_the_results_are_read_only_for_a_line_that_can_push_and_only_once() -> N
     assert lazy.error is None
 
 
+def test_each_lines_chance_is_worked_out_once() -> None:
+    asked: list[tuple[str, float | None]] = []
+
+    class Counting(PushChances):
+        def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
+            asked.append((market, point))
+            return super().chance(sport, market, point)
+
+    lazy = LazyPushes(lambda: Counting([home_favourite(3.0, 3), closed_total(3.0, 44)]))
+
+    found = [lazy.chance(NFL, "spreads", point) for point in (-3.0, 3.0, -3.0, 7.0)]
+    total = lazy.chance(NFL, "totals", 3.0)
+
+    # Both sides of a spread are one line, and a total at the same number is another.
+    assert asked == [("spreads", -3.0), ("spreads", 7.0), ("totals", 3.0)]
+    assert found[0] == found[1] == found[2] == PushChance(1.0, 1, 0.0, 2020, 2020)
+    assert found[3] is not None
+    assert total == PushChance(0.0, 1, 0.0, 2020, 2020)
+
+
+def test_a_line_whose_chance_is_not_known_is_worked_out_once_too() -> None:
+    loads: list[int] = []
+
+    def load() -> PushChances:
+        loads.append(1)
+        return PushChances([])
+
+    lazy = LazyPushes(load)
+    found = [lazy.chance(NFL, "spreads", 3.0) for _ in range(2)]
+
+    assert found == [None, None]
+    assert loads == [1]
+
+
+@pytest.mark.parametrize(
+    ("sport", "market", "point", "expected"),
+    [
+        (NFL, "spreads", -3.0, True),
+        (NFL, "totals", 44.0, True),
+        (NFL, "totals", 44.5, False),
+        (NFL, "h2h", None, False),
+        (NFL, "player_receptions", 5.0, False),
+        ("basketball_nba", "spreads", -3.0, False),
+    ],
+)
+def test_a_push_is_measured_for_the_nfl_s_whole_number_spreads_and_totals(
+    sport: str, market: str, point: float | None, expected: bool
+) -> None:
+    found = measured(sport, market, point)
+
+    assert found is expected
+
+
 def test_a_failed_read_is_kept_and_not_tried_again() -> None:
     loads: list[int] = []
 
@@ -261,3 +315,16 @@ def test_a_failed_read_is_kept_and_not_tried_again() -> None:
     assert lazy.chance(NFL, "spreads", 3.0) is None
     assert loads == [1]
     assert lazy.error == "Could not load nflverse's results: offline"
+    assert not lazy.counted
+
+
+def test_it_says_whether_any_line_was_given_a_chance() -> None:
+    lazy = LazyPushes(lambda: PushChances([home_favourite(3.0, 3)]))
+
+    before = lazy.counted
+    unknown, after_unknown = lazy.chance(NFL, "totals", 44.0), lazy.counted
+    known, after_known = lazy.chance(NFL, "spreads", 3.0), lazy.counted
+
+    assert unknown is None
+    assert known is not None
+    assert (before, after_unknown, after_known) == (False, False, True)

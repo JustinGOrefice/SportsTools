@@ -25,7 +25,7 @@ import math
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Literal, Protocol
+from typing import Literal
 
 from sportstools.odds.consensus import (
     TRUSTED_BOOKS,
@@ -46,7 +46,7 @@ from sportstools.odds.maths import (
 from sportstools.odds.models import OWNER_BOOKS, Event
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.promos.legs import Leg
-from sportstools.smart_bets.pushes import PushChance, whole
+from sportstools.smart_bets.pushes import PushChance, PushLookup, whole
 
 # The smallest edge worth listing. Below it an edge is lost in the error of the estimate.
 DEFAULT_MIN_EDGE = 0.01
@@ -120,13 +120,6 @@ class Stake:
     wanted: float
     # The limit that held the stake below `wanted`, if one did.
     held_by: Limit | None = None
-
-
-class PushLookup(Protocol):
-    """Where the chance of a push on a line comes from: see `pushes.LazyPushes`."""
-
-    def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
-        """The chance a line is a push, or None when it is not known."""
 
 
 @dataclass(frozen=True)

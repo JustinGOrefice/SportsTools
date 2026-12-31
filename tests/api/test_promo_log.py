@@ -2,7 +2,7 @@
 price is made up, and no bet here was ever placed."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from threading import Barrier
 from typing import Any
@@ -22,9 +22,11 @@ from sportstools.bets.closing import capturable, complete
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.models import Bet
 from sportstools.config import Settings
+from sportstools.projections.nflverse import NflverseError
 from sportstools.promos.optimizer import TOO_LONG_TO_LOG
 from sportstools.promos.plays import MANY_BETS, RECORDS_ONLY
 from sportstools.sleeper.cache import MemoryCache
+from sportstools.smart_bets.pushes import PastGame, PushChances
 from tests.api.builders import (
     FROM_APP,
     Recorder,
@@ -50,6 +52,7 @@ from tests.odds.fakes import (
     futures_json,
     market_json,
     sports_json,
+    whole_spread_json,
 )
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
@@ -877,4 +880,97 @@ def test_logging_a_recommended_bet_needs_a_login_on_a_network(
 
     assert response.status_code == 401
     assert response.json() == {"detail": NOT_LOGGED_IN}
+    assert not settings.bets_file.exists()
+
+
+class PastResults:
+    """nflverse's results, as an engine reads them: ten made-up games closed at a spread of 3,
+    one of which landed on it. They cannot be read while `offline`."""
+
+    def __init__(self) -> None:
+        self.offline = False
+
+    def __call__(self, today: date) -> PushChances:
+        if self.offline:
+            raise NflverseError("Could not load nflverse's results: offline")
+        return PushChances([PastGame(2024, 3.0, 3 if n == 0 else 7, None, 44) for n in range(10)])
+
+
+@pytest.fixture
+def results() -> PastResults:
+    return PastResults()
+
+
+@pytest.fixture
+def push_client(
+    recorder: Recorder, settings: Settings, odds_api: FakeOddsApi, results: PastResults
+) -> TestClient:
+    """The page with a boost on a game whose spread of 3 or total of 44.5 is picked by whether
+    the chance of a push is counted."""
+    settings.promos_file.write_text(
+        entry("profit_boost", "boost = 30", "max_stake = 50"), encoding="utf-8"
+    )
+    odds_api.routes[ODDS_PATH] = [whole_spread_json()]
+    recorder.now = NOW
+    engine = make_engine(
+        recorder,
+        settings,
+        prices=MemoryCache(clock=odds_api.clock),
+        odds=lambda cache: odds_api.client(cache=cache),
+        pushes=results,
+    )
+    return make_client(engine)
+
+
+def test_the_bet_logged_is_the_one_shown_with_the_chance_of_a_push_counted(
+    push_client: TestClient, settings: Settings
+) -> None:
+    client = push_client
+    play = only_play(read_page(client))
+
+    bet = logged(client, play, settings)
+
+    # Without the push the spread of 3 is worth more, and logging the total shown would be
+    # refused as a bet no longer recommended.
+    assert play["bet"] == "Over 44.5 at FanDuel"
+    assert (bet.market, bet.selection, bet.point) == ("totals", "Over", 44.5)
+
+
+@pytest.mark.parametrize(
+    ("offline_first", "shown"),
+    [(True, "Kansas City Chiefs -3 at FanDuel"), (False, "Over 44.5 at FanDuel")],
+    ids=["read again by the press", "failed by the press"],
+)
+def test_the_bet_shown_is_logged_when_only_the_past_results_came_or_went(
+    push_client: TestClient,
+    settings: Settings,
+    results: PastResults,
+    offline_first: bool,
+    shown: str,
+) -> None:
+    results.offline = offline_first
+    play = only_play(read_page(push_client))
+    results.offline = not offline_first
+
+    bet = logged(push_client, play, settings)
+
+    # The prices, the promotion and the games are the ones the page showed.
+    assert play["bet"] == shown
+    assert shown.startswith(bet.selection)
+
+
+@pytest.mark.parametrize("offline_first", [True, False])
+def test_a_bet_the_page_never_showed_is_refused_however_a_push_is_counted(
+    push_client: TestClient, settings: Settings, results: PastResults, offline_first: bool
+) -> None:
+    results.offline = offline_first
+    play = only_play(read_page(push_client))
+    results.offline = not offline_first
+
+    response = press(push_client, play, version="0" * len(play["version"]))
+
+    said = response.json()
+    assert response.status_code == 409
+    assert said == {"detail": PLAY_CHANGED}
+    assert "the past results a push is counted from" in PLAY_CHANGED
     assert not settings.bets_file.exists()

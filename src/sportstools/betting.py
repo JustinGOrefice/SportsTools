@@ -319,6 +319,7 @@ def promo_report(  # noqa: PLR0913, PLR0917 - the list and the rules sit beside 
     players: Players | None = None,
     *,
     read_for: Sequence[AnyPromotion] | None = None,
+    pushes: LazyPushes | None = None,
 ) -> PromoReport:
     """Read the prices the active promotions need, and find the best use of each.
 
@@ -327,6 +328,10 @@ def promo_report(  # noqa: PLR0913, PLR0917 - the list and the rules sit beside 
     marked. With `players`, a parlay boost's player props are paired with their games.
     With `read_for`, the prices read are the ones those promotions need, as a report of
     them all read them, and `active` is a few of them.
+
+    `pushes` gives the chance of a push on a whole-number spread or total, as it does for the
+    smart bets, so that a bet on one is ranked and valued with it. Every place that works out
+    a promotion's bets passes it, or the bet shown and the bet logged could differ.
     """
     events: Mapping[str, Sequence[Event]] = (
         read_promo_prices(active if read_for is None else read_for, source, now, offered)
@@ -334,8 +339,17 @@ def promo_report(  # noqa: PLR0913, PLR0917 - the list and the rules sit beside 
         else {}
     )
     usage = source.usage() if active else None
-    recommendations = recommend(active, events, now, offered=offered, players=players)
-    return PromoReport(now, recommendations, expired, usage, rules)
+    recommendations = recommend(
+        active, events, now, offered=offered, players=players, pushes=pushes
+    )
+    return PromoReport(
+        now,
+        recommendations,
+        expired,
+        usage,
+        rules,
+        push_error=None if pushes is None else pushes.error,
+    )
 
 
 def named(promotions: Sequence[AnyPromotion], name: str) -> list[AnyPromotion]:

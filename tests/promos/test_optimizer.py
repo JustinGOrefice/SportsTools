@@ -451,7 +451,8 @@ def test_position_matches_each_kind_to_its_valuation() -> None:
     match = promotion("deposit_match", amount=100, wagering=400)
     get = promotion("bet_and_get", stake=5, bonus=100, bonus_bet_value=60, requires_win=True)
 
-    assert position(bonus, 2.5) == valuation.bonus_bet(25.0, 2.5)  # type: ignore[arg-type]
+    # One that a push gives back counts at the 70% a bonus bet counts at elsewhere.
+    assert position(bonus, 2.5) == valuation.bonus_bet(25.0, 2.5, 0.7)  # type: ignore[arg-type]
     assert position(boost, 2.5) == valuation.profit_boost(20.0, 2.5, 0.3, 9.0)  # type: ignore[arg-type]
     assert position(no_sweat, 2.5) == valuation.no_sweat(100.0, 2.5, 1.0)  # type: ignore[arg-type]
     assert position(match, 2.5) == valuation.deposit_match(100.0, 400.0, 2.5)  # type: ignore[arg-type]

@@ -59,6 +59,29 @@ def spreads_json() -> dict[str, Any]:
     )
 
 
+def whole_spread_json() -> dict[str, Any]:
+    """A game with a spread of 3 and a total of 44.5, close enough that the chance of a push on
+    the spread, about a tenth, decides which of the two a profit boost goes on."""
+    teams = ("Kansas City Chiefs", "Dallas Cowboys")
+    books = []
+    for key, title, over, under in (
+        ("fanduel", "FanDuel", 1.9524, 1.8696),
+        ("draftkings", "DraftKings", 1.9709, 1.8772),
+    ):
+        spread = [
+            {"name": name, "price": price, "point": point}
+            for name, price, point in zip(teams, (1.9524, 1.8696), (-3.0, 3.0), strict=True)
+        ]
+        total = [
+            {"name": "Over", "price": over, "point": 44.5},
+            {"name": "Under", "price": under, "point": 44.5},
+        ]
+        books.append(
+            book_json(key, title, [market_json("spreads", spread), market_json("totals", total)])
+        )
+    return event_json(bookmakers=books)
+
+
 def passing_yards_json() -> dict[str, Any]:
     return market_json(
         "player_pass_yds",

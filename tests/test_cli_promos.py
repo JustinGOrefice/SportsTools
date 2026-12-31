@@ -12,7 +12,10 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.maths import fair_probabilities
+from sportstools.projections.nflverse import NflverseError
+from sportstools.promos import optimizer
 from sportstools.sleeper.cache import MemoryCache
+from sportstools.smart_bets.pushes import PastGame, PushChances
 from tests.fakes import standard_sleeper
 from tests.markets import entry, write_markets
 from tests.odds.fakes import (
@@ -30,6 +33,7 @@ from tests.odds.fakes import (
     moneyline_json,
     spreads_json,
     standard_odds_api,
+    whole_spread_json,
 )
 
 EASTERN = ZoneInfo("America/New_York")
@@ -983,3 +987,86 @@ def test_promo_players_is_none_when_sleeper_cannot_give_the_list(
     monkeypatch.setattr(cli, "SleeperClient", sleeper.client)
 
     assert cli.promo_players(settings, refresh=True) is None
+
+
+PUSH_BOOST = """
+[[promotion]]
+name = "Any boost"
+book = "fanduel"
+kind = "profit_boost"
+boost = 30
+max_stake = 50
+expires = 2026-12-20
+"""
+SPREAD_BOOST = PUSH_BOOST.replace("Any boost", "Spread boost") + 'markets = ["spreads"]\n'
+
+
+def test_promos_count_the_chance_of_a_push_before_picking_a_bet(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(PUSH_BOOST + SPREAD_BOOST, encoding="utf-8")
+    odds_api.routes[ODDS_PATH] = [whole_spread_json()]
+    # A tenth of the made-up games closed at 3 landed on it.
+    pushes = PushChances(
+        [PastGame(2020 + n % 5, 3.0, 3 if n < 10 else 7, None, 44) for n in range(100)],
+        min_games=100,
+    )
+
+    status = main(["promos"], settings=settings, odds=odds_api.client(), pushes=pushes)
+
+    assert status == 0
+    any_market, spread = capsys.readouterr().out.split("Spread boost: ")
+    # Worth more without the push, the spread is worth less with it.
+    assert "    Over 44.5 -105 at FanDuel" in any_market
+    assert "    Expected value: $4.58" in any_market
+    assert "    Kansas City Chiefs -3 -105 at FanDuel" in spread
+    assert (
+        "10.0% of the 100 NFL games from 2020 to 2024 that closed at this spread landed on it."
+    ) in spread
+    assert "    Expected value: $4.19" in spread
+    assert "Past results for the chance of a push: nflverse (CC BY 4.0)." in spread
+
+
+def test_promos_say_once_that_the_past_results_could_not_be_read(
+    odds_api: FakeOddsApi,
+    settings: Settings,
+    promos: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    promos.write_text(PUSH_BOOST + SPREAD_BOOST, encoding="utf-8")
+    odds_api.routes[ODDS_PATH] = [whole_spread_json()]
+    reads: list[object] = []
+
+    def offline(*args: object) -> PushChances:
+        reads.append(args)
+        raise NflverseError("Could not load nflverse's results: offline")
+
+    monkeypatch.setattr(cli, "load_push_chances", offline)
+
+    status = main(["promos"], settings=settings, odds=odds_api.client())
+
+    out = capsys.readouterr().out
+    assert status == 0
+    # The bet, its value and the sentence beside it are what they were before pushes counted.
+    beside = ["    Kansas City Chiefs -3 -105 at FanDuel", "    Expected value: $4.65"]
+    counts = [out.count(line) for line in (*beside, optimizer.PUSH)]
+    named = out.count("The chance of a push could not be worked out (Could not load ")
+    assert counts == [2, 2, 2]
+    assert (named, len(reads)) == (1, 1)
+
+
+def test_promos_read_no_past_results_when_no_line_can_push(
+    odds_api: FakeOddsApi, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reads: list[object] = []
+
+    def load(*args: object) -> PushChances:
+        reads.append(args)
+        return PushChances([])
+
+    monkeypatch.setattr(cli, "load_push_chances", load)
+
+    status = main(["promos"], settings=settings, odds=odds_api.client())
+
+    assert (status, reads) == (0, [])
