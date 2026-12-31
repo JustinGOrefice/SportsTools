@@ -3421,15 +3421,21 @@ The rest is Claude's choice:
 - **How that is kept:** in `push_sent` too, as the one tag `push-last-dropped`, in the same write
   that takes the device out. The store has one way to take out a device turned off in the app and
   another for one that a send found to have ended (`turn_off_device` and `drop_device`), and only
-  the second keeps it.
+  the second keeps it. An older image, as after a rollback, knows nothing of the tag. A device
+  turned on and then off again there leaves no trace in the store, so once the newer image is back
+  the page still says that the last was dropped, until a device is turned on or off in it.
 - **The buttons work on the phone that was dropped,** whose browser may still hold the subscription
   that ended. The page went by the browser alone, so it could show the phone as on, and turning
   notifications on gave the service the same ended subscription again. Now the page asks the service
   whether it has this device, by its address in the body of a request, which no answer and no log
   names, and goes by the browser only when the service cannot say. Turning on always makes a new
-  subscription, and takes the old one out of the service first where it has it. When it fails on
-  a phone that was dropped, the mark stays. After a test that finds the subscription ended, the page shows the
-  device as off, with the button that turns it on.
+  subscription, and takes the old one out of the service first where it has it. When the service
+  does not get the new one, the mark stays. When it may have, as when only its answer was lost, the
+  browser keeps the subscription, so the service never counts one that the browser has dropped, and
+  the page asks which it is when it is opened again. A page left and opened again while a phone is
+  being turned on waits for the answer, so that a second press makes no second subscription. After a
+  test that finds the subscription ended, the page shows the device as off, with the button that
+  turns it on.
 - **No notification says either,** since it would reach no device, at every look for as long as it
   lasts. The check that sends them takes such a line as one that is well, and still reports a watch
   that stops meanwhile.

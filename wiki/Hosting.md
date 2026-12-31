@@ -416,7 +416,8 @@ leagues under `kept`, until each has a week 1 of the next season. The reviews ta
 `?season=2025` for another season, and the lineups' `?week=8` for one finished week alone.
 Each of them takes `?refresh=true` to skip the cache.
 
-Eighteen more paths do something, and answer only a `POST` from the app itself:
+Nineteen more paths answer only a `POST` from the app itself. All but one,
+`/api/push/devices/check`, do something:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
 logs a same-game parlay at the odds and the stake it was placed at, when those odds are
 worth taking, `/api/promos/log` logs a bet the promotions recommend at the odds and the
@@ -441,7 +442,9 @@ changed since or the reason is blank), `/api/bets/close` reads the closing
 prices due, as `bets close` does (`{"props": true}` reads the props and alternate lines
 too), `/api/backtest/run` runs the backtest, `/api/push/devices` keeps a device's
 subscription so the lineup alerts and the weekly digest go to it (`{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}}`, as the browser gives
-it), `/api/push/devices/remove` stops sending to one (`{"endpoint": "..."}`) and
+it), `/api/push/devices/remove` stops sending to one (`{"endpoint": "..."}`),
+`/api/push/devices/check` says whether the service has one (`{"on": true}`), given its
+endpoint the same way, so that no log has the address, and
 `/api/push/test` sends it a test. Each needs the header `X-SportsTools: 1`, which another website cannot send
 through your browser. A value a path cannot use answers 422, saying which and why. On a
 network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and

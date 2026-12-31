@@ -302,7 +302,8 @@ class Store:
             devices=len(found),
             refused_since=max(since) if since and len(since) == len(found) else None,
             # An older version of the tool, as after a rollback, turns a device on and leaves
-            # the tag.
+            # the tag. One it then turns off too leaves no trace here, so the last is said to be
+            # dropped still, until a device is turned on, or off, with this version.
             dropped_at=None if found or row is None else _moment(row[0]),
         )
 

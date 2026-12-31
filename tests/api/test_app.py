@@ -1387,6 +1387,17 @@ def test_the_notice_is_the_one_at_the_top_of_the_readme(client: TestClient) -> N
         assert line in readme
 
 
+def test_the_hosting_guide_names_every_path_that_answers_a_post(client: TestClient) -> None:
+    guide = (ROOT / "wiki" / "Hosting.md").read_text(encoding="utf-8")
+    paths = client.get("/api/openapi.json").json()["paths"]
+
+    unnamed = [
+        path for path, calls in paths.items() if "post" in calls and f"`{path}`" not in guide
+    ]
+
+    assert unnamed == []
+
+
 def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:
     paths = client.get("/api/openapi.json").json()["paths"]
 
