@@ -603,6 +603,16 @@ class NotificationsOut(Schema):
     devices: int
 
 
+class ServiceOut(Schema):
+    """What a backup or a watch that runs beside the service last did."""
+
+    name: str
+    text: str
+    # Whether it needs a look, as one that has stopped does. `text` then says why, and what to
+    # do about it.
+    flagged: bool
+
+
 class SettingsOut(Schema):
     version: str
     sleeper_username: str | None
@@ -615,6 +625,9 @@ class SettingsOut(Schema):
     # is asked for.
     login: str
     notifications: NotificationsOut
+    # The backups and the watches with a record of what they did, the last backup first. None
+    # on a computer that never ran one.
+    services: list[ServiceOut]
 
 
 # The longest a push service's address or a key is taken to be. Each is far shorter.

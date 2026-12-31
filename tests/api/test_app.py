@@ -6,7 +6,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from sportstools import __version__
+from sportstools import __version__, services
 from sportstools.api.app import create_app
 from sportstools.api.engine import Engine
 from sportstools.bets.bankroll import HELPLINE
@@ -102,8 +102,79 @@ def test_settings_say_whether_a_key_is_set_and_never_send_it(
             ),
             "devices": 0,
         },
+        # This one has no data folder, so nothing it could tell of the backups and watches.
+        "services": [],
     }
     assert "made-up-key" not in response.text
+
+
+def service_settings(tmp_path: Path) -> Settings:
+    """The settings of a service whose watches and off-server copier keep a record each."""
+    return Settings(
+        sleeper_username="test_manager",
+        cache_dir=tmp_path / "cache",
+        data_dir=tmp_path / "data",
+        offsite_file=tmp_path / "offsite" / "last-copy",
+    )
+
+
+def test_settings_say_what_the_backups_and_the_watches_last_did(
+    recorder: Recorder, tmp_path: Path
+) -> None:
+    settings = service_settings(tmp_path)
+    client = make_client(make_engine(recorder, settings))
+    before = client.get("/api/settings").json()["services"]
+    half_hour = timedelta(minutes=30)
+    # The alerts' watch looked 3 hours ago and not since; the backup's loop looks now.
+    services.Recorder(settings.data_dir, services.ALERTS, lambda: NOW - timedelta(hours=3)).looked(
+        half_hour, well=True
+    )
+    services.Recorder(settings.data_dir, services.BACKUP, lambda: NOW).looked(
+        half_hour, well=True, archive=NOW - timedelta(hours=9)
+    )
+
+    response = client.get("/api/settings")
+
+    assert before == []
+    assert response.json()["services"] == [
+        {
+            "name": "Backup",
+            "text": "The last backup was made at Wed Dec 16, 10:00 PM EST.",
+            "flagged": False,
+        },
+        {
+            "name": "Lineup alerts",
+            "text": (
+                "The lineup alerts' watch seems to have stopped: it last looked at Thu Dec 17, "
+                "4:00 AM EST, and should have looked again by Thu Dec 17, 4:30 AM EST. On the "
+                "server, `docker compose logs alerts-watch` shows why."
+            ),
+            "flagged": True,
+        },
+    ]
+
+
+def test_a_record_that_cannot_be_read_does_not_break_the_settings(
+    recorder: Recorder, tmp_path: Path
+) -> None:
+    settings = service_settings(tmp_path)
+    assert settings.data_dir is not None
+    folder = settings.data_dir / services.FOLDER
+    folder.mkdir(parents=True)
+    (folder / "close-watch.json").write_bytes(b"\xff half a record of made-up times")
+    client = make_client(make_engine(recorder, settings))
+
+    response = client.get("/api/settings")
+
+    assert response.status_code == 200
+    lines = response.json()["services"]
+    assert len(lines) == 1
+    line = lines[0]
+    assert line["flagged"] is True
+    assert "that file is empty or damaged" in line["text"]
+    # Neither what the file holds nor where it is.
+    assert "made-up times" not in response.text
+    assert tmp_path.name not in response.text
 
 
 def test_overview_lists_every_league(client: TestClient) -> None:

@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from sportstools.api.notifications import TEST, TEST_LIFE
+from sportstools.config import Settings
 from sportstools.lineup.alerts import AlertReport, GameWeek, Problem, TeamAlerts, find_alerts
 from sportstools.projections.models import Game, Schedule
 from sportstools.projections.nflverse import NflverseError
@@ -41,6 +42,7 @@ from sportstools.push.watch import (
     weeks_waits,
 )
 from sportstools.push.webpush import PushKey, Subscription
+from sportstools.services import ALERTS, Recorder, ServiceLine, service_lines
 from sportstools.sleeper import SleeperError
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.store import FILE_NAME, Store, StoreError
@@ -205,6 +207,10 @@ class Harness:
         # Where a test says, what is sent goes through the real notifier and web push to
         # these stand-ins for the push services, in place of `answers`, `down` and `gone`.
         self.services: PushServices | None = None
+        # Whether the first look went well, and each time that changed; and where a test says,
+        # what keeps the watch's record.
+        self.turns: list[tuple[datetime, bool]] = []
+        self.record: Recorder | None = None
 
     def clock(self) -> datetime:
         return self.now
@@ -307,6 +313,14 @@ class Harness:
         self.lines.append(line)
         self.said_at.append(self.now)
 
+    def looked(self, wait: timedelta, well: bool) -> timedelta:
+        """Keep whether a look went well, where that is not as the look before's was."""
+        if not self.turns or self.turns[-1][1] != well:
+            self.turns.append((self.now, well))
+        if self.record is not None:
+            self.record.looked(wait, well=well)
+        return wait
+
     def run(self, lead: timedelta = LEAD) -> list[str]:
         watch = AlertWatch(
             self.read_week,
@@ -317,6 +331,8 @@ class Harness:
             clock=self.clock,
             sleep=self.sleep,
             say=self.say,
+            after=self.looked,
+            record=self.record,
         )
         with pytest.raises(KeyboardInterrupt):
             watch.run()
@@ -5375,3 +5391,134 @@ def test_a_wait_over_a_clock_change_ends_when_the_push_service_asked(
 
     assert until == ends
     assert ready == ends
+
+
+# Whether each look went well, which the watch's record tells the Settings page.
+
+
+def test_a_failed_check_is_a_problem_until_a_check_goes_well() -> None:
+    harness = Harness(SUNDAY - timedelta(minutes=70), SUNDAY - timedelta(minutes=40))
+    harness.check_failures = [SleeperError("Sleeper answered 503")] * 2
+
+    harness.run()
+
+    # The looks between the tries, which only wait, do not say that it is over.
+    assert harness.turns == [
+        (eastern(20, 11, 50), True),
+        (eastern(20, 12), False),
+        (eastern(20, 12, 10), True),
+    ]
+
+
+def test_a_failed_check_is_no_problem_once_no_round_is_left() -> None:
+    harness = Harness(MONDAY - LEAD, MONDAY + timedelta(hours=1))
+    harness.check_failures = [SleeperError("Sleeper answered 503")] * 12
+
+    harness.run()
+
+    # The last try is 5 minutes before the kickoff.
+    assert harness.turns == [(MONDAY - LEAD, False), (MONDAY - timedelta(minutes=5), True)]
+
+
+def test_a_week_that_cannot_be_read_is_a_problem_until_it_can() -> None:
+    harness = Harness(eastern(18, 12), eastern(18, 13))
+    harness.week_failures = [SleeperError("Sleeper answered 503")]
+
+    harness.run()
+
+    assert harness.turns == [(eastern(18, 12), False), (eastern(18, 12, 5), True)]
+
+
+@pytest.mark.parametrize(
+    "week",
+    [None, PastWeek(2026, None, "the 2026 regular season is over.")],
+    ids=["offseason", "season over"],
+)
+def test_no_games_are_no_problem(week: PastWeek | None) -> None:
+    harness = Harness(eastern(18, 12), eastern(18, 14))
+    harness.week_at = lambda _: week
+
+    harness.run()
+
+    assert harness.turns == [(eastern(18, 12), True)]
+
+
+def test_a_push_service_that_takes_nothing_is_no_problem_of_the_watch_s(store: Store) -> None:
+    store.save_device(PHONE, SUNDAY - LEAD)
+    harness = Harness(SUNDAY - LEAD, SUNDAY)
+    harness.store = store
+    harness.down = {PHONE.endpoint: MONDAY}
+
+    harness.run()
+
+    assert harness.sent != []
+    assert harness.turns == [(SUNDAY - LEAD, True)]
+
+
+@pytest.mark.parametrize("broken", [{"reads": 1}, {"writes": 1}, {"device_reads": 1}])
+def test_a_check_the_store_fails_is_a_problem(tmp_path: Path, broken: dict[str, int]) -> None:
+    store = FlakyStore(tmp_path / FILE_NAME, **broken)
+    store.save_device(PHONE, SUNDAY - LEAD)
+    harness = Harness(SUNDAY - LEAD, MONDAY)
+    harness.store = store
+
+    harness.run()
+
+    assert harness.turns[0] == (SUNDAY - LEAD, False)
+    assert harness.turns[-1][1] is True
+
+
+def test_what_was_sent_that_cannot_be_read_is_a_problem_before_the_check_too(
+    tmp_path: Path,
+) -> None:
+    start = SUNDAY - timedelta(hours=3)
+    harness = Harness(start, start + timedelta(minutes=30))
+    harness.store = FlakyStore(tmp_path / FILE_NAME, reads=1)
+
+    harness.run()
+
+    assert harness.turns == [(start, False), (start + timedelta(minutes=5), True)]
+
+
+def test_devices_that_cannot_be_read_as_the_alerts_go_are_a_problem() -> None:
+    harness = Harness(SUNDAY - LEAD, SUNDAY)
+    harness.answers = [StoreError(UNUSABLE)]
+
+    harness.run()
+
+    assert harness.turns == [
+        (SUNDAY - LEAD, False),
+        (SUNDAY - LEAD + timedelta(minutes=5), True),
+    ]
+
+
+def test_a_watch_that_died_in_a_check_says_so_until_one_goes_well(tmp_path: Path) -> None:
+    settings = Settings(
+        sleeper_username=None, cache_dir=tmp_path / "cache", data_dir=tmp_path / "data"
+    )
+
+    def alerts_watch(start: datetime, until: datetime) -> Harness:
+        harness = Harness(start, until)
+        harness.record = Recorder(settings.data_dir, ALERTS, harness.clock)
+        return harness
+
+    # Killed for its memory, say, in the check before the 1 PM games, and at each start
+    # after, until they kick off.
+    for start in (SUNDAY - LEAD - timedelta(minutes=5), SUNDAY - timedelta(minutes=1)):
+        dying = alerts_watch(start, SUNDAY)
+        dying.check_failures = [MemoryError()]
+        with pytest.raises(MemoryError):
+            dying.run()
+    # Then no round is due until the 4:05 PM games' check, at 3:05 PM.
+    again = alerts_watch(SUNDAY + timedelta(minutes=1), eastern(20, 16))
+    between: list[ServiceLine] = []
+    again.events = [
+        (eastern(20, 14, 30), lambda: between.extend(service_lines(settings, again.now)))
+    ]
+    again.run()
+    after = service_lines(settings, again.now)
+
+    assert again.turns == [(SUNDAY + timedelta(minutes=1), False), (eastern(20, 15, 5), True)]
+    assert [(line.flagged, line.running) for line in between] == [(True, True)]
+    assert "has had a problem since Sun Dec 20, 11:55 AM EST." in between[0].text
+    assert [line.flagged for line in after] == [False]

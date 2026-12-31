@@ -3,14 +3,14 @@
 So far that is the results of the backtests that were run, so the web app can show the
 latest without running one, the web app's login sessions, the devices that turned its
 notifications on, and which weekly digests and lineup alerts were sent, which devices
-were sent a week's lineup alerts with no game, and which digests and lineup notifications a
-device's push service could not take, so that a watch started again sends none twice and
-forgets no device it owes one. The backtests are totals built from nflverse's public
-results. A run with `--league` names that league in its scoring line, which is why the file
-lives outside the repository, like the cache, and is never committed. A session is kept as a
-hash of its token, which cannot be turned back into the token, so the file never holds what
-would let someone in. A device's subscription is no use without the service's key, which is
-kept in `.env` and not here.
+were sent a week's lineup alerts with no game, which digests and lineup notifications a
+device's push service could not take, and which backups and watches were reported as needing
+a look, so that a watch started again sends none twice and forgets no device it owes one.
+The backtests are totals built from nflverse's public results. A run with `--league` names
+that league in its scoring line, which is why the file lives outside the repository, like the
+cache, and is never committed. A session is kept as a hash of its token, which cannot be
+turned back into the token, so the file never holds what would let someone in. A device's
+subscription is no use without the service's key, which is kept in `.env` and not here.
 
 The store is optional. A file that cannot be opened or written is a warning and not a
 failure, so a broken store never fails a command.
@@ -80,7 +80,8 @@ _SCHEMA = (
     # that tag names no week, so the wait holds into the next, and both watches keep to it,
     # as `digest --send` and the web app's test do, which keep theirs there too.
     # The alerts each lineup notification held are kept by its tag and each alert's, so one
-    # sent anew under that tag holds them too.
+    # sent anew under that tag holds them too. A backup or a watch reported as needing a look
+    # is kept by a tag that names it alone, until it is well again (`push/overdue.py`).
     """
     CREATE TABLE IF NOT EXISTS push_sent (
         tag TEXT PRIMARY KEY,

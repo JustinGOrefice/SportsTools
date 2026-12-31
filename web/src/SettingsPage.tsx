@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 
 import { ApiError, loggedOut, paths, post } from "./api";
-import { Loaded, Prose } from "./components";
+import { Card, Loaded, Prose } from "./components";
 import { useInstall } from "./install";
 import { type PushState, pushState, sendTest, type TurnedOn, turnOff, turnOn } from "./push";
-import type { LoginResult, Notifications, Settings } from "./types";
+import type { LoginResult, Notifications, Service, Settings } from "./types";
 import { useReport } from "./useReport";
 
 type Leaving = { status: "idle" } | { status: "leaving" } | { status: "error"; message: string };
@@ -170,6 +170,34 @@ function NotificationsSection({ start }: { start: Notifications }) {
   );
 }
 
+/**
+ * What each backup and watch beside the service last did, in the service's words. One that
+ * needs a look is marked at its edge and in bold.
+ */
+function ServicesSection({ services }: { services: Service[] }) {
+  if (services.length === 0) return null;
+  return (
+    <section>
+      <h2>Backups and watches</h2>
+      <ul className="cards">
+        {services.map(({ name, text, flagged }) => (
+          <Card key={name} label={name} tone={flagged ? "alert" : undefined} reasons={[]}>
+            <span className="message">
+              {flagged ? (
+                <strong>
+                  <Prose text={text} />
+                </strong>
+              ) : (
+                <Prose text={text} />
+              )}
+            </span>
+          </Card>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function Details({ settings }: { settings: Settings }) {
   return (
     <>
@@ -185,6 +213,7 @@ function Details({ settings }: { settings: Settings }) {
         These are read from the .env file when the service starts. To change one, edit .env
         and start the service again. The key itself is never sent to this page.
       </p>
+      <ServicesSection services={settings.services} />
       <h2>Login</h2>
       <p>
         <Prose text={settings.login} />

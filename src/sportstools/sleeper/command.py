@@ -8,6 +8,7 @@ from datetime import time, tzinfo
 
 from sportstools.config import Settings
 from sportstools.promos.report import when
+from sportstools.services import PLAYERS, Recorder, after_look
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.client import SleeperClient, SleeperError
 from sportstools.sleeper.refresh import DAY, DEFAULT_AT, Clock, PlayersWatch, Sleep
@@ -68,7 +69,8 @@ def run_refresh(
         client = SleeperClient(cache=FileCache(settings.cache_dir))
     try:
         if args.watch:
-            return _keep_watching(client, args.at or DEFAULT_AT, clock, sleep)
+            record = Recorder(settings.data_dir, PLAYERS, clock)
+            return _keep_watching(client, args.at or DEFAULT_AT, clock, sleep, record)
         return _refresh_now(client, clock().tzinfo)
     finally:
         if owns_client:
@@ -80,11 +82,15 @@ def _say(line: str) -> None:
     print(line, flush=True)
 
 
-def _keep_watching(client: SleeperClient, at: time, clock: Clock, sleep: Sleep) -> int:
-    watch = PlayersWatch(client, at=at, clock=clock, sleep=sleep, say=_say)
+def _keep_watching(
+    client: SleeperClient, at: time, clock: Clock, sleep: Sleep, record: Recorder
+) -> int:
+    after = after_look(record, clock)
+    watch = PlayersWatch(client, at=at, clock=clock, sleep=sleep, say=_say, after=after)
     try:
         watch.run()
     except KeyboardInterrupt:
+        record.forget()
         _say("Stopped watching.")
     return 0
 

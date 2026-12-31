@@ -119,6 +119,7 @@ from sportstools.review.season import Past, SeasonReview, after_last, past_weeks
 from sportstools.review.today import LeagueWorths
 from sportstools.review.trade_review import TradesReview, review_trades
 from sportstools.review.waiver_review import WaiversReview, review_waivers
+from sportstools.services import ServiceLine, service_lines
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.cache import Cache, FileCache
 from sportstools.sleeper.client import MAX_CALLS_PER_MINUTE, MINUTE
@@ -1391,6 +1392,11 @@ class Engine:
         finally:
             self._backtesting.release()
         return self.backtest()
+
+    def services(self) -> list[ServiceLine]:
+        """What the backups and the watches that run beside the service last did, with those
+        that need a look flagged."""
+        return service_lines(self.settings, self._clock())
 
     def _now(self) -> datetime:
         """The time now in Eastern time, which every page shows, as the books do. How long

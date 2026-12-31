@@ -849,7 +849,10 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
 - **The digest rests on the news as it stands when it is sent:** the projections, and the
   injury statuses in Sleeper's player list, which is fetched at most once a day. News that
   comes later, such as a starter ruled out on the Saturday, reaches your phone through the
-  lineup alerts before each round of kickoffs, from `alerts --watch`. Run both.
+  lineup alerts before each round of kickoffs, from `alerts --watch`. Run both. Each also
+  notifies your devices when the other has stopped, and the alerts' watch when a backup or
+  another watch has, as
+  [Hosting](Hosting#when-a-backup-or-a-watch-needs-a-look) describes.
 - With [`refresh --watch`](#the-player-list-before-the-1-pm-games) fetching the list at
   11:40 AM each day, a digest sent before a Thursday night game, at 5:15 PM, has that day's
   list. When the week's first game kicks off at 1 PM, the digest goes at 10 AM, before that

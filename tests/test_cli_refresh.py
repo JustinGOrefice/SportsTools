@@ -1,6 +1,8 @@
 """`sportstools refresh`, with and without `--watch`, against the fake Sleeper. Every player
 here is made up."""
 
+import json
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -12,6 +14,7 @@ from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.promos.models import PENNSYLVANIA
+from sportstools.services import FOLDER, PLAYERS
 from sportstools.sleeper import SleeperClient, command
 from sportstools.sleeper.cache import FileCache
 from tests.fakes import FakeSleeper
@@ -180,3 +183,31 @@ def test_refresh_opens_and_closes_its_own_client_on_the_settings_cache(
     (client,) = opened
     with pytest.raises(RuntimeError, match="closed"):
         client.state()
+
+
+def test_the_watch_keeps_a_record_until_it_is_stopped(
+    sleeper: FakeSleeper, settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    settings = replace(settings, data_dir=tmp_path / "data")
+    record = tmp_path / "data" / FOLDER / f"{PLAYERS}.json"
+    clock = Clock(SET_TIME, SET_TIME + timedelta(minutes=40))
+    kept: list[dict[str, str]] = []
+
+    def pause(seconds: float) -> None:
+        kept.append(json.loads(record.read_text(encoding="utf-8")))
+        clock.sleep(seconds)
+
+    monkeypatch.setattr(cli, "current_time", clock)
+    monkeypatch.setattr(cli, "pause", pause)
+    client = client_at(sleeper, settings, clock)
+    code = main(["refresh", "--watch"], settings=settings, client=client)
+    left = record.exists()
+
+    assert code == 0
+    # At once after the fetch, then every half hour.
+    assert [(one["looked"][11:16], one["due"][11:16]) for one in kept] == [
+        ("16:40", "16:40"),
+        ("16:40", "17:10"),
+        ("17:10", "17:40"),
+    ]
+    assert left is False

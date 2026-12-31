@@ -64,6 +64,8 @@ class Harness:
         self.events: list[tuple[datetime, Callable[[], object]]] = []
         # When the list each other command read was fetched.
         self.reads: list[datetime | None] = []
+        # Whether the first look went well, and each time that changed.
+        self.turns: list[tuple[datetime, bool]] = []
 
     def timestamp(self) -> float:
         return self.now.timestamp()
@@ -114,9 +116,20 @@ class Harness:
         """The cache holds a list fetched at `moment`."""
         self.cache.set_json("/players/nfl", '{"101": {"player_id": "101"}}', moment.timestamp())
 
+    def looked(self, wait: timedelta, well: bool) -> timedelta:
+        """Keep whether a look went well, where that is not as the look before's was."""
+        if not self.turns or self.turns[-1][1] != well:
+            self.turns.append((self.now, well))
+        return wait
+
     def run(self, at: time = DEFAULT_AT) -> list[str]:
         watch = PlayersWatch(
-            self.client(), at=at, clock=self.clock, sleep=self.sleep, say=self.lines.append
+            self.client(),
+            at=at,
+            clock=self.clock,
+            sleep=self.sleep,
+            say=self.lines.append,
+            after=self.looked,
         )
         with pytest.raises(KeyboardInterrupt):
             watch.run()
@@ -478,3 +491,48 @@ def test_a_fetch_another_command_made_first_is_not_made_again() -> None:
             "21, 11:40 AM EST."
         ),
     ]
+
+
+# Whether each look went well, which the watch's record tells the Settings page.
+
+
+def test_a_fetch_that_fails_is_a_problem_until_one_goes_well() -> None:
+    harness = Harness(eastern(20, 11, 30), eastern(20, 12))
+    harness.stored(eastern(19, 11, 40))
+    # The client asks twice at each try, so two tries fail.
+    harness.failures = 4
+
+    harness.run()
+
+    # The looks between the tries, which only wait, do not say that it is over.
+    assert harness.turns == [
+        (eastern(20, 11, 30), True),
+        (eastern(20, 11, 40), False),
+        (harness.fetches[-1], True),
+    ]
+    assert harness.fetches[-1] > eastern(20, 11, 40)
+
+
+def test_a_week_with_no_games_is_no_problem() -> None:
+    harness = Harness(eastern(20, 11, 30), eastern(20, 14))
+    harness.sleeper.routes["/state/nfl"] = {"season": "2026", "season_type": "off", "week": 0}
+
+    harness.run()
+
+    assert harness.fetches == []
+    assert harness.turns == [(eastern(20, 11, 30), True)]
+
+
+def test_a_list_the_cache_did_not_keep_is_a_problem(tmp_path: Path) -> None:
+    # The file cache, at a time whose seconds are no round number, as every real one is.
+    start = eastern(20, 11, 40) + timedelta(microseconds=123457)
+    blocked = tmp_path / "blocked"
+    blocked.write_text("not a directory", encoding="utf-8")
+    turns = []
+    for folder in (tmp_path / "cache", blocked):
+        harness = Harness(start, eastern(20, 13))
+        harness.cache = FileCache(folder, clock=harness.timestamp)
+        harness.run()
+        turns.append((harness.fetches, harness.turns))
+
+    assert turns == [([start], [(start, True)]), ([start], [(start, False)])]

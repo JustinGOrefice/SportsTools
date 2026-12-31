@@ -82,6 +82,8 @@ class Harness:
         # Where a test says, what is sent goes through the real notifier and web push to
         # these stand-ins for the push services, once `answers` has none left.
         self.services: PushServices | None = None
+        # Whether the first look went well, and each time that changed.
+        self.turns: list[tuple[datetime, bool]] = []
         # What else happens at a time, in order, at the watch's first look at the week from
         # then: as a device turning notifications off in the app, or a store failing.
         self.events: list[tuple[datetime, Callable[[], object]]] = []
@@ -152,6 +154,12 @@ class Harness:
         """The time now, in seconds since 1970, as the notifier takes it."""
         return self.now.timestamp()
 
+    def looked(self, wait: timedelta, well: bool) -> timedelta:
+        """Keep whether a look went well, where that is not as the look before's was."""
+        if not self.turns or self.turns[-1][1] != well:
+            self.turns.append((self.now, well))
+        return wait
+
     def run(self, lead: timedelta = DEFAULT_LEAD) -> list[str]:
         watch = DigestWatch(
             self.read_week,
@@ -162,6 +170,7 @@ class Harness:
             clock=self.clock,
             sleep=self.sleep,
             say=self.lines.append,
+            after=self.looked,
         )
         with pytest.raises(KeyboardInterrupt):
             watch.run()
@@ -1610,3 +1619,151 @@ def test_a_lead_reads_in_hours_when_it_is_whole_hours() -> None:
     assert span(timedelta(hours=3)) == "3 hours"
     assert span(timedelta(hours=1)) == "1 hour"
     assert span(timedelta(minutes=90)) == "90 minutes"
+
+
+# Whether each look went well, which the watch's record tells the Settings page.
+
+
+def test_a_try_that_fails_is_a_problem_until_one_goes_well(store: Store) -> None:
+    harness = Harness(DUE - timedelta(minutes=10), THURSDAY, store)
+    harness.build_failures = [SleeperError("Sleeper answered 503")] * 2
+
+    harness.run()
+
+    # The looks between the tries, which only wait, do not say that it is over.
+    assert harness.turns == [
+        (DUE - timedelta(minutes=10), True),
+        (DUE, False),
+        (harness.built[-1], True),
+    ]
+
+
+def test_a_digest_that_never_went_is_no_problem_once_its_week_is_under_way(store: Store) -> None:
+    harness = Harness(DUE, MONDAY, store)
+    harness.build_failures = [SleeperError("Sleeper answered 503")] * 100
+
+    harness.run()
+
+    assert [well for _, well in harness.turns] == [False, True]
+    # The last try is made a little before the first kickoff.
+    assert THURSDAY - timedelta(minutes=30) < harness.turns[1][0] <= THURSDAY
+
+
+def test_a_week_that_cannot_be_read_is_a_problem_until_it_can(store: Store) -> None:
+    harness = Harness(eastern(16, 12), eastern(16, 13), store)
+    harness.week_failures = [SleeperError("Sleeper answered 503")]
+
+    harness.run()
+
+    assert harness.turns == [(eastern(16, 12), False), (eastern(16, 12, 5), True)]
+
+
+@pytest.mark.parametrize(
+    "week",
+    [None, PastWeek(2026, None, "the 2026 regular season is over.")],
+    ids=["offseason", "season over"],
+)
+def test_no_games_are_no_problem(store: Store, week: PastWeek | None) -> None:
+    harness = Harness(eastern(16, 12), eastern(16, 14), store)
+    harness.week_at = lambda _: week
+
+    harness.run()
+
+    assert harness.turns == [(eastern(16, 12), True)]
+
+
+def test_a_week_whose_games_have_no_time_yet_is_no_problem(store: Store) -> None:
+    harness = Harness(eastern(16, 12), eastern(16, 14), store)
+    unset = Schedule([Game(2026, 15, "KC", "DAL", kickoff=None)])
+    harness.week_failures = [SleeperError("Sleeper answered 503")]
+    harness.week_at = lambda _: WeekGames(2026, 15, unset)
+
+    harness.run()
+
+    assert harness.turns == [(eastern(16, 12), False), (eastern(16, 12, 5), True)]
+
+
+def test_a_push_service_that_takes_nothing_is_no_problem_of_the_watch_s(store: Store) -> None:
+    harness = Harness(DUE, DUE + timedelta(hours=1), store)
+    harness.answers = [Sent("Not sent: its push service answered HTTP 503.", again=True)] * 20
+
+    harness.run()
+
+    assert harness.sent != []
+    assert harness.turns == [(DUE, True)]
+
+
+@pytest.mark.parametrize("answer", [SleeperError("down"), StoreError("cannot be used")])
+def test_devices_that_cannot_be_read_are_a_problem(store: Store, answer: Exception) -> None:
+    harness = Harness(DUE, THURSDAY, store)
+    harness.answers = [answer]
+
+    harness.run()
+
+    assert [well for _, well in harness.turns] == [False, True]
+
+
+def test_devices_that_cannot_be_read_for_a_copy_are_a_problem(tmp_path: Path) -> None:
+    flaky = FlakyStore(tmp_path / FILE_NAME)
+    harness, services = pushed(DUE, THURSDAY, flaky)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+
+    def unreadable() -> None:
+        flaky.device_reads = 1
+
+    harness.events = [(DUE + timedelta(minutes=1), unreadable)]
+
+    harness.run()
+
+    # The laptop is owed a copy, which goes 5 minutes after the try that could not read it.
+    assert harness.turns == [
+        (DUE, True),
+        (DUE + timedelta(minutes=5), False),
+        (DUE + timedelta(minutes=10), True),
+    ]
+
+
+def test_a_copy_that_cannot_be_sent_is_a_problem(store: Store) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+
+    def unreadable() -> None:
+        harness.answers = [StoreError("the store could not be used (OperationalError).")]
+
+    harness.events = [(DUE + timedelta(minutes=1), unreadable)]
+
+    harness.run()
+
+    assert harness.turns == [
+        (DUE, True),
+        (DUE + timedelta(minutes=5), False),
+        (DUE + timedelta(minutes=10), True),
+    ]
+
+
+def test_leagues_that_cannot_be_read_for_a_copy_are_a_problem(store: Store) -> None:
+    first, services = pushed(DUE, DUE + timedelta(minutes=2), store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+    first.run()
+    # A watch started again builds the digest anew for the laptop.
+    start = DUE + timedelta(minutes=3)
+    harness, _ = pushed(start, THURSDAY, store)
+    harness.build_failures = [SleeperError("Sleeper answered 503")]
+
+    harness.run()
+
+    assert harness.turns == [
+        (start, True),
+        (DUE + timedelta(minutes=5), False),
+        (DUE + timedelta(minutes=10), True),
+    ]
+
+
+def test_a_digest_that_cannot_be_kept_as_sent_is_a_problem(tmp_path: Path) -> None:
+    harness = Harness(DUE, THURSDAY, FlakyStore(tmp_path / FILE_NAME, writes=1))
+
+    harness.run()
+
+    # Until the week's digest is done with, which the next look finds.
+    assert harness.turns[0] == (DUE, False)
+    assert harness.turns[-1][1] is True

@@ -12,7 +12,7 @@ second lock behind it. Nobody else gets as far as the login page.
 | File | What it is |
 |------|------------|
 | `Dockerfile` | The service with the built web app, run as `sportstools serve --host 0.0.0.0 --behind-proxy` by a user of its own |
-| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server; `close-watch`, which reads closing prices near each kickoff; `alerts-watch`, which sends the lineup alerts before each round of kickoffs; `digest-watch`, which sends the weekly digest before each week's first game; and `refresh-watch`, which fetches Sleeper's player list each day at 11:40 AM Eastern |
+| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server; `close-watch`, which reads closing prices near each kickoff; `alerts-watch`, which sends the lineup alerts before each round of kickoffs; `digest-watch`, which sends the weekly digest before each week's first game; and `refresh-watch`, which fetches Sleeper's player list each day at 11:40 AM Eastern. A small volume of its own, `offsite-status`, holds when a copy off the server last went through |
 | `deploy/.env.example` | The server settings for Sleeper, The Odds API, the web app password hash and notification signing key |
 | `deploy/offsite.env.example` | The off-server bucket's settings, which only `backup-offsite` reads |
 | `deploy/caddy/sportstools.caddy` | The site, which NoNews's Caddy imports from that folder |
@@ -21,12 +21,12 @@ second lock behind it. Nobody else gets as far as the login page.
 `--behind-proxy` is for a service that only a proxy serving https can reach. The service
 listens without https of its own, takes the device's address and scheme from what the
 proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
-volume holds the bet log and its history, the promotions, the bankroll rules, their
-backups, the store of logins, backtest runs, devices with notifications on, and digests
-and lineup alerts sent, and the download cache. The image sets their paths, and the
-server's `deploy/.env` holds only your Sleeper username, your Odds API key, the password's
-hash and the key for notifications with its contact address, and `deploy/offsite.env` only
-the bucket's settings.
+volume holds the bet log and its history, the promotions, the bankroll rules, their backups,
+the store of logins, backtest runs, devices with notifications on, and digests and lineup
+alerts sent, what each backup and watch last did, and the download cache. The image sets
+their paths, and the server's `deploy/.env` holds only your Sleeper username, your Odds API
+key, the password's hash and the key for notifications with its contact address, and
+`deploy/offsite.env` only the bucket's settings.
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
 a request without a certificate, or with one from another CA, is refused, and a backup
@@ -141,6 +141,11 @@ reaches a stand-in for the bucket.
 - **Certificates run out:** a device's after 825 days and the CA's after ten years. Make
   new ones before then; `openssl x509 -enddate -noout -in ~/sportstools-ca/phone.pem` says
   when.
+- **Whether it all still runs:** the Settings page says when the last backup was made, when
+  it was last copied off the server and when each watch last looked, and marks one that
+  needs a look. `alerts-watch` notifies your devices of it too.
+  [When a backup or a watch needs a look](#when-a-backup-or-a-watch-needs-a-look) has what
+  to do then.
 - **Closing prices:** `close-watch` runs `bets close --watch --props` on the server, so
   each open bet's closing price is read near its kickoff, player props and alternate lines
   included, at the credits that Bet log describes. `docker compose logs close-watch` shows
@@ -242,6 +247,89 @@ reaches a stand-in for the bucket.
   to use, and each other container has its own limit, with the reason beside it in
   `deploy/compose.yaml`.
 
+## When a backup or a watch needs a look
+
+Under **Backups and watches**, the Settings page has a line on each of the six services that
+run beside the web app: the last backup first, then the last copy off the server, then each
+watch. A line is marked, with an edge and in bold, when that service needs a look. It then
+says what is wrong and which log shows why:
+
+| Service | Marked when |
+|---------|-------------|
+| `backup`, `close-watch`, `alerts-watch`, `digest-watch`, `refresh-watch` | It has not looked for 30 minutes past the time it should have, so it has stopped |
+| The same | It runs, but none of its looks has gone well for 2 hours, as when Sleeper or The Odds API does not answer. Time in which it did not run, as while the server was off, does not count |
+| `backup` | The newest archive in the volume is over 28 hours old. It makes one in each UTC day, after 03:00, so one you make by hand just after midnight UTC is followed by one up to about 27 hours later. With an `--hour` later than 3, it has as many hours more |
+| `backup-offsite` | The last copy that went through was over 3 hours ago, or none has gone through for 3 hours. It copies every hour. With no bucket in `offsite.env` the line says that it is not set up, and is not marked. Once copies have gone through, the last one's time stays and is marked instead, since the file may have been lost |
+
+A lineup check or a digest that failed counts as a problem until one goes well or the week
+has none left to make. A price that `close-watch` lost to a short outage does until The Odds
+API answers again. It counts until a price is read, however far off the next game is, when
+the month's credits are used up, the key is refused, the bet log could not keep the price,
+or a second outage in a row lost one. A check or a read that the watch died in counts as one
+that failed, a read of prices until the next goes well. Once you know why, starting the
+watch again takes the mark out. A file that says what a service last did and cannot be read
+is marked too, and the line says so.
+
+A season that is over, a week with no games and a device that takes no notification are not
+problems of a watch's. So the lines of `alerts-watch` and `digest-watch` read fine while
+every push service refuses what they send, as once the key in `.env` was replaced. Their
+logs say so, and the Settings page shows notifications as off on each device until you turn
+them on there again.
+
+**What to do,** in `SportsTools/deploy`, with the service that the line names:
+
+```bash
+docker compose ps -a                          # is it there, and is it up?
+docker compose logs --tail 50 alerts-watch    # what it said last
+docker compose up -d                          # start whatever is not running
+docker compose restart alerts-watch           # or start one again that is stuck
+```
+
+Starting one again sends nothing twice. If the log of `backup-offsite` says that the copy
+failed, or that no bucket is set, the bucket's settings in `offsite.env` or the bucket itself
+are the first to check, then `docker compose up -d` again. A log that only starts over, with
+no check finished, is of a watch that dies in it, as when it takes more memory than its limit
+in `deploy/compose.yaml`. When the backup and every watch seem to have stopped at once but
+are up, the disk is probably full, so that none can keep what it last did: `df -h` shows it.
+
+The mark goes at the service's next look that goes well, or, for the backup and the copy,
+with the next one made. After an update, or once the server has been off, every line can be
+marked for a moment, until each has looked again.
+
+**A notification** goes to each device with notifications on, so you need not open the page:
+
+- `alerts-watch` sends it, for every service but itself. `digest-watch` sends the one on
+  `alerts-watch`, and takes over the others while `alerts-watch` has stopped.
+- It goes once a service has been found marked at two looks at least 30 minutes apart, so an
+  update sends none, and once for each time a service stops, however long it lasts. Several
+  found together go in one. Nothing is sent when a service is well again.
+- While the disk is full, one notification names every service that seems to have stopped by
+  then, and no other goes until there is room again.
+- It goes between 9 AM and 9 PM Eastern. One found at night waits for the morning, and is
+  dropped if the service is well by then.
+- It says what the page says, and a tap opens the page. It names no league, player or bet.
+- It needs the key in `.env`, as the lineup alerts do. Without one it is only in the log.
+
+**No notification does not prove that all is well.** When both `alerts-watch` and
+`digest-watch` have stopped, or the whole server, Docker or its network has, nothing is left
+to send one. Neither is one sent when no device has notifications on. The Settings page shows
+the first of these, as long as the app opens, and an app that does not open is a sign of the
+second.
+
+Each service keeps what it last did in the data volume, in
+`/data/store/services/<service>.json`, which holds times and flags and nothing else, and the
+copier in its own small volume. So one you stop for good, or take out of the compose file, is
+marked until its file is gone, and so are copies you end by taking the bucket out of
+`offsite.env`. Once it has stopped, take the file out:
+
+```bash
+docker compose exec backup rm /data/store/services/refresh-watch.json   # a watch's
+docker run --rm -v sportstools_offsite-status:/status \
+  --entrypoint rm rclone/rclone:1 /status/last-copy                     # the copier's
+```
+
+A server set up before this came needs only the update.
+
 ## The service
 
 The service is a [FastAPI](https://fastapi.tiangolo.com/) app in `src/sportstools/api/`,
@@ -251,7 +339,7 @@ under `/api`, described at `/api/openapi.json`:
 | Path | What it answers |
 |------|-----------------|
 | `/api/health` | That the service is up, and its version |
-| `/api/settings` | The settings page, with until when this device is logged in, and whether a device can turn notifications on |
+| `/api/settings` | The settings page, with until when this device is logged in, whether a device can turn notifications on, and what each backup and watch last did, with those that need a look `flagged` |
 | `/api/notice` | The notice under every page, which answers without a session |
 | `/api/overview` | The Leagues page |
 | `/api/alerts` | What needs fixing in each league's lineup |
