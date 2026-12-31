@@ -53,7 +53,7 @@ NO_OFFSEASON_ADDS = 0
 RESEEDED = 1
 
 # The value of a league's setting that is turned on, as those that say whom its reserve spots
-# take.
+# take and whether its bench locks.
 TURNED_ON = 1
 
 # What Sleeper's season type says before, during and after the regular season, the three its
@@ -240,6 +240,10 @@ class LeagueSettings(SleeperModel):
     reserve_allow_sus: int | None = None
     reserve_allow_dnr: int | None = None
     reserve_allow_na: int | None = None
+    # Taken to be 1 where a player on the bench is locked once his game has started. Sleeper
+    # sends it and does not document it, and no league with it on has been seen: it is 0 in the
+    # owner's leagues of 2021 to 2026. Missing is read as off.
+    bench_lock: int | None = None
     taxi_slots: int | None = None
     waiver_type: int | None = None
     waiver_budget: int | None = None

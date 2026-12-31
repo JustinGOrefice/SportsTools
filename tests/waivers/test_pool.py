@@ -262,6 +262,24 @@ def test_a_starter_whose_game_has_kicked_off_is_not_moved() -> None:
     assert found == [["Benched"]]
 
 
+@pytest.mark.parametrize("status", ["IR", "PUP", *SETTINGS])
+def test_a_bench_player_whose_game_has_kicked_off_stays_where_the_league_locks_its_bench(
+    status: str,
+) -> None:
+    team = with_lists([hurt("Played", status), ABLE])
+
+    def found(started: tuple[str, ...], **settings: int | None) -> list[list[str]]:
+        return moved(reserve_league(2, **ALL_ON, **settings), team, started=started)
+
+    locks = found(("Played",), bench_lock=1)
+    to_come = found(("Able",), bench_lock=1)
+    unlocked = [found(("Played",), **settings) for settings in ({}, {"bench_lock": 0})]
+
+    assert locks == []
+    assert to_come == [["Played"]]
+    assert unlocked == [[["Played"]], [["Played"]]]
+
+
 def test_a_player_whose_one_week_status_is_last_week_s_is_not_moved() -> None:
     team = with_lists([hurt("Gone", "Out")], starter=hurt("Stays", "Doubtful"))
 

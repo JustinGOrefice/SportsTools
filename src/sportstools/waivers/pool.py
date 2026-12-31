@@ -148,7 +148,7 @@ def reserve_spots(  # noqa: PLR0913 - the optional arguments are named
     the league's `reserve_statuses`. `lapsed` are the players whose one-week status is an earlier
     week's, as `tags.lapsed` finds them, and none of them is moved. `started` are the players
     whose games this week have kicked off: one of them in a starting slot is not moved, as he is
-    locked in it. Each player
+    locked in it, and nor is one on the bench where the league's `bench_lock` is on. Each player
     moved frees a spot, but a team over its limit frees its first only once enough are moved to
     bring it under, so that spot names every one of them. With too few of them for that, it frees
     none.
@@ -165,6 +165,7 @@ def reserve_spots(  # noqa: PLR0913 - the optional arguments are named
     statuses = reserve_statuses(league.settings)
     if between_seasons:
         statuses -= SHORT_TERM
+    bench_locks = league.settings.bench_lock == TURNED_ON
     free = max((league.settings.reserve_slots or 0) - len(lineup.reserve), 0)
     staying = {player.player_id for player in (*lineup.reserve, *lineup.taxi)} | set(lapsed)
     starters = [
@@ -172,9 +173,10 @@ def reserve_spots(  # noqa: PLR0913 - the optional arguments are named
         for item in lineup.starters
         if item.player is not None and item.player.player_id not in started
     ]
+    bench = [player for player in lineup.bench if not (bench_locks and player.player_id in started)]
     able = [
         player
-        for player in (*starters, *lineup.bench)
+        for player in (*starters, *bench)
         if _status(player) in statuses and player.player_id not in staying
     ]
     worth = later or {}

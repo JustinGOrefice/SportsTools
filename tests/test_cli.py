@@ -1246,6 +1246,20 @@ def test_waivers_move_a_player_on_tuesday_when_his_team_has_a_bye_next(
     assert "drop Tad Ender" not in shown
 
 
+def test_waivers_move_no_bench_player_who_has_played_where_the_bench_locks(
+    show_waivers: ShowWaivers,
+) -> None:
+    move, listed = "move Last Man (WR, DAL) [IR] to reserve first: ", {"109": "IR"}
+
+    before = show_waivers(FRIDAY, listed, bench_lock=1)
+    locked = show_waivers(SUNDAY_NIGHT, listed, bench_lock=1)
+    unlocked = [show_waivers(SUNDAY_NIGHT, listed, **each) for each in ({"bench_lock": 0}, {})]
+
+    assert move in before
+    assert "to reserve first" not in locked
+    assert [move in text for text in unlocked] == [True, True]
+
+
 @pytest.mark.usefixtures("friday")
 def test_waivers_leave_out_players_on_another_team(
     settings: Settings, capsys: pytest.CaptureFixture[str]
