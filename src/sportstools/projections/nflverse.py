@@ -802,9 +802,10 @@ def _not_published(error: BaseException) -> bool:
 def _none_yet(error: Exception) -> bool:
     """Whether a season's file could not be read because there is none to read yet.
 
-    Beside a 404, nflreadpy refuses to ask for some files of a season after its own current
-    one, which changes on the Thursday after Labor Day. That ValueError is raised on its
-    own, where the one for a file it cannot read comes from another error.
+    Beside a 404, nflreadpy refuses to ask for files of a season after its own current one,
+    which changes in the week after Labor Day: for some of them, and from 0.2.0 for the
+    player and team statistics too. That ValueError is raised on its own, where the one for
+    a file it cannot read comes from another error.
     """
     return _not_published(error) or (isinstance(error, ValueError) and error.__cause__ is None)
 
@@ -827,16 +828,17 @@ def _load_stats(
     season it has none of yet, if there is one.
 
     nflverse publishes a season's statistics once games are played, and not at once. So a
-    missing file is one still to come when it is the newest season's and that season is in
-    its `first_week`, and the earlier seasons are then all there is. Every other failure is
+    file that is missing, or that nflreadpy will not ask for yet, is one still to come when
+    it is the newest season's and that season is in its `first_week`, and the earlier
+    seasons are then all there is. Every other failure is
     raised: a file missing once a game of a later week has been played, or for an earlier
     season, is not one that is still to come.
     """
     earlier, newest = seasons[:-1], seasons[-1]
     try:
         return nflreadpy.load_player_stats(seasons), None
-    except ConnectionError as error:
-        if not earlier or not first_week or not _not_published(error):
+    except (ConnectionError, ValueError) as error:
+        if not earlier or not first_week or not _none_yet(error):
             raise
     # nflreadpy keeps each season's file as it reads it, so the earlier ones are not downloaded
     # again. This fails if the one missing was one of them.
