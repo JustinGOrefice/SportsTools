@@ -356,3 +356,10 @@ jobs:
           echo "Only the copier can write to its volume"
           if docker compose run --rm --no-deps -T --user 0 sportstools \
             touch /offsite-status/last-copy; then exit 1; fi
+          echo "Its line goes with its file, taken out as wiki/Hosting.md says"
+          docker run --rm -v sportstools_offsite-status:/status \
+            --entrypoint rm rclone/rclone:1 /status/last-copy
+          docker compose run --rm --no-deps -T sportstools python - \
+            < "$RUNNER_TEMP/lines.py" > "$RUNNER_TEMP/lines.txt"
+          test "$(grep -c '^fine|' "$RUNNER_TEMP/lines.txt")" = 5
+          if grep -q 'Off-server copy' "$RUNNER_TEMP/lines.txt"; then exit 1; fi

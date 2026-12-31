@@ -17,11 +17,12 @@ import pytest
 
 from sportstools import cli
 from sportstools.bets import commands, history, lock
+from sportstools.bets import watch as watch_module
 from sportstools.bets.bankroll import HELPLINE
 from sportstools.bets.closing import TWO_ON_ONE_GAME, closing_value, moved, targets
 from sportstools.bets.history import history_path, read_history
 from sportstools.bets.log import BetLogError, read_log, write_log
-from sportstools.bets.models import Bet
+from sportstools.bets.models import Bet, BetsError
 from sportstools.bets.watch import LOOK_BACK, RECHECK, Watch, keep_kickoffs
 from sportstools.cli import main
 from sportstools.config import Settings
@@ -30,7 +31,7 @@ from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsSource, Usage
 from sportstools.projections.models import Game
 from sportstools.promos.models import PENNSYLVANIA
-from sportstools.services import CLOSES, FOLDER
+from sportstools.services import CLOSES, FOLDER, Recorder
 from tests.bets.builders import bet as open_bet
 from tests.bets.builders import settled as settled_bet
 from tests.bets.holder import held_elsewhere
@@ -4469,8 +4470,14 @@ def test_a_bet_logged_during_a_read_is_kept(bets: Bets, settings: Settings) -> N
     assert said[0].startswith("Closing prices at Sun Dec 13, 12:50 PM EST")
 
 
-def a_watch(
-    runner: Bets, settings: Settings, source: OddsSource, said: list[str], *, props: bool = False
+def a_watch(  # noqa: PLR0913 - the keywords say what this watch does
+    runner: Bets,
+    settings: Settings,
+    source: OddsSource,
+    said: list[str],
+    *,
+    props: bool = False,
+    record: Recorder | None = None,
 ) -> Watch:
     @contextmanager
     def odds() -> Iterator[OddsSource]:
@@ -4483,6 +4490,7 @@ def a_watch(
         clock=lambda: runner.now,
         sleep=lambda _: None,
         say=said.append,
+        record=record,
     )
 
 
@@ -5733,21 +5741,157 @@ def test_a_read_that_fails_is_a_problem_until_one_goes_well(bets: Bets, settings
     assert (failed, waiting, read) == (False, False, True)
 
 
-def test_a_read_that_failed_is_no_problem_once_no_bet_waits_for_one(
-    bets: Bets, settings: Settings
+@pytest.mark.parametrize(
+    "answers",
+    [
+        # The month's credits are used up, though the list of games, which is free, answers.
+        [httpx.Response(401, json=error_json("OUT_OF_USAGE_CREDITS"))],
+        # Down for both tries, after the client's own.
+        [httpx.ConnectError("down")] * 8,
+    ],
+    ids=["no credits", "down"],
+)
+def test_a_price_that_was_lost_is_a_problem_until_one_is_read(
+    bets: Bets, settings: Settings, answers: list[httpx.Response | Exception]
 ) -> None:
-    added = bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")
+    # One bet a week, so once this week's is given up on, none waits for a price.
+    write_log(settings.bets_file, [open_bet()])
+    said: list[str] = []
     bets.at(SUNDAY.replace(minute=50))
-    watcher = a_watch(bets, settings, bets.odds_api.client(), [])
-    bets.odds_api.failing[ODDS_PATH] = [httpx.ConnectError("down")] * 4
-    watcher.step()
-    failed = watcher.well
-    # The game kicks off with no other try made, as on a computer that slept.
-    bets.at(AFTER_KICKOFF)
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), said)
+    bets.odds_api.failing[ODDS_PATH] = list(answers)
+    looks = []
+    for moment in (
+        SUNDAY.replace(minute=50),
+        SUNDAY.replace(minute=51),
+        SUNDAY.replace(minute=52),
+        AFTER_KICKOFF,
+        SUNDAY + timedelta(days=2),
+    ):
+        bets.at(moment)
+        watcher.step()
+        looks.append(watcher.well)
+    # Next week's bet is logged, and its price is read.
+    next_week = SUNDAY + timedelta(days=7)
+    kickoff = next_week.replace(hour=13, minute=0)
+    write_log(
+        settings.bets_file, [open_bet(), open_bet(id=2, event_id=NEXT_EVENT_ID, kickoff=kickoff)]
+    )
+    bets.odds_api.routes[ODDS_PATH] = [
+        event_json(NEXT_EVENT_ID, commence_time="2026-12-20T18:00:00Z")
+    ]
+    bets.at(next_week.replace(minute=50))
     watcher.step()
 
-    assert added == 0
-    assert (failed, watcher.well) == (False, True)
+    given_up = [line for line in said if "Not tried again: bet #1." in line]
+    assert len(given_up) == 1
+    assert looks == [False] * 5
+    assert watcher.well is True
+
+
+# A prop as the log has it.
+PROP_BET = {
+    "market": "player_pass_yds",
+    "selection": "Over",
+    "point": 250.5,
+    "player": "Made-up Passer",
+}
+
+
+def test_a_prop_left_out_does_not_say_that_prices_are_read_again(
+    bets: Bets, settings: Settings
+) -> None:
+    write_log(settings.bets_file, [open_bet()])
+    bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [])
+    quota = httpx.Response(401, json=error_json("OUT_OF_USAGE_CREDITS"))
+    bets.odds_api.failing[ODDS_PATH] = [quota]
+    watcher.step()
+    failed = watcher.well
+    # A prop is logged, which this watch leaves out, so it asks for no price at all.
+    prop = open_bet(id=2, **PROP_BET)
+    write_log(settings.bets_file, [open_bet(), prop])
+    asked = len(bets.odds_api.requests)
+    watcher.step()
+    prices = [one for one in bets.odds_api.requests[asked:] if not one.startswith(EVENTS_PATH)]
+
+    assert prices == []
+    assert (failed, watcher.well) == (False, False)
+
+
+def test_props_that_no_game_answers_for_are_a_problem(bets: Bets, settings: Settings) -> None:
+    prop = open_bet(**PROP_BET)
+    write_log(settings.bets_file, [prop])
+    bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [], props=True)
+    quota = httpx.Response(401, json=error_json("OUT_OF_USAGE_CREDITS"))
+    bets.odds_api.failing[EVENT_ODDS_PATH] = [quota]
+    before = watcher.well
+    watcher.step()
+
+    assert (before, watcher.well) == (True, False)
+
+
+def refuse_the_log(path: Path, _bets: Sequence[Bet]) -> None:
+    raise BetsError(f"could not write {path.name}: No space left on device")
+
+
+def test_prices_read_that_the_log_cannot_keep_are_a_problem(
+    bets: Bets, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    moneyline = {"market": "h2h", "selection": "Dallas Cowboys", "point": None, "odds": 180}
+    write_log(settings.bets_file, [open_bet(**moneyline)])
+    bets.at(SUNDAY.replace(minute=50))
+    said: list[str] = []
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), said)
+    with monkeypatch.context() as full:
+        full.setattr(commands, "write_log", refuse_the_log)
+        watcher.step()
+    unkept = watcher.well
+    bets.at(SUNDAY.replace(minute=51))
+    watcher.step()
+
+    assert "read, but not kept" in said[0]
+    assert (unkept, watcher.well) == (False, True)
+
+
+def test_a_moved_kickoff_that_the_log_cannot_keep_is_a_problem(
+    bets: Bets, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The list of games has it an hour later than the log.
+    write_log(settings.bets_file, [open_bet(kickoff=SUNDAY.replace(minute=0))])
+    bets.at(SUNDAY - timedelta(hours=3))
+    said: list[str] = []
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), said)
+    with monkeypatch.context() as full:
+        full.setattr(watch_module, "write_log", refuse_the_log)
+        watcher.step()
+    unkept = watcher.well
+    watcher.step()
+
+    assert "The bet log cannot be changed now" in said[0]
+    assert (unkept, watcher.well) == (False, True)
+
+
+def test_a_watch_that_died_as_it_read_prices_says_so_until_one_is_read(
+    bets: Bets, settings: Settings, tmp_path: Path
+) -> None:
+    # The process is killed in the read, and Docker starts it again once the game is on.
+    write_log(settings.bets_file, [open_bet()])
+    bets.at(SUNDAY.replace(minute=50))
+    record = Recorder(tmp_path / "data", CLOSES, lambda: bets.now)
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [], record=record)
+    bets.odds_api.failing[ODDS_PATH] = [MemoryError()]
+    with pytest.raises(MemoryError):
+        watcher.step()
+    bets.at(AFTER_KICKOFF)
+    again = Recorder(tmp_path / "data", CLOSES, lambda: bets.now)
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [], record=again)
+
+    watcher.step()
+
+    assert again.died
+    assert watcher.well is False
 
 
 def test_a_read_given_up_is_a_problem_until_the_next_game_s_goes_well(
@@ -5806,6 +5950,21 @@ def test_a_list_of_games_that_cannot_be_read_is_a_problem_at_that_look_alone(
 
     assert added == 0
     assert (unlisted, watcher.well) == (False, True)
+
+
+def test_a_watch_killed_in_a_read_leaves_that_in_its_record(
+    bets: Bets, settings: Settings, tmp_path: Path
+) -> None:
+    write_log(settings.bets_file, [open_bet()])
+    bets.settings = replace(settings, data_dir=tmp_path / "data")
+    bets.at(SUNDAY.replace(minute=50))
+    bets.odds_api.failing[ODDS_PATH] = [MemoryError()]
+
+    with pytest.raises(MemoryError):
+        bets("close", "--watch")
+
+    kept = json.loads((tmp_path / "data" / FOLDER / f"{CLOSES}.json").read_text(encoding="utf-8"))
+    assert kept["trying"] is True
 
 
 def test_the_watch_keeps_a_record_until_it_is_stopped(

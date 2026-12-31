@@ -86,7 +86,12 @@ services:
         now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
         if [ -z "$$OFFSITE_BUCKET" ]; then
           echo "offsite.env sets no OFFSITE_BUCKET: backups stay on this server only."
-          keep "not set up"
+          # Once copies have gone through, the last one's time is left to grow old, and so be
+          # marked: offsite.env, which git ignores, may have been lost.
+          case "$$(cat /status/last-copy 2> /dev/null)" in
+            "copied "*) ;;
+            *) keep "not set up" ;;
+          esac
           exec sleep infinity
         fi
         # Until a first copy goes through, since when none has. A restart keeps what is there.

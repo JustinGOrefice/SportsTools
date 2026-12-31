@@ -225,6 +225,7 @@ def test_nightly_keeps_when_the_newest_archive_was_made(settings: Settings, tmp_
             "well": "2026-12-21T05:00:00+00:00",
             "archive": "2026-12-21T05:00:00+00:00",
             "nothing": False,
+            "hour": 3,
         }
     ]
     assert after[0]["archive"] == "2026-12-21T09:00:00+00:00"
@@ -247,7 +248,7 @@ def test_nightly_keeps_a_backup_that_failed_as_no_good_look(
     assert settings.data_dir is not None
     record = settings.data_dir / FOLDER / f"{BACKUP}.json"
     record.parent.mkdir(parents=True)
-    before = "2026-12-21T04:00:00+00:00"
+    before = "2026-12-21T04:50:00+00:00"
     record.write_text(
         json.dumps({"looked": before, "due": before, "well": before}), encoding="utf-8"
     )

@@ -171,7 +171,7 @@ def test_a_record_that_cannot_be_read_does_not_break_the_settings(
     assert len(lines) == 1
     line = lines[0]
     assert line["flagged"] is True
-    assert "cannot be read now (it holds no record)" in line["text"]
+    assert "that file is empty or damaged" in line["text"]
     # Neither what the file holds nor where it is.
     assert "made-up times" not in response.text
     assert tmp_path.name not in response.text

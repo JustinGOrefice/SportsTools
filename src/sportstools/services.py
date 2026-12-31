@@ -18,13 +18,23 @@ stopped the watch on purpose. A watch that was killed or crashed leaves it, whic
 
 A watch can run and still fail every time, so each says whether its look went `well`
 (`Watching`). A problem in a try, such as a lineup check that could not read the leagues,
-stands until a try goes well or nothing is left to try, so the looks that only wait for the
-next try do not hide it.
+stands until a try goes well or the week has none left, so the looks that only wait for the
+next try do not hide it. One in a read of closing prices stands until a read goes well.
+
+Lineups are checked and closing prices read only until a kickoff, so a watch that dies at
+every such try would look well again after each. Those two keep that a try is on
+(`Recorder.trying`). A watch started again that finds one still on `died` in it, and counts
+that as a problem in a try.
+
+Time in which a service did not run at all, as on a server that was off or a computer that
+slept, is no problem of the service's: how long it has gone without a good look is counted
+from its first look after.
 
 The off-server copier is rclone's own image, with no Python in it. Its loop in
 deploy/compose.yaml writes a line to a file on a volume of its own, which the setting
 SPORTSTOOLS_OFFSITE_FILE names: `copied` and a time once a copy went through, `started` and a
-time before the first has, or `not set up`. A copy that failed writes nothing.
+time before the first has, or `not set up`. A copy that failed writes nothing, and once one
+has gone through, neither does a copier with no bucket set, whose settings may be lost.
 
 `service_lines` alone decides what is flagged, and the page and the notification both take it
 from there, so they never disagree. The limits are Claude's choices.
@@ -35,7 +45,7 @@ import json
 import logging
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import NoReturn, Protocol
@@ -61,11 +71,15 @@ PLAYERS = "refresh-watch"
 LATE = timedelta(minutes=30)
 # How long one that runs may go without a look that went well before it is flagged.
 TROUBLED = timedelta(hours=2)
-# How old the newest archive may be. The loop backs up once in each UTC day, after 03:00, so
-# one made by hand just after midnight is followed by one up to about 27 hours later.
-BACKUP_HOURS = 28
+# How old the newest archive may be for a loop that makes each UTC day's after midnight. One
+# that makes it after a later hour gets as many hours more: 28 hours in all after 03:00, as
+# on the server, since an archive made by hand just after midnight is that day's, and is
+# followed by one up to about 27 hours later.
+BACKUP_HOURS = 25
 # How old the last copy off the server may be. The copier runs every hour.
 COPY_HOURS = 3
+
+HOURS_IN_DAY = 24
 
 # The least a watch must have left to wait for the other services to be checked meanwhile, so
 # that a push service slow to answer does not make its own next look late.
@@ -112,10 +126,33 @@ class Record:
     due: datetime
     # When a look last went without a problem, or, before one has, when it first looked.
     well: datetime
-    # For the backup: when the newest archive in its folder was made, and whether there was
-    # nothing to back up at its last try.
+    # For the backup: when the newest archive in its folder was made, whether there was
+    # nothing to back up at its last try, and the hour in UTC after which it makes each day's.
     archive: datetime | None = None
     nothing: bool = False
+    hour: int | None = None
+    # Whether it was in a try when this was kept. The look the try is part of takes that out,
+    # so one that a watch started again finds is of a try the watch died in.
+    trying: bool = False
+
+    def text(self) -> str:
+        """The record as its file holds it."""
+        kept: dict[str, str | int | None] = {
+            "looked": _said(self.looked),
+            "due": _said(self.due),
+            "well": _said(self.well),
+        }
+        if (self.archive, self.nothing, self.hour) != (None, False, None):
+            kept["archive"] = None if self.archive is None else _said(self.archive)
+            kept["nothing"] = self.nothing
+            kept["hour"] = self.hour
+        if self.trying:
+            kept["trying"] = True
+        return json.dumps(kept) + "\n"
+
+
+def _said(moment: datetime) -> str:
+    return moment.isoformat(timespec="seconds")
 
 
 class _NoRecordError(Exception):
@@ -132,6 +169,14 @@ def _moment(value: object) -> datetime:
         return found.astimezone(EASTERN).astimezone(UTC)
     except (ValueError, OverflowError) as error:
         raise _NoRecordError from error
+
+
+def _hour(value: object) -> int | None:
+    """An hour of the day from a record, if it has one. Raises _NoRecordError for anything
+    else."""
+    if value is None or (isinstance(value, int) and 0 <= value < HOURS_IN_DAY):
+        return value
+    raise _NoRecordError
 
 
 def _read_record(path: Path) -> Record | None:
@@ -153,6 +198,8 @@ def _read_record(path: Path) -> Record | None:
         well=_moment(kept.get("well")),
         archive=None if archive is None else _moment(archive),
         nothing=kept.get("nothing") is True,
+        hour=_hour(kept.get("hour")),
+        trying=kept.get("trying") is True,
     )
 
 
@@ -202,14 +249,24 @@ class Recorder:
     def __init__(self, data_dir: Path | None, service: str, clock: Clock) -> None:
         self._path = None if data_dir is None else data_dir / FOLDER / f"{service}.json"
         self._clock = clock
-        # When a look last went well, which a service started again goes on from, so one that
-        # fails at every start is known by it too.
-        self._well: datetime | None = None
+        # What the service last did, which one started again goes on from, so one that fails
+        # at every start is known by it too.
+        self._last: Record | None = None
         if self._path is not None:
             with contextlib.suppress(OSError, _NoRecordError):
-                kept = _read_record(self._path)
-                self._well = None if kept is None else kept.well
+                self._last = _read_record(self._path)
+        # Whether the service last died in a try, as one killed for the memory it took.
+        self.died = self._last is not None and self._last.trying
+        # Whether the last record could be written, as it cannot while the disk is full.
+        self.kept = True
         self._warned = False
+
+    def trying(self) -> None:
+        """Keep that a try begins, as a lineup check, until the look it is part of is kept."""
+        if self._last is None:
+            now = self._clock().astimezone(UTC)
+            self._last = Record(looked=now, due=now, well=now)
+        self._keep(replace(self._last, trying=True))
 
     def looked(
         self,
@@ -218,28 +275,30 @@ class Recorder:
         well: bool,
         archive: datetime | None = None,
         nothing: bool = False,
+        hour: int | None = None,
     ) -> None:
-        """Keep that the service looked now, and looks again after `wait`."""
-        if self._path is None:
-            return
+        """Keep that the service looked now, and looks again after `wait`. For the backup,
+        with when the newest archive was made, whether there was nothing to back up, and the
+        hour after which it makes each day's."""
         # In UTC, where a wait over a clock change is as long as it is.
         now = self._clock().astimezone(UTC)
-        if well or self._well is None:
-            self._well = now
-        kept: dict[str, str | bool | None] = {
-            "looked": now.isoformat(timespec="seconds"),
-            "due": (now + wait).isoformat(timespec="seconds"),
-            "well": self._well.isoformat(timespec="seconds"),
-        }
-        if archive is not None or nothing:
-            kept["archive"] = None if archive is None else archive.isoformat(timespec="seconds")
-            kept["nothing"] = nothing
+        last = self._last
+        # A look this late means that it did not run for a while, unless it died in a try.
+        away = last is not None and not last.trying and now - last.due >= LATE
+        since = now if well or last is None or away else last.well
+        self._keep(Record(now, now + wait, since, archive, nothing, hour))
+
+    def _keep(self, record: Record) -> None:
+        self._last = record
+        if self._path is None:
+            return
         try:
-            _write(self._path, json.dumps(kept) + "\n")
+            _write(self._path, record.text())
         except OSError as error:
+            self.kept = False
             self._warn("kept", error)
         else:
-            self._warned = False
+            self.kept, self._warned = True, False
 
     def forget(self) -> None:
         """Take the record out, once the owner has stopped the service."""
@@ -323,9 +382,13 @@ def _line(settings: Settings, service: str, now: datetime) -> ServiceLine | None
             return None
         record = _read_record(settings.data_dir / FOLDER / f"{service}.json")
     except (OSError, _NoRecordError) as error:
-        reason = type(error).__name__ if isinstance(error, OSError) else "it holds no record"
+        reason = (
+            f"cannot be read now ({type(error).__name__})"
+            if isinstance(error, OSError)
+            else "is empty or damaged"
+        )
         name, subject = _SERVICES[service]
-        text = f"{subject} keeps a record of what it did, which cannot be read now ({reason})."
+        text = f"{subject} keeps a file that says what it last did, and that file {reason}."
         said = f"{text} {_see_log(service, 'whether it still works')}"
         return ServiceLine(service, name, said, flagged=True, running=False)
     return None if record is None else _record_line(service, record, now)
@@ -350,8 +413,9 @@ def _record_line(service: str, record: Record, now: datetime) -> ServiceLine:
         problem = f"{subject} runs, but has had a problem since {_when(record.well, now)}."
     last = f"Last looked at {_when(record.looked, now)}."
     if service == BACKUP:
-        old = record.archive is not None and now - record.archive > timedelta(hours=BACKUP_HOURS)
-        last = _last_backup(record, now, old=old, stopped=not running)
+        hours = BACKUP_HOURS + (record.hour or 0)
+        old = record.archive is not None and now - record.archive > timedelta(hours=hours)
+        last = _last_backup(record, now, over=hours if old else None, stopped=not running)
         problem = f"{problem} {last}" if problem else last if old else None
     if problem is None:
         return ServiceLine(service, name, last)
@@ -359,18 +423,19 @@ def _record_line(service: str, record: Record, now: datetime) -> ServiceLine:
     return ServiceLine(service, name, text, flagged=True, running=running)
 
 
-def _last_backup(record: Record, now: datetime, *, old: bool, stopped: bool) -> str:
-    """When the newest archive was made, or that there was none at the last look, whose time
-    the line on a loop that has stopped says already."""
+def _last_backup(record: Record, now: datetime, *, over: int | None, stopped: bool) -> str:
+    """When the newest archive was made, and how many hours ago when that is `over` as many as
+    it may be; or that there was none at the last look, whose time the line on a loop that has
+    stopped says already."""
     if record.archive is None:
         none = "There was nothing to back up" if record.nothing else "No backup had been made"
         looked = "" if stopped else f" when it last looked, at {_when(record.looked, now)}"
         return f"{none} yet{looked}."
     made = f"The last backup was made at {_when(record.archive, now)}"
-    if not old:
+    if over is None:
         return f"{made}."
     nothing = ", and there was nothing to back up at the last try" if record.nothing else ""
-    return f"{made}, over {BACKUP_HOURS} hours ago{nothing}."
+    return f"{made}, over {over} hours ago{nothing}."
 
 
 def _copy_line(text: str, now: datetime) -> ServiceLine:

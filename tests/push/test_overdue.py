@@ -8,7 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from sportstools.backup import archive
+from sportstools.bets import watch as closes
 from sportstools.promos.models import PENNSYLVANIA
+from sportstools.push import watch as alerts_watch
 from sportstools.push.digest_watch import owed_tag, waited_tag
 from sportstools.push.notify import NO_DEVICES, NOT_SENT, Notifier
 from sportstools.push.overdue import APART, DOWN, ServiceCheck, down_tag
@@ -23,6 +26,7 @@ from sportstools.services import (
     SERVICES,
     ServiceLine,
 )
+from sportstools.sleeper import refresh
 from sportstools.store import FILE_NAME, Store, StoreError
 from tests.push.test_notify import LAPTOP, PHONE, PushServices, notifier
 from tests.push.test_webpush import decrypt
@@ -48,8 +52,17 @@ class Beside:
         self.down: set[str] = set()
         self.stopped: set[str] = set()
         self.recorded = set(SERVICES)
+        # Whether the watch could keep its own record, as it cannot while the disk is full.
+        self.recording = True
         self.failure: BaseException | None = None
-        self.check = ServiceCheck(me, self.lines, found, clock=self.clock, say=self.said.append)
+        self.check = ServiceCheck(
+            me,
+            self.lines,
+            found,
+            kept=lambda: self.recording,
+            clock=self.clock,
+            say=self.said.append,
+        )
 
     def clock(self) -> datetime:
         return self.now
@@ -102,7 +115,7 @@ def test_a_service_seen_flagged_twice_is_reported_once(store: Store) -> None:
     ]
     assert beside.said == [
         (
-            "A service needs a look, at Thu Dec 31, 1:10 PM EST:\nThe backup is down.\nSent to "
+            "A service needs a look, at Thu Dec 31, 1:30 PM EST:\nThe backup is down.\nSent to "
             "1 device."
         )
     ]
@@ -116,13 +129,58 @@ def test_looks_close_together_do_not_report_it(store: Store) -> None:
     beside = Beside(ALERTS, notifier(store, services))
     beside.down = {CLOSES}
 
-    # As after a deploy, with every record old for a moment: ten looks in nine minutes.
-    beside.looks(10, timedelta(minutes=1))
+    # As after a deploy, with every record old for a moment: 30 looks in 29 minutes.
+    beside.looks(30, timedelta(minutes=1))
     early = len(services.requests)
     beside.looks()
 
     reported = bodies(services)
     assert early == 0
+    assert reported == ["The close-watch is down."]
+
+
+def test_the_two_looks_are_as_far_apart_as_any_watch_waits() -> None:
+    # So that, on a computer that slept, every watch still running has looked by the second.
+    waits = (
+        archive.CHECK_EVERY,
+        closes.RECHECK,
+        alerts_watch.RECHECK,
+        refresh.RECHECK,
+    )
+
+    longest = max(waits)
+
+    assert longest <= APART
+
+
+def test_a_watch_still_waiting_after_the_computer_slept_is_not_reported(store: Store) -> None:
+    services = PushServices()
+    beside = Beside(ALERTS, notifier(store, services))
+    # The computer wakes. The alerts' watch looks, and again 15 minutes later for a round's
+    # check, and the digest's watch, which had 20 minutes of its wait left, only after that.
+    beside.down = {DIGEST}
+    beside.looks(2, timedelta(minutes=15))
+    beside.down = set()
+    beside.looks(2)
+
+    assert services.requests == []
+
+
+def test_a_computer_that_slept_between_two_looks_starts_the_count_again(store: Store) -> None:
+    services = PushServices()
+    beside = Beside(ALERTS, notifier(store, services))
+    # Awake a moment, long enough for the alerts' watch to look and no other, then asleep.
+    beside.down = {DIGEST}
+    beside.looks(1, timedelta(hours=4))
+    # The others looked as it fell asleep, so their records are old again, and new by the next.
+    beside.looks(1)
+    after_waking = len(services.requests)
+    beside.down = {CLOSES}
+    beside.looks(3)
+
+    reported = bodies(services)
+    assert after_waking == 0
+    # One that has stopped is reported all the same.
     assert reported == ["The close-watch is down."]
 
 
@@ -198,9 +256,9 @@ def test_a_watch_started_again_does_not_report_it_again(store: Store) -> None:
     [
         # At 2 AM, as when the nightly backup fails, it waits for the morning.
         (datetime(2026, 12, 31, 2, 0, tzinfo=PENNSYLVANIA), "Thu Dec 31, 9:00 AM EST"),
-        (datetime(2026, 12, 31, 20, 40, tzinfo=PENNSYLVANIA), "Thu Dec 31, 8:50 PM EST"),
+        (datetime(2026, 12, 31, 20, 20, tzinfo=PENNSYLVANIA), "Thu Dec 31, 8:50 PM EST"),
         # Seen for the second time at 9 PM, it waits for the next day.
-        (datetime(2026, 12, 30, 20, 50, tzinfo=PENNSYLVANIA), "Thu Dec 31, 9:00 AM EST"),
+        (datetime(2026, 12, 30, 20, 30, tzinfo=PENNSYLVANIA), "Thu Dec 31, 9:00 AM EST"),
     ],
 )
 def test_nothing_is_sent_at_night(store: Store, found: datetime, sends: str) -> None:
@@ -208,7 +266,7 @@ def test_nothing_is_sent_at_night(store: Store, found: datetime, sends: str) -> 
     beside = Beside(ALERTS, notifier(store, services), found)
     beside.down = {BACKUP}
 
-    beside.looks(6 * 14)
+    beside.looks(2 * 14)
 
     assert len(services.requests) == 1
     assert beside.said[0].startswith(f"A service needs a look, at {sends}:\n")
@@ -220,9 +278,9 @@ def test_one_well_by_the_morning_is_dropped(store: Store) -> None:
         ALERTS, notifier(store, services), datetime(2026, 12, 31, 2, 0, tzinfo=PENNSYLVANIA)
     )
     beside.down = {BACKUP}
-    beside.looks(6 * 6)
+    beside.looks(2 * 6)
     beside.down = set()
-    beside.looks(6 * 6)
+    beside.looks(2 * 6)
 
     assert services.requests == []
     assert beside.said == []
@@ -281,7 +339,7 @@ def test_with_no_key_it_is_only_printed_once() -> None:
     beside.looks(4)
 
     assert beside.said == [
-        f"A service needs a look, at Thu Dec 31, 1:10 PM EST:\nThe backup is down.\n{NOT_SENT}"
+        f"A service needs a look, at Thu Dec 31, 1:30 PM EST:\nThe backup is down.\n{NOT_SENT}"
     ]
 
 
@@ -316,6 +374,81 @@ def test_while_the_store_cannot_be_written_memory_keeps_what_was_reported(store:
     assert len(services.requests) == 1
     assert during == []
     assert after == [down_tag(BACKUP)]
+
+
+def test_a_full_disk_sends_one_notification(store: Store) -> None:
+    full = FullDisk(store.path)
+    services = PushServices()
+    alerts = Beside(ALERTS, notifier(full, services))
+    digest = Beside(DIGEST, notifier(full, services))
+    alerts.recording = digest.recording = False
+    # No service can keep a record, so each looks stopped in turn, the two watches to each
+    # other as well, and the copier last.
+    stages = [
+        {CLOSES, BACKUP},
+        {CLOSES, BACKUP, ALERTS, DIGEST, PLAYERS},
+        {CLOSES, BACKUP, ALERTS, DIGEST, PLAYERS},
+        set(SERVICES),
+        set(SERVICES),
+        set(SERVICES),
+    ]
+    for down in stages:
+        for watch in (alerts, digest):
+            watch.down = watch.stopped = down
+            watch.looks()
+    during = [message["tag"] for message in sent(services)]
+    # There is room again. Every record is still old at the alerts' watch's next look, and
+    # new by the one after. The off-server copy, which was never reported, is well then too.
+    full.full = False
+    for down in (set(SERVICES) - {ALERTS}, set(), set()):
+        for watch in (alerts, digest):
+            watch.recording = True
+            watch.down = watch.stopped = down
+            watch.looks()
+    after = len(services.requests)
+    # The next outage is reported as any is.
+    alerts.down = {CLOSES}
+    alerts.looks(3)
+
+    kept = full.sent_tags(DOWN)
+    assert during == ["services-backup-close-watch-digest-watch-refresh-watch"]
+    assert after == 1
+    assert len(services.requests) == 2
+    assert kept == [down_tag(CLOSES)]
+
+
+def test_a_disk_that_fills_after_an_outage_was_reported_is_reported_too(store: Store) -> None:
+    services = PushServices()
+    beside = Beside(ALERTS, notifier(store, services))
+    beside.down = {CLOSES}
+    beside.looks(2)
+    beside.recording = False
+    beside.down = {CLOSES, BACKUP, PLAYERS}
+    beside.looks(4)
+
+    reported = bodies(services)
+    assert reported == [
+        "The close-watch is down.",
+        "The backup is down.\nThe refresh-watch is down.",
+    ]
+
+
+def test_the_digest_s_watch_goes_on_for_an_alerts_watch_that_had_stopped_before_the_disk_filled(
+    store: Store,
+) -> None:
+    services = PushServices()
+    digest = Beside(DIGEST, notifier(store, services))
+    digest.down = digest.stopped = {ALERTS}
+    digest.looks(2)
+    digest.recording = False
+    digest.down = digest.stopped = {ALERTS, BACKUP, CLOSES}
+    digest.looks(4)
+
+    reported = bodies(services)
+    assert reported == [
+        "The alerts-watch is down.",
+        "The backup is down.\nThe close-watch is down.",
+    ]
 
 
 def test_an_outage_after_one_the_store_could_not_take_out_is_reported(store: Store) -> None:
@@ -440,6 +573,32 @@ def test_the_two_watches_never_send_the_same_outage_twice(store: Store) -> None:
         "The alerts-watch is down.",
         "The backup is down.",
     ]
+
+
+def test_a_watch_that_looks_takes_out_that_it_had_stopped(store: Store) -> None:
+    services = PushServices()
+    alerts = Beside(ALERTS, notifier(store, services))
+    alerts.down = {DIGEST}
+    alerts.looks(2)
+    # The alerts' watch stops, and only then is the digest's well for a time.
+    digest = Beside(DIGEST, notifier(store, services), alerts.now)
+    digest.down = digest.stopped = {ALERTS}
+    digest.looks(3)
+    between = store.sent_tags(DOWN)
+    # It has stopped anew by the time the alerts' watch is back.
+    again = Beside(ALERTS, notifier(store, services), digest.now)
+    again.down = {DIGEST}
+    again.looks(3)
+
+    reported = bodies(services)
+    kept = store.sent_tags(DOWN)
+    assert reported == [
+        "The digest-watch is down.",
+        "The alerts-watch is down.",
+        "The digest-watch is down.",
+    ]
+    assert between == [down_tag(ALERTS)]
+    assert kept == [down_tag(DIGEST)]
 
 
 def test_with_no_key_what_the_digest_s_watch_took_over_is_not_remembered_for_good() -> None:

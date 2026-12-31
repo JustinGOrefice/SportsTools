@@ -1,7 +1,8 @@
-"""A notification sent once, now, as `sportstools digest --send` and the web app's Send a test
-send one, keeping to the waits push services asked for, as the alerts and digest watches do.
+"""A notification sent once, now, as `sportstools digest --send`, the web app's Send a test and
+the one that says a backup or a watch needs a look (`overdue.py`) are, keeping to the waits
+push services asked for, as the alerts and digest watches do.
 
-The owner chose on 2026-12-24 that these two keep to a push service's wait too, as the
+The owner chose on 2026-12-24 that the first two keep to a push service's wait too, as the
 watches have since the owner's choice of 2026-12-23. So a device whose push service asked
 either watch, or a send like these, to send it nothing before a time still to come is sent
 nothing, and what the send says names when its wait ends. The other devices get it as before.

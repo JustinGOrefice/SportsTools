@@ -1464,6 +1464,7 @@ def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource 
             sleep=pause,
             say=lambda line: print(line, flush=True),
             after=after_look(record, pennsylvania_now),
+            record=record,
         )
         watcher.run()
     except BetsError as error:

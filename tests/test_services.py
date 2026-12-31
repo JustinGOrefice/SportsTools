@@ -3,7 +3,10 @@ time here is made up."""
 
 import json
 import logging
+import os
 import re
+import shutil
+import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -34,6 +37,8 @@ NEW_YORK = ZoneInfo("America/New_York")
 # 1:00 PM Eastern on a Thursday.
 NOW = datetime(2026, 12, 31, 18, 0, tzinfo=UTC)
 HALF_HOUR = timedelta(minutes=30)
+
+COMPOSE = Path(__file__).parents[1] / "deploy" / "compose.yaml"
 
 
 class Clock:
@@ -115,9 +120,10 @@ def test_a_service_started_again_goes_on_from_when_a_look_last_went_well(
     settings: Settings, clock: Clock
 ) -> None:
     Recorder(settings.data_dir, CLOSES, clock).looked(HALF_HOUR, well=True)
-    clock.now += timedelta(hours=3)
-
-    Recorder(settings.data_dir, CLOSES, clock).looked(HALF_HOUR, well=False)
+    # It fails at every start, half an hour apart.
+    for _ in range(4):
+        clock.now += HALF_HOUR
+        Recorder(settings.data_dir, CLOSES, clock).looked(HALF_HOUR, well=False)
 
     found = line(settings, clock.now)
     assert found.flagged
@@ -128,10 +134,81 @@ def test_a_service_started_again_goes_on_from_when_a_look_last_went_well(
     )
 
 
+@pytest.mark.parametrize("again", [True, False], ids=["a server that was off", "a computer asleep"])
+def test_time_in_which_it_did_not_run_is_no_problem_of_the_service_s(
+    settings: Settings, clock: Clock, again: bool
+) -> None:
+    record = Recorder(settings.data_dir, PLAYERS, clock)
+    record.looked(HALF_HOUR, well=True)
+    clock.now += timedelta(hours=5)
+    if again:
+        record = Recorder(settings.data_dir, PLAYERS, clock)
+    # The network is not up yet at its first looks.
+    record.looked(timedelta(minutes=5), well=False)
+    clock.now += timedelta(minutes=5)
+    record.looked(HALF_HOUR, well=False)
+    first = line(settings, clock.now)
+    # Two hours after the first of them it is a problem all the same.
+    for _ in range(4):
+        clock.now += HALF_HOUR
+        record.looked(HALF_HOUR, well=False)
+
+    later = line(settings, clock.now)
+
+    assert not first.flagged
+    assert later.flagged
+    assert "has had a problem since Thu Dec 31, 6:00 PM EST." in later.text
+
+
+def test_a_service_that_died_in_a_try_knows_it_when_started_again(
+    settings: Settings, clock: Clock
+) -> None:
+    first = Recorder(settings.data_dir, ALERTS, clock)
+    first.looked(HALF_HOUR, well=True)
+    clock.now += HALF_HOUR
+    first.trying()
+    in_a_try = json.loads(record_file(settings, ALERTS).read_text(encoding="utf-8"))
+    # Started again and again, it dies in each try for the hour before a kickoff.
+    clock.now += timedelta(hours=1)
+    again = Recorder(settings.data_dir, ALERTS, clock)
+    while_dying = line(settings, clock.now)
+    # Past the kickoff there is nothing to try, and the watch says that it is not well.
+    again.looked(HALF_HOUR, well=False)
+    clock.now += HALF_HOUR
+    again.looked(HALF_HOUR, well=False)
+    after = line(settings, clock.now)
+    last = Recorder(settings.data_dir, ALERTS, clock)
+
+    assert in_a_try == {
+        "looked": "2026-12-31T18:00:00+00:00",
+        "due": "2026-12-31T18:30:00+00:00",
+        "well": "2026-12-31T18:00:00+00:00",
+        "trying": True,
+    }
+    assert (first.died, again.died, last.died) == (False, True, False)
+    assert "seems to have stopped" in while_dying.text
+    # That is no time in which it did not run, so it counts from its last good look.
+    assert after.flagged
+    assert "runs, but has had a problem since Thu Dec 31, 1:00 PM EST." in after.text
+
+
+def test_a_service_that_dies_in_its_first_try_leaves_a_record(
+    settings: Settings, clock: Clock
+) -> None:
+    Recorder(settings.data_dir, ALERTS, clock).trying()
+
+    again = Recorder(settings.data_dir, ALERTS, clock)
+    found = line(settings, NOW + HALF_HOUR)
+
+    assert again.died
+    assert found.flagged
+
+
 def test_with_no_data_folder_nothing_is_kept(clock: Clock, tmp_path: Path) -> None:
     settings = Settings(sleeper_username=None, cache_dir=tmp_path / "cache")
     record = Recorder(None, CLOSES, clock)
 
+    record.trying()
     record.looked(HALF_HOUR, well=True)
     record.forget()
 
@@ -139,6 +216,8 @@ def test_with_no_data_folder_nothing_is_kept(clock: Clock, tmp_path: Path) -> No
     left = list(tmp_path.iterdir())
     assert lines == []
     assert left == []
+    # Nothing went wrong, so the checks beside the watch go on as ever.
+    assert record.kept
 
 
 def test_a_record_that_cannot_be_written_is_one_warning(
@@ -154,12 +233,16 @@ def test_a_record_that_cannot_be_written_is_one_warning(
         record.looked(HALF_HOUR, well=True)
 
     messages = [entry.getMessage() for entry in caplog.records]
+    could = record.kept
     assert len(messages) == 1
     assert "could not be kept" in messages[0]
+    assert could is False
     in_the_way.unlink()
     record.looked(HALF_HOUR, well=True)
     kept = (in_the_way / FOLDER / "close-watch.json").is_file()
+    can = record.kept
     assert kept
+    assert can is True
 
 
 def test_a_record_that_fails_half_way_leaves_the_last_one(
@@ -314,8 +397,9 @@ def test_a_watch_that_runs_is_flagged_after_two_hours_with_no_look_that_went_wel
     record = Recorder(settings.data_dir, DIGEST, clock)
     # None has yet, so it counts from the first.
     record.looked(HALF_HOUR, well=False)
-    clock.now += timedelta(minutes=119)
-    record.looked(HALF_HOUR, well=False)
+    for wait in (30, 30, 30, 29):
+        clock.now += timedelta(minutes=wait)
+        record.looked(HALF_HOUR, well=False)
     before = line(settings, clock.now)
     clock.now += timedelta(minutes=1)
     record.looked(HALF_HOUR, well=False)
@@ -336,10 +420,15 @@ MADE = datetime(2026, 12, 31, 3, 10, tzinfo=UTC)
 
 
 def nightly_look(
-    settings: Settings, now: datetime, *, archive: datetime | None = None, nothing: bool = False
+    settings: Settings,
+    now: datetime,
+    *,
+    archive: datetime | None = None,
+    nothing: bool = False,
+    hour: int = 3,
 ) -> None:
     Recorder(settings.data_dir, BACKUP, Clock(now)).looked(
-        timedelta(minutes=10), well=True, archive=archive, nothing=nothing
+        timedelta(minutes=10), well=True, archive=archive, nothing=nothing, hour=hour
     )
 
 
@@ -387,6 +476,23 @@ def test_a_backup_over_28_hours_old_is_flagged(settings: Settings) -> None:
         "The last backup was made at Wed Dec 30, 7:05 PM EST, over 28 hours ago. On the "
         "server, `docker compose logs backup` shows why."
     )
+
+
+def test_a_loop_that_backs_up_at_a_later_hour_gets_as_many_hours_more(settings: Settings) -> None:
+    # With --hour 23, one made by hand just after midnight is that day's, and the next is due
+    # at 11 PM the day after, 47 hours later: no false alarm.
+    by_hand = datetime(2026, 12, 29, 0, 5, tzinfo=UTC)
+    due = datetime(2026, 12, 30, 23, 9, tzinfo=UTC)
+    nightly_look(settings, due, archive=by_hand, hour=23)
+    before = line(settings, due)
+    late = by_hand + timedelta(hours=48, minutes=1)
+    nightly_look(settings, late, archive=by_hand, hour=23)
+
+    found = line(settings, late)
+
+    assert not before.flagged
+    assert found.flagged
+    assert "over 48 hours ago." in found.text
 
 
 def test_an_old_backup_says_when_the_files_are_gone(settings: Settings) -> None:
@@ -478,6 +584,8 @@ TIMES = '"looked": "2026-12-31T18:00:00+00:00", "due": "2026-12-31T18:30:00+00:0
         f'{{{TIMES}, "well": "2026-12-31T18:00:00"}}',
         # Too far off to show in Eastern time.
         f'{{{TIMES}, "well": "0001-01-01T00:00:00+00:00"}}',
+        # No hour of the day.
+        f'{{{TIMES}, "well": "2026-12-31T18:00:00+00:00", "hour": 24}}',
     ],
 )
 def test_a_record_that_cannot_be_read_says_so(settings: Settings, text: str) -> None:
@@ -489,8 +597,8 @@ def test_a_record_that_cannot_be_read_says_so(settings: Settings, text: str) -> 
     assert alerts.flagged
     assert not alerts.running
     assert alerts.text == (
-        "The lineup alerts' watch keeps a record of what it did, which cannot be read now (it "
-        "holds no record). On the server, `docker compose logs alerts-watch` shows whether it "
+        "The lineup alerts' watch keeps a file that says what it last did, and that file is "
+        "empty or damaged. On the server, `docker compose logs alerts-watch` shows whether it "
         "still works."
     )
     # The others are said as before.
@@ -505,7 +613,7 @@ def test_a_copier_s_file_that_cannot_be_read_says_so(settings: Settings, text: s
     found = line(settings, NOW)
 
     assert found.flagged
-    assert "cannot be read now (it holds no record)" in found.text
+    assert "that file is empty or damaged." in found.text
 
 
 def test_a_file_that_is_not_text_says_so(settings: Settings) -> None:
@@ -531,15 +639,85 @@ def test_a_file_that_may_not_be_read_names_why(
 
     # The rest have a record none can tell of either, so each is said.
     assert [found.service for found in lines] == list(SERVICES)
-    unsaid = [found.name for found in lines if "now (PermissionError)" not in found.text]
+    why = "that file cannot be read now (PermissionError)."
+    unsaid = [found.name for found in lines if why not in found.text]
     assert unsaid == []
 
 
 def test_the_copier_s_words_and_the_services_names_are_the_compose_file_s() -> None:
-    compose = (Path(__file__).parents[1] / "deploy" / "compose.yaml").read_text(encoding="utf-8")
+    compose = COMPOSE.read_text(encoding="utf-8")
 
     named = re.findall(r"^  ([a-z-]+):$", compose, flags=re.MULTILINE)
     said = re.findall(r"""keep "([a-z ]+?) ?(?:\$\$\(now\))?\"""", compose)
 
     assert set(SERVICES) <= set(named)
     assert set(said) == {COPIED, STARTED, NOT_SET_UP}
+
+
+def copier_loop() -> str:
+    """The off-server copier's loop from the compose file, as its shell gets it, with its
+    folders in the one it is run in."""
+    compose = COMPOSE.read_text(encoding="utf-8")
+    after = compose.split('entrypoint: ["/bin/sh", "-c"]\n    command:\n      - |\n')[1]
+    lines = after.split("    volumes:\n")[0].splitlines()
+    script = "\n".join(line.removeprefix(" " * 8) for line in lines) + "\n"
+    return script.replace("$$", "$").replace("/status/", "status/").replace("/data/", "data/")
+
+
+def stand_in(folder: Path, name: str, script: str) -> None:
+    """A command of the loop's that does as `script` says."""
+    path = folder / name
+    path.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8", newline="\n")
+    path.chmod(0o755)
+
+
+# What the copier's file says, with every time in it left out.
+@pytest.mark.parametrize(
+    ("before", "bucket", "copies", "after"),
+    [
+        (None, True, True, "copied TIME"),
+        (None, True, False, "started TIME"),
+        # A copy that failed writes nothing, so the last one's time grows old.
+        ("copied 2026-12-31T15:00:00Z", True, False, "copied 2026-12-31T15:00:00Z"),
+        ("started 2026-12-31T15:00:00Z", True, False, "started 2026-12-31T15:00:00Z"),
+        ("started 2026-12-31T15:00:00Z", True, True, "copied TIME"),
+        ("not set up", True, False, "started TIME"),
+        (None, False, True, "not set up"),
+        ("started 2026-12-31T15:00:00Z", False, True, "not set up"),
+        # As when offsite.env is lost, once copies had gone through.
+        ("copied 2026-12-31T15:00:00Z", False, True, "copied 2026-12-31T15:00:00Z"),
+    ],
+)
+def test_the_copier_s_loop_says_when_a_copy_went_through(
+    tmp_path: Path, before: str | None, bucket: bool, copies: bool, after: str
+) -> None:
+    shell = shutil.which("sh")
+    if shell is None:
+        pytest.skip("the loop runs in a Linux container, and this computer has no sh to run it")
+    for folder in ("status", "data/backups", "bin"):
+        (tmp_path / folder).mkdir(parents=True)
+    kept = tmp_path / "status" / "last-copy"
+    if before is not None:
+        kept.write_text(f"{before}\n", encoding="utf-8")
+    stand_in(tmp_path / "bin", "rclone", "exit 0" if copies else "exit 1")
+    # The loop is stopped where it would wait, by the shell's -e.
+    stand_in(tmp_path / "bin", "sleep", "exit 1")
+    environ = {
+        **os.environ,
+        "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}",
+        "OFFSITE_BUCKET": "made-up-bucket" if bucket else "",
+        "OFFSITE_ACCESS_KEY_ID": "made-up",
+        "OFFSITE_SECRET_ACCESS_KEY": "made-up",
+    }
+
+    # S603: the loop is the repository's own, and what it runs is a stand-in.
+    subprocess.run(  # noqa: S603
+        [shell, "-e", "-c", copier_loop()], cwd=tmp_path, env=environ, check=False, timeout=60
+    )
+
+    said = kept.read_text(encoding="utf-8").strip()
+    if said != before:
+        said = re.sub(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", "TIME", said)
+    left = [path.name for path in kept.parent.iterdir()]
+    assert said == after
+    assert left == ["last-copy"]

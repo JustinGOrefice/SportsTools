@@ -59,7 +59,7 @@ from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsError, OddsKeyError, OddsQuotaError
 from sportstools.odds.the_odds_api import credit_cost
 from sportstools.promos.report import when
-from sportstools.services import After, keep_looking
+from sportstools.services import After, Recorder, keep_looking
 
 # How often the log is read again, so a bet added while the watch runs is seen, and a
 # computer that slept past a read catches up when it wakes.
@@ -159,7 +159,8 @@ class Watch:
 
     `clock`, `sleep` and `say` are the time now, a pause of some seconds, and where its
     lines go: the command line passes the real ones, and tests their stand-ins. `after` is
-    done after each look, as keeping when it was (`services.py`).
+    done after each look, as keeping when it was, and `record` keeps that prices are being
+    read, so that a watch started again knows it died in a read (`services.py`).
     """
 
     def __init__(  # noqa: PLR0913 - every argument after `odds` is a stand-in for tests
@@ -173,6 +174,7 @@ class Watch:
         sleep: Sleep,
         say: Say,
         after: After | None = None,
+        record: Recorder | None = None,
     ) -> None:
         if lead <= timedelta(0):
             raise BetsError("--lead is a number of minutes above zero")
@@ -184,11 +186,13 @@ class Watch:
         self._sleep = sleep
         self._say = say
         self._after = after
+        self._record = record
         # Whether the last look went without a problem, and whether the last read of prices
-        # had one. That stands until a read goes well or no bet waits for one, so the looks
-        # that only wait for the next read do not hide it.
+        # had one, or the watch died in it. That stands until a read goes well, though no bet
+        # waits for one: the credits are still used up then, and each read is given up on
+        # after a try or two, so with one bet a week no look would ever say so.
         self.well = True
-        self._read_failed = False
+        self._read_failed = record is not None and record.died
         # The bets and legs this watch is done with, read or not, and when a failed one
         # is tried again.
         self._done: set[Key] = set()
@@ -237,9 +241,9 @@ class Watch:
             pending = self._pending(bets, now)
         due = [target for target in pending if self._read_at(target) <= now]
         if due:
-            self._read_failed = not self._read(due, now)
-        elif not pending:
-            self._read_failed = False
+            if self._record is not None:
+                self._record.trying()
+            self._read(due, now)
         self.well = self.well and not self._read_failed
         if due:
             self._announced = None
@@ -371,11 +375,10 @@ class Watch:
             self._say(line)
             self._announced = line
 
-    def _read(self, due: Sequence[Target], now: datetime) -> bool:
-        """Read the prices due, and keep them. Whether that went without a problem: not when
-        no game asked for could be read, or the log could not keep the prices. One game's
-        props that could not be read, beside prices that were, is said and is no problem of
-        the watch's."""
+    def _read(self, due: Sequence[Target], now: datetime) -> None:
+        """Read the prices due, and keep them. The read failed when no game asked for could be
+        read, or the log could not keep the prices. One game's props that could not be read,
+        beside prices that were, is said and is no problem of the watch's."""
         featured = [target for target in due if not target.by_game]
         props = [target for target in due if target.by_game]
         games = prop_reads(props, featured_markets(featured))
@@ -392,18 +395,19 @@ class Watch:
         reading = [*featured, *props]
         if not reading:
             self._say("\n".join([f"Closing prices at {when(now, now.tzinfo)}", "", *unread]))
-            return True
+            return
         try:
             with self._odds() as source:
                 events, failed = read_prices(source, featured, reads)
                 usage = source.usage()
         except OddsError as error:
+            self._read_failed = True
             again, given_up = self._retry(reading, now, final=_final(error))
             self._say(
                 f"Closing prices at {when(now, now.tzinfo)}: The Odds API could not be read "
                 f"({str(error).rstrip('.')}). {_later(again, given_up)}"
             )
-            return False
+            return
         # A game whose props or alternate lines the provider would not answer gets its own
         # second try.
         answered = [target for target in reading if failure(target, failed) is None]
@@ -419,19 +423,20 @@ class Watch:
         except BetsError as error:
             # The owner may be part way through editing the log. A read a minute later
             # costs the same credits again, and still beats no closing price.
+            self._read_failed = True
             again, given_up = self._retry(answered, now, final=False)
             self._say(
                 f"Closing prices at {when(now, now.tzinfo)}: read, but not kept, because the "
                 f"bet log cannot be read or written now. {error} {_later(again, given_up)}"
             )
-            return False
+            return
+        self._read_failed = not answered
         # A bet corrected during the read was priced as it now is, so it is done with that
         # way too, and starts afresh if it is corrected back.
         found = [each.target for each in result.missed if each not in missed]
         self._done.update(key(target) for target in [*answered, *result.captured, *found])
         self._note(result.bets)
         self._say(render_capture(result, now, usage, unread, steps=COMMANDS))
-        return bool(answered)
 
     def _keep(
         self,

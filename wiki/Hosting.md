@@ -257,15 +257,23 @@ says what is wrong and which log shows why:
 | Service | Marked when |
 |---------|-------------|
 | `backup`, `close-watch`, `alerts-watch`, `digest-watch`, `refresh-watch` | It has not looked for 30 minutes past the time it should have, so it has stopped |
-| The same | It runs, but none of its looks has gone well for 2 hours, as when Sleeper or The Odds API does not answer, or the disk is full |
-| `backup` | The newest archive in the volume is over 28 hours old. It makes one in each UTC day, after 03:00, so one you make by hand just after midnight UTC is followed by one up to about 27 hours later |
-| `backup-offsite` | The last copy that went through was over 3 hours ago, or none has gone through for 3 hours. It copies every hour. With no bucket in `offsite.env` the line says that it is not set up, and is not marked |
+| The same | It runs, but none of its looks has gone well for 2 hours, as when Sleeper or The Odds API does not answer. Time in which it did not run, as while the server was off, does not count |
+| `backup` | The newest archive in the volume is over 28 hours old. It makes one in each UTC day, after 03:00, so one you make by hand just after midnight UTC is followed by one up to about 27 hours later. With an `--hour` later than 3, it has as many hours more |
+| `backup-offsite` | The last copy that went through was over 3 hours ago, or none has gone through for 3 hours. It copies every hour. With no bucket in `offsite.env` the line says that it is not set up, and is not marked. Once copies have gone through, the last one's time stays and is marked instead, since the file may have been lost |
 
-A read of prices, a check or a digest that failed counts as a problem until the next one
-goes well or none is left to make, so the mark can outlast what caused it: a closing price
-missed on Sunday is marked until the next game's is read. A season that is over, a week with
-no games and a device that takes no notification are not problems of a watch's. A line that
-cannot be read is marked too, and says so.
+A lineup check or a digest that failed counts as a problem until one goes well or the week
+has none left to make. A read of closing prices does until one goes well, so a price missed
+on Sunday is marked until the next game's is read, however far off that is: the looks in
+between cannot tell that the month's credits are used up. A check or a read that the watch
+died in counts as one that failed. Once you know why, starting the watch again takes the
+mark out. A file that says what a service last did and cannot be read is marked too, and the
+line says so.
+
+A season that is over, a week with no games and a device that takes no notification are not
+problems of a watch's. So the lines of `alerts-watch` and `digest-watch` read fine while
+every push service refuses what they send, as once the key in `.env` was replaced. Their
+logs say so, and the Settings page shows notifications as off on each device until you turn
+them on there again.
 
 **What to do,** in `SportsTools/deploy`, with the service that the line names:
 
@@ -277,18 +285,25 @@ docker compose restart alerts-watch           # or start one again that is stuck
 ```
 
 Starting one again sends nothing twice. If the log of `backup-offsite` says that the copy
-failed, the bucket's keys in `offsite.env` or the bucket itself are the first to check, then
-`docker compose up -d` again. The mark goes at the service's next look that goes well, or,
-for the backup and the copy, with the next one made. After an update, or once the server has
-been off, every line can be marked for a moment, until each has looked again.
+failed, or that no bucket is set, the bucket's settings in `offsite.env` or the bucket itself
+are the first to check, then `docker compose up -d` again. A log that only starts over, with
+no check finished, is of a watch that dies in it, as when it takes more memory than its limit
+in `deploy/compose.yaml`. When the backup and every watch seem to have stopped at once but
+are up, the disk is probably full, so that none can keep what it last did: `df -h` shows it.
+
+The mark goes at the service's next look that goes well, or, for the backup and the copy,
+with the next one made. After an update, or once the server has been off, every line can be
+marked for a moment, until each has looked again.
 
 **A notification** goes to each device with notifications on, so you need not open the page:
 
 - `alerts-watch` sends it, for every service but itself. `digest-watch` sends the one on
   `alerts-watch`, and takes over the others while `alerts-watch` has stopped.
-- It goes once a service has been found marked at two looks at least 10 minutes apart, so an
+- It goes once a service has been found marked at two looks at least 30 minutes apart, so an
   update sends none, and once for each time a service stops, however long it lasts. Several
   found together go in one. Nothing is sent when a service is well again.
+- While the disk is full, one notification names every service that seems to have stopped by
+  then, and no other goes until there is room again.
 - It goes between 9 AM and 9 PM Eastern. One found at night waits for the morning, and is
   dropped if the service is well by then.
 - It says what the page says, and a tap opens the page. It names no league, player or bet.
@@ -298,15 +313,21 @@ been off, every line can be marked for a moment, until each has looked again.
 `digest-watch` have stopped, or the whole server, Docker or its network has, nothing is left
 to send one. Neither is one sent when no device has notifications on. The Settings page shows
 the first of these, as long as the app opens, and an app that does not open is a sign of the
-second. While the disk is full, neither watch can keep a record, so each takes the other for
-stopped, and both may report the same service.
+second.
 
 Each service keeps what it last did in the data volume, in
-`/data/store/services/<service>.json`, which holds times and nothing else, and the copier in
-its own small volume. So one you stop for good, or take out of the compose file, is marked
-until its file is gone:
-`docker compose exec backup rm /data/store/services/refresh-watch.json`. A server set up
-before this came needs only the update.
+`/data/store/services/<service>.json`, which holds times and flags and nothing else, and the
+copier in its own small volume. So one you stop for good, or take out of the compose file, is
+marked until its file is gone, and so are copies you end by taking the bucket out of
+`offsite.env`. Once it has stopped, take the file out:
+
+```bash
+docker compose exec backup rm /data/store/services/refresh-watch.json   # a watch's
+docker run --rm -v sportstools_offsite-status:/status \
+  --entrypoint rm rclone/rclone:1 /status/last-copy                     # the copier's
+```
+
+A server set up before this came needs only the update.
 
 ## The service
 

@@ -148,7 +148,7 @@ from sportstools.push.lineup import (
 )
 from sportstools.push.notify import Notification, Sent
 from sportstools.push.webpush import Subscription
-from sportstools.services import After, keep_looking
+from sportstools.services import After, Recorder, keep_looking
 from sportstools.sleeper import SleeperError
 from sportstools.store import Store, StoreError
 from sportstools.weekly import PastWeek
@@ -706,7 +706,9 @@ class AlertWatch:
     `store` keeps what was sent, and None keeps it in memory alone. `clock`, `sleep` and
     `say` are the time now, a pause of some seconds, and where its lines go: the command
     line passes the real ones, and tests their stand-ins. `after` is done after each look, as
-    keeping when it was and checking the services beside this one (`services.py`).
+    keeping when it was and checking the services beside this one, and `record` keeps that the
+    lineups are being checked, so that a watch started again knows it died in a check
+    (`services.py`).
     """
 
     def __init__(  # noqa: PLR0913 - every argument after `store` is a named stand-in for tests
@@ -721,6 +723,7 @@ class AlertWatch:
         sleep: Sleep,
         say: Say,
         after: After | None = None,
+        record: Recorder | None = None,
     ) -> None:
         self._read_week = read_week
         self._check_lineups = check
@@ -731,13 +734,14 @@ class AlertWatch:
         self._sleep = sleep
         self._say = say
         self._after = after
+        self._record = record
         # Whether the last look went without a problem, and whether the last check had one:
-        # the lineups or the devices could not be read, or what was sent not kept. That stands
-        # until a check goes well or none is left to make, so the looks that only wait for the
-        # next check do not hide it. A push service that does not take a notification is no
-        # problem of the watch's.
+        # the lineups or the devices could not be read, what was sent not kept, or the watch
+        # died in it. That stands until a check goes well or none is left to make, so the
+        # looks that only wait for the next check do not hide it. A push service that does not
+        # take a notification is no problem of the watch's.
         self.well = True
-        self._check_failed = False
+        self._check_failed = record is not None and record.died
         # The week watched, as its season and number, none yet; the kickoffs of its rounds
         # done with, sent or not; and the alerts sent: of those, the store keeps only what
         # reached a device or is owed to one.
@@ -813,6 +817,8 @@ class AlertWatch:
         found = self._next_try(rounds, now)
         if found is not None and found.moment <= now:
             self._check_failed = unread is not None
+            if self._record is not None:
+                self._record.trying()
             self._check(games, _Try(found.slate, tuple(rounds), now, found.alone), unread)
             self.well = not self._check_failed
             self._announced = None

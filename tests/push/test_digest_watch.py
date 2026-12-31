@@ -1703,6 +1703,62 @@ def test_devices_that_cannot_be_read_are_a_problem(store: Store, answer: Excepti
     assert [well for _, well in harness.turns] == [False, True]
 
 
+def test_devices_that_cannot_be_read_for_a_copy_are_a_problem(tmp_path: Path) -> None:
+    flaky = FlakyStore(tmp_path / FILE_NAME)
+    harness, services = pushed(DUE, THURSDAY, flaky)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+
+    def unreadable() -> None:
+        flaky.device_reads = 1
+
+    harness.events = [(DUE + timedelta(minutes=1), unreadable)]
+
+    harness.run()
+
+    # The laptop is owed a copy, which goes 5 minutes after the try that could not read it.
+    assert harness.turns == [
+        (DUE, True),
+        (DUE + timedelta(minutes=5), False),
+        (DUE + timedelta(minutes=10), True),
+    ]
+
+
+def test_a_copy_that_cannot_be_sent_is_a_problem(store: Store) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+
+    def unreadable() -> None:
+        harness.answers = [StoreError("the store could not be used (OperationalError).")]
+
+    harness.events = [(DUE + timedelta(minutes=1), unreadable)]
+
+    harness.run()
+
+    assert harness.turns == [
+        (DUE, True),
+        (DUE + timedelta(minutes=5), False),
+        (DUE + timedelta(minutes=10), True),
+    ]
+
+
+def test_leagues_that_cannot_be_read_for_a_copy_are_a_problem(store: Store) -> None:
+    first, services = pushed(DUE, DUE + timedelta(minutes=2), store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+    first.run()
+    # A watch started again builds the digest anew for the laptop.
+    start = DUE + timedelta(minutes=3)
+    harness, _ = pushed(start, THURSDAY, store)
+    harness.build_failures = [SleeperError("Sleeper answered 503")]
+
+    harness.run()
+
+    assert harness.turns == [
+        (start, True),
+        (DUE + timedelta(minutes=5), False),
+        (DUE + timedelta(minutes=10), True),
+    ]
+
+
 def test_a_digest_that_cannot_be_kept_as_sent_is_a_problem(tmp_path: Path) -> None:
     harness = Harness(DUE, THURSDAY, FlakyStore(tmp_path / FILE_NAME, writes=1))
 

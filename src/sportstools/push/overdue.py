@@ -8,20 +8,26 @@ The lineup alerts' watch sends it: it looks at least every 30 minutes, and has t
 store. It checks every service but itself. The weekly digest's watch checks the lineup
 alerts' watch, and the rest too only while that one has stopped looking or has no record. One
 that runs and has a problem goes on checking the rest itself, so each service is checked by
-one of the two at a time, and they never both send the same thing. Only while the disk is full
-can they: neither can then keep a record, so each takes the other for stopped. When both have
-stopped, or the whole server has, nothing can be sent.
+one of the two at a time, and they never both send the same thing. When both have stopped, or
+the whole server has, nothing can be sent.
+
+While the disk is full no service can keep a record, so every one looks stopped, each at its
+own time. A watch that cannot keep its own knows that the others' say nothing then. So the
+digest's does not take the alerts' watch for stopped, and that one sends one notification on
+every service flagged by the time the first is reported, and no more until it can keep its
+record again.
 
 The check runs after a look and beside it (`services.after_look`), so a look that failed does
 not stop it, and whatever goes wrong in it is one line in the log and never stops the watch.
 
-After a restart, a deploy or a computer's sleep every record is old for a moment. So a
-service is reported only once this process has seen it flagged at two looks at least 10
-minutes apart. It is reported once for each outage: the store keeps that it was, under a tag
-of its own, until the service is well again, and while the store cannot be used this process
-remembers it. One that reached no device is not kept as reported, and is tried again at the
-next look. Those flagged together go in one notification, and nothing is sent when one is well
-again, which the page shows.
+After a restart, a deploy or a computer's sleep every record is old for a moment: on a computer
+that slept, until each watch has waited out what was left of its wait, 30 minutes at most. So
+a service is reported only once this process has seen it flagged at two looks at least that
+far apart, with no sleep between them. It is reported once for each outage: the store keeps
+that it was, under a tag of its own, until either watch sees the service well again, and while
+the store cannot be used this process remembers it. One that reached no device is not kept as
+reported, and is tried again at the next look. Those flagged together go in one notification,
+and nothing is sent when one is well again, which the page shows.
 
 It goes out between 9 AM and 9 PM Eastern alone. A service found flagged at night waits for
 the morning, and is dropped if it is well by then. It keeps to the waits push services have
@@ -30,7 +36,7 @@ and names no league, player or bet.
 """
 
 import contextlib
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
 from sportstools.clock import EASTERN
@@ -38,11 +44,15 @@ from sportstools.promos.report import when
 from sportstools.push.at_once import send_at_once
 from sportstools.push.notify import NOT_SENT, Notification, Notifier
 from sportstools.push.watch import Write, flush, why
-from sportstools.services import ALERTS, DIGEST, SERVICES, ServiceLine
+from sportstools.services import ALERTS, DIGEST, LATE, SERVICES, ServiceLine
 from sportstools.store import StoreError
 
-# How far apart two looks that find a service flagged are, at least, before it is reported.
-APART = timedelta(minutes=10)
+# How far apart two looks that find a service flagged are, at least, before it is reported: as
+# long as any watch waits between its looks, so that each still running has looked by then.
+APART = timedelta(minutes=30)
+# This watch waits no longer than that either, so one that looks this long after its last look
+# slept long enough in between for the records to be old for that alone.
+SLEPT = APART + LATE
 # The hours of the day, Eastern, a notification goes out from and until.
 MORNING = 9
 NIGHT = 21
@@ -63,16 +73,6 @@ def down_tag(service: str) -> str:
     return f"{DOWN}{service}"
 
 
-def in_charge_of(me: str, lines: Mapping[str, ServiceLine]) -> list[str]:
-    """The services that the watch `me` checks, given each one's line: for the digest's watch,
-    the lineup alerts' alone, unless that has stopped looking or has no record."""
-    others = [service for service in SERVICES if service != me]
-    alerts = lines.get(ALERTS)
-    if me == DIGEST and alerts is not None and alerts.running:
-        return [ALERTS]
-    return others
-
-
 def by_day(moment: datetime) -> bool:
     """Whether a notification may go out now."""
     return MORNING <= moment.astimezone(EASTERN).hour < NIGHT
@@ -83,15 +83,17 @@ class ServiceCheck:
 
     `read` gives a line on each service at a time (`services.service_lines`). `notifier` sends
     to the devices, and with None, as with no key set, what would be sent is only printed.
+    `kept` says whether the watch could keep its own record at this look (`Recorder.kept`).
     `clock` and `say` are the time now and where its lines go, as the watch's own.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - what the check is given, each named
         self,
         me: str,
         read: Callable[[datetime], Sequence[ServiceLine]],
         notifier: Notifier | None,
         *,
+        kept: Callable[[], bool],
         clock: Callable[[], datetime],
         say: Callable[[str], None],
     ) -> None:
@@ -99,10 +101,20 @@ class ServiceCheck:
         self._read = read
         self._notifier = notifier
         self._store = None if notifier is None else notifier.store
+        self._kept = kept
         self._clock = clock
         self._say = say
-        # When this process first saw each service flagged that it has seen flagged since.
+        # When this process last checked, and when it first saw each service flagged that it
+        # has seen flagged since.
+        self._checked: datetime | None = None
         self._since: dict[str, datetime] = {}
+        self._others = [service for service in SERVICES if service != me]
+        # Whether this watch checks every other service, and not the lineup alerts' alone, and
+        # whether it could keep its own record, as of its last look; and whether it has sent
+        # anything since it could not.
+        self._checks_all = me != DIGEST
+        self._recording = True
+        self._told = False
         # The services reported and not seen well since, as the store last said, and what the
         # store could not keep of it yet, in order.
         self._reported: set[str] = set()
@@ -121,36 +133,48 @@ class ServiceCheck:
 
     def _check(self, now: datetime) -> None:
         lines = {line.service: line for line in self._read(now)}
-        charge = in_charge_of(self._me, lines)
+        recording = self._kept()
+        slept = self._checked is not None and now - self._checked >= SLEPT
+        if slept or (recording and not self._recording):
+            # The records are old for a moment, so what is flagged is counted from now.
+            self._since = {}
+        self._checked, self._recording = now, recording
+        if recording:
+            self._told = False
+            alerts = lines.get(ALERTS)
+            self._checks_all = self._me != DIGEST or alerts is None or not alerts.running
+        self._recall()
+        # Well again, whichever watch reported it, and this one too: the other may have stopped
+        # before it could see that.
+        for service in sorted(self._reported):
+            if service not in lines or not lines[service].flagged:
+                self._keep(service, None)
         flagged = {
             service: lines[service]
-            for service in charge
+            for service in (self._others if self._checks_all else [ALERTS])
             if service in lines and lines[service].flagged
         }
         self._since = {service: self._since.get(service, now) for service in flagged}
-        self._recall(charge)
-        for service in self._reported - flagged.keys():
-            self._keep(service, None)
-        due = [
-            line
-            for service, line in flagged.items()
-            if service not in self._reported and now - self._since[service] >= APART
-        ]
+        news = [line for service, line in flagged.items() if service not in self._reported]
+        due = [line for line in news if now - self._since[line.service] >= APART]
+        if due and not recording:
+            # One cause has made every record old, so one notification says it.
+            due = news if self._checks_all and not self._told else []
         if not due:
             self._said = None
         elif by_day(now) and self._send(due, now):
+            self._told = not recording
             for line in due:
                 self._keep(line.service, now)
 
-    def _recall(self, charge: Collection[str]) -> None:
-        """Know which of the services in `charge` were reported and not seen well since: as
-        the store says, which the other watch may have changed, once it has what it could not
-        keep before; or, while it cannot be used, as this process last knew."""
+    def _recall(self) -> None:
+        """Know which services were reported and not seen well since: as the store says, which
+        the other watch may have changed, once it has what this one could not keep before; or,
+        while it cannot be used, as this process last knew."""
         if self._store is not None and flush(self._store, self._unkept) is None:
             with contextlib.suppress(StoreError):
                 tags = self._store.sent_tags(DOWN)
                 self._reported = {tag.removeprefix(DOWN) for tag in tags}
-        self._reported.intersection_update(charge)
 
     def _keep(self, service: str, reported: datetime | None) -> None:
         """Keep that a service was reported, or, with None, that it is well again."""

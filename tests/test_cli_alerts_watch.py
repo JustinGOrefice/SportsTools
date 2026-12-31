@@ -4,12 +4,13 @@ synthetic schedule and a stand-in push service. Nothing here is real league data
 import json
 from dataclasses import replace
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import httpx
 import pytest
 
-from sportstools import cli
+from sportstools import cli, services
 from sportstools.cli import main
 from sportstools.config import Settings, load_settings
 from sportstools.projections.models import Dataset, Schedule
@@ -18,7 +19,7 @@ from sportstools.push import command, notify
 from sportstools.push.command import Leagues
 from sportstools.push.watch import WeekGames, device_name
 from sportstools.push.webpush import PUSH_KEY, PushKey, Subscription, decode
-from sportstools.services import ALERTS, BACKUP, FOLDER, Recorder
+from sportstools.services import ALERTS, BACKUP, CLOSES, FOLDER, Recorder
 from sportstools.store import FILE_NAME, Store, StoreError
 from sportstools.weekly import PastWeek
 from tests.fakes import LEAGUE_ID, FakeSleeper, game, set_week, standard_dataset
@@ -820,6 +821,33 @@ def test_the_watch_notifies_each_device_when_the_backup_has_stopped(
     assert alerts["title"] == "1 lineup alert before Sun 1:00 PM EST"
 
 
+def test_a_watch_that_can_keep_no_record_says_all_that_looks_stopped_at_once(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert settings.data_dir is not None
+    Store(settings.data_dir / FILE_NAME).save_device(PHONE, KICKOFF - timedelta(days=1))
+    # The watch starts at 10 AM on a full disk. The backup is late by then, and the closing
+    # prices' watch from 10:20 on.
+    start = KICKOFF - timedelta(hours=3)
+    for service, late in ((BACKUP, start), (CLOSES, start + timedelta(minutes=20))):
+        looked = late - timedelta(hours=1)
+        clock = partial(datetime.fromtimestamp, looked.timestamp(), PENNSYLVANIA)
+        Recorder(settings.data_dir, service, clock).looked(timedelta(minutes=30), well=True)
+
+    def full(_path: Path, _text: str) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(services, "_write", full)
+    code = watch(sleeper, settings, monkeypatch, until=KICKOFF - timedelta(hours=1, minutes=1))
+
+    messages = [json.loads(decrypt(request.content)) for request in push_service.requests]
+    assert code == 0
+    assert [message["tag"] for message in messages] == ["services-backup-close-watch"]
+
+
 def test_the_watch_keeps_a_record_until_it_is_stopped_and_a_crash_leaves_it(
     sleeper: FakeSleeper, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -846,3 +874,22 @@ def test_the_watch_keeps_a_record_until_it_is_stopped_and_a_crash_leaves_it(
         "due": "2026-12-20T16:30:00+00:00",
         "well": "2026-12-20T16:00:00+00:00",
     }
+
+
+def test_a_watch_killed_in_a_check_is_known_by_the_one_started_again(
+    sleeper: FakeSleeper, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert settings.data_dir is not None
+    record = settings.data_dir / FOLDER / f"{ALERTS}.json"
+
+    def killed(*_: object) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(Leagues, "check", killed)
+    with pytest.raises(MemoryError):
+        watch(sleeper, settings, monkeypatch)
+    in_the_check = json.loads(record.read_text(encoding="utf-8"))
+    again = Recorder(settings.data_dir, ALERTS, lambda: KICKOFF)
+
+    assert in_the_check["trying"] is True
+    assert again.died

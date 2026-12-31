@@ -140,7 +140,7 @@ def _back_up_nightly(  # noqa: PLR0913 - what the loop is given, each named
         # The newest in the folder, so one made by hand, as by `backup`, counts.
         found = archives(folder)
         made = found[-1][0] if found else None
-        record.looked(wait, well=well, archive=made, nothing=nightly.nothing)
+        record.looked(wait, well=well, archive=made, nothing=nightly.nothing, hour=hour)
         return wait
 
     nightly = Nightly(

@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from sportstools.api.notifications import TEST, TEST_LIFE
+from sportstools.config import Settings
 from sportstools.lineup.alerts import AlertReport, GameWeek, Problem, TeamAlerts, find_alerts
 from sportstools.projections.models import Game, Schedule
 from sportstools.projections.nflverse import NflverseError
@@ -41,6 +42,7 @@ from sportstools.push.watch import (
     weeks_waits,
 )
 from sportstools.push.webpush import PushKey, Subscription
+from sportstools.services import ALERTS, Recorder, ServiceLine, service_lines
 from sportstools.sleeper import SleeperError
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.store import FILE_NAME, Store, StoreError
@@ -205,8 +207,10 @@ class Harness:
         # Where a test says, what is sent goes through the real notifier and web push to
         # these stand-ins for the push services, in place of `answers`, `down` and `gone`.
         self.services: PushServices | None = None
-        # Whether the first look went well, and each time that changed.
+        # Whether the first look went well, and each time that changed; and where a test says,
+        # what keeps the watch's record.
         self.turns: list[tuple[datetime, bool]] = []
+        self.record: Recorder | None = None
 
     def clock(self) -> datetime:
         return self.now
@@ -313,6 +317,8 @@ class Harness:
         """Keep whether a look went well, where that is not as the look before's was."""
         if not self.turns or self.turns[-1][1] != well:
             self.turns.append((self.now, well))
+        if self.record is not None:
+            self.record.looked(wait, well=well)
         return wait
 
     def run(self, lead: timedelta = LEAD) -> list[str]:
@@ -326,6 +332,7 @@ class Harness:
             sleep=self.sleep,
             say=self.say,
             after=self.looked,
+            record=self.record,
         )
         with pytest.raises(KeyboardInterrupt):
             watch.run()
@@ -5459,3 +5466,59 @@ def test_a_check_the_store_fails_is_a_problem(tmp_path: Path, broken: dict[str, 
 
     assert harness.turns[0] == (SUNDAY - LEAD, False)
     assert harness.turns[-1][1] is True
+
+
+def test_what_was_sent_that_cannot_be_read_is_a_problem_before_the_check_too(
+    tmp_path: Path,
+) -> None:
+    start = SUNDAY - timedelta(hours=3)
+    harness = Harness(start, start + timedelta(minutes=30))
+    harness.store = FlakyStore(tmp_path / FILE_NAME, reads=1)
+
+    harness.run()
+
+    assert harness.turns == [(start, False), (start + timedelta(minutes=5), True)]
+
+
+def test_devices_that_cannot_be_read_as_the_alerts_go_are_a_problem() -> None:
+    harness = Harness(SUNDAY - LEAD, SUNDAY)
+    harness.answers = [StoreError(UNUSABLE)]
+
+    harness.run()
+
+    assert harness.turns == [
+        (SUNDAY - LEAD, False),
+        (SUNDAY - LEAD + timedelta(minutes=5), True),
+    ]
+
+
+def test_a_watch_that_died_in_a_check_says_so_until_one_goes_well(tmp_path: Path) -> None:
+    settings = Settings(
+        sleeper_username=None, cache_dir=tmp_path / "cache", data_dir=tmp_path / "data"
+    )
+
+    def alerts_watch(start: datetime, until: datetime) -> Harness:
+        harness = Harness(start, until)
+        harness.record = Recorder(settings.data_dir, ALERTS, harness.clock)
+        return harness
+
+    # Killed for its memory, say, in the check before the 1 PM games, and at each start
+    # after, until they kick off.
+    for start in (SUNDAY - LEAD - timedelta(minutes=5), SUNDAY - timedelta(minutes=1)):
+        dying = alerts_watch(start, SUNDAY)
+        dying.check_failures = [MemoryError()]
+        with pytest.raises(MemoryError):
+            dying.run()
+    # Then no round is due until the 4:05 PM games' check, at 3:05 PM.
+    again = alerts_watch(SUNDAY + timedelta(minutes=1), eastern(20, 16))
+    between: list[ServiceLine] = []
+    again.events = [
+        (eastern(20, 14, 30), lambda: between.extend(service_lines(settings, again.now)))
+    ]
+    again.run()
+    after = service_lines(settings, again.now)
+
+    assert again.turns == [(SUNDAY + timedelta(minutes=1), False), (eastern(20, 15, 5), True)]
+    assert [(line.flagged, line.running) for line in between] == [(True, True)]
+    assert "has had a problem since Sun Dec 20, 11:55 AM EST." in between[0].text
+    assert [line.flagged for line in after] == [False]

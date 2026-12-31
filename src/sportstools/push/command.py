@@ -341,7 +341,12 @@ def _beside(
     checking the services beside it, which sends a notification when one needs a look."""
     record = Recorder(settings.data_dir, service, clock)
     check = ServiceCheck(
-        service, lambda now: service_lines(settings, now), found, clock=clock, say=say
+        service,
+        lambda now: service_lines(settings, now),
+        found,
+        kept=lambda: record.kept,
+        clock=clock,
+        say=say,
     )
     return record, after_look(record, clock, check)
 
@@ -385,6 +390,7 @@ def watch_alerts(  # noqa: PLR0913 - the arguments after `settings` are stand-in
         sleep=sleep,
         say=say,
         after=after,
+        record=record,
     )
     return _keep_watching(watch, record)
 

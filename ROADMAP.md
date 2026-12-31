@@ -3341,9 +3341,10 @@ same size as on the server, and the copier had logged no failure.
 
 - The nightly backup and each watch keep a small file in the data folder after every look, with
   when it looked, when it looks again and when a look last went well (`services.py`). The backup
-  adds when the newest archive was made and whether there was nothing to back up. The files hold
-  times and flags alone. They are not a table in the store, since a new version of its layout would
-  make an older image refuse the whole store, logins included, after a rollback.
+  adds when the newest archive was made, whether there was nothing to back up and the hour it backs
+  up after. The files hold times and flags alone. They are not a table in the store, since a new
+  version of its layout would make an older image refuse the whole store, logins included, after a
+  rollback.
 - The copier has no Python in its image, so its loop writes when a copy went through to a volume of
   its own, which the web service and the two watches that send notifications read. The data volume
   stays read only to it.
@@ -3360,19 +3361,27 @@ same size as on the server, and the copier had logged no failure.
 The rest is Claude's choice:
 
 - **When one is marked:** 30 minutes past the time it should have looked again; 2 hours with no
-  look that went well; a newest archive over 28 hours old, since one made by hand just after
-  midnight UTC is followed by one up to about 27 hours later; and 3 hours with no copy, which runs
-  every hour. A copier that has never had one go through counts from when it first started. One with
-  no bucket set is not marked.
-- **What counts as a problem of a watch's:** what it could not read or keep, and until a later try
-  goes well or none is left to make, so that the looks which only wait do not hide it. An
-  offseason, a week with no games and a push service that takes nothing are not.
-- **When a notification goes:** once the watch has found a service marked at two looks at least 10
-  minutes apart, so that a deploy or a computer that slept sends none; once for each outage, kept in
-  the store under a tag of its own until the service is well again; between 9 AM and 9 PM Eastern;
-  several together in one; and none when a service is well again.
+  look that went well, not counting time in which it did not run at all; a newest archive over 28
+  hours old, since one made by hand just after midnight UTC is followed by one up to about 27 hours
+  later, or as many hours more as `--hour` is after 3; and 3 hours with no copy, which runs every
+  hour. A copier that has never had one go through counts from when it first started. One with no
+  bucket set is not marked, unless copies had gone through, as `offsite.env` may have been lost.
+- **What counts as a problem of a watch's:** what it could not read or keep, and a try it died in,
+  until a later try goes well or the week has none left, so that the looks which only wait do not
+  hide it. A closing price that was lost counts until one is read, however long no bet waits for
+  one, since the looks in between cannot tell that the month's credits are used up. An offseason, a
+  week with no games and a push service that takes nothing are not problems. So while every push
+  service refuses the key, the lines of the two watches that send read fine: their logs say so, and
+  each device's own Settings page shows its notifications as off once the key was replaced.
+- **When a notification goes:** once the watch has found a service marked at two looks at least 30
+  minutes apart, as long as any watch waits between looks, so that a deploy or a computer that slept
+  sends none; once for each outage, kept in the store under a tag of its own until the service is
+  well again; between 9 AM and 9 PM Eastern; several together in one; and none when a service is
+  well again. While the disk is full no service can keep its file, so all look stopped, and one
+  notification says it.
 - **Ctrl+C takes a watch's record out,** as it was stopped on purpose. One that crashed, was killed
-  or lost its window leaves it, and is marked.
+  or lost its window leaves it, and is marked: until it runs again, or, when it died in a lineup
+  check or a read of closing prices, until one goes well.
 
 ### Phase 5: Odds and promotion maximizer
 
