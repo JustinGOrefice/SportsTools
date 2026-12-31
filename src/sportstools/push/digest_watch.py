@@ -3,10 +3,11 @@ before the week's first kickoff.
 
 The watch keeps running. It reads the week it is and its games, as the alerts watch does,
 sleeps until a set time before the week's first kickoff, builds the digest as `sportstools
-digest` does, projections and all, and sends it to each device that turned notifications on
-in the web app. Sent before the first game, it leaves every call of the week to act on, a
-Thursday or a Christmas Day game included. News after that reaches the phone through the
-lineup alerts before each round of kickoffs.
+digest` does, projections and all, and sends its short form (`digest.py`) to each device that
+turned notifications on in the web app. Its lines have the notification as it was sent, and
+the app's Digest page the whole digest. Sent before the first game, it leaves every call of
+the week to act on, a Thursday or a Christmas Day game included. News after that reaches the
+phone through the lineup alerts before each round of kickoffs.
 
 When the leagues or the devices cannot be read, it tries again 5 minutes later, and every 5
 minutes after while the week's first game has yet to kick off. Once it went to the devices,
@@ -109,7 +110,7 @@ from sportstools.weekly import PastWeek
 # it before the first game.
 DEFAULT_LEAD = timedelta(hours=3)
 
-# The week's digest, built at the time given. None when there is nothing to send.
+# The week's digest as it is sent, built at the time given. None when there is nothing to send.
 Build = Callable[[WeekGames, datetime], Notification | None]
 
 # What the tags of the devices a digest is owed to say they are, after the digest's own, and

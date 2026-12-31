@@ -474,10 +474,11 @@ def test_the_digest_watch_sends_week_1_s_digest(  # noqa: PLR0913, PLR0917 - the
     [request] = push_service.requests
     sent = json.loads(decrypt(request.content))
     assert sent["tag"] == "digest-2027-1"
-    # The note comes before the leagues, so a phone that shows only the start shows it.
+    # The note, in a few words, comes before the leagues, so a phone that shows only the start
+    # shows it.
     first, second = sent["body"].split("\n")
-    assert first == NOTE
-    assert second.startswith("Synthetic League: 1 change to make")
+    assert first == "Projections rest on last season's games."
+    assert second.startswith("Synthetic League: 1 change (")
 
 
 def test_the_digest_watch_tries_again_while_nflverse_cannot_be_reached(  # noqa: PLR0913, PLR0917 - the fixtures

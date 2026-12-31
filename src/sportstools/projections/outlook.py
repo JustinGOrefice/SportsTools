@@ -58,6 +58,10 @@ def no_statistics_note(season: int) -> str:
     )
 
 
+# The same in a few words, as the digest's notification has room for.
+NO_STATISTICS_BRIEF = "Projections rest on last season's games."
+
+
 @dataclass(frozen=True)
 class PlayerOutlook:
     player_id: str

@@ -1,6 +1,7 @@
-"""The weekly digest: each league's week in one notification, from the engine's own reports.
+"""The weekly digest: each league's week in a line, from the engine's own reports, in two forms.
 
-For each league with a team of yours, one line: start/sit's changes and the points they
+The whole digest is what `sportstools digest` prints and the app's Digest page shows. For each
+league with a team of yours, one line: start/sit's changes and the points they
 gain, the chance to win the matchup as set and with the changes, or in a league that cuts the
 lowest score each week the chance to survive the week's cut, the chance to win the title, or
 in such a league the chance to be the last team left, and how many lineup alerts the lineup
@@ -9,9 +10,29 @@ that decides nothing this week, with no game in the league's playoffs, once the 
 season is over or in a best-ball league, gets the lineup alerts' reason in place of its
 changes. It rests on the news as it stands when it is built. What changes after that
 reaches the phone through the lineup alerts before each round of kickoffs.
+
+The notification is short, since a phone shows only part of a long one: the owner could not
+read the whole of the first on 2026-12-31, and chose one short line a league, none for a
+league with nothing left to decide, and a tap that opens the whole digest in the app (#388).
+Both forms are made here from the same reports, and their figures by the reports' own functions
+(`matchup_report.brief` and `playoffs_report.brief` beside the headlines), so the two cannot
+disagree. What each short line says, and which leagues are left out, are Claude's choices:
+
+- A line has the changes and what they gain, the chance to win, or over a round of two weeks to
+  win the round, or to survive the week's cut, with the changes after an arrow, the chance at
+  the title or to be the last team left, and the alerts. What a report leaves out is left out.
+- Left out are a league whose season is over, one that has cut your team, and one your team has
+  no game in this week, unless it may still win the title, as on a playoff bye. A best-ball
+  league stays while your team has a game, for its chances.
+- Beside the league's name a line is meant to take 60 characters or fewer, and a name over
+  `NAME_LENGTH` is cut. What is measured is characters: how many lines they take is up to the
+  phone, its font and its settings.
+- The warning that the injury statuses may be out of date, and what is said while nflverse has
+  no statistics of the season, come first, in a few words each.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 from sportstools.lineup import freshness, matchup_report, playoffs_report
@@ -22,12 +43,15 @@ from sportstools.lineup.playoffs_report import PlayoffsReport, TeamPlayoffs
 from sportstools.lineup.report import NO_PLAYERS, Report, has_players
 from sportstools.places import COMMANDS
 from sportstools.projections.models import Schedule
+from sportstools.projections.outlook import NO_STATISTICS_BRIEF
+from sportstools.promos.report import when
 from sportstools.push.notify import Notification
 from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.sleeper.models import League
 from sportstools.weekly import Week, lineup_alerts, matchup_chances, start_sit, title_chances
 
-# The Leagues page, which a tap on the digest opens.
-LEAGUES_PAGE = "/#/"
+# The app's page with the whole digest, which a tap on the notification opens.
+DIGEST_PAGE = "/#/digest"
 
 NOTHING = "You have no team whose lineup decides anything this week, so there is no digest."
 
@@ -37,6 +61,12 @@ IDLE = frozenset({NO_GAME, BEST_BALL})
 
 # What the digest says first when the injury statuses may be out of date, as `start-sit` does.
 STALE = f"WARNING: {freshness.TEAM_WARNING}"
+# The same in the notification.
+STALE_BRIEF = "Injury statuses may be out of date."
+
+# The most characters of a league's name the notification gives. The name is whatever its
+# commissioner typed, so a longer one is cut, with an ellipsis in place of the rest.
+NAME_LENGTH = 24
 
 
 def tag(season: int, week: int) -> str:
@@ -69,10 +99,10 @@ def changes_line(advice: Advice) -> str:
     return f"{_plural(len(advice.changes), 'change')} to make ({advice.gain:+.1f} points)."
 
 
-def league_line(
-    first: str, name: str, matchup: TeamMatchup | None, title: TeamPlayoffs | None, alerts: int
+def league_text(
+    first: str, matchup: TeamMatchup | None, title: TeamPlayoffs | None, alerts: int
 ) -> str:
-    """One league's part: its name, then each part that has something to say.
+    """One league's part of the whole digest: each part that has something to say.
 
     `first` is start/sit's changes, from `changes_line`, or why the lineup decides nothing
     this week in their place. A chance the reports leave out, with their reason, is left out
@@ -89,7 +119,49 @@ def league_line(
         parts += playoffs_report.last_team_line(title.last_team)
     if alerts:
         parts.append(f"{_plural(alerts, 'lineup alert')}.")
-    return f"{name}: {' '.join(parts)}"
+    return " ".join(parts)
+
+
+def short_name(name: str) -> str:
+    """A league's name as the notification gives it, cut to `NAME_LENGTH` characters."""
+    return name if len(name) <= NAME_LENGTH else f"{name[: NAME_LENGTH - 1].rstrip()}…"
+
+
+def _changes_brief(advice: Advice) -> str:
+    """`changes_line` in a few words."""
+    if not has_players(advice):
+        return "no players"
+    if not advice.changes:
+        return "no changes"
+    return f"{_plural(len(advice.changes), 'change')} ({advice.gain:+.1f})"
+
+
+def _first_brief(advice: Advice | None, why: str | None, title: TeamPlayoffs | None) -> str | None:
+    """What a league's short line begins with: the changes, or `why` its lineup decides
+    nothing this week in a few words. None for a league with nothing left to decide, which the
+    notification leaves out."""
+    if why is None:
+        return None if advice is None else _changes_brief(advice)
+    if why == BEST_BALL:
+        return "best ball"
+    # Without a game a team still in the running is on a bye, and the league's season is on.
+    if why == NO_GAME and title is not None and playoffs_report.may_win(title):
+        return "no game this week"
+    return None
+
+
+def league_brief(
+    first: str, name: str, matchup: TeamMatchup | None, title: TeamPlayoffs | None, alerts: int
+) -> str:
+    """One league's line in the notification: `league_text` in a few words, from the same
+    figures. `first` is what it begins with, from `_first_brief`."""
+    parts = [
+        first,
+        matchup_report.brief(matchup) if matchup is not None else None,
+        playoffs_report.brief(title) if title is not None else None,
+        _plural(alerts, "alert") if alerts else None,
+    ]
+    return f"{short_name(name)}: {', '.join(part for part in parts if part is not None)}"
 
 
 def title_line(week: int, changes: int, alerts: int) -> str:
@@ -107,9 +179,52 @@ def stale(report: Report) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class LeagueWeek:
+    """One league's part of the digest."""
+
+    league: League
+    # What the whole digest says of it, without its name.
+    text: str
+    # Its line in the notification, its name included. None when it is left out.
+    short: str | None
+
+
+@dataclass(frozen=True)
+class Digest:
+    """A week's digest, whole and as the notification sent."""
+
+    season: int
+    week: int
+    # What a phone shows before the notification is opened, and the whole digest's first line.
+    title: str
+    # What is said before the leagues of how far the rest can be trusted, whole and short.
+    warnings: tuple[str, ...]
+    short_warnings: tuple[str, ...]
+    leagues: tuple[LeagueWeek, ...]
+
+    @property
+    def body(self) -> str:
+        """The whole digest under its title."""
+        lines = [f"{part.league.name}: {part.text}" for part in self.leagues]
+        return "\n".join([*self.warnings, *lines])
+
+    def notification(self) -> Notification:
+        """The digest as it is sent: a short line for each league with something to decide."""
+        lines = [part.short for part in self.leagues if part.short is not None]
+        return Notification(
+            self.title,
+            "\n".join([*self.short_warnings, *lines]),
+            # The page starts afresh at a new address (App.tsx), so a tap reads this week's
+            # digest in an app left open on the last one's.
+            f"{DIGEST_PAGE}?week={self.week}",
+            tag(self.season, self.week),
+        )
+
+
 def digest(
     report: Report, matchups: MatchupReport, titles: PlayoffsReport, alerts: AlertReport
-) -> Notification | None:
+) -> Digest | None:
     """The week's digest: a line for each league with a team of yours, the leagues in the
     order of the start/sit report. None when no lineup of yours decides anything this week,
     as when you have no team, or every league's playoffs are over."""
@@ -119,7 +234,7 @@ def digest(
     idle = {
         team.entry.league.league_id: team.skipped for team in alerts.teams if team.skipped in IDLE
     }
-    lines = []
+    leagues = []
     changes = flagged = 0
     deciding = False
     for team in report.teams:
@@ -138,19 +253,32 @@ def digest(
             continue
         count = counts.get(league.league_id, 0)
         matchup, title = by_matchup.get(league.league_id), by_title.get(league.league_id)
-        lines.append(league_line(first, league.name, matchup, title, count))
+        begins = _first_brief(advice, why, title)
+        leagues.append(
+            LeagueWeek(
+                league,
+                league_text(first, matchup, title, count),
+                None
+                if begins is None
+                else league_brief(begins, league.name, matchup, title, count),
+            )
+        )
         flagged += count
     if not deciding:
         return None
-    return Notification(
+    # The one note a season has says that the projections rest on last season's games.
+    return Digest(
+        report.season,
+        report.week,
         title_line(report.week, changes, flagged),
-        "\n".join([*([STALE] if stale(report) else []), *report.season_notes, *lines]),
-        LEAGUES_PAGE,
-        tag(report.season, report.week),
+        ((STALE,) if stale(report) else ()) + tuple(report.season_notes),
+        ((STALE_BRIEF,) if stale(report) else ())
+        + ((NO_STATISTICS_BRIEF,) if report.season_notes else ()),
+        tuple(leagues),
     )
 
 
-def week_digest(context: Week, lineups: Sequence[LeagueLineup]) -> Notification | None:
+def week_digest(context: Week, lineups: Sequence[LeagueLineup]) -> Digest | None:
     """The digest of the week the context looks at, from the start/sit calls, the chances
     to win the matchup and the title, and the lineup alerts."""
     return digest(
@@ -158,4 +286,13 @@ def week_digest(context: Week, lineups: Sequence[LeagueLineup]) -> Notification 
         matchup_chances(context, lineups),
         title_chances(context, lineups),
         lineup_alerts(context.client, context.user, context.game_week(), lineups),
+    )
+
+
+def worked_out(now: datetime) -> str:
+    """What the app's page says of the digest it shows, worked out at `now`: a notification's
+    may be older."""
+    return (
+        f"Worked out at {when(now, now.tzinfo)} for this page, so its figures may be newer than "
+        "a notification's."
     )
