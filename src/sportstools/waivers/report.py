@@ -458,7 +458,7 @@ def _target_reasons(target: Target, budget_left: int | None, last_two: int | Non
 
 def card_reasons(target: Target, budget_left: int | None, last_two: int | None = None) -> list[str]:
     """The lines on a target's card, on the HTML page and in the web app, after the one that names
-    his drop where he has one. A card is headed with the pickup alone, so who has to move to
+    the drop, where there is one. A card is headed with the pickup alone, so who has to move to
     reserve for him comes first."""
     first = [f"Move {_to_reserve(target)} to reserve first."] if target.to_reserve else []
     return [*first, *_target_reasons(target, budget_left, last_two)]

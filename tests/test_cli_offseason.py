@@ -687,6 +687,35 @@ def test_a_renewed_league_s_stash_uses_an_open_reserve_spot_before_a_drop(run: R
     assert ", drop " not in listed
 
 
+@pytest.mark.parametrize("over", [False, True], ids=["week 16", "between seasons"])
+def test_with_one_reserve_spot_the_player_worth_more_later_moves_there(
+    run: Run, monkeypatch: pytest.MonkeyPatch, over: bool
+) -> None:
+    """Of two in a dynasty league: Hurt Runner is first by name, and scores nothing under its
+    rules."""
+    fake = dynasty_sleeper(OFFSEASON if over else WEEK_16)
+    fake.routes["/players/nfl"]["106"]["injury_status"] = "PUP"
+    league, league_id = fake.routes[LEAGUES_2026][0], LEAGUE_ID
+    if over:
+        renew(fake)
+        hold_draft(fake, "complete", offseason_adds=0)
+        league, league_id = fake.routes[LEAGUES_2027][0], RENEWED_ID
+    else:
+        before = datetime(2026, 12, 24, 12, tzinfo=UTC)
+        monkeypatch.setattr(cli, "current_time", lambda: before)
+    league["settings"]["reserve_slots"] = 1
+    roster = fake.routes[f"/league/{league_id}/rosters"][0]
+    roster["reserve"] = []
+    roster["players"].remove("109")
+
+    shown = run(fake, "waivers", data=season_dataset() if over else season_dataset(15))
+
+    assert (shown.code, shown.err) == (0, "")
+    borrowing = [line for line in shown.out.split("\n") if "to reserve first" in line]
+    assert len(borrowing) == 1
+    assert "move Tad Ender (TE, DET) [PUP] to reserve first: " in borrowing[0]
+
+
 def test_a_renewed_league_with_another_setting_says_its_moves_may_wait(run: Run) -> None:
     """What any value but the one seen in leagues that take no add before their draft does is
     not known."""

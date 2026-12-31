@@ -1110,8 +1110,8 @@ off its points:
   ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)), so nothing is counted for
   that drop, and the move says so.
 - A team over its roster limit has room only once enough of these players have moved to bring it
-  under, so its first pickup names all of them. With too few of them for that, each pickup names
-  a drop as before.
+  under, so its first pickup names each one that takes. With too few of them for that, each
+  pickup names a drop as before.
 - Claude's choices: with more of these players than free reserve spots, the ones worth most after
   this season go first, and then the first by name, because between seasons one who is left can
   be the drop; and a starter whose game this week has kicked off is not moved, since he is locked
@@ -1119,9 +1119,9 @@ off its points:
 - Left for the owner: whether players listed Out or Doubtful count as well, where the league's
   settings let them on reserve.
 - On 300 made-up teams with no free reserve spot, or with nobody to move, the text, the HTML page
-  and the figures were those of the version before. On 148 of 200 more with somebody to move, the
-  list used a reserve spot, and it had the same pickups, drops, points and bids as the list for
-  the same team with him on reserve already. No result from a real league is recorded here.
+  and the figures were those of the version before. On 200 more with somebody on injured reserve,
+  148 lists used a reserve spot, and each had the same pickups, drops, points and bids as the list
+  for the same team with him on reserve already. No result from a real league is recorded here.
 
 ### Phase 4: Web app
 

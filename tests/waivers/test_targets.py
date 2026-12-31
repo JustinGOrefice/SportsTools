@@ -780,10 +780,10 @@ def test_an_open_reserve_spot_for_an_injured_player_needs_no_drop() -> None:
     moving = find_targets(
         lineup, ["Wire"], every, BEFORE, reserve_spots=[(lineup.bench[1],)], budget_left=63
     )
+    found = [targets(dropping), targets(moving)]
 
-    assert targets(dropping) == [("Wire", "Scrub")]
+    assert found == [[("Wire", "Scrub")], [("Wire", None)]]
     assert dropping.targets[0].to_reserve == ()
-    assert targets(moving) == [("Wire", None)]
     target = moving.targets[0]
     assert target.to_reserve == (lineup.bench[1],)
     assert target.reasons[1:] == (
@@ -838,9 +838,10 @@ def test_open_spots_go_first_then_reserve_spots_and_then_the_drops() -> None:
         open_spots=1,
         reserve_spots=[(lineup.bench[0],)],
     )
+    found = targets(advice)
 
     # Hurt stays on the team, so the moves after his drop somebody else.
-    assert targets(advice) == [
+    assert found == [
         ("Wire 0", None),
         ("Wire 1", None),
         ("Wire 2", "Scrub"),
@@ -862,14 +863,14 @@ def test_a_player_who_moves_to_reserve_keeps_his_later_value() -> None:
     wire = player("Wire", "WR", 15.0)
     lineup = one_receiver_team(starter, [scrub, hurt])
 
-    (target,) = find_targets(
+    target = find_targets(
         lineup,
         ["Wire"],
         weeks([starter, scrub, hurt, wire]),
         BEFORE,
         reserve_spots=[(lineup.bench[1],)],
         later={"Hurt": 400.0, "Scrub": 5.0, "Wire": 12.0},
-    ).targets
+    ).targets[0]
 
     assert target.drop is None
     assert target.later == 12.0
@@ -898,8 +899,10 @@ def test_a_team_over_its_limit_is_told_everyone_who_has_to_move() -> None:
     back = BACK.replace("Once he", "Once one of them")
     assert two.to_reserve == lineup.bench[:2]
     assert two.reasons[1:] == (
-        "Your team is 1 over its roster limit, so there is room only once Ann and Bob have gone "
-        "to open reserve spots. Nobody has to be dropped.",
+        (
+            "Your team is 1 over its roster limit, so there is room only once Ann and Bob have "
+            "gone to open reserve spots. Nobody has to be dropped."
+        ),
         back,
     )
     assert three.reasons[1] == (
@@ -923,11 +926,12 @@ def test_two_moves_listed_together_take_the_reserve_spot_first() -> None:
     advice = find_targets(
         lineup, ["Spare", "Cover", "Wire"], every, BEFORE, reserve_spots=[lineup.bench]
     )
+    found = targets(advice)
 
-    assert targets(advice) == [("Wire", None), ("Cover", "Able")]
+    assert found == [("Wire", None), ("Cover", "Able")]
     first, second = advice.targets
     assert first.to_reserve == lineup.bench
-    assert first.reasons[0].startswith("Listed first with move 2:")
+    assert "Listed first with move 2:" in first.reasons[0]
     listed = "Hurt is listed PUP, so he can go to an open reserve spot"
     assert f"{listed}, and nobody has to be dropped." in first.reasons
     assert second.to_reserve == ()

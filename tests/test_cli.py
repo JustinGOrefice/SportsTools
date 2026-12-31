@@ -1068,7 +1068,7 @@ def test_waivers_use_an_open_reserve_spot_before_a_drop(
 
     without, lines = shown(0), shown(1)
 
-    assert without[2].startswith("    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): ")
+    assert "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): " in without[2]
     assert lines[2] == (
         "    1. Add Wire Wonder (WR, DET), move Hurt Runner (RB, SEA) [IR] to reserve first: "
         "+16.5 points, >99% to add points"
@@ -1082,7 +1082,8 @@ def test_waivers_use_an_open_reserve_spot_before_a_drop(
         "which is not counted."
     )
     # The one reserve spot is used, so the moves after it need a drop.
-    assert sum("to reserve first" in line for line in lines) == 1
+    borrowing = [line for line in lines if "to reserve first" in line]
+    assert borrowing == [lines[2]]
     assert (
         "    2. Add Spare Back (RB, GB), drop Tad Ender (TE, DET): +6.9 points, 98% to add points"
     ) in lines

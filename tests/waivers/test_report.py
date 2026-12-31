@@ -397,12 +397,13 @@ def test_the_html_section_says_first_who_goes_to_reserve() -> None:
     advice = borrowing()
 
     section = html_section(LEAGUE, advice)
+    text = render_text(report(advice))
 
     assert "<li>Drop " not in section
     moved = "Move Hurt (RB, KC) [IR] to reserve first."
     assert f'<ul class="reasons"><li>{moved}</li><li>Suggested bid: $' in section
     # The command line has it beside the pickup's name, and not again below.
-    assert moved not in render_text(report(advice))
+    assert moved not in text
 
 
 def test_the_html_section_says_when_there_is_no_move() -> None:

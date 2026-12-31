@@ -116,15 +116,16 @@ def test_the_reserve_spots_go_next_and_whoever_moves_there_is_not_dropped() -> N
     # Hurt is worth least, so he would be the first drop.
     mine = (*MINE, worth(injured, 1.0))
 
-    dropping = find(free(3), lineup, mine, open_spots=1)
+    dropping = moves(find(free(3), lineup, mine, open_spots=1))
     moving = find(free(3), lineup, mine, open_spots=1, reserve_spots=[(lineup.bench[1],)])
+    found, text = moves(moving), report(moving)
 
-    assert moves(dropping) == [
+    assert dropping == [
         ("Free 0", None, 200.0),
         ("Free 1", "Hurt", 189.0),
         ("Free 2", "Scrub", 177.0),
     ]
-    assert moves(moving) == [
+    assert found == [
         ("Free 0", None, 200.0),
         ("Free 1", None, 190.0),
         ("Free 2", "Scrub", 177.0),
@@ -133,13 +134,15 @@ def test_the_reserve_spots_go_next_and_whoever_moves_there_is_not_dropped() -> N
     assert moving.targets[1].reasons[0] == "Counted with move 1 made first."
     assert moving.targets[1].reasons[-2:] == (
         "Hurt is listed IR, so he can go to an open reserve spot, and nobody has to be dropped.",
-        "Once he is fit he has to come off reserve, and somebody else has to go then, which is "
-        "not counted.",
+        (
+            "Once he is fit he has to come off reserve, and somebody else has to go then, which is "
+            "not counted."
+        ),
     )
     assert (
         "    2. Add Free 1 (WR, KC), move Hurt (RB, KC) [IR] to reserve first: stash for later "
         "seasons, +190.0\n"
-    ) in report(moving)
+    ) in text
 
 
 def test_each_move_is_counted_with_the_moves_above_it_made() -> None:

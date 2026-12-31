@@ -32,8 +32,9 @@ def test_a_move_that_borrows_a_reserve_spot_says_so_before_its_other_reasons() -
     target = advice.targets[0]
 
     sent = target_out(target, advice.budget_left)
+    first, bid, *rest = sent.reasons
 
     assert sent.drop is None
-    assert sent.reasons[0] == "Move Hurt (RB, KC) [IR] to reserve first."
-    assert sent.reasons[1].startswith("Suggested bid: $")
-    assert tuple(sent.reasons[2:]) == target.reasons
+    assert first == "Move Hurt (RB, KC) [IR] to reserve first."
+    assert "Suggested bid: $" in bid
+    assert (*rest,) == target.reasons

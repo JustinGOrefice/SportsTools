@@ -1489,7 +1489,7 @@ Synthetic League (2026), week 15: Synthetic Squad
     either. A player listed Out, Doubtful, suspended, NA or DNR can go on reserve only where the
     league's settings let him, so none of those counts, even in a league that does.
   - A team over its roster limit has room only once enough of these players have moved to bring
-    it under, so its first move names all of them.
+    it under, so its first move names each one it takes.
   - With more of them than free reserve spots, the ones worth most after this season go first in
     a dynasty league, and otherwise the first by name. That order is Claude's choice.
   - A starter whose game this week has kicked off is not moved, since he is locked in your
