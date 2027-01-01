@@ -635,6 +635,11 @@ export interface SameGamePair {
   /** The pair as the report names it. */
   pair: string;
   /**
+   * The odds provider's id of each game it is on, its own first. They tell two of one name apart,
+   * and go back with a price to check or a bet to log.
+   */
+  games: string[];
+  /**
    * Changes when new prices, other terms of its promotion or a game that moved can change what a
    * check of it says. A check carries it too.
    */

@@ -1024,7 +1024,7 @@ export const promosRead: PromosPage = {
     per_game: 0,
   },
   same_game: [
-    { section: 2, promotion: "Two-leg boost", number: 1, pair: "Kansas City Chiefs -6.5 + Under 47.5", version: "5a6b7c8d9e0f1a2b", logged: null },
+    { section: 2, promotion: "Two-leg boost", number: 1, pair: "Kansas City Chiefs -6.5 + Under 47.5", games: ["first-game"], version: "5a6b7c8d9e0f1a2b", logged: null },
   ],
   plays: [
     {

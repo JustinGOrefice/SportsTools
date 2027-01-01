@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { playLogged, promosRead } from "./fixtures";
 import { links } from "./router";
-import { AWAY, bodiesSent, headersSent, held, open, Refusal, serve } from "./testing";
+import { AWAY, bodiesSent, follow, headersSent, held, open, Refusal, serve } from "./testing";
 import type { Play, PromosPage } from "./types";
 
 const LOG = "POST /api/promos/log";
@@ -334,6 +334,81 @@ describe("logging a recommended bet", () => {
 
       expect(await screen.findByText(IN_LOG)).toBeTruthy();
       expect(asked).toEqual(["/api/promos", LOG, "POST /api/promos/prices", "/api/promos"]);
+    });
+
+    /** The bets listed once the game of the first promotion's best play has begun. */
+    const begun: PromosPage = { ...promosRead, plays: promosRead.plays.slice(1) };
+    const IN_LOG = "It is in the bet log already, as bet #5.";
+
+    /** Send the open form, whose game begins before its answer comes, and then give that. */
+    async function logLate(answers: Record<string, unknown>) {
+      const slow = held();
+      answers[LOG] = slow.answer;
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      answers["/api/promos"] = begun;
+      answers["POST /api/promos/prices"] = begun;
+      fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+      await wait(0.1);
+      expect(screen.queryByRole("button", { name: "Logging…" })).toBeNull();
+      return slow;
+    }
+
+    it("says what was logged when its answer comes once the form is gone", async () => {
+      const answers: Record<string, unknown> = { "/api/promos": promosRead };
+      const asked = serve(answers);
+      await openForm();
+      const slow = await logLate(answers);
+      expect(screen.queryByRole("status")).toBeNull();
+
+      slow.give(playLogged);
+
+      const said = await screen.findByRole("status");
+      expect(said.textContent).toContain("Logged bet #5: Dallas Cowboys moneyline +145");
+      // The service's other lines are there as well.
+      for (const line of playLogged.lines) expect(said.textContent).toContain(line.text);
+      await wait(0.1);
+      expect(asked.filter((each) => each === "/api/promos")).toHaveLength(2);
+      // The page read again does not list the bet, so this is all that says it.
+      expect(screen.getByRole("status")).toBeTruthy();
+
+      answers["POST /api/promos/prices"] = withPlays(({ kind }) => (kind === "play" ? { logged: IN_LOG } : {}));
+      fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+      expect(await screen.findByText(IN_LOG)).toBeTruthy();
+      expect(screen.queryByRole("status")).toBeNull();
+      // Said once, it does not come back when the bet is listed no more.
+      answers["POST /api/promos/prices"] = begun;
+      fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+      await waitFor(() => {
+        expect(screen.queryByText(IN_LOG)).toBeNull();
+      });
+      expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("says it in place of the message when an earlier answer was lost", async () => {
+      const answers = await lose();
+      const slow = await logLate(answers);
+      expect(screen.getByRole("alert").textContent).toMatch(KEPT);
+      expect(screen.queryByRole("status")).toBeNull();
+
+      slow.give(playLogged);
+
+      expect((await screen.findByRole("status")).textContent).toContain("Logged bet #5");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("says it until the page is left", async () => {
+      const answers: Record<string, unknown> = { "/api/promos": promosRead };
+      serve(answers);
+      await openForm();
+      const slow = await logLate(answers);
+      slow.give(playLogged);
+      await screen.findByRole("status");
+
+      follow(links.settings);
+      follow(links.promos);
+
+      expect(await screen.findByRole("button", { name: HEDGE_BUTTON })).toBeTruthy();
+      expect(screen.queryByRole("status")).toBeNull();
     });
 
     it("keeps nothing of a bet the service refused to log, which is not in doubt", async () => {

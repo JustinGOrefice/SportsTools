@@ -425,7 +425,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/review/trades` | What each side of your teams' trades got afterwards |
 | `/api/review/waivers` | What the players your teams picked up and dropped did next, and what each league's waiver claims went for |
 | `/api/promos` | The promotions, from the prices last read |
-| `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=` and `pair=`), from the prices last read |
+| `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=`, `pair=` and `games=`, the last once for each game), from the prices last read |
 | `/api/smart-bets` | One sport's smart bets, from the prices last read for it (`?sport=`, by The Odds API's key such as `basketball_nba`, the NFL if left out), with the sports to choose from |
 | `/api/bets` | The bet log's report and every bet, each with its `version`, its details and, once settled, its result |
 | `/api/bets/bankroll` | The bankroll rules and where they stand |
@@ -451,10 +451,12 @@ Twenty more paths answer only a `POST` from the app itself. All but one,
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, the second for the sport in
 its `?sport=`, `/api/promos/same-game/log`
 logs a same-game parlay at the odds and the stake it was placed at, when those odds are
-worth taking, `/api/promos/log` logs a bet the promotions recommend at the odds and the
-stake it was placed at (`{"promotion": "Sunday bonus", "version": "...", "odds": 180,
-"stake": 25}`, all required, with the `version` `/api/promos` gave the bet, answering 409 if
-it is no longer recommended or is in the log already), `/api/smart-bets/log` logs a bet the
+worth taking (with the `pair` and the `games` `/api/promos` gave it, answering 409 if the parlay
+with its number is now another or is in the log already), `/api/promos/log` logs a bet the
+promotions recommend at the odds and the stake it was placed at (`{"promotion": "Sunday
+bonus", "version": "...", "odds": 180, "stake": 25}`, all required, with the `version`
+`/api/promos` gave the bet, answering 409 if it is no longer recommended or is in the log
+already), `/api/smart-bets/log` logs a bet the
 smart bets list in the same way, with the bet's `sport` in place of the promotion
 (`{"sport": "basketball_nba", "version": "...", "odds": 104, "stake": 7.5}`, with the
 `version` `/api/smart-bets` gave it), `/api/promos` adds a promotion, with its

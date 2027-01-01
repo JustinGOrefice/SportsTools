@@ -4440,7 +4440,10 @@ That was built the same day:
   shows and reads none, so it spends no credits and needs no cap of its own, and it says
   to read prices first when there are none to check against. It refuses a pair that is no
   longer the one the page named, since a new read can list other pairs under the same
-  numbers. **Log this bet**, under a price worth taking, adds the bet to the log with
+  numbers. Since 2027-01-01 it refuses one on other games than the page had too, since two
+  teams that meet twice can give two pairs one name
+  ([#466](https://github.com/JustinGOrefice/SportsTools/issues/466)).
+  **Log this bet**, under a price worth taking, adds the bet to the log with
   `POST /api/promos/same-game/log`: the bet the command logs, with its legs matched to
   the game as well, so the log knows they are on one game and that it gets no closing
   price, and nothing waits for `bets leg`. It checks the price again and logs only a price

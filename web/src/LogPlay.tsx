@@ -31,43 +31,49 @@ const OPENS: Record<Play["kind"], string> = {
 export type Typed = number | string | null;
 
 /**
- * Told what a form says when its answer was lost, and null once nothing is in doubt: the bet was
- * logged, or the form was closed. `gone` is whether the form has left the page, and what it says
- * with it.
+ * Told what a form says of its bet: the message when its answer was lost, what was logged, and
+ * null once nothing is in doubt, as when the form was closed. `gone` is whether the form has left
+ * the page, and what it says with it.
  */
-export type OnLost = (message: string | null, gone?: boolean) => void;
+export type OnLost = (said: string | BetChanged | null, gone?: boolean) => void;
 
-/** A bet whose form lost its answer: its key on the page, its name and what the form says. */
+/** A bet whose form lost its answer, or was gone when the answer came. */
 interface LostBet {
+  /** Its key on the page, and its name. */
   key: string;
   bet: string;
-  message: string;
+  /** What the form said of the loss, or what the service said was logged. */
+  said: string | BetChanged;
   /** Whether that form has left the page. */
   gone: boolean;
 }
 
 /**
- * The bets here whose forms lost their answers, for `LostLines` to show once a form is gone.
- * `onLost` gives the form of the bet with this key and name what it tells. A form can be gone
- * when its bet is logged, and then only the page can say so: `again` reads it once more, where
- * the page is not read after each bet logged.
+ * The bets here whose forms lost their answers, or had them once they were gone, for `LostLines`
+ * to show. `onLost` gives the form of the bet with this key and name what it tells. What was
+ * logged shows in the form, so it is kept only when that is gone. Then the page may still offer
+ * the bet, so `again` reads it once more, where the page is not read after each bet logged.
  */
 export function useLostBets(again?: () => void): {
   lost: LostBet[];
   onLost: (key: string, bet: string) => OnLost;
 } {
   const [lost, setLost] = useState<LostBet[]>([]);
-  const onLost = (key: string, bet: string) => (message: string | null, gone = false) => {
+  const onLost = (key: string, bet: string) => (said: string | BetChanged | null, gone = false) => {
+    const logged = typeof said === "object" && said !== null;
     setLost((now) => {
+      const held = now.find((each) => each.key === key)?.said;
+      // The service logs a bet once, so one known to be logged is not in doubt again.
+      if (typeof said === "string" && typeof held === "object") return now;
       const others = now.filter((each) => each.key !== key);
-      return message === null ? others : [...others, { key, bet, message, gone }];
+      return said === null || (logged && !gone) ? others : [...others, { key, bet, said, gone }];
     });
-    if (message === null && gone) again?.();
+    if (logged && gone) again?.();
   };
   return { lost, onLost };
 }
 
-/** A `LostLine` for each bet in doubt. `listed` finds a bet by its key as the page lists it. */
+/** A `LostLine` for each bet kept. `listed` finds a bet by its key as the page lists it. */
 export function LostLines({
   lost,
   listed,
@@ -92,8 +98,9 @@ export function LostLines({
 /**
  * What a form said when its answer was lost, once the form is gone: with its bet, as when new
  * prices came or its game began, or because the price was checked again. The bet may be in the
- * log all the same. `listed` is the bet as the page lists it. Once that says it is in the log
- * nothing is in doubt, and `onLogged` is called.
+ * log all the same. Or what was logged, when the answer came only then. `listed` is the bet as
+ * the page lists it. Once that says it is in the log nothing is left to say, and `onLogged` is
+ * called.
  */
 function LostLine({
   lost,
@@ -108,13 +115,24 @@ function LostLine({
   useEffect(() => {
     if (logged) onLogged();
   }, [logged, onLogged]);
-  if (logged || (listed !== undefined && !lost.gone)) return null;
+  if (logged) return null;
+  if (typeof lost.said === "object") return <Logged said={lost.said} />;
+  if (listed !== undefined && !lost.gone) return null;
   return (
     <p className="error" role="alert">
-      <strong>{lost.bet}</strong>: <Prose text={lost.message} />{" "}
+      <strong>{lost.bet}</strong>: <Prose text={lost.said} />{" "}
       {listed === undefined ? "This page no longer lists the bet, so look" : "Look"} for it on the{" "}
       <a href={links.bets}>Bets page</a>.
     </p>
+  );
+}
+
+/** What the service said was logged. */
+function Logged({ said }: { said: BetChanged }) {
+  return (
+    <div role="status">
+      <Outline items={said.lines} />
+    </div>
   );
 }
 
@@ -144,7 +162,7 @@ export function LogPlay({ play, onLost }: { play: Play; onLost: OnLost }) {
 /**
  * The button that opens the form to log one bet. Once the bet is logged the form goes and what
  * was logged stays, so one press cannot become two bets. `onLost` is told what the form says when
- * its answer was lost, for the page to keep should the form go.
+ * its answer was lost, for the page to keep should the form go, and what was logged.
  */
 export function LogForm({
   id,
@@ -216,7 +234,7 @@ export function LogForm({
       (logged) => {
         setSending({ status: "done", logged });
         doubt.current = null;
-        onLost(null, !here.current);
+        onLost(logged, !here.current);
       },
       (error: unknown) => {
         const message = failure(error);
@@ -228,13 +246,7 @@ export function LogForm({
     );
   }
 
-  if (sending.status === "done") {
-    return (
-      <div role="status">
-        <Outline items={sending.logged.lines} />
-      </div>
-    );
-  }
+  if (sending.status === "done") return <Logged said={sending.logged} />;
   if (outdated && sending.status === "idle") return null;
   if (!asking) {
     return (
