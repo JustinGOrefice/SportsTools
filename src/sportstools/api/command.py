@@ -12,6 +12,7 @@ from typing import Any
 import uvicorn
 
 from sportstools.api.app import LOCAL_HOSTS, create_app
+from sportstools.api.connections import Connection
 from sportstools.api.engine import Engine
 from sportstools.api.login import (
     FEWEST_CHARACTERS,
@@ -200,6 +201,7 @@ def run_serve(args: argparse.Namespace, settings: Settings) -> int:
         port=args.port,
         ssl_certfile=args.tls_cert,
         ssl_keyfile=args.tls_key,
+        http=Connection,
         **options,
     )
     return 0

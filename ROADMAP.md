@@ -3849,8 +3849,13 @@ the values, the waiver targets, the exposure view, the digest and the lineup ale
 was deleted. The web service was then healthy within a minute, every line on the Settings page read
 as well, the off-server copy went through at once, one phone had notifications on, and a request
 without a certificate was still refused. Still to be seen on the server after it: a lineup check
-and the player list's fetch under the new limits, first due on 2027-01-02. #521, merged a few
-minutes before, was left for the next update.
+and the player list's fetch under the new limits, first due on 2027-01-02.
+
+One list of the owner's sportsbooks (#521) and BetMGM (#522) followed the same day at about 3:30 PM,
+after the same backup, run on a copy and checks. They brought no new setting, secret, volume or
+dependency and no change to the store's schema. Once a bet at BetMGM is logged, a version
+from before #522 refuses the whole log. After that bet is removed it reads the log again, but it
+can't add or remove a bet, since the history keeps the row.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
