@@ -263,6 +263,70 @@ def test_every_problem_in_a_history_is_reported_with_its_line() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("closing", "said"),
+    [
+        ("plain", "is not closed"),
+        ('"first, then second"', "is not closed until line 4, so the cell takes in another bet"),
+    ],
+)
+def test_a_quote_mark_left_open_in_the_history_is_refused_and_nothing_written(
+    tmp_path: Path, closing: str, said: str
+) -> None:
+    log = tmp_path / "bets.csv"
+    write_log(log, [bet(id=4)])
+    changes = [
+        removal(bet(id=number, notes=f"note {number}"), "twice", NOW) for number in (1, 2, 3)
+    ]
+    opened = render_history(changes).replace("note 2", '"note 2').replace("note 3", closing)
+    history_path(log).write_text(opened, encoding="utf-8")
+    changed: list[str] = []
+
+    with (
+        pytest.raises(BetLogError) as refused,
+        kept(log, removal(bet(id=4), "logged twice", NOW)),
+    ):
+        changed.append("the log")
+
+    assert str(refused.value).splitlines() == [
+        f"the bet log's history at {history_path(log)} has problems:",
+        (
+            f"  line 3: notes: the quote mark that opens here {said}. Close it at the end of the "
+            "cell, or take it out"
+        ),
+    ]
+    assert changed == []
+    assert history_path(log).read_text(encoding="utf-8") == opened
+
+
+def test_a_reason_or_a_note_of_several_lines_is_read_in_the_history() -> None:
+    row = render_csv([bet()]).splitlines()[1]
+    changes = [
+        removal(bet(notes="one, two\nthree"), "logged twice,\nby hand", NOW),
+        # A row of the log is not one of its history, which has more columns.
+        removal(bet(id=2, notes=f"the same as:\n{row}"), "logged twice", NOW),
+    ]
+
+    read = parse_history(render_history(changes), what="the made-up history")
+
+    assert read == changes
+
+
+def test_a_bet_whose_note_has_a_row_of_the_history_in_it_is_not_kept_there(tmp_path: Path) -> None:
+    log = tmp_path / "bets.csv"
+    row = render_history([removal(bet(id=2), "logged twice", NOW)]).splitlines()[1]
+    changed: list[str] = []
+
+    with (
+        pytest.raises(BetLogError, match="bet #1: a line of its notes reads as a bet of its own"),
+        kept(log, removal(bet(notes=f"as it was:\n{row}"), "logged twice", NOW)),
+    ):
+        changed.append("the log")
+
+    assert changed == []
+    assert not history_path(log).exists()
+
+
 def test_a_history_without_its_own_columns_is_refused() -> None:
     text = render_csv([bet()])
 
