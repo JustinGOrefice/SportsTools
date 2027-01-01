@@ -432,17 +432,21 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   Pennsylvania markets list has it at the promotion's book, so add it there first (see
   [Odds](#odds)). A parlay boost's `markets` can name player props the same way, read
   the same way; each prop is then a leg the parlay can use.
-- **A profit boost on alternate lines.** Most boosts take any spread or total, alternate
-  lines included. Name `alternate_spreads` and `alternate_totals` in `markets`, beside the
-  main markets, or tick them on the web app's Promotions form. They are read like a player
-  prop: one game at a time, at a credit a market a game, in the games `games` names, or
-  else in every game still to kick off, up to `--max-credits`. Each line is valued with the
-  main spread or total at the same number, at every book that shows it in either, each book
-  once, so one book's main line counts for another book's alternate. A hedge is looked for
-  at the other book among its main and alternate lines, at the longest price. A parlay
-  boost's parlays across games can take an alternate line as a leg; its same-game parlays
-  stay on each game's moneyline, main spread and main total. Alternate lines are where whole
-  numbers, which can push, are most often offered: see the next point.
+- **Alternate lines.** Most boosts take any spread or total, alternate lines included, and a
+  bonus bet or a no-sweat bet is worth most at long odds, which a game's alternate lines
+  often have when its moneyline does not. So a profit boost, a parlay boost, a bonus bet and
+  a no-sweat bet can name `alternate_spreads` and `alternate_totals` in `markets`, beside the
+  main markets, or you can tick them on the web app's Promotions form. They are read like a
+  player prop: one game at a time, at a credit a market a game, in the games `games` names, or
+  else in every game still to kick off, up to `--max-credits`. So a promotion that does not
+  name them reads none: if a bonus bet's best play looks poor, name them with a game or two.
+  Each line is valued with the main spread or total at the same number, at every book that
+  shows it in either, each book once, so one book's main line counts for another book's
+  alternate. A hedge is looked for at the other book among its main and alternate lines, at
+  the longest price. A parlay boost's parlays across games can take an alternate line as a
+  leg; its same-game parlays stay on each game's moneyline, main spread and main total.
+  Alternate lines are where whole numbers, which can push, are most often offered: see the
+  next point.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on the
   line, and the stake comes back. The books' prices leave that out, so for an NFL spread or
   total on a whole number the tool counts the chance of a push before it picks a bet, from
@@ -485,9 +489,10 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   the web app's Promotions page say what credits a read used. The page reads nothing until
   you press its button, so until the list of games has been read it gives the cost of each
   game whose props are read beside the rest.
-- Other kinds search only moneylines, spreads, totals and futures for a promotion's best
-  play, each market a promotion needs costs one credit, and a promotion's own terms still
-  decide what qualifies. Read them before you bet.
+- Player props are for a profit boost or a parlay boost, and alternate lines for those, a bonus
+  bet and a no-sweat bet. The other kinds look for their best play among moneylines, spreads
+  and totals alone. Each market a promotion needs costs one credit, and a promotion's own
+  terms still decide what qualifies. Read them before you bet.
 
 The tool only reports. You place every bet yourself, and prices move, so check the price
 at the book first. Every time is shown in Eastern time.
