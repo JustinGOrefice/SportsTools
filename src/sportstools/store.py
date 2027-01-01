@@ -14,7 +14,8 @@ that league in its scoring line, which is why the file lives outside the reposit
 cache, and is never committed. A session is kept as a hash of its token, which cannot be
 turned back into the token, so the file never holds what would let someone in. A device's
 subscription is no use without the service's key, which is kept in `.env` and not here.
-A form is kept as a hash too, with its bet's number in the log and nothing else of the bet.
+A form is kept as a hash too, with its bet's number in the log and a hash of the bet, and the
+hashes tell nothing of the bet.
 
 The store is optional. A file that cannot be opened or written is a warning and not a
 failure, so a broken store never fails a command.
@@ -121,15 +122,16 @@ _SCHEMA = (
     """,
 )
 
-# A form that logged a bet: a hash of the form, its bet's number in the log, and when it was
-# logged, in seconds since 1970 (UTC). The table came after version 4 and is made where it is
-# used, with no version of its own: an older version of the tool, as after a rollback, leaves
-# a table it does not know alone, and would refuse the whole file, logins included, for a
-# version it does not know.
+# A form that logged a bet: a hash of the form, its bet's number in the log, a hash the bet is
+# known by, as the number can become another bet's, and when it was logged, in seconds since
+# 1970 (UTC). The table came after version 4 and is made where it is used, with no version of
+# its own: an older version of the tool, as after a rollback, leaves a table it does not know
+# alone, and would refuse the whole file, logins included, for a version it does not know.
 _LOGGED_FORMS = """
     CREATE TABLE IF NOT EXISTS logged_forms (
         form TEXT PRIMARY KEY,
         bet INTEGER NOT NULL,
+        known_by TEXT NOT NULL,
         logged INTEGER NOT NULL
     )
 """
@@ -162,9 +164,11 @@ class Reach:
 
 @dataclass(frozen=True)
 class LoggedForm:
-    """What is kept of a form that logged a bet: the bet's number, and when it was logged."""
+    """What is kept of a form that logged a bet: the bet's number, the hash it is known by
+    (`BetIn.bet_known_by` in `api/reports.py`), and when it was logged."""
 
     bet_id: int
+    known_by: str
     logged: datetime
 
 
@@ -406,8 +410,9 @@ class Store:
                 (_seconds(kept.logged - FORMS_KEPT_FOR),),
             )
             connection.execute(
-                "INSERT OR REPLACE INTO logged_forms (form, bet, logged) VALUES (?, ?, ?)",
-                (form, kept.bet_id, _seconds(kept.logged)),
+                "INSERT OR REPLACE INTO logged_forms (form, bet, known_by, logged) "
+                "VALUES (?, ?, ?, ?)",
+                (form, kept.bet_id, kept.known_by, _seconds(kept.logged)),
             )
             connection.execute(
                 "DELETE FROM logged_forms WHERE form NOT IN "
@@ -424,11 +429,12 @@ class Store:
             connection.execute(_LOGGED_FORMS)
             row = connection.execute(
                 # A bet's number that is damaged names no bet, so the form is as good as gone.
-                "SELECT bet, logged FROM logged_forms WHERE form = ? AND typeof(bet) = 'integer'",
+                "SELECT bet, known_by, logged FROM logged_forms "
+                "WHERE form = ? AND typeof(bet) = 'integer'",
                 (form,),
             ).fetchone()
-        logged = None if row is None else _moment(row[1])
-        return None if logged is None else LoggedForm(int(row[0]), logged)
+        logged = None if row is None else _moment(row[2])
+        return None if logged is None else LoggedForm(int(row[0]), str(row[1]), logged)
 
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:

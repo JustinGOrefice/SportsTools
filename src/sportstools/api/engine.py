@@ -17,8 +17,8 @@ game, given its player, settled, corrected or removed from the app, or its closi
 are read there, as the command line would, with the log's history for a bet removed, or for
 one as it was before it was matched, named, corrected or given another result, and the
 promotions file when a promotion is added or taken out there. Of a form that logged a bet it
-keeps a hash and the bet's number, so that the same form sent again logs nothing
-(`api/logged_forms.py`).
+keeps a hash, the bet's number and a hash of the bet, so that the same form sent again logs
+nothing (`api/logged_forms.py`).
 """
 
 import threading
@@ -138,7 +138,7 @@ from sportstools.sleeper.ratelimit import RateLimiter
 from sportstools.smart_bets.pushes import LazyPushes, PushChances, load_push_chances
 from sportstools.smart_bets.report import sport_name
 from sportstools.smart_bets.rules import StakePlan
-from sportstools.store import open_store
+from sportstools.store import LoggedForm, open_store
 from sportstools.trades.analysis import TradeError
 from sportstools.values.report import DEFAULT_TOP, ValuesReport
 from sportstools.waivers.report import WaiverReport
@@ -1345,15 +1345,16 @@ class Engine:
 
         A form can come twice: a browser sends one again by itself when its connection closes
         without an answer, and the owner can when the answer was lost. One that logged a bet
-        is answered as it was then, and nothing is logged. A refused form logged none, so it is
-        looked at afresh, and so is one whose bet was removed since.
+        is told again which it logged (`said_when_logged`), and nothing is logged. A refused
+        form logged none, so it is looked at afresh, and so is one whose bet is no longer in the
+        log.
         """
         now = self._now()
         form = placed.form()
         # One bet is changed at a time, so two presses cannot give two bets one number, and a
         # form that comes again while it is being logged waits until it is.
         with self._logging:
-            text = None if form is None else self._said_before(form)
+            text = None if form is None else self._said_before(form, placed)
             if text is None:
                 logged = log_placed(
                     placed.placed_bet(),
@@ -1365,12 +1366,13 @@ class Engine:
                 )
                 text = logged.text
                 if form is not None:
-                    self._forms.keep(form, logged.bet_id, now)
+                    bet = logged.bet
+                    self._forms.keep(form, LoggedForm(bet.id, placed.bet_known_by(bet), now))
         return reports.bet_changed(text)
 
-    def _said_before(self, form: str) -> str | None:
-        """What was said when this form logged its bet. None when it logged none, or none that
-        the log still has."""
+    def _said_before(self, form: str, placed: reports.BetIn) -> str | None:
+        """What was said when this form, known by the hash `form`, logged its bet. None when it
+        logged none, or none that the log still has."""
         kept = self._forms.find(form)
         if kept is None:
             return None
@@ -1380,6 +1382,7 @@ class Engine:
             self.settings,
             kept.logged.astimezone(PENNSYLVANIA),
             fields=reports.BET_FORM,
+            same=lambda bet: placed.bet_known_by(bet) == kept.known_by,
         )
 
     def link_bet(self, bet_id: int, link: reports.LinkIn) -> reports.BetChangedOut:

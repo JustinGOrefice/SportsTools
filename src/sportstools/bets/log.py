@@ -35,8 +35,8 @@ REQUIRED = ("placed", "book", "event", "market", "selection", "odds", "stake")
 
 _YES_NO = {True: "yes", False: "no"}
 _MONEY = frozenset({"stake", "payout", "boost_cap"})
-# How many hex digits of a bet's hash its version keeps: enough that a change to the bet
-# all but never leaves it the same.
+# How many hex digits of a bet's hash are kept, as its version and by `known_by`: enough that
+# another bet, or a change to this one, all but never gives the same.
 _VERSION_DIGITS = 16
 
 # What tells one bet from another in an import.
@@ -221,6 +221,15 @@ def version(bet: Bet) -> str:
     out = io.StringIO()
     csv.writer(out, lineterminator="\n").writerow(cells(bet).values())
     return hashlib.sha256(out.getvalue().encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
+
+
+def known_by(bet: Bet, salt: str) -> str:
+    """A short hash of what an import knows a bet by (`_identity`), to tell later whether a
+    bet with its number is still the same one. Whatever the tool changes in a bet, the log or
+    its history keeps a row that gives this. To anyone without `salt` it tells nothing of the
+    bet."""
+    told = json.dumps([salt, *_identity(bet)], default=str)
+    return hashlib.sha256(told.encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
 
 
 def merge(

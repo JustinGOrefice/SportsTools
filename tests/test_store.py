@@ -578,7 +578,8 @@ def test_a_table_whose_name_is_damaged_is_a_store_that_cannot_be_used(two_device
 
 
 # Forms that logged a bet. `BetIn.form` in `api/reports.py` hands the store a hash of each,
-# which these made-up strings stand in for.
+# which these made-up strings stand in for, and `BetIn.bet_known_by` one of its bet.
+BET = "made-up-bet"
 
 
 def forms_kept(store: Store) -> list[str]:
@@ -588,19 +589,19 @@ def forms_kept(store: Store) -> list[str]:
 
 
 def test_a_form_that_logged_a_bet_is_found_with_its_bet_and_when(store: Store) -> None:
-    store.save_logged_form("made-up-form", LoggedForm(7, NOW))
+    store.save_logged_form("made-up-form", LoggedForm(7, BET, NOW))
 
     found = Store(store.path).find_logged_form("made-up-form")
 
-    assert found == LoggedForm(7, NOW)
+    assert found == LoggedForm(7, BET, NOW)
     assert store.find_logged_form("another-form") is None
 
 
 def test_a_form_that_logs_another_bet_is_kept_with_that_one(store: Store) -> None:
-    store.save_logged_form("made-up-form", LoggedForm(7, NOW))
-    store.save_logged_form("made-up-form", LoggedForm(8, NOW + timedelta(minutes=5)))
+    store.save_logged_form("made-up-form", LoggedForm(7, BET, NOW))
+    store.save_logged_form("made-up-form", LoggedForm(8, BET, NOW + timedelta(minutes=5)))
 
-    assert store.find_logged_form("made-up-form") == LoggedForm(8, NOW + timedelta(minutes=5))
+    assert store.find_logged_form("made-up-form") == LoggedForm(8, BET, NOW + timedelta(minutes=5))
 
 
 def test_looking_for_a_form_makes_no_file(store: Store) -> None:
@@ -609,10 +610,10 @@ def test_looking_for_a_form_makes_no_file(store: Store) -> None:
 
 
 def test_forms_are_dropped_a_day_after_as_another_is_kept(store: Store) -> None:
-    store.save_logged_form("first", LoggedForm(1, NOW))
-    store.save_logged_form("second", LoggedForm(2, NOW + timedelta(minutes=1)))
+    store.save_logged_form("first", LoggedForm(1, BET, NOW))
+    store.save_logged_form("second", LoggedForm(2, BET, NOW + timedelta(minutes=1)))
 
-    store.save_logged_form("third", LoggedForm(3, NOW + FORMS_KEPT_FOR))
+    store.save_logged_form("third", LoggedForm(3, BET, NOW + FORMS_KEPT_FOR))
 
     assert forms_kept(store) == ["second", "third"]
 
@@ -620,7 +621,7 @@ def test_forms_are_dropped_a_day_after_as_another_is_kept(store: Store) -> None:
 def test_only_the_last_forms_are_kept(store: Store) -> None:
     for number in range(KEPT_FORMS + 2):
         # Two in one second are told apart by which was kept first.
-        store.save_logged_form(f"form-{number}", LoggedForm(number + 1, NOW))
+        store.save_logged_form(f"form-{number}", LoggedForm(number + 1, BET, NOW))
 
     kept = forms_kept(store)
 
@@ -635,13 +636,13 @@ def test_an_older_version_of_the_tool_still_reads_a_file_with_forms_in_it(store:
         before = connection.execute("SELECT name FROM sqlite_master").fetchall()
 
     missing = store.find_logged_form("made-up-form")
-    store.save_logged_form("made-up-form", LoggedForm(1, NOW))
+    store.save_logged_form("made-up-form", LoggedForm(1, BET, NOW))
 
     with closing(sqlite3.connect(store.path)) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
     assert ("logged_forms",) not in before
     assert missing is None
-    assert store.find_logged_form("made-up-form") == LoggedForm(1, NOW)
+    assert store.find_logged_form("made-up-form") == LoggedForm(1, BET, NOW)
     # That version refuses a file with a later one, logins and all, as after a rollback.
     assert version == 4
 
@@ -650,7 +651,7 @@ def test_an_older_version_of_the_tool_still_reads_a_file_with_forms_in_it(store:
     "statement", ["UPDATE logged_forms SET bet = ?", "UPDATE logged_forms SET logged = ?"]
 )
 def test_a_form_kept_with_a_damaged_figure_is_as_good_as_gone(store: Store, statement: str) -> None:
-    store.save_logged_form("made-up-form", LoggedForm(1, NOW))
+    store.save_logged_form("made-up-form", LoggedForm(1, BET, NOW))
     damage(store, statement, ("damaged",))
 
     assert store.find_logged_form("made-up-form") is None

@@ -2,11 +2,11 @@
 
 Each is known by a hash, as `BetIn.form` in `api/reports.py` gives it. They are kept in the
 store, since a service started again, as by an update, is a likely reason for an answer to be
-lost. What is kept is little: the hash, the bet's number in the log and when it was logged.
+lost. What is kept is little: the hash, the bet's number in the log, a short hash the bet is
+known by, as `BetIn.bet_known_by` gives it, and when it was logged.
 """
 
 import logging
-from datetime import datetime
 
 from sportstools.store import KEPT_FORMS, LoggedForm, Store, StoreError
 
@@ -36,9 +36,8 @@ class LoggedForms:
                 logger.warning("The forms that logged a bet could not be read: %s", error)
         return kept
 
-    def keep(self, form: str, bet_id: int, now: datetime) -> None:
-        """Keep that a form logged the bet with this number."""
-        kept = LoggedForm(bet_id, now)
+    def keep(self, form: str, kept: LoggedForm) -> None:
+        """Keep that a form logged a bet."""
         self._known[form] = kept
         for oldest in list(self._known)[:-KEPT_FORMS]:
             del self._known[oldest]

@@ -863,9 +863,9 @@ def _over_the_rules(bet: Bet, bets: Sequence[Bet], settings: Settings, now: date
 
 @dataclass(frozen=True)
 class Logged:
-    """A bet just added to the log: its number there, and what is said of it."""
+    """A bet just added to the log, and what is said of it."""
 
-    bet_id: int
+    bet: Bet
     text: str
 
 
@@ -1137,7 +1137,7 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
     bet = _new_bet({"id": next_id(bets, history_ids(path)), **values}, odds_entered=True)
     text = _said_of(bet, bets, settings, now, fields)
     write_log(path, [*bets, bet])
-    return Logged(bet.id, text)
+    return Logged(bet, text)
 
 
 def _said_of(
@@ -1154,19 +1154,34 @@ def _said_of(
     return "\n".join([*lines, warning] if warning else lines)
 
 
-def said_when_logged(
-    path: Path, bet_id: int, settings: Settings, logged: datetime, *, fields: Fields
+def said_when_logged(  # noqa: PLR0913 - `fields` names the caller's fields in the closing line
+    path: Path,
+    bet_id: int,
+    settings: Settings,
+    logged: datetime,
+    *,
+    fields: Fields,
+    same: Callable[[Bet], bool],
 ) -> str | None:
     """What was said of a bet when it was logged, at `logged`, for a form that is sent again.
     None when the log no longer has the bet, as once it was removed.
 
+    `same` says whether a row is the bet as it was logged. A bet changed since is known by a
+    row the log's history keeps of it. With no such row its number is another bet's, as after
+    the log was restored from a backup, or a row was deleted by hand.
+
     It is worked out again from the log, so that no bet is kept anywhere else. A bet corrected
     since is given as it is now. One settled since is told of its closing price as it was then,
-    while it was open.
+    while it was open. Its stake is held to the bankroll rules, and to the bets logged before
+    it, as they are now, so the line on a stake over the rules can come or go.
     """
     bets = read_log(path, missing_ok=True)
     bet = next((bet for bet in bets if bet.id == bet_id), None)
     if bet is None:
+        return None
+    if not same(bet) and not any(
+        row.id == bet_id and same(row) for row in earlier_rows(read_history(path))
+    ):
         return None
     still_open = bet.model_copy(update={"result": "open", "payout": None, "settled": None})
     before = [other for other in bets if other.id < bet_id]

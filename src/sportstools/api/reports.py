@@ -42,7 +42,7 @@ from sportstools.bets.commands import (
     smart_bet_values,
     to_match,
 )
-from sportstools.bets.log import cells, version
+from sportstools.bets.log import cells, known_by, version
 from sportstools.bets.models import TEAM_MARKETS, Bet
 from sportstools.bets.steps import Steps
 from sportstools.bets.summary import YearSummary
@@ -667,6 +667,12 @@ class BetIn(Schema):
         # before the form came back, which may take a field more, still knows it.
         sent = json.dumps(self.model_dump(exclude_unset=True), sort_keys=True)
         return hashlib.sha256(sent.encode("utf-8")).hexdigest()
+
+    def bet_known_by(self, bet: Bet) -> str:
+        """What the bet this form logged is known by when the form is sent again, since its
+        number in the log can become another bet's: a short hash of the bet, which tells
+        nothing of it, as the form's id is mixed in."""
+        return known_by(bet, self.form_id or "")
 
 
 class SettleIn(Schema):
