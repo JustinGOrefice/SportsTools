@@ -307,12 +307,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   The tool reads that one game, at a credit for each market named, and sets the boosted
   price against the fair chance from the books that price both sides of the line. A
   team's name fits every game it has to play, so the game is the first of them, and the
-  promotion has to give the day of its game in `kickoff_to`, or its own `expires`: without
-  one, the bet would pass to the team's next game once this one is over. When the game
-  has kicked off, the report says so. Part of a name that fits two players, or both
-  teams, is not guessed at: the report names the bets it fits. It
-  also shows what the books pay for the same bet without the boost, and the hedge when
-  your other book prices the other side.
+  promotion has to give the day of its game in `kickoff_to`: without it, the bet would pass
+  to the team's next game once this one is over. Its `expires` does not stand in for the
+  day, since the team can play again before then. A boosted price in the file without the
+  day shows no bet and has nothing read for it, and the report asks for the day. The Add a
+  promotion form asks for it too. When the game has kicked off, the report says so. Part of
+  a name that fits two players, or both teams, is not guessed at: the report names the bets
+  it fits. It also shows what the books pay for the same bet without the boost, and the
+  hedge when your other book prices the other side.
 - **Early Win**, which FanDuel and DraftKings both run, pays a moneyline as a win once its
   team leads by a margin at any point in the game, overtime included, or wins at the end.
   FanDuel's "10 up to win" is `kind = "early_win"` with `margin = 10`; DraftKings' margin
