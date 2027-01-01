@@ -22,6 +22,10 @@ LAPTOP = Subscription(
     "https://wns2-by3p.notify.windows.com/w/?token=made-up", RFC_RECEIVER, RFC_SECRET
 )
 
+# One whose address holds a tab, and one whose key was cut short, as in a damaged store.
+TABBED = Subscription("https://web.push.apple.com/made\tup-tablet", RFC_RECEIVER, RFC_SECRET)
+CUT_SHORT = Subscription("https://web.push.apple.com/made-up-watch", RFC_RECEIVER[:-4], RFC_SECRET)
+
 # What the phone is kept by while its push service refuses what it is sent.
 PHONE_REFUSED = refused_tag(PHONE.endpoint)
 
@@ -133,11 +137,81 @@ def test_with_every_device_gone_nothing_was_sent(store: Store) -> None:
     assert store.devices() == []
 
 
+def test_a_device_that_cannot_be_sent_to_is_taken_out_and_the_others_get_it(
+    store: Store,
+) -> None:
+    for minute, device in enumerate([PHONE, TABBED, CUT_SHORT, LAPTOP]):
+        store.save_device(device, NOW + timedelta(minutes=minute))
+    services = PushServices()
+
+    sent = notifier(store, services).send(NOTE, timedelta(hours=1))
+
+    # Named as what it is, and not as its push service's word or the owner's doing.
+    assert sent == Sent(
+        "Sent to 2 devices. 2 devices had an address or a key that could not be used, so they "
+        "are no longer sent to.",
+        reached=2,
+        endpoints=(PHONE.endpoint, LAPTOP.endpoint),
+        gone=(TABBED.endpoint, CUT_SHORT.endpoint),
+        unusable=(TABBED.endpoint, CUT_SHORT.endpoint),
+    )
+    assert "made" not in repr(sent)
+    assert [str(request.url) for request in services.requests] == [PHONE.endpoint, LAPTOP.endpoint]
+    assert store.devices() == [PHONE, LAPTOP]
+    reach = store.reach()
+    assert reach == Reach(devices=2)
+
+
+def test_one_gone_and_one_that_cannot_be_sent_to_are_told_apart(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(TABBED, NOW)
+
+    sent = notifier(store, PushServices(phone=410)).send(NOTE, timedelta(hours=1))
+
+    assert sent == Sent(
+        "Not sent to any device. 1 device had turned notifications off, so it is no longer "
+        "sent to. 1 device had an address or a key that could not be used, so it is no longer "
+        "sent to.",
+        gone=(PHONE.endpoint, TABBED.endpoint),
+        unusable=(TABBED.endpoint,),
+    )
+
+
+def test_the_store_keeps_why_a_send_dropped_the_last_device(store: Store) -> None:
+    store.save_device(CUT_SHORT, NOW)
+
+    notifier(store, PushServices()).send(NOTE, timedelta(hours=1))
+
+    reach = store.reach()
+    assert reach == Reach(dropped_at=NOW, unusable=True)
+
+
 class Unwritable(Store):
     """A store whose devices can be read but not taken out, as on a full disk."""
 
-    def drop_device(self, endpoint: str, now: datetime) -> bool:
+    def drop_device(self, endpoint: str, now: datetime, *, unusable: bool = False) -> bool:
         raise StoreError("the store at /data could not be used (OperationalError).")
+
+
+def test_one_that_cannot_be_sent_to_while_the_store_cannot_be_written_hides_no_send(
+    tmp_path: Path,
+) -> None:
+    store = Unwritable(tmp_path / FILE_NAME)
+    store.save_device(TABBED, NOW)
+    store.save_device(PHONE, NOW + timedelta(minutes=1))
+
+    sent = notifier(store, PushServices()).send(NOTE, timedelta(hours=1))
+
+    assert sent == Sent(
+        "Sent to 1 device. 1 device had an address or a key that could not be used, but it "
+        "cannot be taken out now (the store at /data could not be used (OperationalError)), so "
+        "the next notification tries to take it out again.",
+        reached=1,
+        endpoints=(PHONE.endpoint,),
+        gone=(TABBED.endpoint,),
+        unusable=(TABBED.endpoint,),
+    )
+    assert store.devices() == [TABBED, PHONE]
 
 
 def test_a_device_gone_while_the_store_cannot_be_written_hides_no_send(tmp_path: Path) -> None:

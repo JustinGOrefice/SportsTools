@@ -186,6 +186,11 @@ def test_a_token_without_a_contact_has_no_subject() -> None:
     }
 
 
+def ascii_id(endpoint: str) -> str:
+    """A test's name for an address: its start, with what cannot be shown escaped."""
+    return ascii(endpoint[:60])
+
+
 @pytest.mark.parametrize(
     "endpoint",
     [
@@ -214,7 +219,29 @@ def test_a_subscription_at_a_browsers_push_service_is_taken(endpoint: str) -> No
         "https://127.0.0.1/made-up",
         "https://fcm.googleapis.com:not-a-port/made-up",
         "not an address",
+        # Nor is one that no browser gives: with a control character or a space anywhere in
+        # it, or any other character that an address is not written with.
+        "https://fcm.googleapis.com/fcm/send/made\tup",
+        "https://fcm.googleapis.com/fcm/send/made\nup",
+        "https://fcm.googleapis.com/fcm/send/made\rup",
+        "https://fcm.googleapis.com/fcm/send/made\x00up",
+        "https://fcm.googleapis.com/fcm/send/made\x7fup",
+        "https://fcm.googleapis.com/fcm/send/made\x85up",
+        "https://fcm.googleapis.com/fcm/send/made up",
+        "https://fcm.googleapis.com/fcm/send/made\u00a0up",
+        "https://fcm.googleapis.com/fcm/send/made-up ",
+        "\nhttps://fcm.googleapis.com/fcm/send/made-up",
+        "https://fcm.google\tapis.com/fcm/send/made-up",
+        "https://made\u00e9up.notify.windows.com/w/",
+        # Nor one whose host is no name to look up, or has an `xn--` part that stands for no
+        # name, or that httpx finds too long.
+        "https://.fcm.googleapis.com/fcm/send/made-up",
+        "https://made..up.notify.windows.com/w/",
+        f"https://{'x' * 64}.notify.windows.com/w/",
+        "https://xn--zzzzzz-.notify.windows.com/w/made-up",
+        f"https://fcm.googleapis.com/{'x' * 70_000}",
     ],
+    ids=ascii_id,
 )
 def test_a_subscription_anywhere_else_is_refused(endpoint: str) -> None:
     with pytest.raises(PushError, match="not one the app sends to"):
@@ -264,11 +291,13 @@ class PushService:
 DEVICE = Subscription(ENDPOINT, RFC_RECEIVER, RFC_SECRET)
 
 
-def deliver(service: PushService, key: PushKey | None = None) -> Delivery:
+def deliver(
+    service: PushService, key: PushKey | None = None, *, to: Subscription = DEVICE
+) -> Delivery:
     with service.client() as http:
         return send(
             http,
-            DEVICE,
+            to,
             b'{"title": "made up"}',
             key or PushKey.generate(),
             contact=None,
@@ -483,3 +512,80 @@ def test_a_push_service_that_cannot_be_reached_says_so() -> None:
     assert deliver(service) == Delivery(
         Outcome.FAILED, "its push service could not be reached (ConnectError)"
     )
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        Subscription("https://fcm.googleapis.com/fcm/send/made\tup", RFC_RECEIVER, RFC_SECRET),
+        Subscription("https://fcm.googleapis.com/fcm/send/made up", RFC_RECEIVER, RFC_SECRET),
+        Subscription("https://[fcm.googleapis.com/made-up", RFC_RECEIVER, RFC_SECRET),
+        Subscription(f"https://{'x' * 64}.notify.windows.com/w/", RFC_RECEIVER, RFC_SECRET),
+        Subscription("https://xn--zzzzzz-.notify.windows.com/w/made-up", RFC_RECEIVER, RFC_SECRET),
+        Subscription("", RFC_RECEIVER, RFC_SECRET),
+        # A public key that is not base64url, one too short, and a point not on the curve.
+        Subscription(ENDPOINT, "not base64url!", RFC_SECRET),
+        Subscription(ENDPOINT, RFC_RECEIVER[:-4], RFC_SECRET),
+        Subscription(ENDPOINT, encode(b"\x04" + bytes(64)), RFC_SECRET),
+        # A secret that is not base64url, and one of the wrong length, with which a message
+        # is encrypted without an error but no device can read it.
+        Subscription(ENDPOINT, RFC_RECEIVER, "A"),
+        Subscription(ENDPOINT, RFC_RECEIVER, encode(bytes(15))),
+    ],
+    ids=[
+        "a tab",
+        "a space",
+        "a bracket",
+        "a long name",
+        "a name that does not decode",
+        "no address",
+        "a key not base64url",
+        "a short key",
+        "a key not on the curve",
+        "a secret not base64url",
+        "a short secret",
+    ],
+)
+def test_a_device_kept_with_what_cannot_be_used_is_sent_nothing(device: Subscription) -> None:
+    service = PushService()
+
+    delivery = deliver(service, to=device)
+
+    assert delivery == Delivery(Outcome.UNUSABLE)
+    assert service.requests == []
+
+
+def test_a_message_too_long_says_nothing_of_the_device() -> None:
+    service = PushService()
+
+    # It is the same for every device, so none is taken for one that cannot be used.
+    with service.client() as http, pytest.raises(PushError, match="at most 3993 octets"):
+        send(
+            http,
+            DEVICE,
+            b"x" * (MOST_OCTETS + 1),
+            PushKey.generate(),
+            contact=None,
+            ttl=timedelta(minutes=30),
+            now=NOW,
+        )
+
+
+@pytest.mark.parametrize(
+    ("service", "error"),
+    [
+        # An answer that redirects to an address httpx cannot read, which it reads even when
+        # it is not to follow it.
+        (PushService(301, headers={"Location": "https:made-up"}), "InvalidURL"),
+        # A name the lookup cannot take.
+        (PushService(failure=UnicodeError("label too long")), "UnicodeError"),
+    ],
+    ids=["InvalidURL", "UnicodeError"],
+)
+def test_an_error_that_is_not_httpxs_own_is_one_to_try_again(
+    service: PushService, error: str
+) -> None:
+    delivery = deliver(service)
+
+    # Nothing is wrong with the device's address or keys, so it is not taken out for it.
+    assert delivery == Delivery(Outcome.FAILED, f"its push service could not be reached ({error})")

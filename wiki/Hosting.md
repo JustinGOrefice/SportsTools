@@ -301,7 +301,7 @@ says what is wrong and which log shows why:
 | `backup` | The newest archive in the volume is over 28 hours old. It makes one in each UTC day, after 03:00, so one you make by hand just after midnight UTC is followed by one up to about 27 hours later. With an `--hour` later than 3, it has as many hours more |
 | `backup-offsite` | The last copy that went through was over 3 hours ago, or none has gone through for 3 hours. It copies every hour. With no bucket in `offsite.env` the line says that it is not set up, and is not marked. Once copies have gone through, the last one's time stays and is marked instead, since the file may have been lost |
 | `alerts-watch`, `digest-watch` | It runs, but the push service of every device with notifications on refuses what it is sent, so nothing reaches you |
-| The same two | It runs, but no device has notifications on, as the last one was dropped once its push service said that they had ended there |
+| The same two | It runs, but no device has notifications on, as the last one was dropped once its push service said that they had ended there, or since the address or a key kept for it could not be used |
 
 A lineup check or a digest that failed counts as a problem until one goes well or the week
 has none left to make. A price that `close-watch` lost to a short outage does until The Odds
@@ -337,9 +337,10 @@ push services answered the watches.
 
 **When the last device was dropped,** both are marked too, and say when. A push service
 answers HTTP 404 or 410 once a device's notifications have ended there, and the service then
-sends that device nothing more. The part on notifications says when as well. A device dropped
-while another still has them on marks nothing, nor does turning them off in the app. To get
-them again:
+sends that device nothing more. It does the same with a device whose address or a key, as the
+store holds it, cannot be used, as in a damaged store, and both lines then give that as the
+reason. The part on notifications says when as well. A device dropped while another still has
+them on marks nothing, nor does turning them off in the app. To get them again:
 
 1. On each device, open the Settings page. Under **Notifications**, press **Turn on
    notifications on this device**. The page shows them as off on a device that was dropped,
@@ -347,10 +348,10 @@ them again:
 2. Press **Send a test**. It says whether the notification went through, and why not.
 3. Open the page again: the mark is gone once one device is on.
 
-A push service does not say why they ended. So a phone on which you blocked them, in the
-browser's settings or the phone's own, is marked as well, since that ends them too. If you
-meant that, turn them on and then off again in the app, on any device: turning them off there
-says that you know, and the mark goes.
+A push service does not say why a device's notifications ended. So a phone on which you
+blocked them, in the browser's settings or the phone's own, is marked as well, since that ends
+them too. If you meant that, turn them on and then off again in the app, on any device: turning
+them off there says that you know, and the mark goes.
 
 **What to do about any other mark,** in `SportsTools/deploy`, with the service that the line
 names:

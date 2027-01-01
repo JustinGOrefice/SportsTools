@@ -129,6 +129,12 @@ _SECONDS = re.compile(r"[0-9]+")
 
 _BASE64URL = re.compile(r"[A-Za-z0-9_-]*")
 
+# An address as a browser gives it: visible ASCII alone, as it writes any other character of
+# one another way, such as `%20`. So one with a space or a control character is no browser's.
+_ADDRESS = re.compile(r"[!-~]+")
+# A host's name as a lookup takes it, in lower case: no part of it empty or over 63 characters.
+_HOST = re.compile(r"[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63})*")
+
 
 class PushError(Exception):
     """A key or a subscription that cannot be used, in words a page can show."""
@@ -272,17 +278,25 @@ def device_name(endpoint: str) -> str:
 
 
 def _known_host(endpoint: str) -> bool:
-    """Whether an address is a push service's, over https on its usual port."""
+    """Whether an address is a push service's, over https on its usual port, and one that a
+    request can be made for."""
+    # The whole address is checked, its path too.
+    if not _ADDRESS.fullmatch(endpoint):
+        return False
     try:
         parts = urlsplit(endpoint)
         port = parts.port
-    except ValueError:
+        # What sends the request has limits of its own, such as on an address's length. It
+        # decodes a host's `xn--` parts only once the host is read, so it is read here.
+        _ = httpx.URL(endpoint).host
+    except ValueError, httpx.InvalidURL:
         return False
     host = (parts.hostname or "").lower()
     return (
         parts.scheme == "https"
         and port in {None, 443}
         and parts.username is None
+        and _HOST.fullmatch(host) is not None
         and any(host == known or host.endswith(f".{known}") for known in PUSH_HOSTS)
     )
 
@@ -309,6 +323,9 @@ class Outcome(StrEnum):
     SENT = "sent"
     # The subscription has ended, so the device is not sent to again.
     GONE = "gone"
+    # The address or a key kept for the device is not one that can be used, so nothing was
+    # sent, and no later try could send it either.
+    UNUSABLE = "unusable"
     # The push service refused it for good (REFUSED), so it is not sent to the device again.
     REFUSED = "refused"
     # The push service asked the watch to wait before it sends the device more (BUSY, or
@@ -369,7 +386,16 @@ def send(  # noqa: PLR0913 - what one request needs, each named
 
     `ttl` is how long the push service may hold it for a device that is switched off.
     The request is not redirected, so it goes only to the push service.
+
+    What is wrong with one device, or with its push service's answer, is an outcome and
+    not an error, and a caller goes on to the others.
     """
+    try:
+        # Checked as a device that turns notifications on is, since what the store holds may
+        # be damaged, or older than one of the checks.
+        subscription(to.endpoint, to.p256dh, to.auth)
+    except PushError:
+        return Delivery(Outcome.UNUSABLE)
     body = encrypt(message, decode(to.p256dh), decode(to.auth))
     headers = {
         "Authorization": key.authorization(to.endpoint, contact, now),
@@ -380,10 +406,19 @@ def send(  # noqa: PLR0913 - what one request needs, each named
     }
     try:
         response = http.post(to.endpoint, content=body, headers=headers, follow_redirects=False)
-    except httpx.HTTPError as error:
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as error:
+        # The last two are not httpx's HTTPError. It raises InvalidURL for an answer that
+        # redirects to an address it cannot read, and looking up a name can raise a
+        # UnicodeError, which is a ValueError. The address and the keys passed the checks
+        # above, so neither says that the device cannot be sent to, and it is tried again.
         return Delivery(
             Outcome.FAILED, f"its push service could not be reached ({type(error).__name__})"
         )
+    return _answered(response, now)
+
+
+def _answered(response: httpx.Response, now: float) -> Delivery:
+    """What a push service's answer says came of a notification."""
     status = response.status_code
     if status in GONE:
         return Delivery(Outcome.GONE)
