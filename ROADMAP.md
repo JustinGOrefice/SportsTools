@@ -710,6 +710,9 @@ What the waiver engine leaves out:
 - The roster spot that a player already on reserve takes once he no longer qualifies. Sleeper
   locks the roster until he comes off it, and a line above the moves says so (below), but a move
   can still say that a roster spot is open.
+- A drop whose own game has started, for a pickup who has played too. His claim runs once nobody is
+  locked, but nobody who has played is named as a drop before Sleeper's week moves on, so until then
+  such a pickup can be missing from the list.
 - Every player on the reserve list, in every week, one listed Out or Doubtful among them. On the
   bench such a player counts as playing again from the next week on, so once he is moved to
   reserve as a list says, the next list can give the same pickup more points and a higher bid.
@@ -1156,7 +1159,7 @@ of a suspended player, a holdout or a player listed NA lasts was not measured. H
 - Each of the five statuses counts only where the league's own setting for it is 1:
   `reserve_allow_out`, `reserve_allow_doubtful`, `reserve_allow_sus`, `reserve_allow_dnr` and
   `reserve_allow_na` (`reserve_statuses` in `waivers/pool.py`). Sleeper sends them and does not
-  document them, and its help pages show a switch for each. One that is missing counts as off.
+  document them, and its help pages show a switch for each. Nobody moves by one that is missing.
 - Statuses are compared without case. Sleeper's player list of late December 2026 had players
   listed Out, NA and, among those with no team, Sus, and its answer on one draft's picks had a
   player listed DNR. No answer kept has one listed Doubtful, so that spelling is taken from the
@@ -1180,19 +1183,30 @@ of a suspended player, a holdout or a player listed NA lasts was not measured. H
   drop, and the spot goes to a move below for one yet to play. Claude's choice. On Monday evening,
   for 116 made-up teams with a player listed Out or Doubtful, 47 of 101 moves by his tag were for
   a pickup whose next game came after the tag, and 19 of 99 are now.
-- Those 19 are pickups whose own team has a bye that week. One can be added at once, while the tag
-  still counts, so no drop is named, as the owner chose, though he first plays once the tag should
-  be gone.
+- Those 19 are pickups whose own team has a bye that week. Each is taken to be free to add at once,
+  while the tag still counts, so no drop is named, though he first plays once the tag should be
+  gone. Claude's choice: the owner has not decided it.
+- Both rules take the league to hold those who have played until a clear day and to have no waivers
+  on the other days. The help page
+  ([After Game Waivers & Custom Daily Waivers](https://support.sleeper.com/en/articles/3242468-after-game-waivers-custom-daily-waivers))
+  says that a league can turn the first off and the second on. Sleeper sends settings that look to
+  be these (`waiver_day_of_week` and `daily_waivers`) and does not document them, and neither is
+  read.
 - A claim that waits for Wednesday can find the tag gone all the same. Claims can run early that
   day too, and whether the tags go before them is not known. A move by an Out tag that covers this
   week alone says that the spot is often gone early on that Wednesday, and the wiki says to look
   again before a claim runs.
 - While a player on the reserve list no longer qualifies by the player list, no move uses a reserve
-  spot, and a line above the moves names him and says that Sleeper locks the roster (`unqualified`
-  in `waivers/pool.py`). A status with a setting of its own qualifies unless Sleeper sends the
-  setting as off, and so does COVID (COV), by `reserve_allow_cov`. The line says it of Wednesday
-  when only last week's Out or Doubtful tag lets him stay. The lock is from the help page on the
-  reserve spots, and no locked roster has been seen.
+  spot, and a line names him and says that Sleeper locks the roster (`unqualified` in
+  `waivers/pool.py`), above the moves or beside "No move this week". A status with a setting of its
+  own qualifies unless Sleeper sends the setting as off, and so does COVID (COV), by
+  `reserve_allow_cov`. The lock is from the help page on the reserve spots, and no locked roster has
+  been seen.
+- The line says that the roster will lock when an Out or Doubtful tag that lets him stay should be
+  gone before a pickup listed can be claimed: last week's tag, or this week's once one of those
+  pickups has played. It counts a player whom a listed move sends to reserve too, since the claim
+  for another move can come after his tag has gone. It names the Wednesday for a player listed Out
+  alone.
 - When the tag of a suspended player, a holdout or a player listed NA goes is not known, so none of
   those is held to a week.
 - The stashes between seasons use no spot of a player listed Out or Doubtful, since his tag covers
