@@ -3,7 +3,7 @@ import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Outline, Prose } from "./components";
-import { failure, Field, figure, list, moment, SPORTS, words } from "./forms";
+import { failure, Field, figure, list, moment, SPORTS, wasLost, words } from "./forms";
 import type { PromoChanged } from "./types";
 
 // The form that adds a promotion to the promotions file, as typing a `[[promotion]]` table
@@ -421,9 +421,10 @@ type Sending =
 
 /**
  * The form that adds a promotion to the promotions file, with the boxes its kind takes.
- * `onAdded` reloads the page once it is in, which reads no prices.
+ * `onAdded` reloads the page once it is in, which reads no prices. `onLost` is called when its
+ * answer was lost, so that it may be in all the same.
  */
-export function AddPromotion({ onAdded }: { onAdded: () => void }) {
+export function AddPromotion({ onAdded, onLost }: { onAdded: () => void; onLost: () => void }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [sending, setSending] = useState<Sending>({ status: "idle" });
 
@@ -523,6 +524,7 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
       },
       (error: unknown) => {
         setSending({ status: "error", message: failure(error) });
+        if (wasLost(error)) onLost();
       },
     );
   }

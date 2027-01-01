@@ -28,6 +28,7 @@ of its chance that it came in at there. The margin and the points are linked as
 only the legs its lean makes likelier are listed. `copula.rectangle` puts the two together.
 """
 
+import hashlib
 import math
 import statistics
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
@@ -441,6 +442,9 @@ BEAM = 10
 # about 40 ms in full.
 ROUGH_FROM = 5
 FINALISTS = 3
+
+# How many hex digits of its hash `check_version` keeps, as a play's version does.
+_VERSION_DIGITS = 16
 
 
 @dataclass(frozen=True)
@@ -1396,6 +1400,21 @@ def at_likely_price(promotion: ParlayBoost, parlay: SameGameParlay) -> SameGameC
     high = promotion.max_price
     price = parlay.likely_price if high is None else min(parlay.likely_price, high)
     return check(promotion, parlay, price)
+
+
+def check_version(promotion: ParlayBoost, parlay: SameGameParlay) -> str:
+    """A short hash of what a check of the parlay goes by beside the price typed: every figure
+    that the prices make of it, when its games start, which the command that logs it gives, and
+    the promotion as the owner's file has it.
+
+    A page compares a check's with the parlay's as it now lists it, so a check made against
+    other prices, another day for a game or other terms under the same name does not stay. New
+    prices that change nothing keep it, and it says nothing of how long ago they were seen.
+    """
+    figures = (parlay.probability, parlay.separate_price, parlay.likely_price, parlay.break_even)
+    kickoffs = [event.kickoff.isoformat() for event in parlay.events]
+    held = f"{figures!r} {kickoffs!r} {promotion.model_dump_json()}"
+    return hashlib.sha256(held.encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
 
 
 def check(promotion: ParlayBoost, parlay: SameGameParlay, price: float) -> SameGameCheck:
