@@ -582,6 +582,15 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   limit is reached, the prices are still listed, with no stake and the reason. `--bankroll`
   and `--max-stake` can lower a figure for one run and never raise it. A rules file or a bet
   log that cannot be read stops the command.
+- **A bet in your log already** gets no new stake, as on the web app's Smart bets page. The
+  list says "nothing more, because this bet is in your log already", and what your limits
+  leave goes to the bets you have not placed yet. A bet is known by its book, game, side and
+  line, and a prop by its player too, so one logged in your own words is known once
+  `bets link` has matched it to its game. Adding a note later changes nothing, but a bet
+  logged with a note, as one for a promotion is, counts as another bet. With `--bankroll` and
+  no bankroll rules, your open bets are not counted, except that the money on a bet listed here
+  counts toward the maximum stake on its game. Without rules, a log that cannot be read does
+  not stop the command, and no bet is then looked for in it.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
   the line, and the stake comes back. The books' prices leave that out, so for an NFL
   spread or total on a whole number the list says so and works the chance of a push into

@@ -37,6 +37,7 @@ from sportstools.bets.commands import (
     next_up,
     on_same_side,
     player_to_name,
+    smart_bet_values,
     to_match,
 )
 from sportstools.bets.log import cells, version
@@ -1418,18 +1419,6 @@ def smart_bets_page(
     )
 
 
-def smart_bet_in(log: Sequence[Bet], bet: SmartBet, now: datetime) -> int | None:
-    """The number of a smart bet in the owner's `log`. None when it is not there."""
-    there = logged_already(log, _to_find(bet, now))
-    return None if there is None else there.id
-
-
-def _to_find(bet: SmartBet, now: datetime) -> dict[str, object]:
-    """A smart bet as the log's fields, to look for it there. Any stake will do: the log knows
-    a bet whatever was staked on it, and the list may give this one none."""
-    return {"placed": now, **smart_play(bet).logged_as(), "stake": 1.0}
-
-
 def _how_placed(bet: Bet) -> str:
     """What sets a bet in the log apart from one without a promotion on the same side."""
     if bet.notes:
@@ -1442,7 +1431,7 @@ def smart_bet_out(bet: SmartBet, now: datetime, log: Sequence[Bet]) -> ToLogOut:
     when that starts, since two games can have the same total, or the same teams."""
     play = smart_play(bet)
     says = play.says() if play.stake else [*play.says(), NO_STAKE]
-    other = None if bet.logged is not None else on_same_side(log, _to_find(bet, now))
+    other = None if bet.logged is not None else on_same_side(log, smart_bet_values(bet, now))
     if other is not None:
         says.append(SAME_SIDE.format(id=other.id, how=_how_placed(other)))
     return ToLogOut(
