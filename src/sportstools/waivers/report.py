@@ -4,12 +4,14 @@ Like the start/sit report, everything shown comes from the owner's leagues, so t
 real league data and belongs outside the repository.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from html import escape
 
 from sportstools.lineup.guillotine import BEST_BALL_LATER
+from sportstools.lineup.playoffs import Out
 from sportstools.lineup.playoffs_report import chance_text
+from sportstools.lineup.playoffs_report import weeks_label as named_weeks
 from sportstools.lineup.report import (
     describe,
     html_card,
@@ -52,6 +54,12 @@ NO_STASH = (
     f"No move: nobody available is worth at least {STASH_MARGIN:.0f} points more in those "
     "seasons than the player you would drop."
 )
+# The same where somebody is, but only more than players whose games this week have started.
+NO_DROP = (
+    "No move for now: each player of yours you would drop for somebody worth at least "
+    f"{STASH_MARGIN:.0f} points more in those seasons has started his game this week, so he is "
+    "not the drop."
+)
 
 KEEPER_NOTE = (
     "This is a keeper or dynasty league. The values only cover these weeks, so a drop can "
@@ -69,20 +77,51 @@ DYNASTY_NOTE = (
     f"after it together, {MARGIN_BASIS}."
 )
 
-# The same between seasons.
-STASHES_NOTE = (
-    "This is a dynasty league between seasons, so each move counts what the players are worth "
-    "in the seasons to come, from `sportstools values`: the target's later value less the "
-    "drop's. The drop is the player worth least then, and a move is listed only when it adds at "
-    f"least {STASH_MARGIN:.0f} points, {MARGIN_BASIS}. A player with no later value is never "
-    "the drop."
+# How a move that counts only the seasons to come is judged.
+_LATER_ONLY = (
+    "so each move counts what the players are worth in the seasons to come, from `sportstools "
+    "values`: the target's later value less the drop's. The drop is the player worth least then, "
+    f"and a move is listed only when it adds at least {STASH_MARGIN:.0f} points, {MARGIN_BASIS}. "
+    "A player with no later value is never the drop"
+)
+# The note between seasons, and for a team with no week left that counts while the season goes
+# on.
+STASHES_NOTE = f"This is a dynasty league between seasons, {_LATER_ONLY}."
+OUT_STASHES_NOTE = (
+    f"This is a dynasty league, {_LATER_ONLY}, nor is one whose game this week has started."
 )
 
-# Why a stash has no bid between seasons, in a league with a waiver budget.
-NO_BID = (
-    "No bid is suggested, because a bid goes by the points a move adds in a season's weeks, "
-    "and none is counted between seasons."
-)
+# Why a stash has no bid then, in a league with a waiver budget.
+_NO_BID = "No bid is suggested, because a bid goes by the points a move adds in a season's weeks,"
+NO_BID = f"{_NO_BID} and none is counted between seasons."
+OUT_NO_BID = f"{_NO_BID} and no week left of this season counts for your team."
+
+
+def no_moves(out: Out) -> str:
+    """Why a team with no week left that counts gets no move, outside a dynasty league."""
+    return (
+        f"Your team {out}, so what a move adds this season is not counted, and none is suggested."
+    )
+
+
+def later_only(out: Out, counted: str) -> str:
+    """Why the moves of a dynasty team with no week left that counts are stashes alone, for the
+    seasons `counted`, as "the seasons from 2027 on"."""
+    return f"Your team {out}, so a move counts only {counted}."
+
+
+def no_game_in(idle: Sequence[int]) -> str:
+    """The weeks left in which a team has no game in its league's playoffs, as a report says it
+    after "Your team has"."""
+    return f"no game in {named_weeks(idle)} of the league's playoffs"
+
+
+def idle_line(idle: Sequence[int]) -> str | None:
+    """That the weeks left in which a team has no game in its league's playoffs, such as one of
+    its bye, are not counted. None where there is none."""
+    if not idle:
+        return None
+    return f"Your team has {no_game_in(idle)}, so a move's points then are not counted."
 
 
 def closed(over: str, following: int, *, championship: bool = True) -> str:
@@ -302,7 +341,11 @@ class WaiverReport:
     season_notes: Sequence[str] = ()
 
 
-def weeks_label(weeks: Sequence[int]) -> str:
+def weeks_label(weeks: Sequence[int], idle: Collection[int] = ()) -> str:
+    """The weeks a report counts, as "weeks 15 to 17". Each of them is named, as "weeks 14, 16
+    and 17", where one of `idle`, the weeks left that count nothing, falls between them."""
+    if any(weeks[0] < week < weeks[-1] and week not in weeks for week in idle):
+        return named_weeks(weeks)
     if len(weeks) == 1:
         return f"week {weeks[0]}"
     return f"weeks {weeks[0]} to {weeks[-1]}"
@@ -501,7 +544,7 @@ def heading(advice: WaiverAdvice) -> str:
         return "Stashes for later seasons"
     if not advice.weeks:
         return "Waiver targets"
-    return f"Waiver targets for {weeks_label(advice.weeks)}"
+    return f"Waiver targets for {weeks_label(advice.weeks, advice.idle)}"
 
 
 def _target_reasons(target: Target, budget_left: int | None, last_two: int | None) -> list[str]:
@@ -538,10 +581,11 @@ def _figures(advice: WaiverAdvice) -> str:
 
 
 def _above(advice: WaiverAdvice) -> list[str]:
-    """What is said above the moves, where the report says so: which seasons count, why the moves
-    may have to wait, and that the roster locks."""
+    """What is said above the moves, where the report says so: which seasons and weeks count,
+    where not every one left does, why the moves may have to wait, and that the roster locks."""
     lock = f"{advice.lock} {ROOM_NOT_COUNTED}" if advice.lock is not None else None
-    return [line for line in (advice.over, advice.caution, lock) if line is not None]
+    lines = (advice.over, idle_line(advice.idle), advice.caution, lock)
+    return [line for line in lines if line is not None]
 
 
 def intro(advice: WaiverAdvice) -> str:
@@ -554,10 +598,11 @@ def no_move(advice: WaiverAdvice) -> str:
     if advice.note is not None:
         return advice.note
     if advice.over is not None:
-        found = NO_STASH
+        found = NO_DROP if advice.held else NO_STASH
     else:
         found = NO_MOVE if advice.lock is None else NO_MOVE_LOCKED
-    return " ".join(part for part in (advice.over, advice.lock, found) if part is not None)
+    lines = (advice.over, idle_line(advice.idle), advice.lock, found)
+    return " ".join(line for line in lines if line is not None)
 
 
 def _capped(note: str, cap: int | None) -> str:
@@ -574,9 +619,10 @@ def dynasty_note(cap: int | None) -> str:
 
 
 def _stashes_note(advice: WaiverAdvice) -> str:
-    """How the stashes are counted between seasons, and why they have no bid. The line above
-    them names the seasons counted."""
-    return STASHES_NOTE if advice.budget_left is None else f"{STASHES_NOTE} {NO_BID}"
+    """How the stashes are counted where only the seasons to come count, and why they have no
+    bid. The line above them names the seasons counted."""
+    note, no_bid = (OUT_STASHES_NOTE, OUT_NO_BID) if advice.in_season else (STASHES_NOTE, NO_BID)
+    return note if advice.budget_left is None else f"{note} {no_bid}"
 
 
 def league_note(league: League, advice: WaiverAdvice) -> str | None:

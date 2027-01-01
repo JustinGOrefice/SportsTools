@@ -14,6 +14,7 @@ from sportstools.lineup.race import (
     finish_chances,
     games_left,
     median_chance,
+    past_reach,
     race_odds,
     reseed,
     seeded_in_order,
@@ -87,6 +88,20 @@ def test_wins_alone_settle_a_place_only_when_nobody_can_catch_up() -> None:
     assert settled(records, one_week, 2) == {1: True, 4: False}
     # Two teams can still reach 10 wins, so nobody is sure of the one bye.
     assert settled(records, one_week, 1) == {4: False, 3: False}
+
+
+def test_teams_past_reach_have_more_wins_already_than_a_team_can_reach() -> None:
+    records = {
+        1: Record(5, 7, 0, 1400.0),
+        2: Record(7, 5, 0, 1300.0),
+        3: Record(7, 4, 1, 1300.0),
+        4: Record(9, 3, 0, 1300.0),
+    }
+
+    # A team level with it can still finish below it, on points.
+    found = [past_reach(records, 1, most) for most in (5.0, 7.0, 7.5, 9.0)]
+
+    assert found == [3, 2, 1, 0]
 
 
 def test_an_even_game_for_the_last_place_is_a_coin_flip() -> None:
