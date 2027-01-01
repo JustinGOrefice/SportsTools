@@ -3987,7 +3987,13 @@ The boosted price was built on 2026-12-11 as a kind of promotion, `boosted_price
   a later one. No other game is read or priced. The promotion has to give the day of its
   game or its own expiry, and a game in play is still its game, so the bet does not pass
   to the team's next game: once its game has kicked off nothing is read, and the report
-  says so. Two boosted prices on one game share one read.
+  says so. Two boosted prices on one game share one read. Since 2027-01-01
+  ([#432](https://github.com/JustinGOrefice/SportsTools/issues/432)) the expiry keeps to
+  that once the game is over too: a finished game leaves the list, and with no day given the
+  bet passed to the team's next game until the boost expired. Now a game on a later day than
+  the expiry's, in Eastern time, is not taken for its game, nothing is read, and the report
+  says to add the day if the game is later. Left: a team that plays again by the day the
+  boost expires, where the day of the game alone tells the two games apart.
 - Part of a name can fit two players at one line, or both teams. Their prices are not
   one bet's, so nothing is valued and the report names the bets the name fits. The other kinds'
   reads of a whole sport are as they were, and a market one of them already brings for

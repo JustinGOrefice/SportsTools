@@ -210,6 +210,30 @@ def test_a_boosted_price_is_on_the_first_of_its_team_s_games() -> None:
     assert entry.its_game([]) is None
 
 
+def test_a_boosted_price_with_no_day_is_on_no_game_after_the_day_it_expires() -> None:
+    # It expires at 8 PM Eastern on Sunday the 20th. Kickoffs are in UTC, as they are read.
+    timed = BOOSTED.replace("expires = 2026-12-20", "expires = 2026-12-20T20:00:00")
+    (entry,) = parse_promotions(timed)
+    (dated,) = parse_promotions(timed + "kickoff_to = 2026-12-21\n")
+    assert isinstance(entry, BoostedPrice)
+    assert isinstance(dated, BoostedPrice)
+
+    def game(kickoff: datetime) -> Event:
+        return Event("a", "basketball_nba", kickoff, "Home Team", "Away Team", kickoff)
+
+    # 8:30 PM and 11:59 PM on the 20th, and midnight, in Eastern time.
+    same_day = [
+        game(datetime(2026, 12, 21, 1, 30, tzinfo=UTC)),
+        game(datetime(2026, 12, 21, 4, 59, tzinfo=UTC)),
+    ]
+    next_day = game(datetime(2026, 12, 21, 5, 0, tzinfo=UTC))
+
+    assert [entry.its_game([event]) for event in same_day] == same_day
+    assert entry.its_game([next_day]) is None
+    # The day of the game decides when it is given, whenever the bet has to be placed by.
+    assert dated.its_game([next_day]) == next_day
+
+
 def test_the_day_of_its_game_is_enough_without_an_expiry() -> None:
     (entry,) = parse_promotions(BOOSTED.replace("expires = 2026-12-20", "kickoff_to = 2026-12-13"))
 

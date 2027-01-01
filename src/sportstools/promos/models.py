@@ -761,7 +761,7 @@ class BoostedPrice(Promotion):
                 BOOSTED_SPORTS, "a boosted price is on one game, so it names one sport"
             )
         # A team's name fits its next game as well as this one. Without a day, the bet
-        # would pass to that game once this one is over and off the list.
+        # would pass to that game once this one is over and off the list: see `covers`.
         if self.kickoff_to is None and self.expires is None:
             raise PydanticCustomError(
                 BOOSTED_NO_DAY,
@@ -770,6 +770,20 @@ class BoostedPrice(Promotion):
             )
         return self
 
+    def covers(self, kickoff: datetime) -> bool:
+        """Whether a game that kicks off then can be the bet's game.
+
+        Without `kickoff_to`, the last day it can be on is the day the promotion expires.
+        A finished game leaves the list while the promotion lasts, and the first game left
+        for its team is then another one. The whole day counts, in Eastern time, since a
+        boost can expire a little before its game kicks off.
+        """
+        if self.kickoff_to is None and self.expires is not None:
+            last_day = self.expires.astimezone(PENNSYLVANIA).date()
+            if kickoff.astimezone(PENNSYLVANIA).date() > last_day:
+                return False
+        return super().covers(kickoff)
+
     def its_game(self, events: Iterable[Event]) -> Event | None:
         """The one game the bet is on, among a sport's games. None when there is none.
 
@@ -777,7 +791,8 @@ class BoostedPrice(Promotion):
         to kick off, which is how `bets add --game` takes a team's name too, and a kickoff
         window chooses a later one. A game in play is still listed and still the bet's
         game, so the caller asks whether it has started: the bet does not pass to the
-        team's next game when this one kicks off.
+        team's next game when this one kicks off. Once it is over and off the list, the
+        next game is not taken for it when it is on a later day than `covers` allows.
         """
         games = [event for event in events if self.names(event)]
         return min(games, key=lambda event: event.kickoff, default=None)

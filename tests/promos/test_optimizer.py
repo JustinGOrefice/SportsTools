@@ -1066,7 +1066,7 @@ def test_a_boosted_price_with_no_game_still_to_come_says_so() -> None:
     elsewhere = one(boosted(games=["Elsewhere"]), [game])
     too_late = one(boosted(kickoff_to=KICKOFF - timedelta(days=1)), [game])
 
-    assert elsewhere.remarks == (optimizer.NO_GAME,)
+    assert elsewhere.remarks == (optimizer.NO_GAME, optimizer.NO_GAME_DAY)
     assert too_late.remarks == (optimizer.NO_GAME,)
     assert (elsewhere.unhedged, elsewhere.hedged) == (None, None)
 

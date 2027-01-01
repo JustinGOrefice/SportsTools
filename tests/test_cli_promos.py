@@ -341,6 +341,67 @@ def test_a_boosted_price_stays_with_its_game_once_it_has_kicked_off(
     assert "  No game that is still to kick off matches this promotion." in out
 
 
+NEXT_WEEK = event_json(
+    "0000000000000000000000000000000c",
+    commence_time="2026-12-20T18:00:00Z",
+    away_team="Green Bay Packers",
+)
+
+
+def test_a_boosted_price_does_not_pass_to_the_next_game_once_its_own_is_over(
+    odds_api: FakeOddsApi,
+    settings: Settings,
+    promos: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The boost expires the day of its 1 PM game. At 5:30 PM that game is over and off the
+    # list, which holds the team's game a week later. With the bonus bet, the whole sport is
+    # read, and next week's moneyline is among its prices.
+    prices = [
+        {"name": "Kansas City Chiefs", "price": 1.5},
+        {"name": "Green Bay Packers", "price": 2.7},
+    ]
+    books = [
+        book_json("fanduel", "FanDuel", [market_json("h2h", prices)]),
+        book_json("draftkings", "DraftKings", [market_json("h2h", prices)]),
+    ]
+    odds_api.routes[EVENTS_PATH] = [NEXT_WEEK]
+    odds_api.routes[ODDS_PATH] = [NEXT_WEEK | {"bookmakers": books}]
+    boost = BOOSTED_MONEYLINE.replace("Cowboys", "Chiefs").replace("kickoff_to", "expires")
+    monkeypatch.setattr(cli, "current_time", lambda: datetime(2026, 12, 13, 17, 30, tzinfo=EASTERN))
+
+    for beside in ("", BONUS_BET):
+        promos.write_text(beside + boost, encoding="utf-8")
+        assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
+
+        out = capsys.readouterr().out
+        said = out[out.index("Underdog boost:") :]
+        assert "  The bet, at its boosted price:" not in said
+        assert f"  {optimizer.NO_GAME}\n  {optimizer.NO_GAME_DAY}\n" in said
+    # The game a week later was not read for the boost.
+    assert not [request for request in odds_api.requests if request.startswith(EVENT_ODDS_PATH)]
+
+
+def test_a_boosted_price_that_expires_before_the_day_of_its_game_takes_the_day_given(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # It has to be placed by Saturday, for Sunday's game.
+    early = BOOSTED.replace("expires = 2026-12-27", "expires = 2026-12-12")
+    promos.write_text(early, encoding="utf-8")
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
+    undated = capsys.readouterr().out
+
+    promos.write_text(early + "kickoff_to = 2026-12-13\n", encoding="utf-8")
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
+    dated = capsys.readouterr().out
+
+    assert "  The bet, at its boosted price:" not in undated
+    assert optimizer.NO_GAME_DAY in undated
+    assert "  The bet, at its boosted price:" in dated
+    assert optimizer.NO_GAME_DAY not in dated
+
+
 def test_a_boosted_price_whose_game_is_in_play_says_so(
     odds_api: FakeOddsApi,
     settings: Settings,
