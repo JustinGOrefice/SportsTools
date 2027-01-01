@@ -176,9 +176,10 @@ code the command line runs, so the two cannot disagree:
   they stand, and the year's record. The log can be narrowed to the open bets. **Add a bet**
   logs a bet you have placed with the fields of `bets add`, and says what that command
   would: the game can be looked up by a team's name, which costs no credits, so the bet can
-  get a closing price. The game is looked up in the sport chosen, the NFL unless you pick
-  college football, the NBA, college basketball, the NHL or MLB, as `--sport` does. Under
-  each open bet, **Settle** records how it ended, as `bets settle` does, with what the book
+  get a closing price. A bet at Fanatics can be logged too, but gets none, since no prices are
+  read there ([Bet log](Betting#bet-log)). The game is looked up in the sport chosen, the NFL
+  unless you pick college football, the NBA, college basketball, the NHL or MLB, as `--sport`
+  does. Under each open bet, **Settle** records how it ended, as `bets settle` does, with what the book
   paid back for a cash-out, and says when the bet counts from and the year's record it is in.
   The form has no box for the date, so for a game of an earlier year it gives the `bets
   settle` command that moves the bet to that year. Under each settled bet, **Change result**

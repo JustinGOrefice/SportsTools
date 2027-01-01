@@ -60,6 +60,15 @@ def test_the_summary_covers_one_year_and_each_book() -> None:
     assert later.still_open == 2
 
 
+def test_a_bet_at_a_book_whose_prices_are_not_read_counts_in_its_year() -> None:
+    placed = settled("won", id=10, book="fanatics", odds=100, stake=30)
+
+    summary = summarize([*year(), placed], 2026)
+
+    assert list(summary.by_book) == ["fanduel", "draftkings", "fanatics"]
+    assert (summary.total.bets, summary.total.winnings) == (7, 100)
+
+
 def test_the_summary_reports_totals_and_says_it_is_not_a_tax_sum() -> None:
     text = render_summary(summarize(year(), 2026), NEW_YEAR)
 

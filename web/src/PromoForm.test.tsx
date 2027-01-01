@@ -80,6 +80,12 @@ describe("adding a promotion", () => {
     expect(screen.getByLabelText("Amount, in dollars")).toHaveProperty("value", "");
   });
 
+  it("offers no promotion at a book whose prices are not read", async () => {
+    await openPage({ "POST /api/promos": added });
+    const books = screen.getByLabelText<HTMLSelectElement>("Book").options;
+    expect([...books].map((option) => option.value)).toEqual(["fanduel", "draftkings", "betmgm"]);
+  });
+
   it("adds a promotion at BetMGM", async () => {
     await openPage({ "POST /api/promos": added });
     pick("Book", "betmgm");

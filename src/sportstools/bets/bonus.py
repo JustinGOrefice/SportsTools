@@ -24,7 +24,9 @@ from sportstools.bets.closing import (
     legs_moved,
     matched,
     same_game,
+    unread_book,
 )
+from sportstools.bets.correction import has_close
 from sportstools.bets.models import Bet
 from sportstools.odds.maths import expected_value, implied_probability
 
@@ -42,7 +44,8 @@ MIN_SPREAD = 2
 # Logged without what a closing price takes: its game, a market that gets one and its line,
 # or for a parlay, every leg so.
 UNMATCHED = "unmatched"
-# It could get a closing price, but none was read for it, or it is a same-game parlay.
+# It could get a closing price, but none was read for it, or it gets none however it is logged:
+# a same-game parlay, or a bet at a book whose prices are not read.
 NO_CLOSE = "no_close"
 LINE_MOVED = "line_moved"  # its close, or a parlay leg's, is for another line
 NO_FAIR = "no_fair"  # a closing price, but no fair chance read with it
@@ -110,6 +113,8 @@ def _no_worth(bet: Bet, value: ClosingValue | None) -> str:
     """
     if value is not None:
         return LINE_MOVED if value.price_gain is None else NO_FAIR
+    if unread_book(bet) and not has_close(bet):
+        return NO_CLOSE
     if not bet.is_parlay:
         return NO_CLOSE if matched(bet) else UNMATCHED
     if not complete(bet):

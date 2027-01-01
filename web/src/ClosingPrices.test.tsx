@@ -179,7 +179,7 @@ describe("the closing prices on the Bets page", () => {
   it("say when the next game kicks off, with no button, while none is due", async () => {
     await openLog(betsPage.closing);
 
-    expect(prices().getByText(/^No open bet kicks off in the next 60 minutes\./)).toBeTruthy();
+    expect(prices().getByText(/^No open bet that can get a closing price kicks off in the next 60 minutes\./)).toBeTruthy();
     expect(prices().queryByRole("button")).toBeNull();
   });
 

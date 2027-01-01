@@ -3,8 +3,18 @@ import type { SubmitEvent } from "react";
 
 import { ApiError, paths, post } from "./api";
 import { Outline, Prose } from "./components";
-import { BookSelect, failure, Field, figure, moment, SPORTS, wasLost, words } from "./forms";
-import type { BetChanged, Book, Settled } from "./types";
+import {
+  BookSelect,
+  failure,
+  Field,
+  figure,
+  LOG_BOOKS,
+  moment,
+  SPORTS,
+  wasLost,
+  words,
+} from "./forms";
+import type { BetChanged, LogBook, Settled } from "./types";
 import { LOST_MS } from "./useReport";
 
 // The forms that add a bet to the log and settle one, or change a settled bet's result, as
@@ -36,7 +46,7 @@ const MARKETS: [string, string][] = [
 const WITH_A_LINE = new Set(["spreads", "totals", "alternate_spreads", "alternate_totals", "other"]);
 
 interface Draft {
-  book: Book;
+  book: LogBook;
   sport: string;
   /** Whether the game is looked up by a team's name, or given in your own words. */
   lookup: boolean;
@@ -212,6 +222,7 @@ export function AddBet({ onAdded, readAt }: { onAdded: () => void; readAt: numbe
         <Field id="bet-book" label="Book">
           <BookSelect
             id="bet-book"
+            books={LOG_BOOKS}
             value={draft.book}
             onPick={(book) => {
               set("book", book);

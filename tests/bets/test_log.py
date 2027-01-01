@@ -217,7 +217,7 @@ def test_every_problem_in_a_file_is_reported_with_its_line() -> None:
 
     assert str(caught.value).splitlines() == [
         "the bet log has problems:",
-        "  line 3: book: Input should be 'fanduel', 'draftkings' or 'betmgm'",
+        "  line 3: book: Input should be 'fanduel', 'draftkings', 'betmgm' or 'fanatics'",
         ("  line 3: odds: American odds are at least +100 or at most -100, not 50.0"),
         "  line 4: a cashed-out bet needs its payout",
         "  line 5: it has more cells than the header has columns",

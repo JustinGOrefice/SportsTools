@@ -34,7 +34,17 @@ from sportstools.odds.consensus import (
     selection,
 )
 from sportstools.odds.maths import american_from_decimal, decimal_from_american, edge
-from sportstools.odds.models import OUTRIGHTS, SPREADS, TOTALS, BookOdds, Event, Outcome
+from sportstools.odds.models import (
+    BOOK_NAMES,
+    OUTRIGHTS,
+    OWNER_BOOKS,
+    SPREADS,
+    TOTALS,
+    BookOdds,
+    Event,
+    Outcome,
+)
+from sportstools.odds.the_odds_api import NFL
 
 # How long before kickoff a price is still read as the closing price.
 CLOSING_WINDOW = timedelta(minutes=60)
@@ -193,8 +203,37 @@ def _line_missing(pick: Pick) -> bool:
     return needs_line and pick.point is None
 
 
+def unread_book(bet: Bet) -> bool:
+    """Whether no prices are read at the bet's book, as at one the bet log alone takes.
+
+    Such a bet gets no closing price, and a read for it would cost credits for nothing. It
+    still counts on its game in `exposure` and the stake limits of the smart bets.
+    """
+    return bet.book not in OWNER_BOOKS
+
+
+def no_prices_at(bet: Bet) -> str:
+    """That no prices are read at the bet's book (`unread_book`), as part of a sentence."""
+    return f"no prices are read at {BOOK_NAMES[bet.book]}"
+
+
+def counted_by(bet: Bet) -> str | None:
+    """What counts a bet on its game once it is matched to it, as the start of a clause such
+    as "exposure and your stake limits count". None when nothing does.
+
+    `exposure` covers the week's NFL games, and a parlay in another sport can have a leg on
+    one. The stake limits are on the owner's own money, in every sport, and a bonus bet puts
+    none of it on a game.
+    """
+    exposed = bet.is_parlay or bet.sport == NFL
+    if bet.cash_staked > 0.0:
+        return "exposure and your stake limits count" if exposed else "your stake limits count"
+    return "exposure counts" if exposed else None
+
+
 def matched(pick: Pick) -> bool:
-    """Whether a closing price can be read for a bet or a leg on its own.
+    """Whether a closing price can be read for a bet or a leg on its own, at a book whose
+    prices are read.
 
     It needs the odds provider's game, a moneyline, a spread or a total, main or
     alternate, or a player prop, and the line where the market has one.
@@ -257,9 +296,9 @@ def capturable(bet: Bet) -> bool:
     """Whether a closing price can be read for the bet at all.
 
     A parlay can be given one once every leg is matched to a game, unless two legs are on
-    the same game.
+    the same game. A bet at a book whose prices are not read never can.
     """
-    if not bet.is_open:
+    if not bet.is_open or unread_book(bet):
         return False
     if bet.is_parlay:
         return complete(bet) and not same_game(bet)
@@ -273,9 +312,10 @@ def targets(bet: Bet, now: datetime | None = None) -> list[Target]:
     legs are in yet, because its game may be the first to start. With `now`, a parlay
     that can no longer get a closing price gives none, so its other legs are not read for
     nothing: one with a leg whose game started before its close was read, or after its
-    line moved. One with a leg no close is ever read for gives none either.
+    line moved. One with a leg no close is ever read for gives none either, and nor does a
+    bet at a book whose prices are not read.
     """
-    if not bet.is_open:
+    if not bet.is_open or unread_book(bet):
         return []
     if bet.is_parlay:
         if same_game(bet) or leg_without_close(bet):
@@ -654,8 +694,7 @@ def parlay_waiting(bet: Bet, now: datetime | None = None, *, steps: Steps) -> st
             return none
         return (
             f"{none} {left} of its {bet.leg_count} legs {'is' if left == 1 else 'are'} still to "
-            f"be matched to a game. {steps.match_rest} so exposure and your stake limits count "
-            "all its games."
+            f"be matched to a game. {steps.match_rest} so {counted_by(bet)} all its games."
         )
     if left:
         return (
@@ -706,6 +745,8 @@ def _line_moved(bet: Bet) -> str | None:
 
 def _never_closes(bet: Bet) -> str | None:
     """Why a parlay gets no closing price whenever its legs are read, or None when it can."""
+    if unread_book(bet):
+        return f"It will not get a closing price: {no_prices_at(bet)}."
     if same_game(bet):
         return (
             "Two of its legs are on one game. A book prices a same-game parlay as a whole, "

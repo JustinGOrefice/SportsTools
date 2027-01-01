@@ -3,7 +3,18 @@ import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Outline, Prose } from "./components";
-import { BookSelect, failure, Field, figure, list, moment, SPORTS, wasLost, words } from "./forms";
+import {
+  BOOKS,
+  BookSelect,
+  failure,
+  Field,
+  figure,
+  list,
+  moment,
+  SPORTS,
+  wasLost,
+  words,
+} from "./forms";
 import type { Book, PromoChanged } from "./types";
 
 // The form that adds a promotion to the promotions file, as typing a `[[promotion]]` table
@@ -608,6 +619,7 @@ export function AddPromotion({ onAdded, onLost }: { onAdded: () => void; onLost:
         <Field id="promo-book" label="Book">
           <BookSelect
             id="promo-book"
+            books={BOOKS}
             value={draft.book}
             onPick={(book) => {
               set("book", book);
