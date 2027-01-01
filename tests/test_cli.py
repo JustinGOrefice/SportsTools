@@ -1374,7 +1374,8 @@ def test_waivers_say_that_a_move_s_one_week_tag_goes_before_the_claim_of_another
 
     assert f"  Last Man goes to reserve in the moves below{TAG_GOES}" in both
     assert "    1. Add Sore Catcher (WR, BUF), move Last Man (WR, DAL) [Out] to reserve" in both
-    assert "    2. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): " in both
+    # With Last Man back on the roster from next week (#427), another drop costs least.
+    assert "    2. Add Wire Wonder (WR, DET), drop Flex Option (WR, GB) [Questionable]: " in both
     assert "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): " in alone
     assert "locks your roster: " not in alone
 
