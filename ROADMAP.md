@@ -28,7 +28,7 @@ requests, and #390 and #392 on 2026-12-31 while building others:
 | Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
 | nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
-| Quarterbacks' later values ([#403](https://github.com/JustinGOrefice/SportsTools/issues/403)) | Whether to leave them as they are, or to try counting each yearly step of the age curves by the games played, both the growth and the games, at every position, when the curves are fitted again from February 2027. That is the recommendation, and to take it only if it is no worse on the seasons held out. On those they are not clearly low now, and no correction came closer ("Player values") |
+| Quarterbacks' later values ([#403](https://github.com/JustinGOrefice/SportsTools/issues/403)) | Whether to leave them as they are, or to try counting each yearly step of the age curves by the games played, both the growth and the games, at every position, when the curves are fitted again from February 2027. That is the recommendation, and to take it only if it brings the league with two quarterback slots closer and misses by more, beyond chance, in neither size of league. With two slots the values run low: by 46 to 55 points where they say 93. With one it is not clear. Where each season from 2010 to 2020 was valued by a fit on those before it, the steps closed most of the gap with two slots, but the miss on each player came down by no more than chance ("Player values") |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
 | A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
@@ -7777,8 +7777,9 @@ rest of the starters 6.6 and 41.2.
 
 Still to do:
 
-- Quarterbacks' later values may run a little low. What was found is below, and whether to change
-  them waits for the owner ([#403](https://github.com/JustinGOrefice/SportsTools/issues/403)).
+- Quarterbacks' later values run low in a league with two quarterback slots, and may with one. What
+  was found is below, and whether to change them waits for the owner
+  ([#403](https://github.com/JustinGOrefice/SportsTools/issues/403)).
 - A pick takes no roster spot in the figures, and the rookie taken with it will. Late picks are
   worth 30 to 50 points each now where they were worth next to nothing, so several of them in one
   trade add up to more than a full roster could use. The notes under the picks say so.
@@ -7792,15 +7793,25 @@ Quarterbacks' later values were measured again on 2026-12-31
 `scripts/quarterback_later.py`. They were on record here as a third too low: the top half of the
 starters said to add 108 points in five seasons, and adding 165 in the games they played. No value
 in use changed. The figures are for that top half, valued at week 8 at half a point a catch. Ranges
-are 90%, with players and seasons drawn again.
+are 90%, with players and seasons drawn again, and are of what was added less what was said. What
+was added is counted over two replacement players: the one of the week a player was valued, and
+each later season's own.
 
-- **Most of that gap is from two seasons.** The 108 and 165 are of quarterbacks valued in 2010 to
-  2020, and not in 2005 to 2015 as this file said, since before 2010 no age has enough of them for
-  a curve. 2010 and 2011 hold 69% of the gap. Those of 2010 to 2015 were said to add 98 and added
-  214, and those of 2016 to 2020 were said to add 120 and added 107.
-- **On seasons the curves were not fitted on, they are not clearly low.** Fitted to 2015 and tried
-  on 2016 to 2020, over the replacement player of the week valued, and over each later season's own,
-  with the range of added less said:
+- **With two quarterback slots the values are low. With one it is not clear.** With the curves
+  fitted again before each season, so that none saw the season it valued, from the season-long rate:
+
+  | League | Valued in | Said | Added, over the week's | Added, over each season's own |
+  | --- | --- | --- | --- | --- |
+  | 12 teams, one QB slot | 2010 to 2020 | 108 | 165 (-14 to +132) | 131 (-25 to +70) |
+  | | 2010 to 2015 | 98 | 214 (+32 to +205) | 141 (-21 to +101) |
+  | 8 teams, two QB slots | 2010 to 2020 | 113 | 197 (+14 to +153) | 167 (+2 to +105) |
+  | | 2010 to 2015 | 104 | 242 (+56 to +221) | 166 (-1 to +121) |
+
+  The first row is the figure on record. It is of 2010 to 2020, and not of 2005 to 2015 as this file
+  said, since before 2010 no age has enough quarterbacks for a curve. With 12 teams 2010 and 2011
+  hold 69% of that gap, and 68% of the one over each season's own. With 8 teams they hold 53% and
+  38%, and without them the gaps are still 48 (-9 to +99) and 41 (-7 to +87).
+- **2016 to 2020 alone is too short to tell.** With the curves fitted to 2015:
 
   | Valued from | League | Said | Added, over the week's | Added, over each season's own |
   | --- | --- | --- | --- | --- |
@@ -7810,26 +7821,42 @@ are 90%, with players and seasons drawn again.
   | | 8 teams, two QB slots | 102 | 139 (-21 to +97) | 147 (-10 to +106) |
 
   Each row is 30 or 40 player-seasons of 15 to 23 men, and three of them added 34% to 54% of it.
-- **From the usage model's rate, which the tool starts from, every position is low.** With 12 teams
-  running backs were said to add 160 and added 191, receivers 123 and 172, tight ends 88 and 147.
-  So a starting quarterback, set against the starters elsewhere said to add within 60 points of
-  him, added 12 more than they did with 12 teams (-31 to +58) and 15 with 8 (-26 to +55). Over each
-  season's own replacement player those are level (-39 to +47) and 32 (-15 to +85).
-- **Two figures do look low, both with two quarterback slots.** With 8 teams and that rate, starters
-  of 29 or older added 60 more than said (+11 to +111), and the top half over three seasons added 40
-  more over each season's own replacement player (+6 to +81). With 12 teams those are 43 (-12 to
-  +100) and 24 (-6 to +56). Many ranges were looked at, so a few would be clear of zero by chance.
-- **Where the gap on record came from.** Of its 57 points, 42 are the replacement quarterback, who
-  scored 13.6 points a game in 2006 to 2010 and 18.0 in 2016 to 2020, while the other positions'
-  moved by about half a point. The chance to play on is 14 and the games played 12. The rate carried
-  forward was too low, for 67, and the spread around it too wide, for -78. Those two go together,
-  since the spread is fitted as the whole miss. The rate is low because each yearly step counts a
-  man with one game in relief as much as a starter: a quarterback's next season is 0.90 of this one
-  that way and 0.97 by the games played, and the other positions' differ by 0.02 to 0.04. On 2016 to
-  2020, fitted to 2015, the replacement player is 8, the rate 55 and the spread -96.
+  The tool starts from the usage model's rate. That model was fitted on 2013 to 2019, so in its rows
+  only the age curves are held out.
+- **Four of the 40 ranges drawn for quarterbacks with those curves are clear of zero, all with 8
+  teams and all low.** Ten were drawn for each rate and league. Starters of 29 or older added more
+  than was said by 60 (+11 to +111) and 53 (+10 to +99) from the usage model's rate, and by 45 (+2
+  to +90) over each season's own from the season-long one. The top half over three seasons added 40
+  more (+6 to +81) over each season's own, from the usage model's rate. A few would be clear by
+  chance, but then about as many high as low.
+- **The curves in use say a little less still.** They were fitted to 2025 and so have seen these
+  seasons, which should flatter them. From the usage model's rate, valued in 2016 to 2020, they say
+  90 with 12 teams, where 124 (-19 to +84) and 110 (-24 to +61) were added, and 93 with 8, where 139
+  (-7 to +105) and 147 (0 to +117) were. Over three seasons, valued to 2022, they are low by 41 (+5
+  to +77) and 46 (+11 to +89) with 8 teams, and by 38 (+4 to +74) and 29 (0 to +63) with 12.
+- **With 12 teams the other positions are low from that rate too. With 8 it falls on quarterbacks
+  more than on backs and receivers.** With 12 teams, over the week's replacement player and with the
+  curves fitted to 2015, running backs were said to add 160 and added 191 (-24 to +87), receivers
+  123 and 172 (-1 to +103) and tight ends 88 and 147 (-27 to +156). By the curves in use receivers
+  are 65 low there (+15 to +119). With 8 teams, over each season's own and fitted to 2015, backs
+  (155 and 157) and receivers (106 and 110) are level, tight ends 53 low (-41 to +145) and
+  quarterbacks 45 low.
+- **What that does to a trade.** By the curves in use, a starting quarterback added 14 more than the
+  starters elsewhere said to add within 60 points of him with 12 teams (-28 to +60), and 19 more
+  with 8 (-19 to +58). Over each season's own it is 2 (-36 to +51) and 38 (-7 to +90).
+- **Where the gap on record came from.** Of its 57 points with 12 teams, 42 are the replacement
+  quarterback, who scored 13.6 points a game in 2006 to 2010 and 18.0 in 2016 to 2020, while the
+  other positions' moved by about half a point. The chance to play on is 14 and the games played 12.
+  The rate carried forward was too low, for 67, and the spread around it too wide, for -78. Those
+  two go together, since the spread is fitted as the whole miss. The rate is low because each yearly
+  step counts a man with one game in relief as much as a starter: a quarterback's next season is
+  0.90 of this one that way and 0.97 by the games played, and the other positions' differ by 0.02 to
+  0.04. With 8 teams the 84 points split much alike: 39, 17, 14, 83 and -69. On 2016 to 2020, fitted
+  to 2015, the replacement player is 8 with 12 teams, the rate 55 and the spread -96.
 - **No correction came closer by more than chance.** Each was fitted to 2015 and tried on 2016 to
   2020 from the season-long rate. The miss is the root of the mean square, over all the quarterbacks
-  valued, with the range of how much more it is:
+  valued, with the range of how much more it is. Here what was added is over the replacement player
+  of the week valued:
 
   | Tried | 12 teams: said (107 added) | Miss | 8 teams: said (143 added) | Miss |
   | --- | --- | --- | --- | --- |
@@ -7843,19 +7870,48 @@ are 90%, with players and seasons drawn again.
   | The rise in scoring taken out of the curve | 98 | 82 (-13 to +5) | 102 | 89 (-8 to +6) |
 
   The first pair of factors puts the starters of 2000 to 2014 right in total over each season's own
-  replacement player, and the second pair over the week's. In the games a player is expected to play,
-  the tool gives more weight to those who scored more. With the growth alone by games that says more
-  points than were kept, so the row after it also counts every player's games alike. From the usage
-  model's rate that one said 133 with 12 teams and 139 with 8, where 124 and 139 were added, and
-  missed by as much as now. It would go for every position: with 12 teams backs from 178 to 202 where
-  182 was added, receivers from 145 to 164 where 168 was, and the first rookie pick from 275 to 286.
-  Fitting each season ahead from now said too much. That was scratch code that is not kept.
-- **The draft board misses the other way because it is counted another way.** Its check below
-  charges a player for the games he misses, and the values' does not. In the games played the 90 it
-  said with 12 teams came to 82, and the 106 with 8 to 90. The rest is that it is checked on
-  the players it put highest. On the top half by last season's rate it said 77 with 12 teams and
-  they added 102 in the games played, and 111 and 114 with 8. Its drafts start in 2014, too, after
-  the seasons the values' gap came from.
+  replacement player, and the second pair over the week's. In the games a player is expected to
+  play, the tool gives more weight to those who scored more. With the growth alone by games that
+  says more points than were kept, so the row after it also counts every player's games alike. From
+  the usage model's rate that one said 133 with 12 teams and 139 with 8, where 124 and 139 were
+  added, and missed by as much as now. It would go for every position: with 12 teams backs from 178
+  to 202 where 182 was added, receivers from 145 to 164 where 168 was, and the first rookie pick
+  from 275 to 286. Fitting each season ahead from now said too much. That was scratch code that is
+  not kept.
+- **Over the longer run they bring the total nearer with 8 teams, and miss by about as much.** Each
+  was fitted before every season from 2010 to 2020, from the season-long rate. The steps are by the
+  growth and the games, at every position, and the factor is the one for each season's own
+  replacement player. In each pair the first is over the week's and the second over each season's
+  own. The trades are as many as the values now call at an edge of 60, with no range drawn:
+
+  | League | Tried | Said | Added | Miss | Trades that paid off |
+  | --- | --- | --- | --- | --- | --- |
+  | 12 teams | As it is | 108 | 165, 131 | 106.0, 84.5 | 69.1%, 73.0% |
+  | | One factor | 152 | | 104.2 (-10 to +10), 89.6 (-3 to +15) | 71.9%, 72.5% |
+  | | Steps by the games played | 154 | | 103.5 (-11 to +9), 88.9 (-4 to +15) | 72.1%, 73.8% |
+  | 8 teams | As it is | 113 | 197, 167 | 115.3, 95.5 | 63.9%, 67.5% |
+  | | One factor | 183 | | 111.6 (-16 to +11), 100.0 (-7 to +19) | 70.1%, 71.9% |
+  | | Steps by the games played | 163 | | 109.8 (-14 to +4), 95.5 (-7 to +10) | 68.8%, 71.5% |
+
+  With 12 teams both say 20 or so too much over each season's own, where the values now say as much
+  too little.
+- **On 2016 to 2020 a factor costs trades with 12 teams, and stashes with 8.** From either rate and
+  over either replacement player, 1.35 with 12 teams leaves 3 to 5 in 100 fewer trades paying off.
+  With 8 teams 1.54 changes them by -2 to +3 in 100: from the usage model's rate they are level over
+  the week's (70.1% against 69.8%) and more over each season's own (72.1% against 68.9%). Its
+  stashes there pay off 3 to 4 in 100 less often. The steps at every position change both shares by
+  less than 2 in 100, over the week's. A factor also misses by more than the steps do for
+  quarterbacks, in all twelve comparisons made here and over the longer run, with no range drawn.
+- **The draft board says too much on its own count, and that count explains only part of it.** Its
+  later seasons are fitted to what a player added with nothing for a game he misses, and its check
+  below counts the same way. The values count the games he played. With the board fitted on that
+  instead, and nothing else changed, it says 98 with 12 teams of the quarterbacks it had put
+  highest, who added 82, and 117 with 8, where they added 90. So it is still 16 and 27 too high,
+  where it was 24 and 35: the count is a third of the miss with 12 teams and under a quarter with 8.
+  What is left is within chance (-49 to +25, and -60 to +12). Some of it may be that the check is on
+  the players the board put highest. On the top half by last season's rate the board fitted that way
+  says 83 where 102 was added (-20 to +58), and 119 where 114 was (-52 to +45). The rest is not
+  explained. Its drafts start in 2014, too, after the seasons that hold the most of the values' gap.
 
 ```bash
 uv run python scripts/quarterback_later.py                # the gap, its parts, the ranges
@@ -8134,7 +8190,7 @@ review's issue, #33, is closed.
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
 | [#390](https://github.com/JustinGOrefice/SportsTools/issues/390) | Nothing yet | Where the bracket names neither the teams of a later round nor where they come from, a team called out of the title race only when it is known to be | Nothing |
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | Nothing yet | A player whose game has started named as the drop for a pickup who has played himself, with the move said to be a claim for the league's clear day | Nothing |
-| [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and why the draft board misses the other way, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | Nothing until the owner chooses | Whether to leave quarterbacks' later values as they are, or to try steps by the games played with the fit from February 2027 |
+| [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and how much of the draft board's miss the other way is its count, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | Nothing until the owner chooses | Whether to leave quarterbacks' later values as they are, or to try steps by the games played with the fit from February 2027 |
 
 ## Other features worth building
 

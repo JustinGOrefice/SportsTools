@@ -6,7 +6,9 @@ their points a game so far, with the tool's own later-value code and age curves 
 seasons alone. It sets what each was said to add in the five seasons after against what he went
 on to add, in a league of 12 teams with one quarterback slot and one of 8 teams with two. The
 curves are fitted once on the seasons to 2015 and tried on 2016 to 2020, and for the figures on
-record they are fitted again before each season, as `backtest_stash.py` does.
+record they are fitted again before each season of 2010 to 2020, as `backtest_stash.py` does.
+Neither sees the seasons it is tried on. Last come the curves in use, which were fitted to 2025
+and so have seen them.
 
 What a player added is his points over a replacement player in the games he played, and nothing in
 a season below him. For quarterbacks it matters which replacement player, so there are three:
@@ -38,8 +40,9 @@ seasons valued share most of the seasons after them, so even the last are a litt
     uv run python scripts/quarterback_later.py --draft-board   # beside the draft board's figures
 
 Each takes up to a minute, the second and last on four processes. --rate goes with --corrections
-too. The usage model was fitted on 2013 to 2019, so with its rate only the age curves are held
-out. Kickers are left out: their spread is another measure (`kicker_spread.py`).
+too, which then leaves out the longer run, since that model's rates start in 2016. It was fitted
+on 2013 to 2019, so with its rate only the age curves are held out. Kickers are left out: their
+spread is another measure (`kicker_spread.py`).
 
 Nothing here reads a fantasy league or changes a value the tool uses. It reads nflverse's public
 statistics (CC BY 4.0), and for the draft board DynastyProcess's player ids, into the tool's
@@ -75,6 +78,7 @@ from sportstools.values.ages import (
     season_games,
     season_lines,
 )
+from sportstools.values.curves import fitted_curves
 from sportstools.values.fit import FIRST_SEASON
 from sportstools.values.rookies import FITTED_SCALES, RookieFit, fitted_rookies, pick_worths
 from sportstools.values.worth import Later, added_over, later_value
@@ -93,7 +97,8 @@ LAST_SEASON = 2025
 # The last season the held-out curves and the corrections are fitted on.
 FIT_LAST = 2015
 HELD_OUT = range(2016, 2021)
-# Before 2010 no age of quarterbacks has the 40 player-seasons that an age curve needs.
+# Before 2010 no age of quarterbacks has the 40 player-seasons that an age curve needs. The first
+# two hold the most of the gap on record.
 EARLIER = range(2010, 2016)
 DRAFTS = range(2014, 2021)
 AHEAD = 5
@@ -497,6 +502,14 @@ def most_by_three(cases: Iterable[Case], did: Did) -> float:
     return sum(sorted(added.values(), reverse=True)[:3]) / sum(added.values())
 
 
+def share_of_gap(cases: Iterable[Case], did: Did, seasons: Iterable[int]) -> float:
+    """The share of all that was added and not said which the players of some seasons hold."""
+    missed: defaultdict[int, float] = defaultdict(float)
+    for case in cases:
+        missed[case.season] += did(case) - case.said
+    return sum(missed[season] for season in seasons) / sum(missed.values())
+
+
 def part_ranges(cases: Sequence[Case]) -> str:
     """The range of each part of the gap, drawing players and seasons again."""
     rng = random.Random(0)  # noqa: S311 - resampling, not security
@@ -653,6 +666,24 @@ def corrections(history: History, last: int, starters: Mapping[str, int]) -> lis
         quarterbacks("Growth and games by games", by_games(history, last)),
         quarterbacks("Curve on one level", on_one_level(history, last)),
     ]
+
+
+def before_each(history: History, starters: Mapping[str, int]) -> dict[str, list[Case]]:
+    """Everyone valued in 2010 to 2020 by the corrections that the owner is asked about, each
+    fitted before the season it values, and by the way in use first."""
+    found: defaultdict[str, list[Case]] = defaultdict(list)
+    for season in (*EARLIER, *HELD_OUT):
+        as_is = Model("As it is", fitted(history, season - 1))
+        factor = with_factor(starting(history, as_is, season - 1, starters), as_is, end)
+        again = by_games(history, season - 1)
+        for model in (
+            as_is,
+            replace(factor, name="One factor, by end"),
+            Model("Growth and games by games", {**as_is.curves, QB: again[QB]}),
+            Model("The same, every position", again),
+        ):
+            found[model.name] += value(history, season, model, starters)
+    return found
 
 
 # ---------------------------------------------------------------- what a model is judged by
@@ -850,6 +881,13 @@ def report_recorded(history: History) -> None:
         }
         told = ", ".join(f"{season} {gap:+.0f}" for season, gap in by_season.items())
         print(f"  Fixed less said, by season valued: {told}")
+        first = EARLIER[:2]
+        shares = [
+            f"{yardstick} {share_of_gap(cases, did, first):.0%}"
+            for yardstick, did in YARDSTICKS.items()
+        ]
+        print(f"  Of the gap, {first[0]} and {first[-1]} hold: {', '.join(shares)}")
+        report_ranges("The seasons after", [case for case in cases if case.season not in first])
 
 
 def report_levels(history: History) -> None:
@@ -891,7 +929,14 @@ def report_gap(name: str, cases: Sequence[Case]) -> None:
                 print(row(f"{position} starters {title}", group))
     for position in POSITIONS:
         report_parts(f"{position} top half", band(cases, 0, position), ranges=position == QB)
-    report_ranges("QB top half", band(cases, 0))
+    report_main_ranges(cases)
+
+
+def report_main_ranges(cases: Sequence[Case]) -> None:
+    """The ranges of the top half at each position, then of the other quarterbacks who start and
+    of the trades for one."""
+    for position in POSITIONS:
+        report_ranges(f"{position} top half", band(cases, 0, position))
     report_ranges("QB the rest", band(cases, 1))
     old = [case for case in cases if case.position == QB and case.rank < 1 and case.age >= AGEING]
     report_ranges(f"QB starters {AGEING} on", old)
@@ -919,6 +964,17 @@ def report_window(history: History, model: Model, starters: Mapping[str, int]) -
     report_ranges("QB top half", band(cases, 0))
 
 
+def report_in_use(name: str, history: History, starters: Mapping[str, int]) -> None:
+    """The same of the curves the tool uses, which is what leaving them alone costs."""
+    model = Model("", fitted_curves())
+    cases = held_out(history, model, starters)
+    print(f"\n{name}, 2016-2020, the curves in use, which have seen those seasons\n{HEADER}")
+    for position in POSITIONS:
+        print(row(f"{position} top half", band(cases, 0, position)))
+    report_main_ranges(cases)
+    report_window(history, model, starters)
+
+
 def report_corrections(history: History, tried_on: History, starters: Mapping[str, int]) -> None:
     """What each correction does to the quarterbacks, the calls and the rookie picks."""
     models = corrections(history, FIT_LAST, starters)
@@ -926,7 +982,14 @@ def report_corrections(history: History, tried_on: History, starters: Mapping[st
         if model.factor:
             told = ", ".join(f"{share:.2f} from {age}" for age, share in model.factor.items())
             print(f"  {model.name}: {told}")
-    tried = [held_out(tried_on, model, starters) for model in models]
+    report_tried({model.name: held_out(tried_on, model, starters) for model in models})
+    report_picks(history, models, starters)
+    report_elsewhere(history, tried_on, starters)
+
+
+def report_tried(found: Mapping[str, Sequence[Case]]) -> None:
+    """What each way of valuing does to the quarterbacks and the calls, beside the first."""
+    tried = list(found.values())
     there = [[case for case in cases if case.position == QB] for cases in tried]
     for number, (_, _, title) in enumerate(BANDS):
         group = band(there[0], number)
@@ -943,19 +1006,17 @@ def report_corrections(history: History, tried_on: History, starters: Mapping[st
             f" {counts['trades']} trades with the\n  largest edges, those that paid off, and the"
             " trades with a quarterback first"
         )
-        for model, cases, quarterbacks in zip(models, tried, there, strict=True):
+        for name, cases, quarterbacks in zip(found, tried, there, strict=True):
             said = [mean(case.said for case in band(quarterbacks, number)) for number in range(3)]
             low, high = more_missed(quarterbacks, there[0], did)
             stashes, _ = paid(stash_calls(cases, did), counts["stashes"])
             trades, first = paid(trade_calls(cases, did), counts["trades"])
             print(
-                f"  {model.name:25} said {said[0]:4.0f} {said[1]:4.0f} {said[2]:4.0f}  root "
+                f"  {name:25} said {said[0]:4.0f} {said[1]:4.0f} {said[2]:4.0f}  root "
                 f"{root_miss(quarterbacks, did):5.1f} ({low:+.0f} to {high:+.0f})  order "
                 f"{order(quarterbacks, did):.1%}  stashes {stashes:.1%}  trades {trades:.1%}"
                 f" ({first:.0%})"
             )
-    report_picks(history, models, starters)
-    report_elsewhere(history, tried_on, starters)
 
 
 def report_picks(history: History, models: Sequence[Model], starters: Mapping[str, int]) -> None:
@@ -1006,6 +1067,16 @@ def report_elsewhere(history: History, tried_on: History, starters: Mapping[str,
 # ---------------------------------------------------------------- the draft board
 
 
+class InGames(draft_forecast.Seasons):
+    """The same seasons, with what a player added counted in the games he played."""
+
+    def added(self, player_id: str, season: int, position: str, starters: int) -> float:
+        did = self.of(player_id, season)
+        if did is None:
+            return 0.0
+        return over(did.points, did.games, self.replacement(season, position, starters))
+
+
 @dataclass(frozen=True)
 class Drafted:
     """A quarterback before a season, as the draft board and the values have him."""
@@ -1019,6 +1090,8 @@ class Drafted:
     # What the board says he adds in the five seasons after this one, and the values.
     board: float
     values: float
+    # What the board would say with its later seasons fitted in the games played.
+    refit: float
     # What he added over each season's own replacement player, by the board's count, which has
     # nothing for a missed game, and in the games he played, and over the fixed one in those.
     did: float
@@ -1031,6 +1104,8 @@ def draft(
 ) -> dict[str, list[Drafted]]:
     """The quarterbacks of one draft in each league, by fits on the seasons before it alone."""
     fits = draft_forecast.fit_all(past, season - 1)
+    in_games = replace(past, seasons=InGames(past.seasons.played, past.seasons.fullbacks))
+    refit = replace(fits[QB], later=draft_forecast.fit_later(in_games, QB, fits, season - 1))
     starts = draft_forecast.with_places(past.starts[season], past.charts[season], fits)
     later = range(season + 1, season + AHEAD + 1)
     found: dict[str, list[Drafted]] = {}
@@ -1067,6 +1142,7 @@ def draft(
                     key in top_half,
                     board[key],
                     model.worth(QB, rates[key], age, level, season, AHEAD),
+                    sum(refit.added_later(refit.points(one.candidate), one.candidate, count)),
                     sum(past.seasons.added(key, year, QB, count) for year in later),
                     own,
                     sum(over(line.points, line.games, was) for line in lines),
@@ -1086,11 +1162,12 @@ def report_board(history: History, cache_dir: Path) -> None:
     print(
         f"\nThe draft board's five seasons and the values', drafts of {DRAFTS[0]} to {DRAFTS[-1]}."
         "\nDid, by the board: over each season's own, nothing for a missed game. In games: the same"
-        "\nin the games played. Fixed: in those too, over the replacement player before the draft"
+        "\nin the games played. Refit: the board's, fitted on that. Fixed: in those games too, over"
+        "\nthe replacement player before the draft"
     )
     for name in LEAGUES:
         rows = [one for found in drafts for one in found[name]]
-        print(f"{name}\n  {'':29}   n  men  Board   Did  In games  Values  Fixed")
+        print(f"{name}\n  {'':29}   n  men  Board   Did  Refit  In games  Values  Fixed")
         for title, group in (
             ("The board's first five rounds", [one for one in rows if one.picked]),
             ("Top half by last season", [one for one in rows if one.top_half]),
@@ -1098,16 +1175,24 @@ def report_board(history: History, cache_dir: Path) -> None:
             figures = [
                 mean(amounts)
                 for amounts in zip(
-                    *((one.board, one.did, one.own, one.values, one.fixed) for one in group),
+                    *(
+                        (one.board, one.did, one.refit, one.own, one.values, one.fixed)
+                        for one in group
+                    ),
                     strict=True,
                 )
             ]
             print(
                 f"  {title:29} {len(group):3} {len({one.player_id for one in group}):4}"
-                "  {:5.0f} {:5.0f}  {:8.0f}  {:6.0f}  {:5.0f}".format(*figures)
+                "  {:5.0f} {:5.0f}  {:5.0f}  {:8.0f}  {:6.0f}  {:5.0f}".format(*figures)
             )
-            sums = {(one.player_id, one.season): (one.did - one.board,) for one in group}
-            print(f"    did less the board's figure: {shown(sums, _average)}")
+            keys = [(one.player_id, one.season) for one in group]
+            for told, missed in (
+                ("did less the board's figure", [one.did - one.board for one in group]),
+                ("in games less the refit's", [one.own - one.refit for one in group]),
+            ):
+                sums = {key: (amount,) for key, amount in zip(keys, missed, strict=True)}
+                print(f"    {told}: {shown(sums, _average)}")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -1140,6 +1225,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         for name, starters in LEAGUES.items():
             print(f"\nCorrections fitted on the seasons to {FIT_LAST}, tried on 2016-2020: {name}")
             report_corrections(history, valued, starters)
+            if args.rate == "season":
+                print(f"\nEach fitted before the season it is tried on, 2010-2020: {name}")
+                report_tried(before_each(history, starters))
     else:
         if args.rate == "season":
             report_recorded(history)
@@ -1148,6 +1236,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         for name, starters in LEAGUES.items():
             report_gap(name, held_out(valued, model, starters))
             report_window(valued, model, starters)
+        for name, starters in LEAGUES.items():
+            report_in_use(name, valued, starters)
     print("\nStatistics: nflverse (CC BY 4.0).")
 
 

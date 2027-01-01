@@ -5,7 +5,7 @@ import importlib.util
 import random
 import sys
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
@@ -90,6 +90,20 @@ def ahead(script: ModuleType, points: float, games: int = 16, **given: float) ->
 def case(script: ModuleType, said: float, *aheads: Any, **given: Any) -> Any:
     usual = {"season": 2016, "position": "QB", "player_id": "a", "rank": 0.0, "age": 25}
     return script.Case(**{**usual, **given}, level=15.0, said=said, aheads=aheads)
+
+
+@dataclass(frozen=True)
+class Board:
+    """A draft board's fit that likes those the values like least."""
+
+    rates: dict[int, float]
+    later: float
+
+    def points(self, candidate: object) -> float:
+        return -self.rates[id(candidate)]
+
+    def added_later(self, points: float, _candidate: object, _starters: int) -> list[float]:
+        return [self.later + points] * 5
 
 
 def adds(script: ModuleType, said: float, added: float, **given: Any) -> Any:
@@ -205,6 +219,16 @@ def test_the_share_of_three_players_is_of_all_that_was_added(script: ModuleType)
     assert share == pytest.approx(0.9)
 
 
+def test_the_gap_is_shared_out_over_the_seasons_it_comes_from(script: ModuleType) -> None:
+    cases = [
+        adds(script, 10.0, 70.0),
+        adds(script, 10.0, 60.0, season=2017),
+        adds(script, 40.0, 30.0, season=2018),
+    ]
+    share = script.share_of_gap(cases, script.fixed, (2016, 2018))
+    assert share == pytest.approx(0.5)
+
+
 def test_a_few_games_in_relief_weigh_no_more_than_they_are(script: ModuleType) -> None:
     lines = [
         SeasonLine("starter", "QB", 2014, 25, 16, 320.0),
@@ -277,6 +301,27 @@ def test_a_wider_spread_puts_the_total_right_too(script: ModuleType, history: An
     assert put_right.curves["QB"].spreads[0] > 0.2
 
 
+def test_each_season_is_valued_by_fits_on_those_before_it(
+    script: ModuleType, history: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(script, "EARLIER", range(2014, 2016))
+    monkeypatch.setattr(script, "HELD_OUT", range(2016, 2017))
+    found = script.before_each(history, STARTERS)
+    wanted = [
+        one
+        for year in (2014, 2015, 2016)
+        for one in script.value(
+            history, year, script.Model("", script.fitted(history, year - 1)), STARTERS
+        )
+    ]
+    assert found["As it is"] == wanted
+    assert [len(cases) for cases in found.values()] == [len(wanted)] * 4
+    # Nothing that came later moves what was said.
+    early = [line for line in history.past.lines if line.season < 2016]
+    before = script.history_of(script.Past(early, history.past.weekly), 8)
+    assert script.by_games(before, 2015) == script.by_games(history, 2015)
+
+
 def test_the_order_counts_a_tie_as_half(script: ModuleType) -> None:
     cases = [
         adds(script, 50.0, 90.0),
@@ -338,6 +383,19 @@ def test_the_scale_for_picks_is_the_one_the_picks_script_fits(
     assert scale == wanted
 
 
+def test_the_board_s_seasons_are_counted_in_the_games_played_too(script: ModuleType) -> None:
+    forecast = sys.modules["draft_forecast"]
+    others = {str(number): ("QB", forecast.PlayedSeason(160.0, 16, 16, "A")) for number in range(2)}
+    hurt = {"hurt": ("QB", forecast.PlayedSeason(120.0, 8, 16, "A"))}
+    played = {2016: {**others, **hurt}}
+    counts = [
+        kind(played).added("hurt", 2016, "QB", 1) for kind in (forecast.Seasons, script.InGames)
+    ]
+    # Fifteen a game for 8 games, over a replacement player who scores ten.
+    assert counts == [0.0, 40.0]
+    assert script.InGames(played).added("nobody", 2016, "QB", 1) == 0.0
+
+
 def test_the_board_and_the_values_are_set_against_each_other_before_a_season(
     script: ModuleType, history: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -353,16 +411,20 @@ def test_the_board_and_the_values_are_set_against_each_other_before_a_season(
         for number, line in enumerate(sorted(lines, key=lambda line: -line.rate))
     ]
     rates = {id(one.candidate): one.rate for one in starts}
-    fits = SimpleNamespace(
-        points=lambda candidate: -rates[id(candidate)],
-        # The board likes those the values like least.
-        added_later=lambda points, _candidate, _starters: [100.0 + points] * 5,
-    )
-    monkeypatch.setattr(forecast, "fit_all", lambda _past, last: {"QB": fits, "last": last})
+
+    class Added(forecast.Seasons):  # type: ignore[misc, name-defined]  # loaded by the script
+        def added(self, _key: str, year: int, _at: str, starters: int) -> float:
+            return year - 2017 + starters / 100
+
+    def fit_later(past: Any, at: str, _fits: object, last: int) -> float:
+        # The seasons before the draft, with what was added counted in the games played.
+        return 50.0 if (type(past.seasons), at, last) == (script.InGames, "QB", 2016) else 0.0
+
+    monkeypatch.setattr(forecast, "fit_all", lambda _past, _last: {"QB": Board(rates, 100.0)})
+    monkeypatch.setattr(forecast, "fit_later", fit_later)
     monkeypatch.setattr(forecast, "with_places", lambda starts, _charts, _fits: starts)
     monkeypatch.setattr(forecast, "rate_now", lambda start: start.rate)
-    added = SimpleNamespace(added=lambda _key, year, _at, starters: year - 2017 + starters / 100)
-    past = SimpleNamespace(starts={2017: starts}, charts={2017: None}, seasons=added)
+    past = forecast.History(Added({}), {2017: starts}, {2017: {}})
     found = script.draft(past, history, script.Model("", {"QB": CURVE}), 2017)
     rows = found[script.TWELVE_TEAMS]
     assert len(rows) == len(starts)
@@ -375,6 +437,7 @@ def test_the_board_and_the_values_are_set_against_each_other_before_a_season(
     wanted = later_value(starts[0].rate, int(starts[0].candidate.age), CURVE, level, later).points
     assert first.values == pytest.approx(wanted)
     assert first.board == pytest.approx(5 * (100.0 - starts[0].rate))
+    assert first.refit == pytest.approx(5 * (50.0 - starts[0].rate))
     assert first.did == pytest.approx(1 + 2 + 3 + 4 + 5 + 0.6)
     theirs = [history.by_player.get((first.player_id, year)) for year in range(2018, 2023)]
     over = [max(line.points - level * line.games, 0.0) for line in theirs if line is not None]
@@ -405,19 +468,29 @@ def test_a_run_prints_the_gap_its_parts_and_its_source_but_no_player(
     assert "curves fitted before each season: 12 teams, one QB slot" in shown
     assert "2016-2020 held out, curves fitted to 2015" in shown
     assert "QB top half, the parts: said" in shown
+    assert "Of the gap, 2014 and 2015 hold: fixed" in shown
+    assert "2016-2020, the curves in use, which have seen those seasons" in shown
     assert "Statistics: nflverse (CC BY 4.0)." in shown
     assert "QB-" not in shown
     assert "nan" not in shown
 
 
 @pytest.mark.usefixtures("small")
-def test_the_figure_on_record_is_left_out_with_the_usage_model_s_rate(
-    script: ModuleType, capsys: pytest.CaptureFixture[str], tmp_path: Path
+def test_the_seasons_before_2016_are_left_out_with_the_usage_model_s_rate(
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
 ) -> None:
     script.main(["--rate", "usage", "--cache-dir", str(tmp_path)])
     shown = capsys.readouterr().out
     assert "from the usage model's rate" in shown
     assert "curves fitted before each season" not in shown
+    monkeypatch.setattr(script, "report_corrections", lambda *_: None)
+    script.main(["--rate", "usage", "--corrections", "--cache-dir", str(tmp_path)])
+    shown = capsys.readouterr().out
+    assert "tried on 2016-2020" in shown
+    assert "Each fitted before the season it is tried on" not in shown
 
 
 @pytest.mark.usefixtures("small")
@@ -430,6 +503,8 @@ def test_every_correction_is_set_beside_doing_nothing(
         rows = [line for line in shown.splitlines() if line.startswith(f"  {name} ")]
         # By each count, then the picks, and for some the other positions.
         assert len(rows) >= 3
+    assert "Each fitted before the season it is tried on, 2010-2020" in shown
+    assert "  The same, every position  said" in shown
     assert "The first is the scale in `rookies.py`: no" in shown
 
 
