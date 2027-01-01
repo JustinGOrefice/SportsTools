@@ -862,6 +862,14 @@ def _over_the_rules(bet: Bet, bets: Sequence[Bet], settings: Settings, now: date
 
 
 @dataclass(frozen=True)
+class Logged:
+    """A bet just added to the log, and what is said of it."""
+
+    bet: Bet
+    text: str
+
+
+@dataclass(frozen=True)
 class Placed:
     """A bet to log, as `bets add` takes it, from the command line or the web app.
 
@@ -911,7 +919,7 @@ def _add(
         sport=args.sport,
         note=args.note,
     )
-    return log_placed(placed, path, settings, now, odds, fields=OPTIONS)
+    return log_placed(placed, path, settings, now, odds, fields=OPTIONS).text
 
 
 def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
@@ -922,7 +930,7 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
     odds: OpenOdds,
     *,
     fields: Fields,
-) -> str:
+) -> Logged:
     """Log a bet the owner has placed, and say what was logged, as `bets add` does.
 
     With `game`, the game is looked up at the odds provider, which is free, so the bet
@@ -966,7 +974,6 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
         },
         settings,
         now,
-        event,
         fields=fields,
     )
 
@@ -1036,25 +1043,70 @@ def _with_a_promotion(bet: Bet) -> bool:
     return bet.bonus_bet or bet.boost is not None
 
 
-def logged_bets(path: Path) -> list[Bet]:
-    """The bets in the log at `path`, and again without its note each that had none before
-    (`with_blank_notes`), to say which of those a report lists are in it. Empty when it cannot
-    be read, which stops no list here: the bankroll rules and logging a bet read it again, and
-    say why."""
+@dataclass(frozen=True)
+class LoggedBets:
+    """What one read of the bet log gives a list: its bets, or why it could not be read."""
+
+    # The bets in the log, each once, to count the money on them. Empty when it could not be
+    # read, and when there is no log yet.
+    bets: Sequence[Bet] = ()
+    # The bets to look for a listed one among: the same, and again without its note each that
+    # had none before (`with_blank_notes`).
+    known: Sequence[Bet] = ()
+    # Why the log could not be read, in one line, for the list that goes on without it to say.
+    # None when it was read, and when there is none yet.
+    error: str | None = None
+    # The same for the log's history, when the log itself was read. `known` then has each bet
+    # only by the note it has now.
+    history_error: str | None = None
+
+
+def logged_bets(path: Path) -> LoggedBets:
+    """The bets in the log at `path`, to say which of those a report lists are in it and to
+    count the money on them. A log that cannot be read stops no list here, so each list says
+    that it was made without it (`LoggedBets.error`), unless the bankroll rules, which read
+    the log again, stop it first.
+
+    A history that cannot be read stops no list either. It only tells that a bet had no note
+    before, and every bet is still known by the note it has now and counted on its game. So
+    only a bet whose note was added later can be missed (`history_missed`). The next bet
+    logged, or changed with its earlier row kept, is refused with the reason.
+    """
     try:
         bets = read_log(path, missing_ok=True)
-    except BetLogError:
-        return []
+    except BetLogError as error:
+        return LoggedBets(error=_in_one_line(error))
     try:
-        return with_blank_notes(bets, read_history(path))
-    except BetLogError:
-        return bets
+        return LoggedBets(bets, with_blank_notes(bets, read_history(path)))
+    except BetLogError as error:
+        return LoggedBets(bets, bets, history_error=_in_one_line(error))
 
 
-def smart_bet_in(log: Iterable[Bet], bet: SmartBet, now: datetime) -> list[Bet]:
+def _in_one_line(error: BetLogError) -> str:
+    """What a refusal to read the log says, with its first problem alone and how many more
+    there are: a file saved wrong can have one in every row."""
+    what, *problems = str(error).splitlines()
+    if not problems:
+        return what
+    more = len(problems) - 1
+    others = f", and {more} more {'problem' if more == 1 else 'problems'}" if more else ""
+    return f"{what} {problems[0].strip()}{others}"
+
+
+def smart_bet_in(log: LoggedBets, bet: SmartBet, now: datetime) -> list[Bet]:
     """A bet the smart bets list, as it is in the owner's `log`: more than once when it was
     placed again. Empty when it is not there."""
-    return list(_each_logged(log, smart_bet_values(bet, now)))
+    return list(_each_logged(log.known, smart_bet_values(bet, now)))
+
+
+def history_missed(log: LoggedBets, listed: Iterable[SmartBet], now: datetime) -> str | None:
+    """Why the history of the owner's `log` could not be read, when a smart bet `listed` as new
+    is in the log but for its note: the history would say whether that note was added later.
+    None when it was read, and when no bet listed needs it."""
+    blank = [bet.model_copy(update={"notes": ""}) for bet in log.bets]
+    new = [smart_bet_values(bet, now) for bet in listed if bet.logged is None]
+    missed = any(logged_already(blank, values) is not None for values in new)
+    return log.history_error if missed else None
 
 
 def smart_bet_values(bet: SmartBet, now: datetime) -> dict[str, object]:
@@ -1107,17 +1159,15 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
     values: Mapping[str, object],
     settings: Settings,
     now: datetime,
-    event: Event | None = None,
     *,
     fields: Fields,
     once: str | None = None,
-) -> str:
+) -> Logged:
     """Add a bet to the log, numbered after the last one, and say what was logged.
 
-    `values` are the bet's fields but its number. `event` is its game, when it was looked
-    up. Its odds are held to the limit past which odds typed in are taken to be a typo. A
-    stake over the bankroll rules is logged all the same, with a line saying so. The line on
-    its closing price names a field as `fields` does.
+    `values` are the bet's fields but its number. Its odds are held to the limit past which
+    odds typed in are taken to be a typo. A stake over the bankroll rules is logged all the
+    same, with a line saying so. The line on its closing price names a field as `fields` does.
 
     With `once`, a bet in the log already (`logged_already`) is not added again, as when a
     button is pressed twice, and is refused in those words. `{id}` stands for the number of
@@ -1130,12 +1180,57 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
         if there is not None:
             raise BetLogError(once.format(id=there.id, bet=pick(there)))
     bet = _new_bet({"id": next_id(bets, history_ids(path)), **values}, odds_entered=True)
-    warning = _over_the_rules(bet, bets, settings, now)
+    text = _said_of(bet, bets, settings, now, fields)
     write_log(path, [*bets, bet])
+    return Logged(bet, text)
+
+
+def _said_of(
+    bet: Bet, before: Sequence[Bet], settings: Settings, now: datetime, fields: Fields
+) -> str:
+    """What is said of a bet logged at `now`, after the bets in the log `before` it."""
     game = bet.event if bet.kickoff is None else f"{bet.event}, {when(bet.kickoff, now.tzinfo)}"
-    closing = _closing_hint(bet, event, now, fields)
+    # A parlay looked up by a team is on that one game, so its kickoff counts here, which is
+    # not so for one in your own words (`_kicked_off`).
+    started = bet.event_id is not None and bet.kickoff is not None and bet.kickoff <= now
+    closing = KICKED_OFF if started else _closing_hint(bet, None, now, fields)
     lines = [f"Logged bet #{bet.id}: {pick(bet)}", f"    {game}", closing]
+    warning = _over_the_rules(bet, before, settings, now)
     return "\n".join([*lines, warning] if warning else lines)
+
+
+def said_when_logged(  # noqa: PLR0913 - `fields` names the caller's fields in the closing line
+    path: Path,
+    bet_id: int,
+    settings: Settings,
+    logged: datetime,
+    *,
+    fields: Fields,
+    same: Callable[[Bet], bool],
+) -> str | None:
+    """What was said of a bet when it was logged, at `logged`, for a form that is sent again.
+    None when the log no longer has the bet, as once it was removed.
+
+    `same` says whether a row is the bet as it was logged. A bet changed since is known by a
+    row the log's history keeps of it. With no such row its number is another bet's, as after
+    the log was restored from a backup, or a row was deleted by hand.
+
+    It is worked out again from the log, so that no bet is kept anywhere else. A bet corrected
+    since is given as it is now. One settled since is told of its closing price as it was then,
+    while it was open. Its stake is held to the bankroll rules, and to the bets logged before
+    it, as they are now, so the line on a stake over the rules can come or go.
+    """
+    bets = read_log(path, missing_ok=True)
+    bet = next((bet for bet in bets if bet.id == bet_id), None)
+    if bet is None:
+        return None
+    if not same(bet) and not any(
+        row.id == bet_id and same(row) for row in earlier_rows(read_history(path))
+    ):
+        return None
+    still_open = bet.model_copy(update={"result": "open", "payout": None, "settled": None})
+    before = [other for other in bets if other.id < bet_id]
+    return _said_of(still_open, before, settings, logged, fields)
 
 
 def _edit(args: argparse.Namespace, path: Path, settings: Settings, now: datetime) -> str:

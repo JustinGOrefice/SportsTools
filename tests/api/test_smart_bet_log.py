@@ -693,6 +693,99 @@ def test_a_history_that_cannot_be_read_does_not_hide_the_bets_in_the_log(
 
 
 @pytest.mark.parametrize(
+    "before",
+    [
+        [],
+        # The form names the first bet on the same side alone, which is then not the one listed.
+        [{"notes": "Sunday bonus", "bonus_bet": True}],
+    ],
+)
+def test_the_page_says_that_a_bet_noted_later_can_be_listed_as_new_without_the_history(
+    client: TestClient, settings: Settings, before: list[dict[str, object]]
+) -> None:
+    (form,) = read_page(client, NBA)["to_log"]
+    press(client, NBA, form)
+    (placed,) = read_log(settings.bets_file)
+    number = len(before) + 1
+    earlier = [placed.model_copy(update=changed) for changed in before]
+    write_log(settings.bets_file, [*earlier, placed.model_copy(update={"id": number})])
+    kept = client.get("/api/bets").json()["bets"]
+    (version,) = [bet["version"] for bet in kept if bet["id"] == number]
+    change = {"version": version, "note": "price moved late"}
+    edited = client.post(f"/api/bets/{number}/edit", json=change, headers=FROM_APP)
+    known = page_of(client, NBA)
+    history_path(settings.bets_file).write_text("not a history", encoding="utf-8")
+
+    page = page_of(client, NBA)
+    again = press(client, NBA, form)
+
+    assert edited.status_code == 200
+    (listed,) = known["to_log"]
+    assert listed["logged"] == f"This bet is in your log, as bet #{number}."
+    assert "history" not in str(known)
+    (listed,) = page["to_log"]
+    assert listed["logged"] is None
+    assert listed["says"][-1].startswith("Bet #1 in your log is on the same side and line ")
+    # The reason does not say where the history is on the server.
+    says = (
+        "Your bet log's history could not be read, so a bet you have logged already, and added "
+        "a note to later, can be listed here as new. The reason: the bet log's history has "
+        "problems: "
+    )
+    assert [line.startswith(says) for line in page["summary"]].count(True) == 1
+    assert str(settings.bets_file.parent) not in str(page)
+    assert again.status_code == 409
+    assert again.json()["detail"].startswith("The bet log's history at ")
+    assert len(read_log(settings.bets_file)) == number
+
+
+NOT_A_LOG = "not,a,bet,log\n1,2,3,4\n"
+
+
+def test_without_rules_a_log_that_cannot_be_read_stops_no_list_and_the_page_says_so(
+    client: TestClient, settings: Settings
+) -> None:
+    settings.bankroll_file.unlink()
+    (form,) = read_page(client, NFL)["to_log"]
+    press(client, NFL, form, stake=5)
+    known = page_of(client, NFL)
+    settings.bets_file.write_text(NOT_A_LOG, encoding="utf-8")
+
+    page = page_of(client, NFL)
+    again = press(client, NFL, form, stake=5)
+
+    # The reason does not say where the log is on the server.
+    says = (
+        "Your bet log could not be read, so no bet listed here is looked for in it, and one you "
+        "have logged already can be listed with a new stake. The reason: the bet log has "
+        "problems: it has no placed column, and 11 more problems."
+    )
+    assert page["summary"] == [*known["summary"], says]
+    assert (known["to_log"][0]["logged"], page["to_log"][0]["logged"]) == (
+        "This bet is in your log, as bet #1.",
+        None,
+    )
+    assert str(settings.bets_file) not in str(page)
+    # Nothing is logged either until the log can be read, and the refusal says why.
+    assert again.status_code == 409
+    assert settings.bets_file.read_text(encoding="utf-8") == NOT_A_LOG
+
+
+def test_with_rules_a_log_that_cannot_be_read_stops_the_page_with_the_reason_once(
+    client: TestClient, settings: Settings
+) -> None:
+    read_page(client, NFL)
+    settings.bets_file.write_text(NOT_A_LOG, encoding="utf-8")
+
+    response = client.get(PAGE)
+
+    assert response.status_code == 409
+    why = response.json()["detail"]
+    assert why.startswith("The bet log at ")
+    assert "could not be read" not in why
+
+
+@pytest.mark.parametrize(
     ("placed", "how", "left"),
     [
         ({"notes": "Sunday bonus", "bonus_bet": True}, 'with the note "Sunday bonus"', "10.00"),

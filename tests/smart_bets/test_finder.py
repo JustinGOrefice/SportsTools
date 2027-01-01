@@ -277,6 +277,56 @@ def test_open_bets_on_a_game_count_toward_its_maximum_stake() -> None:
     ]
 
 
+def test_exactly_what_open_bets_leave_is_not_held_and_a_cent_more_is() -> None:
+    """Every whole-cent amount already on a game, under a maximum stake of $25."""
+    sure = bet(+100, 1.0)  # Full Kelly stakes the whole budget on it.
+    wrong = []
+    for on_game in range(1, 2500):
+        left, more = (2500 - on_game) / 100, (2501 - on_game) / 100
+        for budget, stake in ((left, Stake(left, left)), (more, Stake(left, more, "game"))):
+            limits = StakeLimits(budget, 25.0, on_games={"game-1": on_game / 100})
+            (sized,) = size_stakes([sure], limits, fraction=1.0)
+            if sized.stake != stake:
+                wrong.append((on_game, sized.stake))
+
+    assert wrong == []
+
+
+@pytest.mark.parametrize(
+    ("limits", "games"),
+    [
+        (StakeLimits(budget=3.3, max_stake=3.0), ("game-1", "game-2", "game-3")),
+        (StakeLimits(budget=3.3, max_stake=3.3), ("game-1", "game-1", "game-1")),
+        (StakeLimits(budget=3.309, max_stake=3.0, loss_room=3.3), ("game-1", "game-2", "game-3")),
+    ],
+    ids=["budget", "game", "loss limit"],
+)
+def test_stakes_that_come_to_exactly_a_limit_are_not_held_by_it(
+    limits: StakeLimits, games: tuple[str, ...]
+) -> None:
+    # A third of the budget each. As floats, $3.30 less $1.10 twice is a hair under $1.10.
+    sized = size_stakes([bet(+100, 2 / 3, game) for game in games], limits, fraction=1.0)
+
+    assert [item.stake for item in sized] == [Stake(1.1, pytest.approx(1.1, abs=0.01))] * 3
+
+
+def test_a_part_of_a_cent_in_a_limit_allows_nothing_more() -> None:
+    bets = [bet(+100, 1.0, f"game-{number}") for number in range(3)]
+
+    most = size_stakes(bets, StakeLimits(50.0, 10.009), fraction=1.0)
+    budget = size_stakes(bets, StakeLimits(20.009, 10.0), fraction=1.0)
+    room = size_stakes(bets, StakeLimits(50.0, 10.0, loss_room=20.009), fraction=1.0)
+
+    held = Stake(10.0, 50.0, "max_stake")
+    assert [item.stake for item in most] == [held] * 3
+    assert [item.stake for item in budget] == [
+        Stake(10.0, 20.009, "max_stake"),
+        Stake(10.0, 20.009, "max_stake"),
+        Stake(0.0, 20.009, "budget"),
+    ]
+    assert [item.stake for item in room] == [held, held, Stake(0.0, 50.0, "loss_limit")]
+
+
 def test_a_bet_in_the_log_takes_no_room_from_the_bets_still_to_place() -> None:
     logged = replace(bet(+100, 0.56, "game-1", "Home Team"), logged=7)
     bets = [logged, bet(+100, 0.54, "game-1", "Over"), bet(+100, 0.54, "game-2")]

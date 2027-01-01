@@ -105,8 +105,11 @@ function standing(sentAt: number, lostAt: number, readAt: number | null): string
   return readAt < lostAt + LOST_MS ? READ_SINCE : READ_LATER;
 }
 
-/** The bet as the service takes it, with each field named as `bets add`'s option is. */
-function betBody(draft: Draft): Record<string, unknown> {
+/**
+ * The bet as the service takes it, with each field but the form's id named as `bets add`'s
+ * option is.
+ */
+function betBody(draft: Draft, formId: string): Record<string, unknown> {
   const other = draft.market === "other";
   return {
     book: draft.book,
@@ -126,6 +129,7 @@ function betBody(draft: Draft): Record<string, unknown> {
     bonus_bet: draft.bonusBet,
     placed: moment(draft.placedDay, draft.placedTime),
     note: draft.note.trim(),
+    form_id: formId,
   };
 }
 
@@ -134,17 +138,30 @@ function betBody(draft: Draft): Record<string, unknown> {
  * up by a team's name is matched to the odds provider's game, which costs no credits, so the
  * bet can get a closing price. `onAdded` reloads the log once it is in.
  *
- * The service logs a bet as often as it is sent, so when its answer is lost the form says
- * whether the bets on the page were read since, and how long after. `readAt` is when they were
+ * The form goes with an id of its own, so the service logs it once however often it comes: a
+ * browser can send it again by itself, and you can once its answer was lost. The id is new when
+ * anything in the form changes, and when its bet is logged, so that two bets alike are both logged.
+ *
+ * So a form changed after its answer was lost can log its bet again. The form then says whether the
+ * bets on the page were read since it was sent, and how long after. `readAt` is when they were
  * asked for. The service can save the bet after its answer is lost, so a look at them only
  * shows whether it is in once they were read a while later.
  */
 export function AddBet({ onAdded, readAt }: { onAdded: () => void; readAt: number | null }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
+  // A browser makes one only over https or on the service's own computer, and the service is
+  // reached in no other way.
+  const [formId, setFormId] = useState(() => crypto.randomUUID());
   const [sending, setSending] = useState<Sending>({ status: "idle" });
 
+  /** Fill in some of the form, which is another form from then on. */
+  function change(changes: Partial<Draft>) {
+    setDraft((now) => ({ ...now, ...changes }));
+    setFormId(crypto.randomUUID());
+  }
+
   function set<K extends keyof Draft>(name: K, value: Draft[K]) {
-    setDraft((now) => ({ ...now, [name]: value }));
+    change({ [name]: value });
   }
 
   /**
@@ -171,12 +188,12 @@ export function AddBet({ onAdded, readAt }: { onAdded: () => void; readAt: numbe
     event.preventDefault();
     const sentAt = performance.now();
     setSending({ status: "sending" });
-    post<BetChanged>(paths.bets, betBody(draft)).then(
+    post<BetChanged>(paths.bets, betBody(draft, formId)).then(
       (changed) => {
         setSending({ status: "done", changed });
         // The next bet starts empty but for where it was placed, its sport and how its game
         // is named.
-        setDraft({ ...EMPTY, book: draft.book, sport: draft.sport, lookup: draft.lookup });
+        change({ ...EMPTY, book: draft.book, sport: draft.sport, lookup: draft.lookup });
         onAdded();
       },
       (error: unknown) => {
@@ -224,7 +241,7 @@ export function AddBet({ onAdded, readAt }: { onAdded: () => void; readAt: numbe
               name="bet-game"
               checked={draft.lookup}
               onChange={() => {
-                setDraft((now) => ({ ...now, lookup: true, kickoffDay: "", kickoffTime: "" }));
+                change({ lookup: true, kickoffDay: "", kickoffTime: "" });
               }}
             />{" "}
             Look it up by team
@@ -235,7 +252,7 @@ export function AddBet({ onAdded, readAt }: { onAdded: () => void; readAt: numbe
               name="bet-game"
               checked={!draft.lookup}
               onChange={() => {
-                setDraft((now) => ({ ...now, lookup: false, kickoffDay: "", kickoffTime: "" }));
+                change({ lookup: false, kickoffDay: "", kickoffTime: "" });
               }}
             />{" "}
             In my own words

@@ -198,9 +198,9 @@ def test_a_stake_held_by_open_bets_on_its_game_says_how_much_is_on_it() -> None:
             "$30.00 on this game in open bets. 25% of the Kelly amount would be $15.00."
         ),
     ]
-    # Without the rules, only a bet on the list that is in the log counts on its game.
+    # A budget given without the rules counts the same bets.
     no_rules = render_text(SmartBetReport(THURSDAY, bets, games=3, limits=limits))
-    assert "and you have $18.50 on this game in bets listed here. 25% of" in no_rules
+    assert "and you have $18.50 on this game in open bets. 25% of" in no_rules
     assert "your open bets on a game count toward its maximum stake" in RULES_NOTE
     assert "A parlay counts whole on each game its legs are matched to." in RULES_NOTE
 
@@ -530,6 +530,31 @@ def test_a_failed_read_of_the_results_is_named_when_a_line_can_push() -> None:
         "little high."
     ) in pushing.splitlines()
     assert "could not be worked out" not in not_pushing
+
+
+def test_a_list_made_without_the_log_says_what_it_goes_without_and_why() -> None:
+    error = "the bet log could not be read (UnicodeDecodeError)"
+    limits = StakeLimits(budget=500.0, max_stake=10.0)
+    shares = replace(one_bet_report(), log_error=error)
+    budget = replace(shares, limits=limits, bets=size_stakes(shares.bets, limits))
+
+    said = [
+        [line for line in render_text(report).splitlines() if "bet log" in line]
+        for report in (shares, budget, replace(budget, from_rules=True), replace(shares, bets=[]))
+    ]
+
+    passed_over = (
+        "Your bet log could not be read, so no bet listed here is looked for in it, and one you "
+        "have logged already can be listed with a new stake. "
+    )
+    why = f"The reason: {error}."
+    not_counted = "Nor does any open bet count toward its game's maximum stake. "
+    assert said[0] == [passed_over + why]
+    assert said[1] == [passed_over + not_counted + why]
+    # The rules read the log again for themselves, and stop the list when they cannot.
+    assert said[2] == [passed_over + why, RULES_NOTE]
+    # With nothing listed, nothing goes without the log.
+    assert said[3] == []
 
 
 def prop_bet(estimated: int) -> SmartBet:

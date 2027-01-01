@@ -375,6 +375,43 @@ describe("logging a smart bet", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("says what was logged when its answer comes once the bet is no longer listed", async () => {
+    const slow = held();
+    const begun = { ...smartBetsRead, bets: [], to_log: [] };
+    const answers: Record<string, unknown> = {
+      "/api/smart-bets": smartBetsRead,
+      [LOG]: slow.answer,
+      [READ_NFL]: begun,
+    };
+    const asked = serve(answers);
+    open(links.smartBets());
+    fireEvent.click(await screen.findByRole("button", { name: OPEN_FORM }));
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    // Its game begins meanwhile, so the list ends without it.
+    fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "Logging…" })).toBeNull();
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+
+    answers["/api/smart-bets"] = begun;
+    slow.give(LOGGED);
+
+    const said = await screen.findByRole("status");
+    expect(said.textContent).toContain("Logged bet 7: Dallas Cowboys +3.5");
+    expect(said.textContent).toContain("It is matched to its game.");
+    // The list is read again once, as after any bet logged here.
+    await waitFor(() => {
+      expect(asked).toEqual(["/api/smart-bets", LOG, READ_NFL, "/api/smart-bets"]);
+    });
+    expect(screen.getByRole("status")).toBeTruthy();
+
+    answers[READ_NFL] = withBetLogged();
+    fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+    expect(await screen.findByText(IN_THE_LOG)).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it.each([
     ["says what was logged", LOGGED, /^Logged bet 7/, 0],
     ["says only that it is in the log once the answer is lost", AWAY, IN_THE_LOG, 1],

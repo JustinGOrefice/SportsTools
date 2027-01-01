@@ -500,6 +500,11 @@ class SameGameParlay:
         return (self.event, *(leg.event for leg in self.others))
 
     @property
+    def event_ids(self) -> list[str]:
+        """The odds provider's id of each game it is on, its own first."""
+        return [event.event_id for event in self.events]
+
+    @property
     def linked(self) -> bool:
         """Whether a moneyline and a spread are among the legs, which the margin links."""
         return {MONEYLINE, SPREADS} <= {leg.market for leg in self.legs}

@@ -471,12 +471,21 @@ def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> Non
         pair: Annotated[
             str | None, Query(description="The pair the page named, to check it is the same.")
         ] = None,
+        games: Annotated[
+            list[str] | None,
+            Query(
+                description=(
+                    "The pair's `games` as the page has them, once for each, to check they are "
+                    "the same."
+                )
+            ),
+        ] = None,
     ) -> reports.SameGameCheckOut:
         """What the price offered for a same-game parlay is worth, from prices already read.
 
         It reads none, so it costs no credits.
         """
-        return engine.check_same_game(promotion, number, price, pair)
+        return engine.check_same_game(promotion, number, price, pair, games)
 
     @app.post(SAME_GAME_PATH, dependencies=acted)
     def log_same_game(placed: reports.SameGameLogIn) -> reports.BetChangedOut:

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { READ_BEFORE, READ_LATER, READ_SINCE } from "./BetForms";
@@ -47,6 +47,15 @@ function sent(index: number): unknown {
   return JSON.parse(bodiesSent()[index] as string);
 }
 
+/** The id each Add a bet form was sent with, in the order they were sent. */
+function formIds(): string[] {
+  const bets = bodiesSent().filter((body) => typeof body === "string" && body.includes('"form_id"'));
+  return bets.map((body) => (JSON.parse(body as string) as { form_id: string }).form_id);
+}
+
+/** An id as the browser makes one, which the service takes (`form_id` in api/reports.py). */
+const AN_ID: unknown = expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+
 /**
  * Open the Bets page, served from `answers`, with the made-up log unless they give another.
  * A test can change `answers` afterwards, for what the service says next.
@@ -88,6 +97,7 @@ describe("adding a bet", () => {
       stake: 10,
       bonus_bet: false,
       note: "",
+      form_id: AN_ID,
     });
     // The form is ready for the next bet.
     expect(screen.getByLabelText("Team")).toHaveProperty("value", "");
@@ -129,6 +139,7 @@ describe("adding a bet", () => {
       bonus_bet: true,
       placed: "2026-12-09T20:15",
       note: "Made up",
+      form_id: AN_ID,
     });
     // The next bet keeps the book and the way its game is named.
     expect(screen.getByLabelText("Book")).toHaveProperty("value", "draftkings");
@@ -235,6 +246,7 @@ describe("adding a bet", () => {
       boost_cap: 10,
       bonus_bet: false,
       note: "",
+      form_id: AN_ID,
     });
   });
 
@@ -263,6 +275,7 @@ describe("adding a bet", () => {
       stake: 5,
       bonus_bet: false,
       note: "",
+      form_id: AN_ID,
     });
   });
 
@@ -306,6 +319,122 @@ describe("adding a bet", () => {
     await screen.findByText(/^There is no bet log at bets\.csv yet\./);
     expect(screen.getByText("Add a bet")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Log this bet" })).toBeTruthy();
+  });
+});
+
+describe("the id a form is sent with", () => {
+  const lost = { "POST /api/bets": AWAY };
+
+  function press() {
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+  }
+
+  /** Fill in a bet and send it, and wait for what is said of it. */
+  async function send(role: "alert" | "status") {
+    type("Team", "chiefs");
+    type("Pick", "cowboys");
+    type("Odds", "+180");
+    type("Stake", "10");
+    press();
+    await screen.findByRole(role);
+  }
+
+  it("stays the same when the same form is sent again after its answer was lost", async () => {
+    const answers: Record<string, unknown> = { ...lost };
+    await openLog(answers);
+    await send("alert");
+    press();
+    await screen.findByRole("alert");
+    answers["POST /api/bets"] = logged;
+    press();
+    await screen.findByText(/^Logged bet #4/);
+
+    const [first] = formIds();
+    expect(first).toEqual(AN_ID);
+    expect(formIds()).toEqual([first, first, first]);
+    // The rest of the form was the same too, which the service goes by as well.
+    expect(new Set(bodiesSent().filter((body) => body !== undefined)).size).toBe(1);
+  });
+
+  it("stays the same when the same form is sent again after it was refused", async () => {
+    await openLog({ "POST /api/bets": new Refusal(409, "The bet log could not be read.") });
+    await send("alert");
+    press();
+    await screen.findByRole("alert");
+
+    const [first, second] = formIds();
+    expect(second).toBe(first);
+  });
+
+  it("is new once a bet is logged, so the same bet filled in again is another", async () => {
+    await openLog({ "POST /api/bets": logged });
+    await send("status");
+    // The form is another one already, before anything is filled in.
+    press();
+    await screen.findByRole("status");
+    await send("status");
+
+    expect(formIds()).toEqual([AN_ID, AN_ID, AN_ID]);
+    expect(new Set(formIds()).size).toBe(3);
+  });
+
+  it.each<[string, () => void]>([
+    [
+      "a box",
+      () => {
+        type("Note", "Made up");
+      },
+    ],
+    [
+      "a day",
+      () => {
+        type("Day placed", "2026-12-09");
+      },
+    ],
+    [
+      "a choice from a list",
+      () => {
+        type("Book", "draftkings");
+      },
+    ],
+    [
+      "the way the game is named",
+      () => {
+        fireEvent.click(screen.getByLabelText("In my own words"));
+      },
+    ],
+    [
+      "a tick",
+      () => {
+        fireEvent.click(screen.getByLabelText("The stake was a bonus bet"));
+      },
+    ],
+  ])("is new once %s in the form changes, as that may be another bet", async (_, change) => {
+    await openLog({ ...lost });
+    await send("alert");
+    change();
+    press();
+    await screen.findByRole("alert");
+
+    const [first, second] = formIds();
+    expect(second).toEqual(AN_ID);
+    expect(second).not.toBe(first);
+  });
+
+  it("is another one on a page opened anew, also with nothing filled in", async () => {
+    await openLog({ ...lost });
+    press();
+    await screen.findByRole("alert");
+    const [first] = formIds();
+    cleanup();
+
+    await openLog({ ...lost });
+    press();
+    await screen.findByRole("alert");
+
+    const [second] = formIds();
+    expect(second).toEqual(AN_ID);
+    expect(second).not.toBe(first);
   });
 });
 

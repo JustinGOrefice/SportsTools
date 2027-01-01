@@ -976,6 +976,7 @@ export const promosUnread: PromosPage = {
   same_game: [],
   plays: [],
   not_logged: [],
+  log_unread: null,
 };
 
 /** The same page once the button has read prices. */
@@ -1024,7 +1025,7 @@ export const promosRead: PromosPage = {
     per_game: 0,
   },
   same_game: [
-    { section: 2, promotion: "Two-leg boost", number: 1, pair: "Kansas City Chiefs -6.5 + Under 47.5", version: "5a6b7c8d9e0f1a2b", logged: null },
+    { section: 2, promotion: "Two-leg boost", number: 1, pair: "Kansas City Chiefs -6.5 + Under 47.5", games: ["first-game"], version: "5a6b7c8d9e0f1a2b", logged: null },
   ],
   plays: [
     {
@@ -1056,6 +1057,7 @@ export const promosRead: PromosPage = {
     },
   ],
   not_logged: [],
+  log_unread: null,
 };
 
 /** The first promotion's play above, logged at +145 for $20. */

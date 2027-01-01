@@ -537,6 +537,19 @@ def test_a_hedge_that_fits_with_the_first_bet_placed_carries_no_warning() -> Non
     assert "over your bankroll rules" not in text
 
 
+def test_a_hedge_that_comes_to_exactly_what_is_left_carries_no_warning() -> None:
+    # As floats, $38.76 less the $10.50 stake is a hair under the $28.26 hedge.
+    exact = BankrollRules(budget=38.76, max_stake=38.76, loss_limit=38.76)
+    short = BankrollRules(budget=38.75, max_stake=38.75, loss_limit=38.75)
+    offer = promotion("no_sweat", max_stake=10.5)
+
+    within = report(offer, rules=exact)
+
+    assert "    Hedge: $28.26 on " in within
+    assert "over your bankroll rules" not in within
+    assert "with the first bet placed, the budget allows $28.25." in report(offer, rules=short)
+
+
 def test_a_bonus_bet_is_not_your_money_but_its_hedge_is() -> None:
     text = report(promotion("bonus_bet", amount=25), rules=TIGHT)
 

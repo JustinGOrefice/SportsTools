@@ -635,6 +635,11 @@ export interface SameGamePair {
   /** The pair as the report names it. */
   pair: string;
   /**
+   * The odds provider's id of each game it is on, its own first. They tell two of one name apart,
+   * and go back with a price to check or a bet to log.
+   */
+  games: string[];
+  /**
    * Changes when new prices, other terms of its promotion or a game that moved can change what a
    * check of it says. A check carries it too.
    */
@@ -690,6 +695,11 @@ export interface PromosPage {
   plays: Play[];
   /** The plays that cannot be logged from the page, and why. */
   not_logged: NotLogged[];
+  /**
+   * That the bet log could not be read, so none of the bets above is known to be in it, and why.
+   * Null when it was read, and when the page has no bet to look for.
+   */
+  log_unread: string | null;
 }
 
 /** What the price typed is worth for a same-game parlay, in the engine's words. */
