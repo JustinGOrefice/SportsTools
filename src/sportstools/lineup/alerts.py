@@ -33,7 +33,9 @@ from sportstools.projections.outlook import RULED_OUT
 from sportstools.promos.report import when
 from sportstools.sleeper.lineup import LeagueLineup, LineupPlayer, TeamLineup
 from sportstools.sleeper.models import (
+    DRAFTING,
     LEAGUE_COMPLETE,
+    PRE_DRAFT,
     League,
     Matchup,
     Roster,
@@ -366,6 +368,28 @@ def no_game(  # noqa: PLR0913 - a team's side of the week, and how its league co
     return None
 
 
+def why_empty(
+    league: League,
+    lineup: TeamLineup,
+    week: int,
+    rosters: Sequence[Roster] | None = None,
+    *,
+    earliest: int | None = None,
+) -> str | None:
+    """Why a team without players has none: Sleeper has cut it from a league in play that cuts a
+    team each week, or the league's season is over, as `why_over` reads it from the same
+    `rosters` and `earliest`. Sleeper can show a team without players once its league is over.
+
+    None in a league still to be played, and in one that has yet to finish its draft, whatever
+    the week: each report then says that the team has no players.
+    """
+    if is_cut(league, lineup):
+        return CUT
+    if league.status in {PRE_DRAFT, DRAFTING}:
+        return None
+    return why_over(league, week, rosters, earliest=earliest)
+
+
 def team_alerts(
     entry: LeagueLineup,
     matchup: Matchup | None,
@@ -376,16 +400,17 @@ def team_alerts(
 ) -> TeamAlerts:
     """The alerts for one team. `matchup` is its side of the week, if Sleeper lists one,
     `paired` whether Sleeper pairs any team in the week, and `rosters` the league's rosters,
-    as `no_game` reads them. A team Sleeper has cut from a league that cuts a team each week
-    is told so in place of having no players."""
+    as `no_game` reads them. A team with nobody to start is told that it has no players, or
+    why it has none (`why_empty`)."""
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return TeamAlerts(entry, skipped=NO_TEAM)
     if league.settings.best_ball:
         return TeamAlerts(entry, skipped=BEST_BALL)
-    if not has_lineup_players(lineup):
-        return TeamAlerts(entry, skipped=CUT if is_cut(league, lineup) else NO_PLAYERS)
     earliest = earliest_cut(league, context.week, context.played)
+    if not has_lineup_players(lineup):
+        why = why_empty(league, lineup, context.week, rosters, earliest=earliest)
+        return TeamAlerts(entry, skipped=why or NO_PLAYERS)
     idle = no_game(league, context.week, matchup, paired, rosters, earliest=earliest)
     if idle is not None:
         return TeamAlerts(entry, skipped=idle)
