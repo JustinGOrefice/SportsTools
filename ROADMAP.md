@@ -1305,8 +1305,9 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
   has to cover the first week the pickup can play in that counts, so the weeks that count nothing
   are passed over (`idle` in `waivers/tags.py`). That holds in the week before the bye as well, once
   its games are over and the standings have the results, before which the bye is not known. Without
-  it the move names a drop, or is not listed. The line on a roster that locks goes by this week, as at any other time, since a claim
-  made during the bye can run while the tag holds. Both are Claude's choices.
+  it the move names a drop, or is not listed. The line on a roster that locks goes by this week, as
+  at any other time, since a claim made during the bye can run while the tag holds. Both are
+  Claude's choices.
 - A bid for a move that adds nothing this season is $1. Where the lineup had no points to set it
   against, it was half of the budget left, or all of it in the league's last week.
 
