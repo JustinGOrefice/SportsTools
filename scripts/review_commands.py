@@ -66,8 +66,8 @@ def refusal(number: int) -> str:
     return (
         f"This review may not run that. From gh, only these, exactly: {'; '.join(gh)}. "
         "The text goes in single quotes, with '\\'' for an apostrophe and no line that starts "
-        "with #, and nothing follows it. Otherwise only commands that read files in the working directory: "
-        f"{READERS}. No $, backtick, # or < outside single quotes."
+        "with #, and nothing follows it. Otherwise only commands that read files in the "
+        f"working directory: {READERS}. No $, backtick, # or < outside single quotes."
     )
 
 
