@@ -13,16 +13,17 @@ from typing import Final, Literal, Protocol, runtime_checkable
 # book is read for its prices alone. The bet log, the promotions file and the Pennsylvania
 # markets list take no other, so a book taken out of here makes a log with a bet at it
 # unreadable. The web app's forms have the same list, as BOOKS in web/src/forms.tsx.
-OwnerBook = Literal["fanduel", "draftkings"]
+OwnerBook = Literal["fanduel", "draftkings", "betmgm"]
 FANDUEL: Final = "fanduel"
 DRAFTKINGS: Final = "draftkings"
-OWNER_BOOKS: tuple[OwnerBook, ...] = (FANDUEL, DRAFTKINGS)
+BETMGM: Final = "betmgm"
+OWNER_BOOKS: tuple[OwnerBook, ...] = (FANDUEL, DRAFTKINGS, BETMGM)
 # How the reports name them.
-BOOK_NAMES = {FANDUEL: "FanDuel", DRAFTKINGS: "DraftKings"}
+BOOK_NAMES = {FANDUEL: "FanDuel", DRAFTKINGS: "DraftKings", BETMGM: "BetMGM"}
 
 
 def owner_books(joined: Literal["and", "or"]) -> str:
-    """The owner's books in a sentence: "FanDuel and DraftKings", or with "or" between."""
+    """The owner's books in a sentence: "FanDuel, DraftKings and BetMGM", or with "or"."""
     *names, last = (BOOK_NAMES[book] for book in OWNER_BOOKS)
     return f"{', '.join(names)} {joined} {last}"
 

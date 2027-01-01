@@ -246,7 +246,7 @@ def test_every_problem_in_a_history_is_reported_with_its_line() -> None:
         f"2026-12-13T12:30:00-05:00,removed,logged twice,{row}\n"
         f"later,removed,,{row}\n"
         f"2026-12-13T12:30:00-05:00,renamed,,{row}\n"
-        f"2026-12-13T12:30:00-05:00,removed,,{row.replace(',fanduel,', ',betmgm,')}\n"
+        f"2026-12-13T12:30:00-05:00,removed,,{row.replace(',fanduel,', ',betrivers,')}\n"
     )
 
     with pytest.raises(BetLogError) as caught:
@@ -259,7 +259,7 @@ def test_every_problem_in_a_history_is_reported_with_its_line() -> None:
             "  line 4: change: Input should be 'removed', 'resettled', 'corrected', 'matched' "
             "or 'named'"
         ),
-        "  line 5: book: Input should be 'fanduel' or 'draftkings'",
+        "  line 5: book: Input should be 'fanduel', 'draftkings' or 'betmgm'",
     ]
 
 

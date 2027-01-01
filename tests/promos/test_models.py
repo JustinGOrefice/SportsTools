@@ -66,7 +66,7 @@ def test_a_promotion_with_only_what_it_needs() -> None:
     assert isinstance(entry, BonusBet)
     assert entry.amount == 25.0
     assert entry.book == "fanduel"
-    assert entry.other_book == "draftkings"
+    assert entry.hedge_book == "draftkings"
     assert entry.expires is None
     assert entry.active(datetime.now(UTC))
     assert entry.sport == NFL
@@ -76,7 +76,8 @@ def test_a_promotion_with_only_what_it_needs() -> None:
     assert entry.max_price is None
     assert entry.accepts(1.01)
     assert entry.accepts(50.0)
-    assert promotion("bonus_bet", amount=25, book="draftkings").other_book == "fanduel"
+    assert promotion("bonus_bet", amount=25, book="draftkings").hedge_book == "fanduel"
+    assert promotion("bonus_bet", amount=25, book="betmgm").hedge_book is None
 
 
 def test_a_date_expires_at_the_end_of_that_day_in_eastern_time() -> None:
@@ -668,7 +669,7 @@ def test_an_empty_file_has_no_promotions() -> None:
         ({"kind": "bonus_bet", "amount": 0}, "amount: Input should be greater than 0"),
         ({"kind": "bonus_bet", "amount": 5, "stake": 5}, "stake: Extra inputs are not permitted"),
         ({"kind": "free_money", "amount": 5}, "promotion 1 (Test promotion): "),
-        ({"kind": "bonus_bet", "amount": 5, "book": "betmgm"}, "book: Input should be"),
+        ({"kind": "bonus_bet", "amount": 5, "book": "betrivers"}, "book: Input should be"),
         ({"kind": "bonus_bet", "amount": 5, "min_odds": -50}, "min_odds: American odds"),
         ({"kind": "bonus_bet", "amount": 5, "max_odds": 99}, "max_odds: American odds"),
         (

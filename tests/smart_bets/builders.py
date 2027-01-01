@@ -7,7 +7,7 @@ from sportstools.smart_bets.finder import SmartBet
 from tests.promos.builders import UPDATED, book, event, moneyline, price
 
 # Four books that are read only for their prices, all on the same even line.
-OTHER_BOOKS = ("betmgm", "betrivers", "pinnacle", "lowvig")
+OTHER_BOOKS = ("betonlineag", "betrivers", "pinnacle", "lowvig")
 
 
 def market_books(home: float = -110, away: float = -110) -> list[BookOdds]:

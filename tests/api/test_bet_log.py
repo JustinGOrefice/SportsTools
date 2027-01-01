@@ -603,7 +603,7 @@ def test_the_forms_offer_the_owners_books_by_the_names_the_engine_has() -> None:
 @pytest.mark.parametrize(
     "values",
     [
-        {"book": "betmgm"},
+        {"book": "betrivers"},
         {"sport": " "},
         {"stake": None},
         {"pick": ""},
@@ -624,14 +624,14 @@ def test_a_bet_with_a_value_wrong_missing_or_extra_is_refused(
 
 
 def test_a_refused_value_is_said_in_words_the_page_can_show(client: TestClient) -> None:
-    bet = {"event": "A game", "book": "betmgm", "market": "h2h", "pick": "chiefs"}
+    bet = {"event": "A game", "book": "betrivers", "market": "h2h", "pick": "chiefs"}
 
     response = add(client, **bet, odds="plus one fifty", stake=10)
 
     assert response.json() == {
         "detail": (
             "The bet cannot be saved:\n"
-            "  The book is FanDuel or DraftKings.\n"
+            "  The book is FanDuel, DraftKings or BetMGM.\n"
             "  The odds are a number, such as -110 or +150."
         )
     }

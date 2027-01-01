@@ -38,10 +38,30 @@ def one_bet_report(**settings: object) -> SmartBetReport:
     return replace(SmartBetReport(THURSDAY, find_bets([game], THURSDAY), games=1), **settings)
 
 
+def test_each_other_book_with_the_bet_has_a_line_best_price_first() -> None:
+    game = game_with(
+        book("fanduel", moneyline(+104, -124)),
+        book("draftkings", moneyline(+106, -126)),
+        book("betmgm", moneyline(+112, -132)),
+    )
+    report = SmartBetReport(THURSDAY, find_bets([game], THURSDAY), games=1)
+
+    lines = render_text(report).splitlines()
+
+    assert "1. Home Team moneyline +112 at BetMGM" in lines
+    assert [line for line in lines if "has the same bet" in line] == [
+        "     DraftKings has the same bet at +106.",
+        "     FanDuel has the same bet at +104.",
+    ]
+
+
 def test_a_bet_is_shown_with_its_edge_and_its_share_of_a_bankroll() -> None:
     assert render_text(one_bet_report()).splitlines() == [
         "Smart bets for the NFL at Thu Dec 10, 4:00 PM EST",
-        "1 price at FanDuel and DraftKings beats the fair price by 1% or more, in 1 upcoming game.",
+        (
+            "1 price at FanDuel, DraftKings and BetMGM beats the fair price by 1% or more, in 1 "
+            "upcoming game."
+        ),
         "",
         "1. Home Team moneyline +110 at DraftKings",
         "     Away Team at Home Team, Sun Dec 13, 1:00 PM EST",
@@ -113,7 +133,7 @@ def test_a_stake_says_which_limit_held_it() -> None:
         ),
     ]
     assert "Together they come to $28.50." in out
-    assert "5 prices at FanDuel and DraftKings beat the fair price" in out
+    assert "5 prices at FanDuel, DraftKings and BetMGM beat the fair price" in out
     assert "in 3 upcoming games." in out
 
 
@@ -348,7 +368,7 @@ def test_an_empty_list_says_that_is_usual() -> None:
     assert render_text(report).splitlines() == [
         "Smart bets for the NFL at Thu Dec 10, 4:00 PM EST",
         (
-            "No price at FanDuel or DraftKings beats the fair price by 2.5% or more, in 14 "
+            "No price at FanDuel, DraftKings or BetMGM beats the fair price by 2.5% or more, in 14 "
             "upcoming games. That is the usual result: most posted prices lose money on average."
         ),
         "",
@@ -418,7 +438,7 @@ def test_markets_off_the_pennsylvania_list_are_named_under_the_summary() -> None
 
     assert lines[2] == (
         "Left out, because your Pennsylvania markets list (pa-markets.toml) does not have "
-        "them for the NFL: spreads at FanDuel, totals at DraftKings."
+        "them for the NFL: spreads at FanDuel; totals at DraftKings."
     )
 
 
@@ -436,7 +456,7 @@ def test_a_list_with_none_of_the_markets_says_nothing_was_read() -> None:
 
     assert (
         "None of the markets asked for is on your Pennsylvania markets list for "
-        "the NHL at FanDuel or DraftKings, so no prices were read. Add a market to "
+        "the NHL at FanDuel, DraftKings or BetMGM, so no prices were read. Add a market to "
         "pa-markets.toml once you have seen it offered there in Pennsylvania."
     ) in out
     assert "Left out" not in out

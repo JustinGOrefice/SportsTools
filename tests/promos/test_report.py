@@ -146,7 +146,7 @@ def test_pick_shows_a_line() -> None:
     )
     prop = Leg(
         event(),
-        "betmgm",
+        "betrivers",
         "player_pass_yds",
         Outcome("Over", 1.87, 251.5, "Quinn Backer"),
         UPDATED,
@@ -156,7 +156,7 @@ def test_pick_shows_a_line() -> None:
 
     assert pick(spread_bet) == "Home Team +3.5 -110 at FanDuel"
     assert pick(total_bet) == "Over 44.5 -110 at FanDuel"
-    assert pick(prop) == "Quinn Backer: Over 251.5 -115 at betmgm"
+    assert pick(prop) == "Quinn Backer: Over 251.5 -115 at betrivers"
     assert pick(yes) == "Yes +150 at FanDuel"
     # An alternate spread is signed as the main one is, and an alternate total is not.
     getting = replace(
@@ -406,6 +406,23 @@ def test_no_hedge_and_one_book() -> None:
         "is the value worked out from it."
     ) in text
     assert "  No hedge: DraftKings does not price the other side of a bet that fits." in text
+
+
+def test_a_promotion_at_betmgm_says_why_it_has_no_hedge() -> None:
+    lines = moneyline(-400, 310)
+    slate = [event(*(book(key, lines) for key in ("fanduel", "draftkings", "betmgm")))]
+
+    text = report(promotion("bonus_bet", amount=25, book="betmgm"), slate=slate)
+
+    assert "    Away Team moneyline +310 at BetMGM" in text
+    assert (
+        "  No hedge is worked out for a BetMGM promotion: its terms count hedging with bonus "
+        "funds as abuse."
+    ) in text.splitlines()
+    assert "Hedge:" not in text
+    # Nor do the notes under it say that there is one to choose.
+    assert "with and without a hedge" not in text
+    assert "so where a hedge is worked out, the play is shown without it as well." in text
 
 
 def test_nothing_fits() -> None:
