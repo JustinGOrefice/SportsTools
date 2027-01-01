@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { address, ApiError, get, LOGGED_OUT, paths, post } from "./api";
+import { address, ApiError, get, LOGGED_OUT, paths, post, unreachable } from "./api";
 import { kept } from "./fixtures";
 
 function answer(body: unknown, status = 200): Response {
@@ -101,23 +101,79 @@ describe("get", () => {
   });
 
   it.each([
-    ["not JSON", "Bad Gateway"],
+    ["not JSON", "Internal Server Error"],
     ["JSON without a detail", { error: "x" }],
     ["a detail that is not text", { detail: [{ msg: "x" }] }],
     ["JSON that is not an object", null],
   ])("falls back to the status for an error that is %s", async (_, body) => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(answer(body, 502));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(answer(body, 500));
 
-    await expect(get(paths.overview)).rejects.toThrow("The service answered with an error (HTTP 502).");
+    await expect(get(paths.overview)).rejects.toThrow("The service answered with an error (HTTP 500).");
   });
 
-  it("says how to start the service when it cannot be reached", async () => {
+  it.each([
+    ["nothing, as Caddy does", 502, ""],
+    ["a page of its own", 503, "<html><h1>503 Service Temporarily Unavailable</h1></html>"],
+    ["JSON without a detail", 504, { error: "timeout" }],
+  ])("says to wait when a proxy answers for the service with %s", async (_, status, body) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(answer(body, status));
+
+    const error = await get(paths.overview).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({
+      status,
+      message:
+        "The server was reached, but the service on it is not answering. It may be starting again, as after an update: wait a minute and try again.",
+    });
+  });
+
+  it("says how to start the service when it cannot be reached on its own computer", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
 
     const error = await get(paths.settings).catch((caught: unknown) => caught);
 
-    expect(error).toMatchObject({ status: 0 });
+    // The tests' own page is at localhost.
+    expect(error).toMatchObject({ status: 0, message: unreachable("localhost", true) });
     expect((error as ApiError).message).toContain("uv run sportstools serve");
+  });
+});
+
+describe("what to do when the service cannot be reached", () => {
+  const START =
+    "The service cannot be reached. Start it with `uv run sportstools serve` and try again.";
+  const OFFLINE =
+    "The service cannot be reached: this device seems to be offline. Connect it and try again.";
+
+  it.each(["localhost", "127.0.0.1", "[::1]"])("starts it on its own computer, at %s", (host) => {
+    expect(unreachable(host, true)).toBe(START);
+    // It needs no connection there.
+    expect(unreachable(host, false)).toBe(START);
+  });
+
+  it.each(["192.0.2.10", "[2001:db8::10]", "made-up-pc", "made-up-pc.local"])(
+    "checks the network and the other computer on a home network, at %s",
+    (host) => {
+      expect(unreachable(host, true)).toBe(
+        "The service cannot be reached. Check that this device is on the same network as the computer the service runs on, and that the service is running there. If both are so, its certificate may have run out.",
+      );
+      expect(unreachable(host, false)).toBe(OFFLINE);
+    },
+  );
+
+  it.each(["leagues.example", "localhost.example", "10.leagues.example"])(
+    "checks the connection, then waits, then checks the certificate, at %s",
+    (host) => {
+      expect(unreachable(host, true)).toBe(
+        "The service cannot be reached. Check this device's connection, then wait a minute and try again. If that does not help, check that this device's certificate is installed and has not run out.",
+      );
+      expect(unreachable(host, false)).toBe(OFFLINE);
+    },
+  );
+
+  it("never names the address", () => {
+    for (const host of ["192.0.2.10", "made-up-pc", "leagues.example"]) {
+      expect(unreachable(host, true)).not.toContain(host);
+    }
   });
 });
 
@@ -160,10 +216,13 @@ describe("post", () => {
     expect(error).toMatchObject({ status: 409, message: "A backtest is already running." });
   });
 
-  it("says how to start the service when it cannot be reached", async () => {
+  it("says how to start the service when it cannot be reached on its own computer", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
 
-    await expect(post(paths.smartBetPrices)).rejects.toMatchObject({ status: 0 });
+    await expect(post(paths.smartBetPrices)).rejects.toMatchObject({
+      status: 0,
+      message: unreachable("localhost", true),
+    });
   });
 });
 

@@ -134,6 +134,15 @@ reaches a stand-in for the bucket.
   read, as under nohup, warns too rather than being an error.
 - **Updates:** `git pull && docker compose up -d --build` in `SportsTools/deploy`. A change
   to `deploy/caddy/` also needs `docker compose restart caddy` in NoNews's `deploy/`.
+- **When the app says the service is not answering:** Caddy answered and the service did
+  not, as for a moment while an update starts it again. If it lasts longer than a minute or
+  two, `docker compose ps` and `docker compose logs sportstools` in `SportsTools/deploy`
+  show why.
+- **When the app says the service cannot be reached:** nothing answered at all. Check the
+  device's connection, wait a minute in case the server is starting again, then check the
+  device's certificate. An app used before opens from the copy it keeps, also when its
+  certificate is refused. A private tab has no copy, so the site opened there shows the
+  browser's own error.
 - **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.
 - **A lost device:** make a new CA in a new folder, copy its `client-ca.pem` over the old
   one on the server, run `docker compose restart caddy` in NoNews's `deploy/`, and give each

@@ -74,6 +74,11 @@ NOT_LOGGED_IN = (
     "This service is on your network, so it asks for a password. Log in with the one set "
     "with `sportstools password` on the computer it runs on."
 )
+# The same behind a proxy, where the service is on a server and not on the owner's network.
+NOT_LOGGED_IN_ON_SERVER = (
+    "This service is on a server, so it asks for a password. Log in with the one set with "
+    "`sportstools password`, whose hash is in the server's settings."
+)
 RUN_OUT = "Your login on this device has run out or was ended. Log in again."
 WRONG = "That is not the password set for this service."
 LOGGED_OUT = "Logged out on this device."
@@ -285,15 +290,19 @@ class Sessions:
 
 
 class Login:
-    """The password check and the sessions of a service that listens on a network."""
+    """The password check and the sessions of a service that listens on a network, or that
+    answers a proxy in front of it (`behind_proxy`)."""
 
     def __init__(
         self,
         password: PasswordHash,
         store: Store | None,
         *,
+        behind_proxy: bool = False,
         clock: Callable[[], datetime] = current_time,
     ) -> None:
+        # What the login page says to a device that has not logged in.
+        self.not_logged_in = NOT_LOGGED_IN_ON_SERVER if behind_proxy else NOT_LOGGED_IN
         self._password = password
         self._sessions = Sessions(store, password)
         self._throttle = Throttle()
