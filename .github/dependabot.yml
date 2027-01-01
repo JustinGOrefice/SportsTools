@@ -61,8 +61,8 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
-  # uv in the Dockerfile. Its version is pinned nowhere else (CI installs the
-  # newest), so nothing has to move with it.
+  # uv in the Dockerfile, its tag and its digest together. Its version is pinned
+  # nowhere else (CI installs the newest), so nothing has to move with it.
   - package-ecosystem: docker
     directory: /
     schedule:
@@ -77,9 +77,8 @@ updates:
       # one's major version, among those web/package.json allows.
       - dependency-name: node
 
-  # rclone in deploy/compose.yaml. Its tag names only the major version, and the
-  # server's update pulls the newest under it, so what arrives here is a new major
-  # version. ci.yml and wiki/Hosting.md name the tag too: raise them together.
+  # rclone in deploy/compose.yaml, its tag and its digest together. ci.yml takes the
+  # image from there, and wiki/Hosting.md names none, so nothing has to move with it.
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule:

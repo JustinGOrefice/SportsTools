@@ -1965,11 +1965,18 @@ An update of the server refreshes its container images too since 2026-12-31
 pulled a newer rclone, nor made sure of the newest Python and Node. The
 [Hosting guide](wiki/Hosting.md)'s command now pulls and builds first, and starts anything
 again only once both went through. CI's `Deploy test` runs that pull and build. Dependabot
-raises uv in the `Dockerfile` and tells of a new major version of rclone, and the owner
-merges those, as updates to GitHub Actions: an image is new code beside the owner's data,
-and Claude's review skips Dependabot's pull requests. Python and Node are raised by hand,
-with the versions the rest of the project uses. The command has not yet been run on the
-server.
+raises uv in the `Dockerfile` and rclone in the compose file, and the owner merges those, as
+updates to GitHub Actions: an image is new code beside the owner's data, and Claude's review
+skips Dependabot's pull requests. Python and Node are raised by hand, with the versions the
+rest of the project uses. The command has not yet been run on the server.
+
+Since 2027-01-01 uv and rclone are pinned to their images' digests, beside the full version
+([#467](https://github.com/JustinGOrefice/SportsTools/issues/467)). Neither builds a release
+again, so a pin keeps nothing away, and rclone's image is given the keys of the bucket.
+Python's and Node's are not pinned. Docker builds them again under the same tag with Debian's
+security fixes, and since May 2026 Dependabot's code can leave out a change of the digest alone
+(dependabot-core's #15103; whether GitHub has turned that on is not documented). Pinned, such a
+fix could wait for the next release. Not pinned, each update of the server brings it.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, and the owner's bet log and bankroll rules. Every path under `/api` answered, and each
@@ -8355,7 +8362,9 @@ in told it is out of the title race, and #423 (#452), a bye in the playoff brack
 does not give, the last four filed on 2026-12-31, and #440 (#453), an earlier game with no score
 that turned off this week's injury statuses, #436 (#460), a player listed Out or Doubtful
 counted as out of every later week's lineups, and #427 (#428), a fit, Out or Doubtful player on
-the reserve list, the last three filed on 2027-01-01. Two
+the reserve list, the last three filed on 2027-01-01.
+Filed and closed on 2027-01-01 too: #467 (#469), the pins of uv's and rclone's images.
+Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
