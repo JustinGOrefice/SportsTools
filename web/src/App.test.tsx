@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   bestBallLastTeamPage,
@@ -9,6 +9,7 @@ import {
   lineupPage,
   matchupPage,
   noMovePage,
+  noBacktestPage,
   notice,
   overview,
   playoffsPage,
@@ -29,7 +30,7 @@ import {
   waiversPage,
 } from "./fixtures";
 import { links } from "./router";
-import { follow, open, Refusal, serve } from "./testing";
+import { AWAY, follow, held, open, Refusal, serve } from "./testing";
 
 const LEAGUE = "800000000000000001";
 
@@ -1332,6 +1333,52 @@ describe("the main links", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert")).toBeTruthy();
     });
+  });
+});
+
+describe("a form whose answer was lost", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Run the backtest, and lose its answer once `meanwhile` is done. */
+  async function loseRun(meanwhile: () => Promise<unknown>) {
+    const run = held();
+    const asked = serve({
+      "/api/backtest": noBacktestPage,
+      "POST /api/backtest/run": run.answer,
+      "/api/overview": overview,
+      "/api/notice": notice,
+    });
+    open(links.backtest);
+    fireEvent.click(await screen.findByRole("button", { name: "Run the backtest" }));
+    await meanwhile();
+    const before = asked.length;
+    await act(async () => {
+      run.give(AWAY);
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    // In steps, so that the app draws what each read brought.
+    for (let gone = 0; gone < 70; gone++) await act(() => vi.advanceTimersByTimeAsync(1000));
+    return asked.slice(before);
+  }
+
+  it("has its own page read again, and not the notice under it", async () => {
+    const reads = await loseRun(() => Promise.resolve());
+
+    expect(new Set(reads)).toEqual(new Set(["/api/backtest"]));
+  });
+
+  it("has no page read again that has no form, as one opened meanwhile", async () => {
+    const reads = await loseRun(async () => {
+      follow(links.dashboard());
+      await screen.findByRole("link", { name: /Synthetic League/ });
+    });
+
+    expect(reads).toEqual([]);
   });
 });
 

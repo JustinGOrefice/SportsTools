@@ -158,6 +158,10 @@ reaches a stand-in for the bucket.
   device's certificate. An app used before opens from the copy it keeps, also when its
   certificate is refused. A private tab has no copy, so the site opened there shows the
   browser's own error.
+- **When the app says that a form may have gone through:** its answer was lost, and one of the
+  two messages above follows. Look for what you sent before you send it again, as
+  [Web App](Web-App#installing-it) explains. A bet that was logged twice is taken out with
+  **Remove bet**.
 - **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.
 - **A lost device:** make a new CA in a new folder, copy its `client-ca.pem` over the old
   one on the server, run `docker compose restart caddy` in NoNews's `deploy/`, and give each
