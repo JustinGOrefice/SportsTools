@@ -22,6 +22,7 @@ from sportstools.lineup.playoffs import (
     round_chance,
     round_weeks,
     scored,
+    settled,
     third_place,
     title_odds,
     title_path,
@@ -645,6 +646,55 @@ def test_only_a_match_whose_teams_are_set_can_be_lost() -> None:
     # Teams 1 and 2 lose too, but to a team the bracket does not name yet.
     assert lost == [3, 4]
     assert open_still == []
+
+
+def unsourced_six(**decided: dict[str, Any]) -> list[BracketMatch]:
+    """`six_teams` with its later rounds naming neither their teams' sources nor, but for the
+    teams on a bye, their teams, as `decided` does not set them."""
+    matches = [
+        {"r": 1, "m": 1, "t1": 3, "t2": 6},
+        {"r": 1, "m": 2, "t1": 4, "t2": 5},
+        {"r": 2, "m": 3, "t1": 1},
+        {"r": 2, "m": 4, "t1": 2},
+        {"r": 2, "m": 5, "p": 5},
+        {"r": 3, "m": 6, "p": 1},
+        {"r": 3, "m": 7, "p": 3},
+    ]
+    return [
+        BracketMatch.model_validate(found | decided.get(f"m{found['m']}", {})) for found in matches
+    ]
+
+
+@pytest.mark.parametrize(
+    ("decided", "team", "expected"),
+    [
+        # Team 3 has a game to play, and team 1 a bye.
+        ({}, 3, False),
+        ({}, 1, False),
+        # Team 3 won its game, and team 6 lost it.
+        ({"m1": {"w": 3, "l": 6}}, 3, False),
+        ({"m1": {"w": 3, "l": 6}}, 6, True),
+        # Team 7 is in none of the matches.
+        ({}, 7, True),
+        # Once the final is decided, every team's place in it is known.
+        ({"m6": {"t1": 1, "t2": 4, "w": 1, "l": 4}}, 1, True),
+        ({"m6": {"t1": 1, "t2": 4, "w": 1, "l": 4}}, 2, True),
+    ],
+)
+def test_a_team_is_settled_only_once_it_has_lost_is_not_in_or_the_final_is_decided(
+    decided: dict[str, dict[str, Any]], team: int, expected: bool
+) -> None:
+    odds = title_odds(title_path(unsourced_six(**decided)), WEEKS, lower_wins)
+
+    # With the later rounds naming nobody, no team can reach the final.
+    assert not odds.alive(team)
+    assert settled(odds, team) is expected
+
+
+def test_a_team_that_can_still_win_the_title_is_not_settled() -> None:
+    odds = title_odds(title_path(six_teams()), WEEKS, lower_wins)
+
+    assert [team for team in range(1, 7) if settled(odds, team)] == []
 
 
 def test_the_game_for_third_place_is_found_by_its_place() -> None:
