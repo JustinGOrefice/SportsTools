@@ -1130,7 +1130,7 @@ agents each, 300 teams were run through the version before and this one:
 |-------|---------:|-------------------:|------------------------------------------------:|
 | Nobody of theirs on injured reserve | 51 | none | none |
 | Theirs on injured reserve on the bench only | 25 | 23 | -$0.05 on average, at most -$1 |
-| Theirs on injured reserve on the reserve list | 224 | 223 | -$0.13 on average, at most -$3 |
+| Theirs on injured reserve on the reserve list | 224 | 176 | -$0.16 on average, at most -$3 |
 
 Most lists changed only in their figures, by tenths of a point, and a first move that changed
 swapped places with one that added about the same. The changes are small because the measured
@@ -1139,7 +1139,7 @@ IR, and a free agent of 12 who would start for him, the free agent's +28.8 point
 became +18.2 and $50, the bid still at its most, with the measured chances from the week looked at,
 and +1.3 and $16 with made-up chances of 60% to 80%, on the bench or the reserve list. The version
 before gave +28.8 and $50 in each case. Of 300 made-up trades, 289 with somebody on injured reserve
-on either team, 9 verdicts for the owner's team changed, each to or from too close to call, and 15
+on either team, 9 verdicts for the owner's team changed, each to or from too close to call, and 9
 for the other team.
 
 For the owner's question, 200 more made-up teams were run with a player still on the reserve list
