@@ -557,9 +557,7 @@ def test_every_week_counts_in_a_league_without_playoffs_and_nothing_is_read_for_
     plain = six(playoff_week_start=0)
     cutting = six()
     settings = guillotine_json()["settings"] | {"playoff_week_start": 15}
-    cutting.routes[LEAGUE] |= {"settings": settings}
-    for league in cutting.routes["/user/900000000000000001/leagues/nfl/2026"][:1]:
-        league["settings"] = settings
+    cutting.routes[LEAGUE]["settings"] = settings
 
     for fake in (plain, cutting):
         context, entry = week_of(fake)
