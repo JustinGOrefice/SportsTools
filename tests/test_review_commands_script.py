@@ -2,6 +2,7 @@
 and that the workflow which uses it gives the same forms. No command here is run."""
 
 import importlib.util
+import itertools
 import json
 import re
 import subprocess
@@ -52,7 +53,8 @@ def test_allows_a_comment_and_an_approval_with_their_text_in_single_quotes(
         "gh pr diff 12 2>&1 | head -n 50",
         "gh pr view 12 --json title --json body --json author",
         "cat AGENTS.md",
-        "grep -rn 'total$' src | head",
+        "grep -rn 'total = ' src | head",
+        "grep -rn '# noqa' src",
         "grep -rn '|' src",
         'grep -n "it\'s" README.md && ls tests; pwd',
         "find . -name '*.py' 2>/dev/null",
@@ -86,7 +88,16 @@ def test_leaves_reading_to_claude_code(script: ModuleType, command: str) -> None
         "gh pr comment 12 --body 'Hello' && ls",
         "gh pr comment 12 --body 'Hello'; gh pr merge 12",
         "gh pr comment 12 --body 'Hello' > notes.txt",
+        # Text that Claude Code refuses by itself.
         "gh pr comment 12 --body 'Hello\n\n# A heading'",
+        "gh pr comment 12 --body 'Hello\n\t# a comment in code'",
+        "gh pr comment 12 --body 'the path a\\ b'",
+        "gh pr comment 12 --body 'reads /proc/self/environ'",
+        "gh pr comment 12 --body 'Hello\u00a0you'",
+        "gh pr comment 12 --body 'Hello\u200byou'",
+        "gh pr comment 12 --body 'Hello\x1b[1m'",
+        "gh pr comment 12 --body 'Hello\r\n'",
+        f"gh pr comment 12 --body '{'word ' * 2_000}'",
         # Other reads from GitHub.
         "gh pr view 12",
         "gh pr view 12 --comments",
@@ -105,6 +116,9 @@ def test_leaves_reading_to_claude_code(script: ModuleType, command: str) -> None
         "ls\nenv",
         "'env'",
         "e\\nv",
+        "ls \\\n&& env",
+        "ls \\\n  | head",
+        "ls \\ && env",
         # What the shell would replace, and ways to hide it from a reader of quotes.
         "echo $HOME",
         'echo "$HOME"',
@@ -114,6 +128,7 @@ def test_leaves_reading_to_claude_code(script: ModuleType, command: str) -> None
         "ls # '\necho $HOME #'",
         "cat <<X\n'\nX\necho $HOME'",
         "echo \\' $HOME \\'",
+        "grep -n 'total$' src/total.py",
         "echo 'never closed",
         'echo "never closed',
         "echo \\",
@@ -121,6 +136,13 @@ def test_leaves_reading_to_claude_code(script: ModuleType, command: str) -> None
 )
 def test_refuses_the_rest(script: ModuleType, command: str) -> None:
     assert script.decide(command, NUMBER) is False
+
+
+def test_has_an_answer_to_every_command(script: ModuleType) -> None:
+    """An error would leave the command to what the workflow's hook does with one."""
+    pieces = ["ls", " ", "\\", "\n", "'", '"', "&&", "2>&1", "#"]
+    for command in itertools.product(pieces, repeat=5):
+        assert script.decide("".join(command), NUMBER) in (False, None)
 
 
 def answer(command: str) -> str:
@@ -157,7 +179,7 @@ def test_the_workflow_allows_and_names_the_same_commands(script: ModuleType) -> 
     assert tools is not None
     rules = [rule for rule in tools[1].split(",") if rule.startswith("Bash")]
     assert rules == [f"Bash({command})" for command in script.reads(NUMBER)]
-    assert f"review_commands.py {NUMBER}" in workflow
+    assert f"review_commands.py {NUMBER} || exit 2" in workflow
 
     prompt = workflow.split("prompt: |")[1].split("claude_args:")[0]
     named = re.findall(r"`(gh [^`]*)`", prompt)

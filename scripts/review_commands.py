@@ -12,6 +12,8 @@ one of three ways:
   a mode that refuses whatever they don't allow.
 - Everything else is refused, and Claude is told which forms are allowed.
 
+Should it fail, the workflow's hook refuses the command.
+
 It uses only the standard library and nothing newer than Python 3.12, because it runs on the
 Python of GitHub's runner and not on the project's.
 """
@@ -24,8 +26,11 @@ import sys
 # Text in single quotes, with '\'' for an apostrophe.
 LITERAL = r"'[^']*'(?:\\''[^']*')*"
 
-# Claude Code itself refuses a command with such a line, whatever this script answers.
-HEADING = re.compile(r"\n\s*#")
+# What Claude Code 2.1 refuses in any command, whatever this script answers, and without
+# saying why: a line that starts with #, a backslash before a space or a new line, /proc/,
+# spaces other than the plain one, control and invisible characters, and a long command.
+UNFIT = re.compile(r"\n\s*#|\\\s|/proc/|[^\S \t\n]|[\x00-\x08\x0e-\x1f\x7f\u200b\ufeff]")
+LONGEST = 9_900
 
 # A command up to its next quoted text, character or operator. What the shell would replace
 # ($ and backticks), a comment and a here-document match nothing outside single quotes.
@@ -65,9 +70,11 @@ def refusal(number: int) -> str:
     ]
     return (
         f"This review may not run that. From gh, only these, exactly: {'; '.join(gh)}. "
-        "The text goes in single quotes, with '\\'' for an apostrophe and no line that starts "
-        "with #, and nothing follows it. Otherwise only commands that read files in the "
-        f"working directory: {READERS}. No $, backtick, # or < outside single quotes."
+        "The text goes in single quotes, with '\\'' for an apostrophe, and nothing follows it. "
+        f"Otherwise only commands that read files in the working directory: {READERS}; with no "
+        "$ in them, and no backtick, # or < outside single quotes. In all of them: no line that "
+        "starts with #, no backslash before a space or a new line, no /proc/, only plain "
+        f"spaces, no invisible characters, and {LONGEST} characters at most."
     )
 
 
@@ -90,11 +97,12 @@ def parts(command: str) -> list[str] | None:
 
 def decide(command: str, number: int) -> bool | None:
     """True to allow the command, False to refuse it, None to leave it to Claude Code."""
-    if HEADING.search(command):
+    if len(command) > LONGEST or UNFIT.search(command):
         return False
     if writes(number).fullmatch(command.strip()):
         return True
-    split = parts(command)
+    # Claude Code takes some of the patterns that end in $ for something the shell replaces.
+    split = None if "$" in command else parts(command)
     if split is None:
         return False
     if all(part in reads(number) or shlex.split(part)[0] in READERS.split() for part in split):
