@@ -1970,7 +1970,7 @@ again only once both went through. CI's `Deploy test` runs that pull and build. 
 raises uv in the `Dockerfile` and rclone in the compose file, and the owner merges those, as
 updates to GitHub Actions: an image is new code beside the owner's data, and Claude's review
 skips Dependabot's pull requests. Python and Node are raised by hand, with the versions the
-rest of the project uses. The command has not yet been run on the server.
+rest of the project uses. The command's steps were first run on the server that evening.
 
 Since 2027-01-01 uv and rclone are pinned to their images' digests, beside the full version
 ([#467](https://github.com/JustinGOrefice/SportsTools/issues/467)). Neither builds a release
@@ -1993,7 +1993,7 @@ in one. No way to misuse the setup without these limits was found.
 - uv installs the service as the image is built, and is not in the image.
 
 CI's `Deploy test` runs every service so, the web service too, and checks the limits in the
-running containers. They have not yet been run on the server.
+running containers. The server runs with them since 2027-01-01.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, and the owner's bet log and bankroll rules. Every path under `/api` answered, and each
@@ -3809,6 +3809,38 @@ players", for a league whose season was over, which should have been left out
 - A team in a league still to be played, or one that has yet to finish its draft, is still told
   that it has no players, and keeps its line. One that Sleeper has cut is still told that first,
   until Sleeper lists the league as complete.
+
+That fix (#398) went up at about 9:59 PM Eastern the same evening, with what had merged up to #416:
+the playoff weeks that count (#409), the reserve spot on a playoff bye (#416), King of the Court
+(#399), bonus bets on alternate lines (#397), a logged parlay known however a leg was typed (#395)
+and followed to another day (#401), what the app says when it cannot reach the service (#406), and
+newer container images (#407, #411). It brought no new setting, secret, volume or dependency and
+no change to the store's schema.
+
+What merged after that, 34 pull requests from #408 to #520, went up on 2027-01-01 at about 1:44 PM
+Eastern:
+
+- Smart bets in a sport the page lets you choose, logged from it (#408) and sized by what is open
+  (#421, #424, #514), a bet logged once when its form is sent twice (#511), and what the app says
+  once an answer was lost (#414, #508).
+- The bet log's check for a quote mark left open (#513), cents in the bankroll rules (#492), the
+  year a settled bet counts in (#461) and the day a boosted price needs (#451).
+- Players who are out or on reserve, counted again from the week they may return (#419, #428,
+  #460), drops for a pickup who has played (#422) and two faults in the playoffs (#420, #452).
+- What is kept of Sleeper's player list, and how often it is asked for (#454, #455).
+- A Promotions page that only reads its file (#517), logging out while the store is busy (#518)
+  and a device that cannot be sent to (#516).
+- The limits on each container (#510), the pinned images (#469) and a limit on the size of a
+  request (#515), for which Caddy was restarted as well.
+
+The store's schema did not change, and no secret, setting or volume was added. The new image was
+first run under its new limits on a copy of the server's data: it read the bet log whole and built
+the values, the waiver targets, the exposure view, the digest and the lineup alerts, and the copy
+was deleted. The web service was then healthy within a minute, every line
+on the Settings page read as well, the off-server copy went through at once, one phone had
+notifications on, and a request without a certificate was still refused. Still to be seen on the
+server after it: a lineup check and the player list's fetch under the new limits, first due on
+2027-01-02. #521, merged a few minutes before, was left for the next update.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
