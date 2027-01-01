@@ -3826,21 +3826,25 @@ Eastern:
 - The bet log's check for a quote mark left open (#513), cents in the bankroll rules (#492), the
   year a settled bet counts in (#461) and the day a boosted price needs (#451).
 - Players who are out or on reserve, counted again from the week they may return (#419, #428,
-  #460), drops for a pickup who has played (#422) and two faults in the playoffs (#420, #452).
+  #460), and this week's injury statuses kept after an earlier game with no score (#453).
+- Drops for a pickup who has played (#422), two faults in the playoffs (#420, #452), and a season
+  taken as finished from January 12, not February, when the values are fitted again (#426).
 - What is kept of Sleeper's player list, and how often it is asked for (#454, #455).
 - A Promotions page that only reads its file (#517), logging out while the store is busy (#518)
   and a device that cannot be sent to (#516).
 - The limits on each container (#510), the pinned images (#469) and a limit on the size of a
   request (#515), for which Caddy was restarted as well.
+- The rest changes nothing that runs there: #413, #457, #458, #459, #509, #512 and #520 are
+  research, docs and CI.
 
 The store's schema did not change, and no secret, setting or volume was added. The new image was
 first run under its new limits on a copy of the server's data: it read the bet log whole and built
 the values, the waiver targets, the exposure view, the digest and the lineup alerts, and the copy
-was deleted. The web service was then healthy within a minute, every line
-on the Settings page read as well, the off-server copy went through at once, one phone had
-notifications on, and a request without a certificate was still refused. Still to be seen on the
-server after it: a lineup check and the player list's fetch under the new limits, first due on
-2027-01-02. #521, merged a few minutes before, was left for the next update.
+was deleted. The web service was then healthy within a minute, every line on the Settings page read
+as well, the off-server copy went through at once, one phone had notifications on, and a request
+without a certificate was still refused. Still to be seen on the server after it: a lineup check
+and the player list's fetch under the new limits, first due on 2027-01-02. #521, merged a few
+minutes before, was left for the next update.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
