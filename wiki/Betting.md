@@ -685,8 +685,9 @@ The web app's [Check a price](Web-App) page does the same with a form.
 
 - **The options** are those of [`bets add`](#bet-log). A moneyline or a spread is on the team
   named with `--game` unless `--pick` names the other. The game is the team's next one unless
-  `--kickoff` gives its day, and when two teams play twice that day, as baseball's can, the first
-  of the two still to start. Give a line by its number, main or alternate, in `h2h`, `spreads`,
+  `--kickoff` gives its day. When two teams play twice that day, as baseball's can, it is the first
+  of the two still to start, or the one at the time you add, as in `--kickoff 2026-07-04T19:05`.
+  Give a line by its number, main or alternate, in `h2h`, `spreads`,
   `totals` or the player prop's own market. An app's "25+" is over 24.5. The odds and a spread's
   line need their sign, since 105 typed for -105 would look like a better price than it is.
 - **The first line** is the answer:
@@ -807,8 +808,8 @@ repository.
   API, which is free, so the bet can be given a closing price later. It finds the team's
   first listed game. When you log a bet later than you placed it, pass `--placed` and the
   day of the game, as in `--kickoff 2026-12-13`: a game that has ended is no longer
-  listed, so the tool will not guess. When two teams play twice that day, the bet is on the
-  first game that had not started when you placed it. A bet placed in play, or on a game that has ended,
+  listed, so the tool will not guess. When two teams play twice that day, add the time the game starts, as in
+  `--kickoff 2026-07-04T19:05`, or the bet is taken to be on the first. A bet placed in play, or on a game that has ended,
   is logged with `--event`. `--event "Cowboys at Chiefs"` logs the game in your own words
   without a lookup or a key, and takes the game's start in `--kickoff`. `--market` is
   `h2h` for a moneyline, `spreads`, `totals`, `alternate_spreads` or `alternate_totals`

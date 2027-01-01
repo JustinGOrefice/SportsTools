@@ -119,9 +119,11 @@ def test_of_two_games_on_one_day_it_is_the_first_still_to_start() -> None:
     both = [evening, event(), another_team]
     day = typed(game="home team", kickoff="2026-12-13")
 
+    timed = read(typed(game="home team", kickoff="2026-12-13T19:00"), both)
     before = read(day, both)
     after = read(day, both, KICKOFF + timedelta(hours=1))
 
+    assert (timed.event.event_id, timed.other_kickoff) == ("game-2", KICKOFF)
     assert (before.event.event_id, before.other_kickoff) == ("game-1", evening.kickoff)
     assert (after.event.event_id, after.other_kickoff) == ("game-2", KICKOFF)
     with pytest.raises(TypedPriceError, match="For the team's game on 2026-12-13, give that day"):
@@ -389,6 +391,13 @@ def test_a_market_no_other_book_has_cannot_be_judged() -> None:
     game = event(book("fanatics", spread(-110, -110)), book("fanduel", moneyline(-150, 130)))
 
     assert judged(game, bet_on()).unjudged == Unjudged(Why.NO_MARKET)
+
+
+def test_prices_read_after_the_kickoff_cannot_judge_it() -> None:
+    """A read that was slow or had to wait, for a check that began before the kickoff."""
+    game = event(*market_books(), fetched_at=KICKOFF + timedelta(seconds=30))
+
+    assert judged(game, bet_on()).unjudged == Unjudged(Why.STARTED)
 
 
 def test_a_game_that_kicked_off_as_it_was_read_cannot_be_judged() -> None:

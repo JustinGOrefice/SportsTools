@@ -10,7 +10,7 @@ import argparse
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 from enum import Enum, auto
 from pathlib import Path
 
@@ -52,7 +52,7 @@ from sportstools.bets.correction import (
     one_line,
     without_stale_close,
 )
-from sportstools.bets.games import day_of, game_text, side_of, team_games, teams_of
+from sportstools.bets.games import day_of, game_text, games_on, side_of, team_games, teams_of
 from sportstools.bets.history import (
     Change,
     correction,
@@ -811,34 +811,33 @@ def find_game(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
     now: datetime,
     *,
     fields: Fields,
-    day: date | None = None,
+    kickoff: datetime | None = None,
 ) -> Event:
     """The game a bet placed at `placed` on a team is on.
 
     The provider lists upcoming games and games in play, and drops a game once it ends.
-    The team's first listed game is the one a bet placed just now is on. `day` picks the
-    team's game on that day instead: the first that had not started when the bet was placed,
-    as two teams can play twice in a day. A bet logged a while after it was placed may be on
-    a game that has ended and is no longer listed, so it is matched only when `day`
-    confirms the game. A bet placed after kickoff has no closing price to read, and is
-    not matched at all.
+    The team's first listed game is the one a bet placed just now is on. `kickoff` picks the
+    team's game on its day instead, or the one that starts just then of two that day. A bet
+    logged a while after it was placed may be on a game that has ended and is no longer
+    listed, so it is matched only when `kickoff` confirms the game. A bet placed after the
+    start has no closing price to read, and is not matched at all.
     """
     games = team_games(events, team, f"Check {fields.check}, or {fields.unmatched}.")
-    if day is not None:
-        games = [event for event in games if day_of(event.kickoff) == day]
+    if kickoff is not None:
+        games = games_on(games, kickoff)
         if not games:
             raise BetLogError(
-                f"no listed game with a team called {team} kicks off on {day.isoformat()}. "
-                f"A game that has ended is no longer listed: {fields.unmatched}."
+                f"no listed game with a team called {team} kicks off on "
+                f"{day_of(kickoff).isoformat()}. A game that has ended is no longer listed: "
+                f"{fields.unmatched}."
             )
-        games = [event for event in games if not event.started(placed)] or games
     game = min(games, key=lambda event: event.kickoff)
     if game.started(placed):
         raise BetLogError(
             f"{game_text(game)} had kicked off when the bet was placed, so it is not "
             f"matched to a game. {fields.after_kickoff}"
         )
-    if day is None and now - placed > LOGGED_LATE:
+    if kickoff is None and now - placed > LOGGED_LATE:
         confirm = fields.confirm_day.format(day=day_of(game.kickoff).isoformat())
         raise BetLogError(
             "the bet was placed a while ago, and a game that has ended is no longer "
@@ -986,10 +985,9 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
     moment = _moment(placed.placed, fields.placed) if placed.placed else now.replace(microsecond=0)
     if placed.game is not None:
         _check_line(placed.market, placed.pick, placed.player, placed.point, fields)
-        day = day_of(kickoff) if kickoff else None
         with odds() as source:
             events = source.events(placed.sport)
-            event = find_game(events, placed.game, moment, now, fields=fields, day=day)
+            event = find_game(events, placed.game, moment, now, fields=fields, kickoff=kickoff)
     return add_bet(
         path,
         {
@@ -2461,13 +2459,6 @@ def _props_unread(found: Due, steps: Steps) -> list[str]:
     ]
 
 
-def _game_day(kickoff: str | None, fields: Fields, known: datetime | None = None) -> date | None:
-    """The day of the game a bet or a leg is matched to: the one `kickoff` gives, as typed,
-    or the one the bet holds."""
-    moment = _moment(kickoff, fields.kickoff) if kickoff else known
-    return day_of(moment) if moment else None
-
-
 def _open_bet(path: Path, bets: list[Bet], bet_id: int, now: datetime) -> Bet:
     bet = _find(path, bets, bet_id, now)
     if not bet.is_open:
@@ -2578,10 +2569,10 @@ def link_bet(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
     player = bet.player if link.player is None else link.player
     selection = link.pick or bet.selection
     _check_line(bet.market, selection, player, point, fields)
-    day = _game_day(link.kickoff, fields, bet.kickoff)
+    kickoff = _moment(link.kickoff, fields.kickoff) if link.kickoff else bet.kickoff
     with odds() as source:
         events = source.events(bet.sport)
-        event = find_game(events, link.game, bet.placed, now, fields=fields, day=day)
+        event = find_game(events, link.game, bet.placed, now, fields=fields, kickoff=kickoff)
     try:
         side = side_of(bet.market, selection, teams_of(event))
     except BetLogError as error:
@@ -2707,11 +2698,11 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
     market = new.market
     _check_leg_market(market, new.player, fields)
     _check_line(market, new.pick, new.player, new.point, fields)
-    day = _game_day(new.kickoff, fields)
+    kickoff = _moment(new.kickoff, fields.kickoff) if new.kickoff else None
     sport = new.sport or bet.sport
     with odds() as source:
         events = source.events(sport)
-        event = find_game(events, new.game, bet.placed, now, fields=fields, day=day)
+        event = find_game(events, new.game, bet.placed, now, fields=fields, kickoff=kickoff)
     leg = {
         "event": game_text(event),
         "event_id": event.event_id,

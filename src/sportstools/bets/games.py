@@ -45,6 +45,16 @@ def day_of(moment: datetime) -> date:
     return moment.astimezone(PENNSYLVANIA).date()
 
 
+def games_on(games: Sequence[Event], kickoff: datetime) -> list[Event]:
+    """The games on the day of `kickoff`, which can be that day alone, without a time.
+
+    Two teams can play twice in a day, as baseball's can. A game that starts at that very time is
+    then the one meant.
+    """
+    that_day = [event for event in games if day_of(event.kickoff) == day_of(kickoff)]
+    return [event for event in that_day if event.kickoff == kickoff] or that_day
+
+
 def game_text(event: Event) -> str:
     return f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
 

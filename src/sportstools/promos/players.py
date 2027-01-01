@@ -34,12 +34,6 @@ def name_key(name: str) -> str:
     return " ".join(words)
 
 
-def is_part_of(given: str, name: str) -> bool:
-    """Whether `given` is a name or a part of it, such as the last name alone."""
-    key = name_key(given)
-    return bool(key) and key in name_key(name)
-
-
 def one_spelling(event: Event, first: str) -> Event:
     """The game with each player's name written one way at every book: as the book `first` has
     it, or else as the first book that prices him.
