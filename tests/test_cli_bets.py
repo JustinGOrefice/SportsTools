@@ -905,21 +905,44 @@ def test_the_day_of_the_game_picks_it_among_a_teams_listed_games(
     assert bet.event == "Kansas City Chiefs at Las Vegas Raiders"
 
 
-def test_on_a_day_with_two_games_a_bet_is_on_the_first_still_to_start(
-    bets: Bets, settings: Settings
-) -> None:
+@pytest.fixture
+def two_games(bets: Bets) -> Bets:
+    """The same two teams at 1:00 PM and at 7:00 PM on Sunday, as baseball's can play."""
     bets.odds_api.routes[EVENTS_PATH] = [
         event_json(NEXT_EVENT_ID, commence_time="2026-12-14T00:00:00Z"),
         event_json(commence_time="2026-12-13T18:00:00Z"),
     ]
-    chiefs = ("--book", "fanduel", "--game", "chiefs", "--market", "h2h", "--pick", "chiefs")
-    add = ("add", *chiefs, "--odds", "+110", "--stake", "5", "--kickoff", "2026-12-13")
+    return bets
 
-    for hour in (12, 14):
-        bets.at(SUNDAY.replace(hour=hour))
-        assert bets(*add) == 0
 
-    assert [bet.event_id for bet in read_log(settings.bets_file)] == [EVENT_ID, NEXT_EVENT_ID]
+def test_on_a_day_with_two_games_the_time_picks_one(two_games: Bets, settings: Settings) -> None:
+    add = ("add", *MONEYLINE, "--odds", "+110", "--stake", "5", "--kickoff")
+
+    for kickoff in ("2026-12-13", "2026-12-13T13:00", "2026-12-13T19:00"):
+        assert two_games(*add, kickoff) == 0
+
+    logged = [bet.event_id for bet in read_log(settings.bets_file)]
+    assert logged == [EVENT_ID, EVENT_ID, NEXT_EVENT_ID]
+
+
+def test_a_bet_is_never_moved_to_the_days_other_game(
+    two_games: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Logged or matched once the first of the two has started, it may be a bet on that one."""
+    two_games.at(SUNDAY.replace(hour=13, minute=5))
+    add = ("add", *MONEYLINE, "--odds", "+110", "--stake", "5", "--kickoff")
+
+    for kickoff in ("2026-12-13", "2026-12-13T13:00"):
+        assert two_games(*add, kickoff) == 1
+        assert "had kicked off when the bet was placed" in capsys.readouterr().err
+    assert two_games(*add, "2026-12-13T19:00") == 0
+
+    own_words = ("--event", "Cowboys at Chiefs", "--kickoff", "2026-12-13T13:00")
+    typed = ("--book", "fanduel", "--market", "h2h", "--pick", "chiefs", "--odds", "+110")
+    assert two_games("add", *own_words, *typed, "--stake", "5") == 0
+    assert two_games("link", "2", "--game", "chiefs") == 1
+    assert "had kicked off when the bet was placed" in capsys.readouterr().err
+    assert [bet.event_id for bet in read_log(settings.bets_file)] == [NEXT_EVENT_ID, None]
 
 
 def test_a_stake_over_the_bankroll_rules_is_logged_with_a_warning(

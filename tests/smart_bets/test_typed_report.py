@@ -524,6 +524,11 @@ def test_a_day_with_two_games_says_which_one_this_is_not() -> None:
         in answer(check(later))
     )
     assert f"{said}10:00 AM EST." in answer(check(earlier))
+    # The day alone would name either game to `bets add`.
+    command = log_command(check(later))
+    assert command is not None
+    assert " --kickoff 2026-12-13T13:00:00 " in command
+    assert parsed(command).kickoff == "2026-12-13T13:00:00"
 
 
 def test_a_late_kickoff_is_logged_on_its_day_in_pennsylvania() -> None:

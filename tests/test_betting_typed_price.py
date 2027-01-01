@@ -451,6 +451,25 @@ def test_a_prop_in_the_log_is_known_however_its_player_is_written(
     assert logged(*others) is None
 
 
+def test_a_part_of_a_name_that_fits_two_players_is_neither_of_them(
+    api: FakeOddsApi, client: TheOddsApiClient
+) -> None:
+    for book in books_of(api):
+        for market in book["markets"]:
+            if market["key"] == "player_pass_yds":
+                other = [each | {"description": "Tom Backer"} for each in market["outcomes"]]
+                market["outcomes"] = [*market["outcomes"], *other]
+    prop = {"book": "fanatics", "market": "player_pass_yds", "selection": "Over"}
+    there = on_the_game(id=9, player="backer", point=250.5, **prop)
+    log = LoggedBets([there], [there])
+    bet = passer(client, player="Tom Backer")
+
+    found, _ = check(client, bet, log=[there], in_log=lambda each: smart_bet_in(log, each, NOW))
+
+    assert judged(found).logged is None
+    assert found.on_game == (there,)
+
+
 def test_the_open_bets_on_the_game_hold_the_stake_and_are_listed(client: TheOddsApiClient) -> None:
     here = on_the_game(id=2, market="h2h", point=None, stake=4.5)
     with_it = parlay(EVENT_ID, "another-game", id=3, stake=0.25)

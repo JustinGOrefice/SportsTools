@@ -19,6 +19,7 @@ from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, OWNER_BOOKS, SPREADS, Usage
 from sportstools.odds.pa_markets import LIST_NAME
 from sportstools.odds.the_odds_api import NFL
+from sportstools.promos.models import PENNSYLVANIA
 from sportstools.promos.report import (
     LOG_IT,
     RESULTS_NOTE,
@@ -397,11 +398,15 @@ def log_command(check: TypedCheck, file: Path | None = None) -> str | None:
         return None
     event, outcome = check.judged.typed.event, bet.leg.outcome
     team = event.home_team or event.away_team or ""
+    kickoff = day_of(event.kickoff).isoformat()
+    if check.judged.typed.other_kickoff is not None:
+        # The day alone would name either of the two games.
+        kickoff = event.kickoff.astimezone(PENNSYLVANIA).replace(tzinfo=None).isoformat()
     words = [
         "uv run sportstools bets add",
         f"--book {bet.leg.book}",
         f"--game {quoted(team)}",
-        f"--kickoff {day_of(event.kickoff).isoformat()}",
+        f"--kickoff {kickoff}",
         f"--market {bet.leg.market}",
         f"--pick {quoted(outcome.name)}",
     ]

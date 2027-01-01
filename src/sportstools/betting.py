@@ -42,7 +42,7 @@ from sportstools.promos.models import (
     PromoFileError,
 )
 from sportstools.promos.optimizer import recommend
-from sportstools.promos.players import Players, from_sleeper, is_part_of
+from sportstools.promos.players import Players, from_sleeper
 from sportstools.promos.report import PromoReport
 from sportstools.promos.same_game import PROP_SPORTS, SameGameCheck, needs_spread
 from sportstools.promos.same_game import check as check_price
@@ -57,7 +57,13 @@ from sportstools.smart_bets.finder import (
 from sportstools.smart_bets.pushes import LazyPushes
 from sportstools.smart_bets.report import SmartBetReport
 from sportstools.smart_bets.rules import StakePlan, games_of, plan_for_budget, plan_from_rules
-from sportstools.smart_bets.typed_price import TypedBet, judge, needs_more_lines
+from sportstools.smart_bets.typed_price import (
+    Judged,
+    TypedBet,
+    judge,
+    means,
+    needs_more_lines,
+)
 from sportstools.smart_bets.typed_report import TypedCheck
 
 logger = logging.getLogger(__name__)
@@ -631,7 +637,7 @@ def check_typed(  # noqa: PLR0913 - what is looked up beside the prices is by ke
     sport, game = typed.event.sport, typed.event.event_id
     on_game = tuple(each for each in log if each.is_open and game in games_of(each))
     if bet is not None:
-        if in_log is not None and (known := _known(bet, in_log, on_game)):
+        if in_log is not None and (known := _known(bet, in_log, _names(judged, event, on_game))):
             bet = replace(bet, logged=known[0].id)
         if judged.worth_a_stake and plan.limits is not None:
             (bet,) = size_stakes([bet], plan.limits)
@@ -653,19 +659,24 @@ def check_typed(  # noqa: PLR0913 - what is looked up beside the prices is by ke
     )
 
 
+def _names(judged: Judged, event: Event, on_game: Iterable[Bet]) -> list[str | None]:
+    """The names a judged bet's player can have in the owner's log: as the books write it, and
+    as the owner typed it in a bet on the game, which can be a part of it. None for a bet on no
+    player."""
+    player = judged.typed.player
+    if player is None:
+        return [None]
+    typed = {bet.player for bet in on_game if bet.player}
+    return [player, *sorted(name for name in typed if means(event, judged.typed, name))]
+
+
 def _known(
-    bet: SmartBet, in_log: Callable[[SmartBet], Sequence[Bet]], on_game: Iterable[Bet]
+    bet: SmartBet, in_log: Callable[[SmartBet], Sequence[Bet]], names: Iterable[str | None]
 ) -> Sequence[Bet]:
-    """A bet as it is in the owner's log. The log keeps a player's name as the owner typed it,
-    which can be a part of the name, so such a name on the game is looked for as well."""
-    outcome = bet.leg.outcome
-    parts = {each.player for each in on_game if each.player} if outcome.description else set()
-    for name in (
-        outcome.description,
-        *sorted(part for part in parts if is_part_of(part, outcome.description or "")),
-    ):
-        leg = replace(bet.leg, outcome=replace(outcome, description=name))
-        if known := in_log(replace(bet, leg=leg)):
+    """A bet as it is in the owner's log, under any of its player's `names`."""
+    for name in names:
+        outcome = replace(bet.leg.outcome, description=name)
+        if known := in_log(replace(bet, leg=replace(bet.leg, outcome=outcome))):
             return known
     return ()
 

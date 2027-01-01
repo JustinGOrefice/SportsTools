@@ -16,10 +16,10 @@ import math
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime
+from datetime import datetime
 from enum import Enum, auto
 
-from sportstools.bets.games import day_of, game_text, side_of, team_games, teams_of
+from sportstools.bets.games import day_of, game_text, games_on, side_of, team_games, teams_of
 from sportstools.bets.models import LONGEST_ODDS, TEAM_MARKETS, BetsError, parse_moment
 from sportstools.odds.consensus import (
     TRUSTED_BOOKS,
@@ -172,12 +172,12 @@ def typed_bet(
     pick = _pick(typed, market, asks)
     point = _line(typed, market, pick, asks)
     player = _player(typed, market, asks)
-    day = _day(typed.kickoff, asks)
+    kickoff = _kickoff(typed.kickoff, asks)
     team = typed.game.strip()
     if not team:
         raise TypedPriceError(f"name the game by one of its teams, with {asks.team}")
     listed = team_games(games(typed.sport), team, asks.check)
-    event = _game(listed, team, day, asks, now)
+    event = _game(listed, team, kickoff, asks, now)
     if market in {MONEYLINE, SPREADS}:
         pick = side_of(market, pick or team, teams_of(event))
     other = _other_that_day(event, listed)
@@ -282,24 +282,28 @@ def _player(typed: Typed, market: str, asks: Asks) -> str | None:
     return given
 
 
-def _day(text: str | None, asks: Asks) -> date | None:
+def _kickoff(text: str | None, asks: Asks) -> datetime | None:
+    """The day of the game, with its time when that was typed too."""
     if not (text or "").strip():
         return None
     moment = parse_moment(text)
     if not isinstance(moment, datetime):
         raise TypedPriceError(f"{asks.day} is a day, such as 2026-12-13, not {text}")
-    return day_of(moment)
+    return moment
 
 
-def _game(games: Sequence[Event], team: str, day: date | None, asks: Asks, now: datetime) -> Event:
-    """The team's next game, or its game on the day given, as `bets add` finds it: on a day it
-    plays twice, the first that has not kicked off."""
-    if day is not None:
-        games = [event for event in games if day_of(event.kickoff) == day]
+def _game(
+    games: Sequence[Event], team: str, kickoff: datetime | None, asks: Asks, now: datetime
+) -> Event:
+    """The team's next game, or its game on the day given. On a day it plays twice, that is the
+    game at the time given, or else the first that has not kicked off."""
+    if kickoff is not None:
+        games = games_on(games, kickoff)
         if not games:
             raise TypedPriceError(
-                f"no listed game with a team called {team} kicks off on {day.isoformat()}. "
-                f"Check {asks.day}, or leave it out for the next game."
+                f"no listed game with a team called {team} kicks off on "
+                f"{day_of(kickoff).isoformat()}. Check {asks.day}, or leave it out for the next "
+                "game."
             )
         games = [event for event in games if not event.started(now)] or games
     game = min(games, key=lambda event: event.kickoff)
@@ -436,7 +440,8 @@ def judge(
     for a longer price. The price typed in is judged whether or not its market is on it: the
     owner has it on the screen.
     """
-    if event.started(now):
+    if event.started(now) or event.started(event.fetched_at):
+        # It can kick off while its prices are read.
         return Judged(typed, unjudged=Unjudged(Why.STARTED))
     event = one_spelling(event, typed.book)
     others = _without(event, typed.book)
@@ -516,6 +521,13 @@ def _named(event: Event, typed: TypedBet) -> list[str]:
         if fits:
             return fits
     return [name for name in names if key in name_key(name)]
+
+
+def means(event: Event, judged: TypedBet, given: str) -> bool:
+    """Whether a player's name, or a part of it, means the player a judged bet is on, and no
+    other that the books price in its market."""
+    found = _named(one_spelling(event, judged.book), replace(judged, player=given))
+    return found == [judged.player]
 
 
 def _consensus(others: Event, typed: TypedBet) -> tuple[FairChance | None, str]:
