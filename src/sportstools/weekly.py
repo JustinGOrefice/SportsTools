@@ -6,6 +6,7 @@ The command line and the web service both call these, so each shows the same ans
 """
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
@@ -2820,6 +2821,17 @@ class _Bracket:
         team still in, when whom it may meet later cannot be followed. The rounds before that one
         are its bye."""
         first = min(match.round_number for match in self.path if team in match.teams)
+        return self._weeks_from(first)
+
+    def weeks_after_a_bye(self) -> frozenset[int] | None:
+        """The weeks of each round after the first: all that count for a team in no first-round
+        match, which may have a bye. None while one of those matches has a side nobody is in."""
+        opening = [match for match in self.path if match.round_number == 1]
+        if any(match.team1 is None or match.team2 is None for match in opening):
+            return None
+        return self._weeks_from(2)
+
+    def _weeks_from(self, first: int) -> frozenset[int]:
         return frozenset(
             week for number, weeks in self.weeks.items() if number >= first for week in weeks
         )
@@ -2931,7 +2943,7 @@ def _place_weeks(  # noqa: PLR0911 - one return for each way it can and cannot b
     Where the re-seeding cannot be followed, or a later round names neither its teams nor where
     they come from, a team still in has every round from the first that names it
     (`weeks_from_first`), and a team in no match is out unless it may have a bye Sleeper has yet
-    to name (`_may_have_bye`).
+    to name (`_may_have_bye`), which then has every round after the first.
     Raises SleeperNotFoundError when Sleeper has no bracket, or no games, to read.
     """
     found = context.client.winners_bracket(league.league_id)
@@ -2954,16 +2966,16 @@ def _place_weeks(  # noqa: PLR0911 - one return for each way it can and cannot b
     if bracket.reseeds:
         order = _reseeded_order(league, records, found)
         if not isinstance(order, str):
-            try:
+            # Its rounds may not pair the teams left in them.
+            with suppress(ValueError):
                 odds = reseeded_odds(bracket.path, order, bracket.weeks, duel)
-            except ValueError:
-                return None
-            return place_weeks(odds, third, bracket.weeks, roster_id)
+                return place_weeks(odds, third, bracket.weeks, roster_id)
         followed = False
     if not followed and roster_id in bracket.teams:
         return bracket.weeks_from_first(roster_id)
-    if _may_have_bye(league, roster_id, bracket.path, bracket.weeks, weeks):
-        return None
+    until = max(context.week, context.this_week)
+    if _may_have_bye(league, roster_id, bracket.path, bracket.weeks, weeks, until=until):
+        return bracket.weeks_after_a_bye()
     return place_weeks(odds, third, bracket.weeks, roster_id)
 
 
@@ -3079,28 +3091,32 @@ def _unfollowed(  # noqa: PLR0913, PLR0917 - what `_title` has read, and why
     return TeamPlayoffs(entry, outlook)
 
 
-def _may_have_bye(
+def _may_have_bye(  # noqa: PLR0913 - the optional argument is named
     league: League,
     mine: int,
     path: Sequence[BracketMatch],
     played: Mapping[int, tuple[int, ...]],
     weeks: _LeagueWeeks,
+    *,
+    until: int = 0,
 ) -> bool:
-    """Whether your team, in no match of a bracket that re-seeds, may have a bye in it.
+    """Whether a team, in no match of a bracket, may have a bye in it that it does not name.
 
     The first round's matches do not name the teams on a bye, and Sleeper may set the second
     round's teams only once the first is over. Until then the bracket names fewer teams than it
     holds: as many as the league says make the playoffs, or, where it does not say, the first
     round's and a bye for each place its winners leave open in a full second round. A team
-    Sleeper gives a game in the first round's weeks has no bye.
+    Sleeper gives a game in the first round's weeks has no bye: in the week looked at, or in any
+    of them up to the week `until`, where one is given.
     """
     named = {team for match in path for team in match.teams}
     first = sum(match.round_number == 1 for match in path)
     held = league.settings.playoff_teams or first + 2 ** (len(played) - 1)
     if mine in named or len(named) >= held:
         return False
-    week = weeks.context.week
-    return not (week in played[1] and weeks.has_game(mine, week))
+    looked = weeks.context.week
+    asked = [week for week in played[1] if week == looked or week <= until]
+    return not any(weeks.has_game(mine, week) for week in asked)
 
 
 def _reseeded_order(

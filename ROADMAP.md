@@ -1268,8 +1268,9 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
   dynasty league the pickups for later seasons stay, as the owner had said before. They are listed
   as between seasons, `find_stashes`, from the later values `values` shows. That they have no bid,
   that a player whose game has started is not the drop for one and that the reserve spot of a
-  player listed Out or Doubtful makes no room for one are Claude's choices. Where the games that
-  have started are the only reason that there is no such move, the report says so.
+  player listed Out or Doubtful makes no room for one are Claude's choices. Where the one player
+  cheap enough to drop has started his game, and there is no move for that reason, the report says
+  so.
 - `_team_weeks` in `weekly.py` finds the weeks for any team of a league. It reads this week's
   matchups and the winners' bracket, the matchups of a round that is over where the bracket does
   not say who won it yet, and before the playoffs the bracket alone, only once the wins say that
@@ -1280,14 +1281,15 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
   missing, keep both teams in, and so does any round not over yet, however far behind a team is.
   Claude's choice.
 - Where it cannot be told every week counts, but this one when Sleeper lists no game for the team
-  in it: with no bracket, one that names no team yet, results still missing from the standings, or
-  a team that may have a bye Sleeper has yet to name.
+  in it: with no bracket, one that names no team yet, or results still missing from the standings.
+  A team that may have a bye Sleeper has yet to name counts every round after the first.
 - In a league that re-seeds, a team still in is followed by the seeds where they can be read. Where
   they cannot, as with divisions, and in any bracket whose later rounds name neither their teams
   nor where those come from, a team still in counts every round from the first that names it, so
   both weeks of a bye over two are left out. Only a team that lost a match on the way to the title,
-  or that is in none and cannot have a bye, is out. This does not rest on the chance at the title,
-  by which `playoffs` can call such a team out while it is still in
+  or that is in none and cannot have a bye, is out. One that Sleeper gave a game in the first
+  round's weeks cannot have one, whichever later week is picked. This does not rest on the chance
+  at the title, by which `playoffs` can call such a team out while it is still in
   ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)).
 - A bracket of a league that re-seeds may name no team on a bye before its first round is over. It
   still shows who makes the playoffs when the teams it leaves out are the best of the standings.
@@ -1855,6 +1857,17 @@ off while it is stopped, so the bet log is changed away from a kickoff with an o
 The owner chose that day to keep the bankroll rules read-only in the app, so these steps
 are how they change. The checks were run on made-up files, and the steps have not yet been
 tried on the server.
+
+An update of the server refreshes its container images too since 2026-12-31
+([#405](https://github.com/JustinGOrefice/SportsTools/issues/405)). Until then it never
+pulled a newer rclone, nor made sure of the newest Python and Node. The
+[Hosting guide](wiki/Hosting.md)'s command now pulls and builds first, and starts anything
+again only once both went through. CI's `Deploy test` runs that pull and build. Dependabot
+raises uv in the `Dockerfile` and tells of a new major version of rclone, and the owner
+merges those, as updates to GitHub Actions: an image is new code beside the owner's data,
+and Claude's review skips Dependabot's pull requests. Python and Node are raised by hand,
+with the versions the rest of the project uses. The command has not yet been run on the
+server.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, and the owner's bet log and bankroll rules. Every path under `/api` answered, and each
@@ -8002,8 +8015,8 @@ short notification, filed on 2026-12-31, and before it #76 (#323), #270 (#277), 
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
 #361 (#372), #362 (#374), #363 (#373), #364 (#375), #368 (#380, #383), the push in the promotions
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
-before a drop, and #366, the playoff weeks that count for a team, all filed on 2026-12-28, #377
-(#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished league,
+before a drop, and #366 (#409), the playoff weeks that count for a team, all filed on 2026-12-28,
+#377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished league,
 and #410, a one-week injury tag's room on a playoff bye, both filed on 2026-12-31. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
