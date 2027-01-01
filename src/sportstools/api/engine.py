@@ -20,6 +20,7 @@ promotions file when a promotion is added or taken out there.
 """
 
 import threading
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
@@ -462,6 +463,19 @@ def _game_cost(
 def sentence(message: str) -> str:
     """An error as the command line words it, with the capital a page starts it with."""
     return message[:1].upper() + message[1:]
+
+
+def _may_be_on(bet: Bet, games: Sequence[str]) -> bool:
+    """Whether a parlay in the log can be the one on these games, its own game first.
+
+    A leg on any other game rules it out. So does having the most legs on another of them: when
+    two teams meet twice, two SGP+ of one name are on the same two games the other way round. A
+    bet with no leg matched names no game, and may be.
+    """
+    legs = Counter(leg.event_id for leg in bet.legs)
+    if not legs.keys() <= set(games):
+        return False
+    return len(bet.legs) != bet.leg_count or legs[games[0]] == max(legs.values())
 
 
 def _decimal(price: str) -> float:
@@ -1042,14 +1056,13 @@ class Engine:
 
         It may not be listed any more, so it is known by its name on the page and its
         promotion's. Without this, a page left open from before it was logged would say to
-        add it to the log by hand, a second time. A bet with a leg matched to a game that is
-        not one of its `games` is another of the same name, as when two teams meet twice.
+        add it to the log by hand, a second time. One on other games than its `games` is
+        another of the same name, as when two teams meet twice.
         """
         wanted = (same_game_note(placed.promotion), placed.pair)
-        games = placed.games
         for bet in self._logged_bets():
-            elsewhere = games is not None and any(leg.event_id not in games for leg in bet.legs)
-            if bet.is_open and not elsewhere and (bet.notes, bet.selection) == wanted:
+            here = placed.games is None or _may_be_on(bet, placed.games)
+            if bet.is_open and here and (bet.notes, bet.selection) == wanted:
                 return sentence(PLAY_LOGGED.format(id=bet.id, bet=pick(bet)))
         return None
 

@@ -666,6 +666,30 @@ def test_a_parlay_of_the_same_name_in_the_log_is_not_said_to_be_the_one_on_anoth
     assert second.json()["detail"].endswith(IF_PLACED)
 
 
+@pytest.mark.usefixtures("rematch")
+def test_two_sgp_plus_of_one_name_on_the_same_two_games_are_told_apart(
+    client: TestClient, settings: Settings
+) -> None:
+    """Two legs on the first game and one on the second, and the other way round."""
+    settings.promos_file.write_text(SGP_PLUS, encoding="utf-8")
+    first, second = read_prices(client)["same_game"]
+    assert first["pair"] == second["pair"]
+    assert first["games"] == second["games"][::-1] == [EVENT_ID, OTHER_EVENT_ID]
+    asked = {"promotion": "SGP+ boost", "pair": first["pair"], "stake": 25}
+
+    swapped = log(client, **asked, number=1, games=second["games"], odds=650)
+    placed = log(client, **asked, number=1, games=first["games"], odds=650)
+    # Neither can be logged at this price, and only the first is in the log.
+    again = log(client, **asked, number=1, games=first["games"], odds=100)
+    other = log(client, **asked, number=2, games=second["games"], odds=100)
+
+    assert swapped.json() == {"detail": f"{PAIRS_CHANGED} {IF_PLACED}"}
+    assert placed.status_code == 200
+    assert again.json()["detail"].startswith("This bet is in your log already, as bet #1, ")
+    assert other.json() == {"detail": NOT_WORTH_LOGGING}
+    assert [bet.id for bet in read_log(settings.bets_file)] == [1]
+
+
 def test_an_sgp_plus_whose_other_leg_is_on_another_game_is_not_the_one_named(
     client: TestClient, settings: Settings, odds_api: FakeOddsApi
 ) -> None:

@@ -53,35 +53,41 @@ interface LostBet {
  * to show. `onLost` gives the form of the bet with this key and name what it tells. What was
  * logged shows in the form, so it is kept only when that is gone. Then the page may still offer
  * the bet, so `again` reads it once more, where the page is not read after each bet logged.
+ * `onListed` lets go of what is kept of a bet, once the page lists it as in the log.
  */
 export function useLostBets(again?: () => void): {
   lost: LostBet[];
   onLost: (key: string, bet: string) => OnLost;
+  onListed: (key: string) => void;
 } {
   const [lost, setLost] = useState<LostBet[]>([]);
   const onLost = (key: string, bet: string) => (said: string | BetChanged | null, gone = false) => {
     const logged = typeof said === "object" && said !== null;
     setLost((now) => {
       const held = now.find((each) => each.key === key)?.said;
-      // The service logs a bet once, so one known to be logged is not in doubt again.
-      if (typeof said === "string" && typeof held === "object") return now;
+      // The service logs a bet once, so one known to be logged is not in doubt again, and a
+      // later form for it that is closed takes nothing back.
+      if (!logged && typeof held === "object") return now;
       const others = now.filter((each) => each.key !== key);
       return said === null || (logged && !gone) ? others : [...others, { key, bet, said, gone }];
     });
     if (logged && gone) again?.();
   };
-  return { lost, onLost };
+  const onListed = (key: string) => {
+    setLost((now) => now.filter((each) => each.key !== key));
+  };
+  return { lost, onLost, onListed };
 }
 
 /** A `LostLine` for each bet kept. `listed` finds a bet by its key as the page lists it. */
 export function LostLines({
   lost,
   listed,
-  onLost,
+  onListed,
 }: {
   lost: LostBet[];
   listed: (key: string) => { logged: string | null } | undefined;
-  onLost: (key: string, bet: string) => OnLost;
+  onListed: (key: string) => void;
 }) {
   return lost.map((each) => (
     <LostLine
@@ -89,7 +95,7 @@ export function LostLines({
       lost={each}
       listed={listed(each.key)}
       onLogged={() => {
-        onLost(each.key, each.bet)(null);
+        onListed(each.key);
       }}
     />
   ));

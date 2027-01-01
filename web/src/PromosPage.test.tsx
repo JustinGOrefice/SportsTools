@@ -656,6 +656,10 @@ describe("a checked price, when the page is read again", () => {
     // The second form says that its own answer was lost. The bet is known to be logged all the same.
     expect(screen.getByRole("alert").textContent).toMatch(LOST);
     expect(late()).toHaveLength(1);
+    // Closing it takes back what it said, and not that the bet was logged.
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(late()).toHaveLength(1);
     answers["/api/promos"] = { ...newPrices(), same_game: [] };
     await wait(5);
     expect(screen.queryByRole("alert")).toBeNull();

@@ -37,7 +37,7 @@ export function PromosPage() {
   );
   // What taking a promotion out said, shown once its card has gone.
   const [removed, setRemoved] = useState<PromoChanged | null>(null);
-  const { lost, onLost } = useLostBets(again);
+  const { lost, onLost, onListed } = useLostBets(again);
   return (
     <main>
       <Loaded report={report} loading="Loading.">
@@ -58,7 +58,7 @@ export function PromosPage() {
                 page.plays.find((play) => play.version === key) ??
                 page.same_game.find((pair) => pairKey(pair) === key)
               }
-              onLost={onLost}
+              onListed={onListed}
             />
             <AddPromotion
               onAdded={() => {
