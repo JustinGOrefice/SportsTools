@@ -8020,7 +8020,7 @@ filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
 before a drop, and #366 (#409), the playoff weeks that count for a team, all filed on 2026-12-28,
 #377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished league,
-and #410, a one-week injury tag's room on a playoff bye, both filed on 2026-12-31. Two
+and #410 (#416), a one-week injury tag's room on a playoff bye, both filed on 2026-12-31. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
