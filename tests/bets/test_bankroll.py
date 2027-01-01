@@ -226,6 +226,13 @@ def test_a_part_of_a_cent_in_a_rule_allows_nothing_more() -> None:
         parse_rules("budget = 500\nmax_stake = 0.009\nloss_limit = 100")
 
 
+def test_a_budget_too_large_to_count_in_cents_is_read() -> None:
+    rules = parse_rules("budget = 1e307\nmax_stake = 25\nloss_limit = 100")
+
+    assert rules.budget == 1e307
+    assert standing(rules, [], NOW).cap(10) == StakeCap(10)
+
+
 def test_a_stake_counts_to_the_cent() -> None:
     now = standing(BankrollRules(budget=500, max_stake=3.3, loss_limit=100), [], NOW)
 

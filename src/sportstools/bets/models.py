@@ -92,7 +92,9 @@ def whole_cents(amount: float) -> float:
     limit by rounding. Below zero, down is the larger loss."""
     # The nudge keeps an amount such as 0.29, which is stored a hair under, at 29 cents. It is
     # a millionth of a cent, far more than the sums of a bet log are out by.
-    return math.floor(amount * 100.0 + 1e-6) / 100.0
+    cents = amount * 100.0 + 1e-6
+    # An amount too large to count in cents is far past the size where a float has any.
+    return math.floor(cents) / 100.0 if math.isfinite(cents) else amount
 
 
 # An amount of money: a stake or a boost's cap, which are more than nothing.

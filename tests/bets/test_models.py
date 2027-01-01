@@ -34,6 +34,9 @@ def test_a_time_is_read_in_eastern_time_unless_it_names_a_zone(text: str) -> Non
         (10 - 1.12, 8.88),
         (1.1 + 2.2, 3.3),
         (-5.1 - 10.95 - 13.95, -30.0),
+        # Too large to count in cents.
+        (1e307, 1e307),
+        (-1e307, -1e307),
     ],
 )
 def test_an_amount_is_rounded_down_to_the_cent_and_whole_cents_stay(
