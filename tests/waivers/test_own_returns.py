@@ -41,17 +41,27 @@ def gains(found: Sequence[WeekGain]) -> list[float]:
 
 
 def test_nobody_goes_while_the_roster_has_a_spot_for_each_player_back() -> None:
-    assert kept([0.6], 1, 2) == (1.0, 1.0)
-    assert kept([], 0, 2) == (1.0, 1.0)
+    assert kept(["First", "Second"], {"Star": 0.6}, 3, ["Second", "First", "Star"]) == {}
+    assert kept(["First"], {}, 1, ["First"]) == {}
 
 
 def test_the_player_worth_least_stays_while_nobody_needs_his_spot() -> None:
-    # One player back six times in ten, into a full roster.
-    assert kept([0.6], 0, 2) == pytest.approx((0.4, 1.0))
-    # Two players back half the time each: the second worth least goes only when both are.
-    assert kept([0.5, 0.5], 0, 3) == pytest.approx((0.25, 0.75, 1.0))
-    # A team over its limit frees no spot for them.
-    assert kept([0.5], -2, 1) == pytest.approx((0.5,))
+    # One player back six times in ten, into a full roster: Second goes when he is.
+    assert kept(["First", "Second"], {"Star": 0.6}, 2, ["Second", "First", "Star"]) == (
+        pytest.approx({"Second": 0.4})
+    )
+    # Two players back half the time each: the one worth least goes when either is, the next
+    # only when both are.
+    found = kept(["A", "B", "C"], {"X": 0.5, "Y": 0.5}, 3, ["A", "B", "C", "X", "Y"])
+    assert found == pytest.approx({"A": 0.25, "B": 0.75})
+    # A team over its limit frees no spot for him, and nobody goes for those it holds now.
+    assert kept(["A", "B", "C"], {"X": 0.5}, 1, ["A", "B", "X", "C"]) == pytest.approx({"A": 0.5})
+
+
+def test_a_player_back_who_is_worth_least_is_the_one_who_goes() -> None:
+    # Star is back six times in ten into a full roster, and worth less than either player there,
+    # so he goes himself and nobody else does.
+    assert kept(["First", "Second"], {"Star": 0.6}, 2, ["Star", "Second", "First"]) == {"Star": 0.0}
 
 
 @pytest.mark.parametrize("where", ["bench", "reserve list"])
