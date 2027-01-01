@@ -105,8 +105,13 @@ describe("the login on the settings page", () => {
     expect(screen.queryByRole("button", { name: "Log out" })).toBeNull();
   });
 
-  it("says until when this device is logged in, and logs out", async () => {
-    const loggedOut = "Logged out on this device.";
+  it.each([
+    ["done", "Logged out on this device."],
+    [
+      "not deleted",
+      "Logged out on this device. The service could not delete this login from its file, though. If someone else may have a copy, set a new password with `sportstools password`.",
+    ],
+  ])("says until when this device is logged in, and then how logging out went: %s", async (_, loggedOut) => {
     const asked = serve({
       "/api/settings": settingsOnNetwork,
       "POST /api/logout": { text: loggedOut },
@@ -117,7 +122,8 @@ describe("the login on the settings page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Log out" }));
 
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
-    expect(screen.getByText(loggedOut)).toBeTruthy();
+    // Every word of the answer is on the page that takes this one's place.
+    expect(screen.getByText(/^Logged out/).textContent).toBe(loggedOut.replaceAll("`", ""));
     expect(asked).toEqual(["/api/settings", "POST /api/logout"]);
     expect(headersSent()[1]).toMatchObject({ "X-SportsTools": "1" });
   });

@@ -1622,8 +1622,9 @@ it asks for one:
 - A session is a random token in a cookie that is `HttpOnly`, `Secure` and
   `SameSite=Strict`, with the `__Host-` prefix, and it lasts 30 days. The SQLite file keeps
   a hash of each token, so the installed app stays logged in when the service starts again,
-  and logging out ends the session even for a copy of the cookie. A new password ends every
-  session.
+  and logging out ends the session even for a copy of the cookie. When the file cannot be
+  changed at that moment, the service refuses the session until it stops, tries the delete
+  again, also as it stops, and says so on the login page. A new password ends every session.
 - After five wrong passwords in a row, each one makes the next try wait twice as long, from
   a second up to 15 minutes, and tries are checked one at a time, so a device on the
   network can try about a hundred a day at most.

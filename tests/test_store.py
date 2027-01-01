@@ -116,12 +116,16 @@ def test_a_session_opened_with_another_salt_is_not_found(store: Store) -> None:
     assert store.find_session("another-token-hash", "made-up-salt", NOW) is None
 
 
-def test_an_ended_session_is_not_found(store: Store) -> None:
-    store.save_session("made-up-token-hash", "made-up-salt", NOW + timedelta(days=1), NOW)
+def test_ended_sessions_are_not_found_and_the_others_are(store: Store) -> None:
+    expires = NOW + timedelta(days=1)
+    hashes = ("first-token-hash", "second-token-hash", "third-token-hash")
+    for token in hashes:
+        store.save_session(token, "made-up-salt", expires, NOW)
 
-    store.end_session("made-up-token-hash")
+    store.end_sessions({"first-token-hash", "third-token-hash", "never-kept-hash"})
 
-    assert store.find_session("made-up-token-hash", "made-up-salt", NOW) is None
+    found = [store.find_session(token, "made-up-salt", NOW) for token in hashes]
+    assert found == [None, expires, None]
 
 
 def test_sessions_that_ran_out_are_dropped_when_one_is_saved(store: Store) -> None:
@@ -137,7 +141,7 @@ def test_sessions_that_ran_out_are_dropped_when_one_is_saved(store: Store) -> No
 
 def test_looking_for_a_session_makes_no_file(store: Store) -> None:
     assert store.find_session("made-up-token-hash", "made-up-salt", NOW) is None
-    store.end_session("made-up-token-hash")
+    store.end_sessions(["made-up-token-hash"])
 
     assert not store.path.exists()
 

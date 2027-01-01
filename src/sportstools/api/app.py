@@ -17,7 +17,8 @@ They are refused unless they come from the web app itself, so no other website c
 one off through the owner's browser.
 """
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -718,8 +719,9 @@ def _add_routes(app: FastAPI, engine: Engine, login: Login | None, devices: Devi
             said = logins.NO_LOGIN
         else:
             # The request got here, so its session is open.
-            expires = login.session(request.cookies.get(COOKIE))
-            said = login.not_logged_in if expires is None else login.until(expires)
+            token = request.cookies.get(COOKIE, "")
+            expires = login.session(token)
+            said = login.not_logged_in if expires is None else login.until(token, expires)
         return schemas.SettingsOut(
             version=__version__,
             sleeper_username=engine.settings.sleeper_username,
@@ -812,14 +814,15 @@ def _add_login(app: FastAPI, login: Login) -> None:
             httponly=True,
             samesite="strict",
         )
-        return schemas.LoginOut(text=login.until(expires))
+        return schemas.LoginOut(text=login.until(token, expires))
 
     @app.post("/api/logout", dependencies=[Depends(_from_app)])
     def log_out(request: Request, response: Response) -> schemas.LoginOut:
-        """End this device's session, so its cookie lets no one in again."""
-        login.log_out(request.cookies.get(COOKIE))
+        """End this device's session, so its cookie lets no one in again, and say so if the
+        store could not be used to make that last. The browser drops the cookie either way."""
+        said = login.log_out(request.cookies.get(COOKIE))
         response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
-        return schemas.LoginOut(text=logins.LOGGED_OUT)
+        return schemas.LoginOut(text=said)
 
 
 def _add_unknown_route(app: FastAPI) -> None:
@@ -858,6 +861,14 @@ def create_app(
     notifications on, as the engine's settings name them unless a test passes its own.
     """
     devices = devices or Devices(engine.settings)
+
+    @asynccontextmanager
+    async def until_stopped(_: FastAPI) -> AsyncIterator[None]:
+        # What comes after the yield is done once the last request is answered.
+        yield
+        if login is not None:
+            await run_in_threadpool(login.stop)
+
     # The interactive documentation page loads its script from a CDN, so it is left out.
     app = FastAPI(
         title="SportsTools",
@@ -865,6 +876,7 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         openapi_url="/api/openapi.json",
+        lifespan=until_stopped,
     )
     # The last middleware added runs first: the headers go on every answer, the host is
     # checked next, then the size of the body, then the session.
