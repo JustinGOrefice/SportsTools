@@ -21,7 +21,7 @@ which costs credits.
 
 The report and `promos --list` show each promotion's limits beside it. Its sport is among
 them when it covers more than one, or one other than its kind's own: the NFL, or the NBA for
-an Early Win. So a boost for college basketball alone says `sport: basketball_ncaab`.
+an Early Win or a King of the Court. So a boost for college basketball alone says `sport: basketball_ncaab`.
 
 A promotion is over once its `expires` has passed, or once its `kickoff_to` has, since
 none of its games is left to bet on. `promos`, `promos --list` and the web app's
@@ -50,7 +50,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
 ```
 
 - **Kinds.** Bonus bets, profit boosts, no-sweat bets, deposit matches, bet-and-get offers,
-  parlay boosts, parlay insurance, a boosted price on one named bet and Early Win.
+  parlay boosts, parlay insurance, a boosted price on one named bet, Early Win and King of
+  the Court.
   `promos.example.toml` shows the settings for each.
 - **A parlay boost that grows with each leg**, such as 5% on two legs up to 105%, takes
   `boost_by_legs = { 2 = 5, 3 = 10, 4 = 20 }` in place of `boost` and `legs`, as the
@@ -337,6 +338,30 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Neither is kept in the
   repository; `ROADMAP.md` has the figures and the check on seasons the fit did not see
   ([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)).
+- **King of the Court**, which DraftKings runs on some NBA nights, shares a pool of bonus bets
+  between everyone whose qualifying bet was on the player with the night's most points,
+  rebounds and assists together. The bet itself need not win. It is
+  `kind = "king_of_the_court"` with `stake`, the smallest bet that qualifies, `pool`, the
+  bonus bets shared out, and the night, given as both `kickoff_from` and `kickoff_to`. Add
+  `min_odds` where the terms have one.
+  - **Who could lead.** Each player's chance comes from the books' points, rebounds and
+    assists lines, read at a credit for each game of the night. Books add them on the day, so
+    read them then, and before the first game: a game already under way is not counted, which
+    makes every other chance too high, and the report says so.
+  - **What a share pays** depends on how many people backed the leader, which nobody knows
+    beforehand. The tool takes 80,000 people to enter, or your own `entrants`, and takes them
+    to back each player as often as he leads. So a likely leader pays little and a long shot a
+    lot, and every player is worth about the same on average.
+  - **The best play** is then the qualifying bet that gives the least away, and not a call on
+    who will lead. Under it the report lists each player with a 2.5% chance or more, the share
+    he is likely to pay and the cheapest bet on him, for you to choose a likely small share or
+    an unlikely large one.
+  - **How sure it is.** How far players land from what is expected of them was fitted by
+    `scripts/night_leader.py` on NBA box scores (Data: SportsDataverse (sportsdataverse.org),
+    CC BY 4.0), and the chances held up on 231 nights the fit did not see. They could not be
+    checked on past prop lines. The share is a rough guess, from six nights' reported shares.
+    `ROADMAP.md` has the figures
+    ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)).
 - **A line with one side.** Books show a player's main line with an over and an under,
   and his other lines, such as "25 points or more", with the over alone. A margin cannot
   be taken out of one price. So a book that shows a boosted price's line that way counts

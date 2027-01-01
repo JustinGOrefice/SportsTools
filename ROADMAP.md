@@ -42,7 +42,7 @@ changes this list too.
 | August 2027 | "The yearly re-read" of terms, licences and rules |
 | The next time an SGP+ or SGPx is built for a boost | See that the app shows the boost on one with three legs from two games. The tool counts every leg, as the owner chose on 2026-12-28, and no rule that could be read says so ("SGP+ and SGPx" in Phase 5) |
 | When enough bonus bets are logged | Count a bonus bet at what the owner's own were worth at the close, in place of the 70%, saying how many bets it rests on. Enough is at least 20 settled ones that have that worth, with a margin of 5 points or less, as the owner chose on 2026-12-28 ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83); Phase 6) |
-| The next time King of the Court runs | Copy its terms from See Details, which everything else on it waits for ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)) |
+| The next time King of the Court runs, most likely on a Tuesday | Read its night's prices before the first game, as they have not been read for real yet; look at the terms past the eighth, which the owner's copy stops at, for a maximum bet and how the pool is split; and keep what each backer was paid, to work out again how many people enter ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190); "King of the Court" in Phase 5) |
 
 **Parked by the owner:** week 1's betting lines
 ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)), built in part on the branch
@@ -328,7 +328,8 @@ Sizes are rough, for part-time work: S is a few days, M is one to two weeks, L i
 
 Phases 2, 3 and 6 are marked done since their issues closed as complete on 2026-12-12,
 Phase 7 since #9 closed on 2026-12-17, and Phase 5 since #7 closed on 2026-12-26, with the
-promotion work left in #83, #188 and #190, and in #223 until it was built on 2026-12-28. What
+promotion work left in #83 and #188, and in #223 and #190 until they were built on 2026-12-28 and
+2026-12-31. What
 their sections below still list as left
 is tracked in the open issues ("Open issues") or has no issue yet. Phases 4 and 8 stay in
 progress while #6 and #10 are open.
@@ -5331,6 +5332,59 @@ no difference: 2.56% landed, where the line's number gives 2.74% and the game's 
 the log loss is 0.119 either way (a difference of 0.00 thousandths, -0.41 to +0.40), the Brier
 score differs by 0.01 (-0.03 to +0.01), and the game's own did better in 5 of the 12 seasons.
 
+#### King of the Court
+
+DraftKings' King of the Court was built as a kind of promotion, `king_of_the_court`, on
+2026-12-31 ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)), once the owner had
+copied its terms from the night of 2026-12-29:
+
+- **The terms.** One single bet of $5 or more on an NBA player prop before its game, or a parlay
+  on one player's props, with each leg at -200 or longer, in cash or DK Dollars. If its player has
+  the night's most points, rebounds and assists, the customer gets a share of $1,000,000 in bonus
+  bets, which expire in 7 days. A tie splits the pool into equal pools, one for each player tied.
+  Cashing out or a void bet loses it. Nothing in them says that the bet has to win, or that a
+  larger one earns more, so the stake is the smallest that qualifies. The copy stops at the eighth
+  term, so a maximum bet or a rule on the split could follow it.
+- **Who leads.** Each book's line on a player, with its margin out, gives a figure expected of
+  him, and the books are averaged. He lands around it on a normal curve whose variance is 27.2 and
+  2.05 more for each point of the figure: 10.4 points either way for a player expected to have 40.
+  His chance of finishing above every other player of the night follows, with the players taken as
+  independent (`promos/night_leader.py`).
+- **Fitted and checked.** `scripts/night_leader.py` fits that variance on SportsDataverse's box
+  scores (Data: SportsDataverse (sportsdataverse.org), CC BY 4.0), around each player's own recent
+  average. Fitted on 2023-24 and 2024-25, it was checked on the 231 nights of two games or more
+  from 2025-26 to 2026-12-30:
+
+  | Chance given | Players | Expected to lead | Led | Standard errors |
+  | --- | --- | --- | --- | --- |
+  | Under 1% | 27,407 | 18.6 | 25.8 | +1.7 |
+  | 1% to 2.5% | 1,378 | 22.3 | 25.5 | +0.7 |
+  | 2.5% to 6% | 1,161 | 45.0 | 43.0 | -0.3 |
+  | 6% to 10% | 416 | 31.7 | 27.2 | -0.8 |
+  | 10% to 20% | 304 | 41.6 | 38.3 | -0.5 |
+  | 20% to 30% | 127 | 31.3 | 36.5 | +1.1 |
+  | 30% and up | 103 | 40.1 | 34.7 | -1.1 |
+
+  A gamma curve was tried too and did worse on those nights. What is used is the fit on every
+  season.
+- **Who shares the pool.** [One public table](https://hedgecalc.com/king-of-the-court), read by
+  hand once on 2026-12-31, lists what each backer was paid on eight nights of 2026-27, from $21 to
+  about $11,600. The box scores agree with it on every leader, though not on one night's total, and
+  nothing read confirms the amounts but two that search results quote within a dollar. On the six
+  nights with one leader, the number who backed him went as his chance of leading to the power
+  0.89 ± 0.17, where 1 is a crowd that backs players as often as they lead. Taken as 1, between
+  55,000 and 182,000 people entered, about 85,000 on a typical night.
+- **What follows.** Under such a crowd every player is worth the same on average, the pool over
+  the people entered: $12.50 in bonus bets at 80,000, or $8.75 counted at 70%. So the play is the
+  qualifying bet that gives the least away, and the report says that it is not a call on who will
+  lead. It lists who could, with the share each is likely to pay.
+- **What it does not show.** Past prop lines are paid data, so the chances from lines were not
+  checked, only the spread and the sum over players. The check also knew who had played. A line
+  should miss by less than a recent average does, so the favourites may lead a little more often
+  than the report says. Six nights say little about the crowd, and nothing about players under 2.5%,
+  who are left out. A night of three pools, as DraftKings has run, is not covered. It was tried on
+  made-up prices only.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel
@@ -7816,7 +7870,7 @@ review's issue, #33, is closed.
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233); odds past -100,000 or +100,000 refused as a typo where a bet is entered, a bet at absurd odds read in every view, and no bet past those odds recommended, a boosted price included (#282, #288); a bet on a player's alternate line, a bonus bet among them, given a fair chance at the close, so that it has a worth there (#372) | Putting the measured worth in place of the 70%, once enough bonus bets are logged | Nothing to decide. It waits for at least 20 settled bonus bets that have a worth at the close, with a margin of 5 points or less at one standard error, as the owner chose on 2026-12-26 and 2026-12-28 |
 | [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219); same-game parlays of NBA games, measured for want of past lines with the free data already approved, a weaker method the owner said yes to, on Bet Better's win chances with a spread worked out from them and a typical total, which were Claude's choices in building it, and what a boost on 3 legs of one game is worth (#236); an NBA spread listed only with the total it leans to (#245); college football's favourite winning by less than the points, counted at 0.83 of its chance up to 14 points and whole past them, and college basketball's moneyline with the total where the favourite gives 10 to 15 points, at the link of -0.070 for winning (#246) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22, and were built there on 2026-12-28 | NBA player props need past lines, or a measurement of their own, and paid data is parked by the owner. Measuring the NBA's links, and the college links as the owner said yes to on 2026-12-22, again on closing lines waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
 | [#189](https://github.com/JustinGOrefice/SportsTools/issues/189) | The data sources recorded: SportsDataverse's play-by-play and Bet Better's pre-game win chance, NBA 2021-22 to mid-March 2026 (#207); Early Win on NBA moneylines, `kind = "early_win"` with a lead of 5 to 20 points, valued from the measured chance of leading by it and still losing, with its hedge, its report lines and the Promotions form (#216) | Nothing to build now. Other sports were not measured, so none is valued, and a lead under 5 or over 20 points is refused | Paid play-by-play, parked by the owner. Should Early Win be measured again once SportsDataverse's rollback copy of the NBA play-by-play is gone, what replaces it is the owner's to pick |
-| [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
+| [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | King of the Court as a kind of promotion, `king_of_the_court`: each player's chance of leading the night from the books' points, rebounds and assists lines, the share he is likely to pay, the cheapest bet that qualifies, its report lines and the Promotions form (#399) | A first read of a real night's prices, and how many people enter worked out again as more nights' shares are known | The terms past the eighth, which the owner's copy stops at |
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2); what putting them right needs, built and not in use: a usage decay for each position, three other shapes of spread, and the scripts that try them, with a trial run (#356) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
 | [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures, and whether one listed Out or Doubtful does there, as he does on the bench |
@@ -9105,6 +9159,9 @@ Settled by the owner on 2026-12-31:
 | Whether the Settings page marks the lineup alerts and the weekly digest while every device's push service refuses their notifications | Yes, as Claude recommended. How it is done is Claude's choice ("Whether the backups and the watches still run" in Phase 4) |
 | Whether the Settings page flags them too when the last phone was dropped, and says how to turn it back on | Yes, as Claude recommended, as a pull request of its own. Turning notifications off yourself does not flag them. How it is done, and what makes the buttons work on a phone that was dropped, are Claude's choices (the same part of Phase 4) |
 | How the weekly digest's notification fits on a phone ([#388](https://github.com/JustinGOrefice/SportsTools/issues/388)) | One short line for each league, none for a league with nothing left to decide, and a tap that opens the whole digest in the app, as Claude recommended, as a pull request of its own. What each line says, when a league has nothing left to decide and how the page works are Claude's choices (after "The weekly digest followed" in Phase 4) |
+
+| Where a player's chance of leading a King of the Court night comes from ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)) | The night's points, rebounds and assists lines, at a credit a game, and not box scores alone, as Claude recommended |
+| What a share of its pool is worth ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)) | The pool over the people taken to have backed that player: 80,000 entered, each player backed as often as he leads, and players under a 2.5% chance left out, as Claude recommended ("King of the Court" in Phase 5) |
 
 Still open:
 

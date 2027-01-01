@@ -176,6 +176,7 @@ describe("adding a promotion", () => {
       "parlay_insurance",
       "boosted_price",
       "early_win",
+      "king_of_the_court",
     ]) {
       pick("Kind", kind);
       expect(screen.queryByLabelText("A futures bet")).toBeNull();
@@ -222,6 +223,34 @@ describe("adding a promotion", () => {
       margin: 10,
       max_stake: 25,
       sport: "americanfootball_nfl",
+    });
+  });
+
+  it("sends a King of the Court's pool and its one night, and asks for no sport or teams", async () => {
+    await openPage({ "POST /api/promos": added });
+    pick("Kind", "king_of_the_court");
+    for (const label of ["Sport", "Teams", "Moneyline", "First day of games"]) {
+      expect(screen.queryByLabelText(label)).toBeNull();
+    }
+    type("Name", "Tuesday king");
+    pick("Book", "draftkings");
+    type("Qualifying stake, in dollars", "5");
+    type("Bonus bets shared out, in dollars", "1000000");
+    type("Day of the games", "2027-01-05");
+    type("Shortest odds", "-200");
+    add();
+    await screen.findByText("Added to the promotions file:");
+
+    // Who enters is left to the tool's estimate when the box is empty.
+    expect(sent(1)).toEqual({
+      name: "Tuesday king",
+      book: "draftkings",
+      kind: "king_of_the_court",
+      stake: 5,
+      pool: 1000000,
+      kickoff_from: "2027-01-05",
+      kickoff_to: "2027-01-05",
+      min_odds: -200,
     });
   });
 
