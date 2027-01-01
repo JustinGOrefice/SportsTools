@@ -33,9 +33,11 @@ On Windows, run pytest from Git Bash as well: it has the bash and openssl that t
 each pull request, and a ruleset blocks the merge while it reports a warning or a security
 alert of medium or higher. `main` is protected: changes go through a pull request, the
 checks must pass, and pull requests are squash-merged. Dependabot opens weekly pull
-requests. Minor and patch updates merge themselves once CI passes; majors wait for review,
-and so do updates to actions and container images. It leaves the `Dockerfile`'s Python and
-Node alone: raise them by hand, with the versions the rest of the project uses.
+requests, and each one waits for the owner, since Claude's review skips them. A minor or
+patch update merges itself once the owner has approved it and CI passes. The owner reviews
+and merges majors by hand, and every update to actions and container images. Dependabot
+leaves the `Dockerfile`'s Python and Node alone: raise them by hand, with the versions the
+rest of the project uses.
 
 Claude reviews each pull request ([claude-review.yml](https://github.com/JustinGOrefice/SportsTools/blob/main/.github/workflows/claude-review.yml)).
 It comments inline on each problem it finds, or approves the pull request if it finds
