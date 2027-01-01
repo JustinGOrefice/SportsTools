@@ -22,9 +22,9 @@ from sportstools.values.ages import (
 # The first season nflverse has player statistics for.
 FIRST_SEASON = 1999
 
-# The month by which a season's regular season, the games the fit reads, is over: it
-# starts in September and ends in early January.
-SEASON_OVER_MONTH = 2
+# The day of January from which a season's regular season, the games the fit reads, is over. It
+# starts in the week after Labor Day, so the Sunday of its week 18 is the 10th at the latest.
+SEASON_OVER_DAY = 12
 
 
 def last_finished_season(today: date) -> int:
@@ -33,7 +33,8 @@ def last_finished_season(today: date) -> int:
     A season still being played has only part of its games, so its rates and its players'
     games are short.
     """
-    return today.year - 1 if today.month >= SEASON_OVER_MONTH else today.year - 2
+    over = today >= date(today.year, 1, SEASON_OVER_DAY)
+    return today.year - 1 if over else today.year - 2
 
 
 def load_fit(first: int, last: int, cache_dir: Path) -> Fit:
