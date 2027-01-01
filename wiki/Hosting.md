@@ -278,7 +278,7 @@ reaches a stand-in for the bucket.
   `deploy/compose.yaml`.
 - **What a container may do:** it can write only to its volumes, so a file that a command in
   one is to keep goes under `/data`. It has none of the rights Docker leaves root in a
-  container, and can gain none. Two have something back. `backup` has a `/tmp` of 16 MB, kept
+  container, and can gain none. Two are given something back. `backup` has a `/tmp` of 16 MB, kept
   in memory until it stops, for a backup brought from the bucket. `backup-offsite` has root's
   right to read another user's files, as the backups are. Only the web service is given all of
   `.env`. Each watch is given the settings it reads, by name in `deploy/compose.yaml`, and so

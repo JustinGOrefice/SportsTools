@@ -250,8 +250,8 @@ jobs:
             sleep 2
           done
           cat "$RUNNER_TEMP/copied.txt"
-          grep -qx 'sportstools-[0-9]\{8\}-[0-9]\{4\}\.tar\.gz' "$RUNNER_TEMP/copied.txt" \
-            || { docker compose logs backup-offsite; exit 1; }
+          docker compose logs backup-offsite
+          grep -qx 'sportstools-[0-9]\{8\}-[0-9]\{4\}\.tar\.gz' "$RUNNER_TEMP/copied.txt"
           docker exec bucket tar -xzOf \
             "/srv/made-up-bucket/sportstools/$(cat "$RUNNER_TEMP/copied.txt")" bets.csv \
             > "$RUNNER_TEMP/restored.txt"
@@ -331,14 +331,18 @@ jobs:
           test "$(docker inspect --format \
             '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
             sportstools-digest-watch-1)" = none
-          echo "What it builds the projections from is kept in the volume, and needs no other folder"
+          echo "nflverse's files, which the projections are built from, are read and kept in the volume"
           docker compose run --rm --no-deps -T digest-watch python - <<'EOF'
+          from io import BytesIO
           import polars
           from nflreadpy.cache import CacheManager
           from nflreadpy.config import update_config
+          made_up, file = polars.DataFrame({"week": [17]}), BytesIO()
+          made_up.write_parquet(file)
+          assert polars.read_parquet(file.getvalue()).equals(made_up)
           update_config(cache_mode="filesystem", cache_dir="/data/cache/made-up")
-          CacheManager().set("made-up", polars.DataFrame({"week": [17]}))
-          assert CacheManager().get("made-up")["week"].to_list() == [17]
+          CacheManager().set("made-up", made_up)
+          assert CacheManager().get("made-up").equals(made_up)
           EOF
       # A made-up list in the cache, fetched now, so the watch waits for its next fetch and
       # asks Sleeper for nothing.
