@@ -1266,6 +1266,17 @@ Synthetic League (2026): Synthetic Squad
   out, and the winner once the final is played, are still named. Until Sleeper names the
   teams on a bye in such a bracket, a team in none of its matches is told that it does not
   yet, since it may have one.
+- Where the bracket names neither the teams of a later round nor where they come from, a
+  team is told that it is out only once it has lost a match on the way to the title or is
+  in none of them. A team still in, with a game to play, on a bye or after a win, gets no
+  title chance, with the reason: in a league that re-seeds whose re-seeding cannot be
+  followed, the one above, and in any other:
+
+  ```
+    Sleeper's bracket does not say who plays in its later rounds, so the chance to win the title is left out.
+  ```
+
+  The winner is still named once the final is played. The digest says the same.
 - `--league` looks at one league and `--source baseline` uses the baseline's projections.
   It has no `--week`: it looks ahead from the week it is now.
 - The output is real league data, other teams included, so it stays out of the

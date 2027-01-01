@@ -261,6 +261,18 @@ def has_lost(odds: TitleOdds, team: int) -> bool:
     )
 
 
+def settled(odds: TitleOdds, team: int) -> bool:
+    """Whether where a team stands in the race for the title is known, even where the bracket
+    names neither the teams of a later round nor where they come from: the final is decided,
+    the team has lost a match on the way to it (`has_lost`), or it plays in none of them.
+
+    Where a later round names nobody, `title_odds` puts nobody in it, so no team before it can
+    reach the final, and `TitleOdds.alive` is false for a team that is still in.
+    """
+    in_bracket = any(team in found.playing for found in odds.matches)
+    return odds.final.decided or not in_bracket or has_lost(odds, team)
+
+
 def _may_play_for_third(odds: TitleOdds, third: BracketMatch, team: int) -> bool:
     """Whether a team may play in the game for third place: it is in it, or while Sleeper has
     yet to set both its teams, it may lose in the round before the final."""

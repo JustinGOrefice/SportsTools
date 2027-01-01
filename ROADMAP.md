@@ -13,13 +13,12 @@ issues" below has the detail. A pull request that finishes, adds or unblocks an 
 changes this list too.
 
 **Ready to build.** #365 was found on 2026-12-28 by a sweep of this file, the code and past pull
-requests, and #390 and #392 on 2026-12-31 while building others:
+requests, and #392 on 2026-12-31 while building others:
 
 | Item | What to do |
 |------|------------|
 | Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit, or listed Out or Doubtful, but still on the reserve list counts is for the owner, with the figures |
 | The best pickup missing on Sunday night and Monday ([#392](https://github.com/JustinGOrefice/SportsTools/issues/392)) | Let `waivers` drop a player whose game has started for a pickup who has played himself, since that claim waits for the league's clear day. On a full roster whose players have all played it lists no move now |
-| A team still in told it is out of the title race ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)) | In `playoffs`, call a team out only once it has lost on the way to the title or is not in the bracket, where the bracket names neither the teams of a later round nor where they come from. The weeks that count in `waivers`, `values` and `trade` do so already (#366). Not known to have happened in a real league |
 
 **Needs the owner first**
 
@@ -1291,8 +1290,8 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
   both weeks of a bye over two are left out. Only a team that lost a match on the way to the title,
   or that is in none and cannot have a bye, is out. One that Sleeper gave a game in the first
   round's weeks cannot have one, whichever later week is picked. This does not rest on the chance
-  at the title, by which `playoffs` can call such a team out while it is still in
-  ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)).
+  at the title, by which `playoffs` called such a team out while it was still in, until
+  [#390](https://github.com/JustinGOrefice/SportsTools/issues/390) was fixed.
 - A bracket of a league that re-seeds may name no team on a bye before its first round is over. It
   still shows who makes the playoffs when the teams it leaves out are the best of the standings.
 - The start/sit calls, the alerts, the matchups, the digest and the playoffs page are as they were.
@@ -8049,8 +8048,9 @@ filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355
 #361 (#372), #362 (#374), #363 (#373), #364 (#375), #368 (#380, #383), the push in the promotions
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
 before a drop, and #366 (#409), the playoff weeks that count for a team, all filed on 2026-12-28,
-#377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished league,
-and #410 (#416), a one-week injury tag's room on a playoff bye, both filed on 2026-12-31. Two
+#377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished
+league, #410 (#416), a one-week injury tag's room on a playoff bye, and #390 (#420), a team still
+in told it is out of the title race, the last three filed on 2026-12-31. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -8071,7 +8071,6 @@ review's issue, #33, is closed.
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2); what putting them right needs, built and not in use: a usage decay for each position, three other shapes of spread, and the scripts that try them, with a trial run (#356) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
 | [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures, and whether one listed Out or Doubtful does there, as he does on the bench |
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
-| [#390](https://github.com/JustinGOrefice/SportsTools/issues/390) | Nothing yet | Where the bracket names neither the teams of a later round nor where they come from, a team called out of the title race only when it is known to be | Nothing |
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | Nothing yet | A player whose game has started named as the drop for a pickup who has played himself, with the move said to be a claim for the league's clear day | Nothing |
 
 ## Other features worth building

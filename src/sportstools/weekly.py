@@ -51,6 +51,7 @@ from sportstools.lineup.playoffs import (
     round_chance,
     round_weeks,
     scored,
+    settled,
     third_place,
     title_odds,
     title_path,
@@ -3043,6 +3044,9 @@ def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on
             teams |= set(order)
         else:
             odds = title_odds(path, played, weeks.chance)
+            # Where a later round names nobody, nobody can be followed into it.
+            if race is None and not drawn.says_who_plays and not settled(odds, roster.roster_id):
+                return TeamPlayoffs(entry, skipped=playoffs_report.UNSOURCED)
         if race is not None:
             order = seeds(race.records)
             slots = {team: order.index(team) for team in teams}
@@ -3081,10 +3085,11 @@ def _unfollowed(  # noqa: PLR0913, PLR0917 - what `_title` has read, and why
 
     Re-seeding leaves alone who has won the title and who is out, so those are still told, but
     for a team that may have a bye Sleeper has yet to name; any chance at the title is left
-    out, with the reason.
+    out, with the reason. A team is out only once it has lost a match on the way to the title
+    or is in none of them (`settled`), since the bracket may name nobody in a later round.
     """
     odds = title_odds(path, played, weeks.chance)
-    if race is not None or odds.alive(roster.roster_id):
+    if race is not None or not settled(odds, roster.roster_id):
         return TeamPlayoffs(entry, skipped=reason)
     teams = {team for match in path for team in match.teams}
     outlook = PlayoffOutlook(
