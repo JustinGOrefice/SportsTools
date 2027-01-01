@@ -52,11 +52,12 @@ into the branch, so the ruleset asks for the last push to be approved as well. C
 skips drafts, Dependabot's pull requests and any pull request that changes the workflow
 file, because the action runs only the copy on `main`.
 
-The reviewer may only read: the repository's files, and the pull request's title, text and
-diff. It writes nothing but comments on that pull request and its approval.
+The reviewer may only read: the repository's files, the pull request's title, text and diff,
+and the official documentation of what the project uses. It writes nothing but comments on that
+pull request and its approval.
 [`scripts/review_commands.py`](https://github.com/JustinGOrefice/SportsTools/blob/main/scripts/review_commands.py)
-checks each command it runs. The same forms stand in the workflow's rules and in its prompt,
-so change them together; a test compares the three.
+checks each command it runs and has the list of sites. The same forms and sites stand in the
+workflow, so change them together; a test compares them.
 
 The tools behind the checks are pinned too. GitHub Actions and the hooks in
 `.pre-commit-config.yaml` are pinned to commits, with the version in a comment. CI takes
