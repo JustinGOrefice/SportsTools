@@ -33,7 +33,9 @@ from sportstools.projections.outlook import RULED_OUT
 from sportstools.promos.report import when
 from sportstools.sleeper.lineup import LeagueLineup, LineupPlayer, TeamLineup
 from sportstools.sleeper.models import (
+    DRAFTING,
     LEAGUE_COMPLETE,
+    PRE_DRAFT,
     League,
     Matchup,
     Roster,
@@ -378,11 +380,13 @@ def why_empty(
     team each week, or the league's season is over, as `why_over` reads it from the same
     `rosters` and `earliest`. Sleeper can show a team without players once its league is over.
 
-    None in a league still to be played, as before its draft: each report then says that the
-    team has no players.
+    None in a league still to be played, and in one that has yet to finish its draft, whatever
+    the week: each report then says that the team has no players.
     """
     if is_cut(league, lineup):
         return CUT
+    if league.status in {PRE_DRAFT, DRAFTING}:
+        return None
     return why_over(league, week, rosters, earliest=earliest)
 
 

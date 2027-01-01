@@ -2354,8 +2354,8 @@ def _no_title(
     """Why a league has no chance at the title to give, before its bracket is read.
 
     A team Sleeper has cut from a league that cuts a team each week is told so. Any other team
-    without players is told it has none, unless the league's season is over: Sleeper can show a
-    team without players then, and the league is told of as it is for a team with them.
+    without players is told it has none, unless the league's season is over (`why_empty`): then
+    it is answered as a team with players is, and `team_playoffs` sees to its bracket.
 
     A league that cuts a team each week has no playoffs, best ball or not. Where it has no
     chance to be the last team left to give (`_last_team`), as before its draft and once its
@@ -2370,9 +2370,10 @@ def _no_title(
         return playoffs_report.BEST_BALL
     earliest = _earliest_cut(context, league)
     over = why_over(league, context.week, rosters, earliest=earliest) is not None
-    cut = guillotine.is_cut(league, lineup)
-    if cut or not (over or has_players(lineup)):
-        return guillotine.CUT if cut else playoffs_report.NO_PLAYERS
+    if not has_players(lineup):
+        why = why_empty(league, lineup, context.week, rosters, earliest=earliest)
+        if why is None or why == guillotine.CUT:
+            return why or playoffs_report.NO_PLAYERS
     if (found := guillotine.cuts(league, rosters, earliest=earliest)) is not None:
         return playoffs_report.guillotine_no_playoffs(found.end, over=over)
     if not league.settings.playoff_week_start:
@@ -2383,7 +2384,11 @@ def _no_title(
 def team_playoffs(context: Week, entry: LeagueLineup) -> TeamPlayoffs:
     """The chance to win a league's title from this week, or why there is none. In a league
     that cuts the lowest score each week, the chance to be the last team left in its place,
-    while it has one to give (`_last_team`)."""
+    while it has one to give (`_last_team`).
+
+    A team without players in a league whose season is over is told who won the title, or that
+    the season is over where the bracket does not say: a chance needs a lineup.
+    """
     league, lineup = entry.league, entry.lineup
     cutting = _guillotine_rosters(context, league)
     if cutting is not None and (last := _last_team(context, entry, cutting)) is not None:
@@ -2403,6 +2408,10 @@ def team_playoffs(context: Week, entry: LeagueLineup) -> TeamPlayoffs:
     names[roster.roster_id] = lineup.team_name
     weeks = _LeagueWeeks(context, league, rosters, names)
     bracket = context.client.winners_bracket(league.league_id)
+    path = title_path(bracket)
+    if not has_players(lineup) and not (path and path[-1].winner):
+        over = why_over(league, context.week, cutting, earliest=_earliest_cut(context, league))
+        return TeamPlayoffs(entry, skipped=over)
     race = None
     if context.week < first_week:
         race = _race(context, league, roster.roster_id, bracket, weeks)

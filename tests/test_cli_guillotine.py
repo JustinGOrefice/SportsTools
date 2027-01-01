@@ -436,6 +436,49 @@ def test_an_empty_team_is_told_its_finished_league_is_over(
     assert expected in out
 
 
+def last_left_with_only_a_reserve_player() -> FakeSleeper:
+    """Your team is the last one left, with one player on its reserve list, and Sleeper's league
+    settings do not show the last cut yet."""
+    fake = cutting(standard_sleeper(), 1)
+    fake.routes[ROSTERS][0] |= {"starters": [], "players": ["101"], "reserve": ["101"]}
+    return fake
+
+
+@pytest.mark.parametrize("command", ["start-sit", "alerts", "matchups"])
+def test_a_team_with_nobody_to_start_is_told_the_season_is_over_from_the_rosters(
+    settings: Settings, capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    """Only the rosters say that the last two teams' cut is made (#396)."""
+    assert run(last_left_with_only_a_reserve_player(), settings, command) == 0
+
+    out = capsys.readouterr().out
+    assert guillotine_over(15) in out
+    assert playoffs_report.NO_PLAYERS not in out
+
+
+def test_with_nobody_to_start_in_a_season_the_rosters_say_is_over_there_is_no_digest(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(last_left_with_only_a_reserve_player(), settings, "digest") == 0
+
+    assert capsys.readouterr().out == f"{NOTHING}\n"
+
+
+def test_playoffs_tell_a_cut_team_so_after_the_last_week_that_counts(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Twenty teams at one cut a week would play to week 19, so the season is over in week 18
+    with three left."""
+    fake = cutting(standard_sleeper(), 3, teams=20, last_chopped_leg=17, mine_cut=True)
+    set_week(fake, 18)
+
+    assert run(fake, settings, "playoffs", dataset=with_week_18()) == 0
+
+    out = capsys.readouterr().out
+    assert f"  {CUT}\n" in out
+    assert playoffs_report.NO_PLAYERS not in out
+
+
 def test_playoffs_tell_a_cut_team_so_and_show_it_the_teams_left(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

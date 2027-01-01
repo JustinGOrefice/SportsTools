@@ -10,6 +10,7 @@ from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.lineup import playoffs_report
+from sportstools.lineup.alerts import LISTED_COMPLETE
 from sportstools.lineup.playoffs_report import (
     BRACKET_LEAD,
     NOTES,
@@ -610,6 +611,36 @@ def test_a_finished_league_s_winner_is_named_whether_or_not_your_team_has_player
     out = capsys.readouterr().out
     assert "  Rival Manager won the title.\n" in out
     assert playoffs_report.NO_PLAYERS not in out
+
+
+@pytest.mark.parametrize(
+    ("first_week", "bracket"),
+    [(15, FINAL), (16, FINAL), (15, [])],
+    ids=["an undecided final", "before its playoffs", "no bracket"],
+)
+def test_a_team_without_players_gets_no_chance_from_a_finished_league_without_a_winner(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    first_week: int,
+    bracket: list[dict[str, Any]],
+) -> None:
+    """A chance would be worked out from a lineup of nobody."""
+    league_settings(sleeper, playoff_week_start=first_week)
+    for found in (
+        sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0],
+        sleeper.routes[f"/league/{LEAGUE_ID}"],
+    ):
+        found["status"] = "complete"
+    sleeper.routes[BRACKET] = bracket
+    lists = {"starters": [], "players": [], "reserve": []}
+    sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0] |= lists
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert f"  {LISTED_COMPLETE}\n" in out
+    assert "Chance to" not in out.split("The chance to make the playoffs plays out")[0]
 
 
 def test_a_week_without_games_is_refused_without_offering_another(

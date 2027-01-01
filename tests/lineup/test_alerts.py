@@ -328,9 +328,14 @@ def test_a_league_whose_season_is_over_is_skipped() -> None:
     assert team_alerts(over, SIDE, WEEK).skipped == season_over(14)
 
 
+def listed(status: str, **settings: object) -> League:
+    """A league Sleeper lists with `status`."""
+    return league(**settings).model_copy(update={"status": status})
+
+
 def complete(**settings: object) -> League:
     """A league Sleeper lists as complete."""
-    return league(**settings).model_copy(update={"status": "complete"})
+    return listed("complete", **settings)
 
 
 def test_a_league_sleeper_lists_as_complete_before_its_last_week_is_over() -> None:
@@ -571,10 +576,29 @@ def test_a_team_with_nobody_to_start_that_is_not_cut_has_no_players() -> None:
         # Still to be played, and before the draft.
         (league(playoff_week_start=15), 15, None),
         (guillotine(status="pre_draft"), 1, None),
-        # In play, so Sleeper has cut the team.
+        # Never drafted, in a week after its last.
+        (guillotine(status="pre_draft"), 16, None),
+        (guillotine(status="drafting"), 16, None),
+        (listed("pre_draft", playoff_week_start=13, playoff_teams=4), 15, None),
+        (listed("drafting", playoff_week_start=13, playoff_teams=4), 15, None),
+        # In play, so Sleeper has cut the team, and says so until it lists the league as
+        # complete, though the last two teams have played.
         (guillotine(), 15, CUT),
+        (guillotine(last_chopped_leg=15), 16, CUT),
     ],
-    ids=["guillotine", "listed complete", "last week over", "in play", "before the draft", "cut"],
+    ids=[
+        "guillotine",
+        "listed complete",
+        "last week over",
+        "in play",
+        "before the draft",
+        "guillotine never drafted",
+        "guillotine drafting",
+        "never drafted",
+        "drafting",
+        "cut",
+        "cut, after the last week",
+    ],
 )
 def test_a_team_without_players_is_told_the_season_is_over_before_that_it_has_none(
     found: League, week: int, expected: str | None
