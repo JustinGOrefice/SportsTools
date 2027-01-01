@@ -2,7 +2,7 @@
 
 from sportstools.api.schemas import target_out
 from sportstools.waivers.report import verdict
-from tests.waivers.test_report import advise
+from tests.waivers.test_report import advise, borrowing
 
 
 def test_a_stash_is_sent_with_its_later_value_and_the_stash_verdict() -> None:
@@ -25,3 +25,16 @@ def test_a_move_for_this_season_is_sent_with_its_points_and_chance() -> None:
     assert sent.verdict == (
         f"{target.gain:+.1f} points, {sent.chance_text} to add points; +5.0 after this season"
     )
+
+
+def test_a_move_that_borrows_a_reserve_spot_says_so_before_its_other_reasons() -> None:
+    advice = borrowing()
+    target = advice.targets[0]
+
+    sent = target_out(target, advice.budget_left)
+    first, bid, *rest = sent.reasons
+
+    assert sent.drop is None
+    assert first == "Move Hurt (RB, KC) [IR] to reserve first."
+    assert "Suggested bid: $" in bid
+    assert (*rest,) == target.reasons

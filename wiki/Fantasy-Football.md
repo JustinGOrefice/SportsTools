@@ -1471,9 +1471,9 @@ Leagues left out
 
 ## Waivers
 
-`sportstools waivers` ranks up to five free agents worth picking up in each league, each with
-the player to drop for him where the roster is full, as moves you can make together. With
-made-up players:
+`sportstools waivers` ranks up to five free agents worth picking up in each league, as moves
+you can make together. Where the roster is full, each comes with the player to drop for him, or
+to move to an open reserve spot. With made-up players:
 
 ```
 Synthetic League (2026), week 15: Synthetic Squad
@@ -1508,6 +1508,95 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **The drop** is the player whose loss costs your lineup least over those weeks. With an
   open roster spot nobody is dropped. A player with no projection, one ruled out by
   injury and one whose game has started are never suggested as the drop.
+- **An open reserve spot comes before a drop.** A player who could be on reserve, and sits on
+  your bench or in your lineup, fills a roster spot. When your league has a reserve spot free,
+  moving him there makes room for a pickup. So once your open roster spots are used, a move
+  names him in place of a drop, "Add Wire Wonder (WR, DET), move Hurt Runner (RB, SEA) [IR] to
+  reserve first", and its reasons say that nobody has to be dropped. Move him before you claim:
+  Sleeper's help page "Why was my waiver claim invalid?" says that a claim with no room on your
+  roster and no drop does not go through.
+  - It counts the players Sleeper lists as IR or PUP (physically unable to perform). Sleeper's
+    help page "Injury Statuses and IR Eligibility" says that a player listed PUP is
+    "automatically eligible for IR", and the league settings its help pages show have none for
+    either.
+  - It counts a player listed Out, Doubtful, suspended (Sus), as a holdout (DNR) or NA only where
+    your league lets him on reserve. Each has a switch of its own in the league's settings. Where
+    Sleeper does not send one, nobody moves by it. A player listed for COVID (COV) does not count.
+  - He stays on your team, so nothing is taken off the move's points for him, and he is not the
+    drop for a move below. Moving him costs your lineup nothing, since he is ruled out this week
+    already. From next week on, your lineups count a player listed Out or Doubtful as playing
+    again, and one with any other of these statuses as out for the season. That is while he is on
+    your bench or in your lineup. The tool counts nobody on your reserve list in any week, so once
+    you have moved a player listed Out or Doubtful, the next list can give the same pickup more
+    points and a higher bid than this one did.
+  - The spot is only borrowed. Once he no longer qualifies he has to come off reserve, and
+    somebody else has to go then: Sleeper's help page "How does Injured Reserve (IR) work?" says
+    that a team with a player on reserve who is no longer eligible cannot add, claim or adjust
+    its roster. Nothing is counted for that later drop, and the move says so.
+  - When a player on your reserve list no longer qualifies by Sleeper's player list, a line names
+    him and says that your roster is locked, and no move uses a reserve spot. It stands above the
+    moves, or beside "No move this week", which the lock itself can bring about. He qualifies as
+    IR or PUP, and with any of the other statuses, COVID (COV) among them, unless Sleeper sends
+    your league's setting for it as off. One that it does not send does not show that he may not
+    stay.
+  - The line says that your roster will lock when only an Out or Doubtful tag lets him stay and it
+    should be gone before you can claim somebody on the list: on a Tuesday, when the tag is last
+    week's, and before that once a pickup on the list has played this week. It says the same of a
+    player whom one of the moves sends to reserve, since the claim for another can come after his
+    tag has gone. Take him off reserve before that claim runs. The line names the Wednesday for a
+    player listed Out alone.
+  - The roster spot that a player takes when he comes off reserve is not counted, so a move below
+    the line can still say that you have an open one.
+  - So a pickup that borrows the spot of a player listed Out or Doubtful often looks better than
+    it is. In nflverse's injury reports for 2021 to 2025, over players at 4 or more PPR points a
+    game, the spot was gone by the team's next game for 50% of those listed Out and 66% of those
+    listed Doubtful, and for none on injured reserve. How long it lasts for the others was not
+    measured.
+  - An Out or Doubtful tag is for one week. Sleeper's help page says that an Out tag goes "early
+    Wednesday morning" once its week is over, unless he has been ruled out for his next game too,
+    and that a player keeps it through a bye that comes next. So once a week's games are over,
+    its tags no longer make room, except for a player whose team has the bye. A tag is taken as
+    the next week's once the player list has been fetched after 9 AM Eastern on the Wednesday
+    that week starts. That rule is Claude's choice: the page gives no hour or time zone, and does
+    not say when a Doubtful tag goes. When the tag of a suspended player, a holdout or a player
+    listed NA goes is not known, so those are not held to a week.
+  - Until the week's last game is over its tags do make room, but only for a pickup who has not
+    played yet. Sleeper's help page "Waivers for Regular Season & Playoffs" says that a player is
+    locked at his kickoff and stays on waivers until the league's clear day, in its example after
+    midnight on Wednesday in Pacific time. The tag should be gone about then, so a move for him
+    names a drop unless there is other room, or the tag lasts through a bye. Nobody whose own game
+    has started is named as a drop, so such a pickup can be missing from the list until Sleeper
+    moves on to the next week. Look again then. A pickup whose own team has a bye this week is
+    taken to be free to add at once, so he does use the spot, though he first plays after the tag
+    should have gone. That rule is Claude's choice too.
+  - That is for a league that holds those who have played until a clear day and has no waivers on
+    the other days. Sleeper's help page "After Game Waivers & Custom Daily Waivers" says that a
+    league can turn the first off and the second on. The tool does not read which yours does.
+  - A claim that waits for Wednesday can come after the tag has gone all the same, and the roster
+    is locked then. So a move by an Out tag that covers this week alone says that the spot is
+    often gone early on that Wednesday. Look at his status again before the claim runs.
+  - A team over its roster limit has room only once enough of these players have moved to bring
+    it under, so the first move that uses them names each one it takes. With too few of them for
+    that, each move names a drop as before, and does not say that the team is over its limit. For
+    a pickup who has played, a player with a tag for this week alone does not count towards
+    enough, so his move can be a plain drop above one that names them all. Sleeper's help page
+    "Can a team go over the roster limit?" says that such a team cannot add free agents. So get
+    down to the limit first: move the players who can go to reserve, and drop others if that is
+    not enough.
+  - With more of them than free reserve spots, those whose spot should last longest go first
+    during the season: IR and PUP, then suspended, DNR and NA, then Out, then Doubtful, with
+    those whose Out or Doubtful tag lasts through a bye ahead of those whose tag does not. Within
+    each of those, and between seasons among them all, a dynasty league's go by what they are
+    worth after this season: first those with no value counted, since between seasons they are
+    never the drop, and then the ones worth most. In any other league the first by name go first.
+    That order is Claude's choice.
+  - A starter whose game this week has kicked off is not moved, since he is locked in your
+    lineup and Sleeper's help pages do not say whether he can be. A bench player who has played
+    is not moved either where your league locks its bench. Sleeper sends a setting for that,
+    `bench_lock`, which its API's documentation does not name, and no league with it on has been
+    seen. A search result's extract of a fantasy site's page, which could not be opened, says that
+    the setting "Locked Bench Players" keeps a bench player from being dropped once his game has
+    started. That it keeps him from going to reserve as well is Claude's reading.
 - **The moves fit on your roster together.** The first is the move that adds most to your
   roster as it is. Each after it is counted with the moves above it made: their pickups
   are on your bench, their drops are gone and their open roster spots are used, and it
@@ -1605,7 +1694,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   is headed with its name and no week, as between seasons, and its Waivers tab answers at the
   address of either league. The stashes count only the seasons to come, as
   [`values`](#between-seasons) does then: the free agent worth most then goes with the player
-  on your roster worth least, and open roster spots are filled first. Each move has to add at
+  on your roster worth least, and open roster spots are filled first, then those that a move to
+  an open reserve spot makes, as during the season. A player listed Out or Doubtful makes none
+  here, since his tag covers one week and none of those seasons. Each move has to add at
   least 60 points with the moves above it made, as a stash does during the season, and a
   player with no later value is never the drop. Pairing the free agents with your players and
   open spots another way can list more moves of 60 points or more each, up to five, but they

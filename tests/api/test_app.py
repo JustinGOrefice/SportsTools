@@ -538,6 +538,25 @@ def test_waivers_with_no_move_worth_making(recorder: Recorder, client: TestClien
     assert waivers["no_move"] == "No move this week: nobody available clearly beats your bench."
 
 
+def test_waivers_say_that_the_roster_is_locked_when_there_is_no_move(
+    recorder: Recorder, client: TestClient
+) -> None:
+    """The page shows this line alone then."""
+    players = recorder.sleeper.routes["/players/nfl"]
+    for player_id in [each for each in players if each.startswith("20")]:
+        del players[player_id]
+    players["107"]["injury_status"] = None
+
+    waivers = client.get(WAIVERS).json()["waivers"]
+
+    assert waivers["targets"] == []
+    assert waivers["no_move"] == (
+        "Hurt Runner is on reserve and no longer qualifies for it, so Sleeper locks your roster: "
+        "nobody can be added or claimed until he comes off it. No move this week: with your roster "
+        "as it is, nobody available clearly beats your bench."
+    )
+
+
 def test_waivers_for_a_team_without_players_say_why_there_are_none(
     recorder: Recorder, client: TestClient
 ) -> None:

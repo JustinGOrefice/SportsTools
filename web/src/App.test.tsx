@@ -347,6 +347,8 @@ describe("a league's waivers", () => {
     expect(first?.textContent).not.toContain("Trending");
     const second = screen.getByText("Add 2").closest("li");
     expect(second?.textContent).toContain("Trending");
+    // The service says who goes to an open reserve spot in place of a drop.
+    expect(second?.textContent).toContain("Move Hurt Runner (RB, SEA) [IR] to reserve first.");
     expect(second?.textContent).not.toContain("Drop ");
     // A stash shows the service's verdict, not a loss this season.
     const third = screen.getByText("Add 3").closest("li");
