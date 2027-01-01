@@ -1966,6 +1966,21 @@ security fixes, and since May 2026 Dependabot's code can leave out a change of t
 (dependabot-core's #15103; whether GitHub has turned that on is not documented). Pinned, such a
 fix could wait for the next release. Not pinned, each update of the server brings it.
 
+The same day the compose file came to limit what each container can do
+([#491](https://github.com/JustinGOrefice/SportsTools/issues/491)), should something go wrong
+in one. No way to misuse the setup without these limits was found.
+
+- Each container can write only to its volumes, has none of the rights Docker leaves root in a
+  container, and can gain none. `backup` also has a small `/tmp` in memory, where the Hosting
+  guide unpacks a backup brought from the bucket, and `backup-offsite` keeps root's right to
+  read files of another user's, as the backups are.
+- Each watch is given only the settings it reads, by name, so none has the login's password
+  hash. Only the web service is given the whole `.env`, which did not have to change.
+- uv installs the service as the image is built, and is not in the image.
+
+CI's `Deploy test` runs every service so, the web service too, and checks the limits in the
+running containers. They have not yet been run on the server.
+
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, and the owner's bet log and bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their
