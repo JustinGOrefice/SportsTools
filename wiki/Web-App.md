@@ -333,6 +333,12 @@ Only a very long text, pasted into a box such as a note, makes one that large. T
 says to shorten it, or, for one over 300 KB on a server, only that the service answered with
 an error (HTTP 413).
 
+It also holds at most 100 connections open, far more than your devices use. When another
+comes, an old one is closed: the one that has waited longest for its request to arrive or, when
+most are being answered, the one that has been longest without an answer. So connections that
+stall do not keep the app from answering. Over https a connection counts once it is set up, and
+one that never gets that far is dropped after a minute.
+
 ## Installing it
 
 The app can be installed, so it opens in a window of its own from the desktop or a home
