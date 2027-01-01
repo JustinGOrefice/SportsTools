@@ -7,19 +7,14 @@ from statistics import NormalDist
 
 import pytest
 
-from sportstools.promos.night_leader import (
-    VARIANCE,
-    VARIANCE_PER_POINT,
-    expected_from,
-    lead_chances,
-    share,
-    spread,
-)
+from sportstools.promos import night_leader
+from sportstools.promos.night_leader import expected_from, lead_chances, share, spread
 
 
 def test_the_spread_grows_with_the_figure_expected() -> None:
-    assert spread(0.0) == pytest.approx(math.sqrt(VARIANCE))
-    assert spread(40.0) == pytest.approx(math.sqrt(VARIANCE + 40 * VARIANCE_PER_POINT))
+    fixed, each_point = night_leader.VARIANCE, night_leader.VARIANCE_PER_POINT
+    assert spread(0.0) == pytest.approx(math.sqrt(fixed))
+    assert spread(40.0) == pytest.approx(math.sqrt(fixed + 40 * each_point))
     with pytest.raises(ValueError, match="0 or more"):
         spread(-1.0)
 

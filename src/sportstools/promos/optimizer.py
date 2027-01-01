@@ -22,6 +22,7 @@ list at the other book. The tool recommends and the owner places every bet by ha
 """
 
 import math
+from collections import Counter
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -68,7 +69,7 @@ from sportstools.promos.models import (
     ParlayInsurance,
     ProfitBoost,
 )
-from sportstools.promos.players import Players
+from sportstools.promos.players import Players, name_key
 from sportstools.promos.same_game import (
     MEASURED_SPORTS,
     MOST_LEGS,
@@ -252,10 +253,33 @@ KING_ANY_PLAYER = (
     "Any player below will do: a likely one pays little and more often, a long shot pays a lot "
     "and seldom."
 )
-# And when some of the night's games cannot be counted.
+# What it says when no likely leader has a bet to name: because the promotion's book has no line
+# on any of them yet, or because none of its bets on them will do.
+KING_BOOK_UNPRICED = (
+    "{book} has no points, rebounds and assists line yet on any player likely enough to lead, so "
+    "there is no bet to name. Read again nearer tip-off."
+)
+KING_NO_BET = (
+    "{book} has no points, rebounds and assists bet on a player likely enough to lead that is "
+    "inside this promotion's limits and can be valued."
+)
+# What it says of the night's games whose players are not in the running: those under way, and
+# those no book has a line in yet.
 KING_STARTED = (
-    "{games} of that night's games {have} already started, and the players in {them} are not "
-    "counted, so every chance of leading here is too high."
+    "{games} of that night's games {have} already started, so {its} players are not counted."
+)
+KING_ALL_STARTED = "That night's games have all started, so there is no bet left to make."
+KING_UNPRICED = (
+    "No book read prices both sides of a points, rebounds and assists line yet for {games}. Read "
+    "again nearer tip-off."
+)
+KING_TOO_HIGH = (
+    "With players missing, every chance of leading here is too high and every share too low."
+)
+# And of the others, as a book may have priced only some of their players.
+KING_COUNTED = (
+    "Players counted, by game: {games}. If one has only a few, or its star is missing, every "
+    "chance of leading here is too high and every share too low."
 )
 
 # Why a futures bet has no hedge, as a parlay has none.
@@ -307,6 +331,8 @@ class Contender:
     leg: Leg | None = None
     # What that bet is worth on average, without the reward.
     bet_value: float = 0.0
+    # Whether the promotion's book has a line on him at all, inside the limits or not.
+    listed: bool = True
 
 
 @dataclass(frozen=True)
@@ -971,23 +997,30 @@ def _king(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passed on who
     likely enough to lead is a contender, with his cheapest bet at the promotion's book. The
     play is the contender worth most: what his share is worth, which is the same for each of
     them as long as the people entered back players as often as they lead, less what the bet
-    gives away. `games` are the night's still to start, and `events` also has those under way,
-    whose players cannot be counted, and the report says so.
+    gives away. `games` are the night's still to start, and `events` also has those under way.
+    Players in those, and players no book has a line on yet, cannot be counted, and the report
+    says so.
     """
     sports, market = promotion.sports, promotion.markets
     left_out = offered.unlisted(promotion.book, sports, market) if offered else []
     if left_out:
         return _nothing_to_read(promotion, left_out)
+    started = sum(
+        event.started(now) and promotion.names(event)
+        for sport in sports
+        for event in events.get(sport, ())
+    )
+    games = [_one_spelling(event, promotion.book) for event in games]
     expected = expected_figures(games, method)
     if not expected:
-        return Recommendation(promotion, remarks=(KING_NO_LINES,))
+        nothing = KING_ALL_STARTED if started and not games else KING_NO_LINES
+        return Recommendation(promotion, remarks=(nothing, *_king_started(started if games else 0)))
     chances = night_leader.lead_chances(list(expected.values()))
-    legs: dict[tuple[str, str], Leg] = {}
-    for leg in _legs(promotion, games, family_chances(games, market, method), offered, market):
-        key = (leg.event.event_id, leg.outcome.description or "")
-        held = legs.get(key)
-        if promotion.accepts(leg.price) and (held is None or leg.fair_return > held.fair_return):
-            legs[key] = leg
+    legs = _king_legs(
+        promotion,
+        _legs(promotion, games, family_chances(games, market, method), offered, market),
+    )
+    listed = _king_listed(promotion, games)
     contenders = []
     best: Option | None = None
     for key, chance in sorted(zip(expected, chances, strict=True), key=lambda each: -each[1]):
@@ -996,7 +1029,7 @@ def _king(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passed on who
         share = night_leader.share(promotion.pool, promotion.entrants, chance)
         found = legs.get(key)
         if found is None:
-            contenders.append(Contender(key[1], chance, share))
+            contenders.append(Contender(key[1], chance, share, listed=key in listed))
             continue
         reward = chance * share * promotion.bonus_bet_value / 100.0
         value = valuation.bet_and_get(promotion.stake, found.price, reward).expected_value(
@@ -1006,22 +1039,110 @@ def _king(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passed on who
         contenders.append(Contender(key[1], chance, share, found, alone))
         if best is None or value > best.expected_value:
             best = Option((found,), promotion.stake, value)
-    remarks = [KING_ANY_PLAYER] if best else [NO_FIT]
-    started = sum(
-        event.started(now) and promotion.names(event)
-        for sport in sports
-        for event in events.get(sport, ())
-    )
-    if started:
-        have, them = ("has", "it") if started == 1 else ("have", "them")
-        remarks.append(KING_STARTED.format(games=started, have=have, them=them))
+    if best:
+        play = KING_ANY_PLAYER
+    else:
+        said = KING_NO_BET if any(each.listed for each in contenders) else KING_BOOK_UNPRICED
+        play = said.format(book=BOOK_NAMES.get(promotion.book, promotion.book))
     return Recommendation(
         promotion,
         best,
-        remarks=tuple(remarks),
+        remarks=(play, *_king_counted(games, expected, started)),
         no_hedge=KING_NO_HEDGE,
         contenders=tuple(contenders),
     )
+
+
+def _one_spelling(event: Event, first: str) -> Event:
+    """The game with each player's name written one way at every book: as the book `first` has
+    it, or else as the first book that prices him.
+
+    Books write a name differently, with a stop after "Jr" or without. A player would otherwise
+    be in the running against himself, and his bet valued without the other books' prices.
+    """
+    names: dict[str, str] = {}
+    for book in sorted(event.books, key=lambda each: each.book != first):
+        for market in book.markets:
+            for outcome in market.outcomes:
+                if outcome.description is not None:
+                    names.setdefault(name_key(outcome.description), outcome.description)
+
+    def respelled(outcome: Outcome) -> Outcome:
+        if outcome.description is None:
+            return outcome
+        return replace(outcome, description=names[name_key(outcome.description)])
+
+    return replace(
+        event,
+        books=tuple(
+            replace(
+                book,
+                markets=tuple(
+                    replace(market, outcomes=tuple(respelled(each) for each in market.outcomes))
+                    for market in book.markets
+                ),
+            )
+            for book in event.books
+        ),
+    )
+
+
+def _king_legs(promotion: KingOfTheCourt, legs: Iterable[Leg]) -> dict[tuple[str, str], Leg]:
+    """The cheapest bet inside the promotion's limits on each player who has one."""
+    cheapest: dict[tuple[str, str], Leg] = {}
+    for leg in legs:
+        key = (leg.event.event_id, leg.outcome.description or "")
+        held = cheapest.get(key)
+        if promotion.accepts(leg.price) and (held is None or leg.fair_return > held.fair_return):
+            cheapest[key] = leg
+    return cheapest
+
+
+def _king_listed(promotion: KingOfTheCourt, games: Iterable[Event]) -> set[tuple[str, str]]:
+    """The players the promotion's book has a line on, inside its limits or not."""
+    books = ((event.event_id, event.book(promotion.book)) for event in games)
+    markets = (
+        (event_id, book.market(night_leader.POINTS_REBOUNDS_ASSISTS))
+        for event_id, book in books
+        if book is not None
+    )
+    return {
+        (event_id, outcome.description)
+        for event_id, market in markets
+        if market is not None
+        for outcome in market.outcomes
+        if outcome.description is not None
+    }
+
+
+def _king_started(started: int) -> list[str]:
+    """That some of the night's games are under way, when any are."""
+    if not started:
+        return []
+    have, its = ("has", "its") if started == 1 else ("have", "their")
+    return [KING_STARTED.format(games=started, have=have, its=its)]
+
+
+def _king_counted(
+    games: Iterable[Event], expected: Iterable[tuple[str, str]], started: int
+) -> list[str]:
+    """How much of the night the chances of leading were worked out from: the games whose
+    players are missing, under way or with no line yet, and how many players are counted in
+    each of the others."""
+    counted = Counter(event_id for event_id, _ in expected)
+    priced, unpriced = [], []
+    for event in games:
+        name = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
+        if players := counted[event.event_id]:
+            priced.append(f"{players} in {name}")
+        else:
+            unpriced.append(name)
+    missing = _king_started(started)
+    if unpriced:
+        missing.append(KING_UNPRICED.format(games=", ".join(unpriced)))
+    if missing:
+        missing.append(KING_TOO_HIGH)
+    return [*missing, KING_COUNTED.format(games=", ".join(priced))]
 
 
 def _futures(found: Recommendation, games: Sequence[Event], method: MarginMethod) -> Recommendation:

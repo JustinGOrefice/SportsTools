@@ -614,13 +614,17 @@ def _contender_lines(recommendation: Recommendation) -> list[str]:
         f"  Who could lead the night, if {promotion.entrants:,} people enter and back each player "
         "as often as he leads:"
     ]
+    prop = PROP_NAMES[POINTS_REBOUNDS_ASSISTS]
     for each in recommendation.contenders:
         leads = (
             f"    {each.player}: leads {each.chance:.1%} of the time, for a share of about "
             f"{money(each.share)}."
         )
-        if each.leg is None:
-            bet = f"No {PROP_NAMES[POINTS_REBOUNDS_ASSISTS]} bet on him fits, but another prop may."
+        if not each.listed:
+            book = BOOK_NAMES[promotion.book]
+            bet = f"{book} has no {prop} line on him yet, but another prop may fit."
+        elif each.leg is None:
+            bet = f"No {prop} bet on him fits and can be valued, but another prop may fit."
         else:
             bet = f"Cheapest bet: {_side(each.leg)}, which {_makes_or_costs(each.bet_value)}."
         lines.append(f"{leads} {bet}")
