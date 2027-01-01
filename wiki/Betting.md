@@ -681,6 +681,7 @@ If you place it, log it with:
 ```
 
 It logs nothing, and it never connects to a sportsbook: you read the price, and you place the bet.
+The web app's [Check a price](Web-App) page does the same with a form.
 
 - **The options** are those of [`bets add`](#bet-log). A moneyline or a spread is on the team
   named with `--game` unless `--pick` names the other. The game is the team's next one unless

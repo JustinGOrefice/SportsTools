@@ -1520,11 +1520,14 @@ def _how_placed(bet: Bet) -> str:
     return "as a bonus bet" if bet.bonus_bet else "with a profit boost"
 
 
-def smart_bet_out(bet: SmartBet, now: datetime, log: Sequence[Bet]) -> ToLogOut:
+def smart_bet_out(
+    bet: SmartBet, now: datetime, log: Sequence[Bet], *, no_stake: str = NO_STAKE
+) -> ToLogOut:
     """A smart bet, with what the form that logs it starts from. It is named with its game and
-    when that starts, since two games can have the same total, or the same teams."""
+    when that starts, since two games can have the same total, or the same teams. `no_stake` is
+    said when there is no stake to start from."""
     play = smart_play(bet)
-    says = play.says() if play.stake else [*play.says(), NO_STAKE]
+    says = play.says() if play.stake else [*play.says(), no_stake]
     other = None if bet.logged is not None else on_same_side(log, smart_bet_values(bet, now))
     if other is not None:
         says.append(SAME_SIDE.format(id=other.id, how=_how_placed(other)))

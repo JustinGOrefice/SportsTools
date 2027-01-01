@@ -42,6 +42,7 @@ export type Route =
   | { page: "review"; tab: ReviewTab; season?: number; week?: number; league?: string }
   | { page: "promos" }
   | { page: "smart-bets"; sport?: string }
+  | { page: "check-price" }
   | { page: "bets"; tab: BetsTab; year?: number }
   | { page: "backtest" }
   | { page: "settings" }
@@ -146,6 +147,7 @@ function bets(parts: string[]): Route {
 // A Map, so that a name every object has, such as "constructor", is not taken for a page.
 const PLAIN = new Map<string, Route>([
   ["promos", { page: "promos" }],
+  ["check-price", { page: "check-price" }],
   ["backtest", { page: "backtest" }],
   ["settings", { page: "settings" }],
 ]);
@@ -252,6 +254,7 @@ export const links = {
   // The sport rides along, so a reload stays on it. None is the one the page opens on.
   smartBets: (sport?: string) =>
     sport === undefined ? "#/smart-bets" : `#/smart-bets?sport=${encodeURIComponent(sport)}`,
+  checkPrice: "#/check-price",
   bets: "#/bets",
   bankroll: "#/bets/bankroll",
   year: (year?: number) => (year === undefined ? "#/bets/year" : `#/bets/year/${String(year)}`),

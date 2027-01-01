@@ -201,7 +201,7 @@ def test_a_minus_sign_copied_from_an_app_is_one() -> None:
         (typed("outrights"), "outrights is none of them"),
         (typed("player_pass-yds"), "player_pass-yds is none of them"),
         (typed("player_"), "player_ is none of them"),
-        (typed(" "), "Nothing is none of them"),
+        (typed(" "), "None was given"),
         (typed(kickoff="Sunday"), "--kickoff is a day, such as 2026-12-13, not Sunday"),
         (typed(game=" "), "name the game by one of its teams, with --game"),
     ],

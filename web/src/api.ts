@@ -84,13 +84,15 @@ function notAnswering(then: Then): string {
 const LOGIN = "/api/login";
 const LOGOUT = "/api/logout";
 const PUSH_CHECK = "/api/push/devices/check";
+const PRICE_CHECK = "/api/check-price";
 
 /**
- * What a POST can ask again without harm, with nothing to look at first: logging in or out, and
- * whether the service has this device, which changes nothing. Any other may have gone through
- * when its answer is lost.
+ * What a POST can ask again without harm, with nothing to look at first: logging in or out,
+ * whether the service has this device, which changes nothing, and what a price is worth, since
+ * the prices a check read are reused for ten minutes. Any other may have gone through when its
+ * answer is lost.
  */
-const HARMLESS = [LOGIN, LOGOUT, PUSH_CHECK];
+const HARMLESS = [LOGIN, LOGOUT, PUSH_CHECK, PRICE_CHECK];
 
 /**
  * The event a page with a form hears when a form's answer was lost, to read again what it shows,
@@ -243,11 +245,11 @@ export function get<T>(path: string, params: Params = {}): Promise<T> {
 }
 
 /**
- * Ask the service to do something: log in or out, read prices, which spends credits of The
- * Odds API, run the backtest, log a bet, match one to its game, name a prop's player, settle
- * one or change its result, correct one, remove one, read the closing prices due, add a
- * promotion or take one out, or turn this device's notifications on or off or test them. One
- * only asks: whether the service has this device, whose address belongs in no log, as one in a
+ * Ask the service to do something: log in or out, read prices or check one typed in, which
+ * spends credits of The Odds API, run the backtest, log a bet, match one to its game, name a
+ * prop's player, settle one or change its result, correct one, remove one, read the closing
+ * prices due, add a promotion or take one out, or turn this device's notifications on or off or
+ * test them. One only asks: whether the service has this device, whose address belongs in no log, as one in a
  * GET would be. The details, such as the password or the bet, go as JSON in `body`. The service
  * refuses a POST without this header, and a page on another site cannot send it, so no other
  * website can set one off through this browser.
@@ -308,6 +310,8 @@ export const paths = {
   smartBets: "/api/smart-bets",
   smartBetPrices: "/api/smart-bets/prices",
   smartBetLog: "/api/smart-bets/log",
+  checkPrice: PRICE_CHECK,
+  checkPriceLog: "/api/check-price/log",
   bets: "/api/bets",
   link: (betId: number) => `/api/bets/${String(betId)}/link`,
   leg: (betId: number) => `/api/bets/${String(betId)}/leg`,

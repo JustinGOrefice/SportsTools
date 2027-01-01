@@ -1320,6 +1320,7 @@ describe("the main links", () => {
       ["Draft", "#/draft"],
       ["Promotions", "#/promos"],
       ["Smart bets", "#/smart-bets"],
+      ["Check a price", "#/check-price"],
       ["Bets", "#/bets"],
       ["Review", "#/review"],
       ["Backtest", "#/backtest"],

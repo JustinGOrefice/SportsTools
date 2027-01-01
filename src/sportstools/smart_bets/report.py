@@ -61,12 +61,14 @@ NO_LIMITS_NOTE = (
     "or set your bankroll rules in bankroll.toml."
 )
 
-RULES_NOTE = (
+# How the rules hold a stake, without where to see them.
+RULES_HELD = (
     "The stakes are held to your bankroll rules as they stand now, with your bet log "
     "counted in, and your open bets on a game count toward its maximum stake. A parlay "
-    "counts whole on each game its legs are matched to. `sportstools bets bankroll` shows "
-    "the rules."
+    "counts whole on each game its legs are matched to."
 )
+
+RULES_NOTE = f"{RULES_HELD} `sportstools bets bankroll` shows the rules."
 
 
 @dataclass(frozen=True)

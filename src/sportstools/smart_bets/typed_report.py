@@ -37,7 +37,7 @@ from sportstools.smart_bets.report import (
     HELPLINE,
     KELLY_NOTE,
     NO_LIMITS_NOTE,
-    RULES_NOTE,
+    RULES_HELD,
     edge_line,
     estimated,
     no_stake_now,
@@ -64,6 +64,30 @@ ONE_BET_NOTE = (
 FAIR_NOTE = (
     "The fair chance is the average across the other books read, with each book's margin "
     "removed. It is an estimate, and no better than their prices."
+)
+
+
+@dataclass(frozen=True)
+class NextSteps:
+    """Where the notes send the owner next, as the place they are read has it: a command to
+    run, or a page of the web app. Each is one or more sentences of its own."""
+
+    # Matches an open bet to its game, and a parlay's leg to its own.
+    match: str
+    # Shows the bankroll rules.
+    rules: str
+    # With no bankroll to work a stake out from: how to have one in dollars.
+    no_bankroll: str
+
+
+# On the command line, each step is a command or an option.
+COMMANDS = NextSteps(
+    match=(
+        "`sportstools bets link` matches a bet to its game, and `sportstools bets leg` a "
+        "parlay's leg."
+    ),
+    rules="`sportstools bets bankroll` shows the rules.",
+    no_bankroll=NO_LIMITS_NOTE,
 )
 
 
@@ -329,12 +353,12 @@ def _missed(check: TypedCheck) -> str | None:
     )
 
 
-def notes(check: TypedCheck) -> list[str]:
+def notes(check: TypedCheck, steps: NextSteps = COMMANDS) -> list[str]:
     """The notes under the answer. The helpline is among them whatever the answer is."""
-    return [*_warnings(check), *_footnotes(check)]
+    return [*_warnings(check, steps), *_footnotes(check, steps)]
 
 
-def _warnings(check: TypedCheck) -> list[str]:
+def _warnings(check: TypedCheck, steps: NextSteps) -> list[str]:
     """What could make the answer wrong: what could not be read or counted."""
     bet = check.judged.bet
     if bet is None:
@@ -358,13 +382,12 @@ def _warnings(check: TypedCheck) -> list[str]:
             f"{count(len(check.unmatched), 'open bet')} ({'number' if one else 'numbers'} "
             f"{numbers}) {'has' if one else 'have'} a game or a leg not matched to the odds "
             f"provider's. If {'it' if one else 'one'} is on this game, the stake does not allow "
-            "for it. `sportstools bets link` matches a bet to its game, and `sportstools bets "
-            "leg` a parlay's leg."
+            f"for it. {steps.match}"
         )
     return said
 
 
-def _footnotes(check: TypedCheck) -> list[str]:
+def _footnotes(check: TypedCheck, steps: NextSteps) -> list[str]:
     judged, plan, bet = check.judged, check.plan, check.judged.bet
     said = []
     if bet is not None:
@@ -377,9 +400,9 @@ def _footnotes(check: TypedCheck) -> list[str]:
     if judged.worth_a_stake:
         said.append(KELLY_NOTE)
         if plan.from_rules:
-            said.append(RULES_NOTE)
+            said.append(f"{RULES_HELD} {steps.rules}")
         elif plan.limits is None:
-            said.append(NO_LIMITS_NOTE)
+            said.append(steps.no_bankroll)
     said += [BY_HAND_NOTE, HELPLINE]
     if bet is not None and bet.push is not None:
         said.append(RESULTS_NOTE)
