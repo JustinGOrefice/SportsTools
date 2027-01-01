@@ -1294,9 +1294,12 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
 - The start/sit calls, the alerts, the matchups, the digest and the playoffs page are as they were.
   So are the draft board and the reviews' worth today, which count every week up to the league's
   last: that these two do is Claude's choice.
-- For the owner, and left as it was: on your team's bye in the league's playoffs a move may still
-  use the reserve spot of a player listed Out or Doubtful (#367), though his tag covers none of
-  the weeks the pickup counts in.
+- On a bye in the league's playoffs a move could still use the reserve spot of a player listed Out
+  or Doubtful (#367), though his tag covers none of the weeks the pickup counts in. The owner chose
+  on 2026-12-31 to put that right ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)): for room on reserve his tag now has to cover the
+  first week that counts, as it has to cover the week a pickup is for at any other time (`since` in
+  `waivers/tags.py`). Without it the move names a drop, or is not listed. The line on a roster that
+  locks still goes by this week, since a claim made during the bye runs while the tag holds.
 - A bid for a move that adds nothing this season is $1. Where the lineup had no points to set it
   against, it was half of the budget left, or all of it in the league's last week.
 
@@ -7998,7 +8001,7 @@ filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
 before a drop, and #366, the playoff weeks that count for a team, all filed on 2026-12-28, #377
 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished league,
-filed on 2026-12-31. Two
+and #410, a one-week injury tag's room on a playoff bye, both filed on 2026-12-31. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

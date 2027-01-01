@@ -1606,6 +1606,11 @@ Synthetic League (2026), week 15: Synthetic Squad
     moves on to the next week. Look again then. A pickup whose own team has a bye this week is
     taken to be free to add at once, so he does use the spot, though he first plays after the tag
     should have gone. That rule is Claude's choice too.
+  - On your team's bye in the league's playoffs a pickup is for the first week that counts, as
+    above. An Out or Doubtful tag makes room then only if it lasts until that week, as through a
+    bye of the player's own team. Otherwise the move names a drop, unless there is other room. A
+    player already on reserve by such a tag does not lock your roster during the bye, since a
+    claim made then still runs in time.
   - That is for a league that holds those who have played until a clear day and has no waivers on
     the other days. Sleeper's help page "After Game Waivers & Custom Daily Waivers" says that a
     league can turn the first off and the second on. The tool does not read which yours does.

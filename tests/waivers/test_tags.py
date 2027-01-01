@@ -42,18 +42,19 @@ def tagged(status: str | None = "Out", team: str | None = "KC") -> LineupPlayer:
     return LineupPlayer("1", "Hurt", "WR", team, status)
 
 
-def gone(
+def gone(  # noqa: PLR0913 - the optional arguments are named
     week: int,
     now: datetime,
     fetched: datetime | None,
     player: LineupPlayer | None = None,
     *,
     played: bool = False,
+    since: int | None = None,
 ) -> bool:
     """Whether the player's tag is not one for `week`, or for the next one once it is over, or for
-    a pickup who has `played` in it."""
+    a pickup who has `played` in it, or for `since`, the first week that counts."""
     games = GameWeek(SCHEDULE, 2026, week, now)
-    found = lapsed([player or tagged()], games, fetched, played=played)
+    found = lapsed([player or tagged()], games, fetched, played=played, since=since)
     return found == {"1"}
 
 
@@ -179,6 +180,20 @@ def test_a_tag_does_not_cover_the_week_after_for_a_pickup_who_has_played() -> No
     assert yet_to_play == [False, False]
     assert played == [True, False]
     assert last
+
+
+def test_a_tag_has_to_cover_the_first_week_that_counts() -> None:
+    """In week 5 it covers week 6 for a player who has a bye then, and week 7 for nobody."""
+    idle = tagged(team="SEA")
+
+    playing = [gone(5, SUNDAY, SUNDAY, since=week) for week in (None, 4, 5, 6, 7)]
+    resting = [gone(5, SUNDAY, SUNDAY, idle, since=week) for week in (None, 4, 5, 6, 7)]
+    # A pickup who has played waits for the week after this one, whatever counts before it.
+    late = gone(5, at(10, 12, 18), SUNDAY, played=True, since=5)
+
+    assert playing == [False, False, False, True, True]
+    assert resting == [False, False, False, False, True]
+    assert late
 
 
 def test_once_the_week_is_over_it_is_the_next_one_for_every_pickup() -> None:

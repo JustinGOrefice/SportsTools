@@ -687,6 +687,78 @@ def bye_line() -> str:
     return line
 
 
+def listed_with(fake: FakeSleeper, player_id: str, status: str) -> FakeSleeper:
+    """The league with a player of yours listed with an injury status."""
+    fake.routes["/players/nfl"][player_id]["injury_status"] = status
+    return fake
+
+
+def borrowed(advice: WaiverAdvice) -> list[str]:
+    """Who the moves listed send to reserve."""
+    return [player.name for target in advice.targets for player in target.to_reserve]
+
+
+# One open reserve spot beside Hurt Runner's, and who may take it.
+RESERVE = {"reserve_slots": 2, "reserve_allow_out": 1, "reserve_allow_doubtful": 1}
+
+
+@pytest.mark.parametrize("status", ["Out", "Doubtful"])
+def test_on_a_bye_a_tag_for_this_week_makes_no_room_for_a_pickup(status: str) -> None:
+    """The pickup counts from week 16, when the tag is gone (#410). Seed 3 plays this week."""
+    playing = {"bracket": swapped(SIX, 1, 3), "pairs": {15: [(1, 6), (4, 5), (7, 8)]}}
+    full = RESERVE | {"reserve_slots": 1}
+
+    bye, without, plays = (
+        advice_for(listed_with(six(**options), "109", status))
+        for options in (RESERVE, full, RESERVE | playing)
+    )
+
+    assert (bye.idle, plays.idle) == ((15,), ())
+    # The list is the one for a team with no reserve spot open, and names a drop.
+    assert (borrowed(bye), borrowed(plays)) == ([], ["Last Man"])
+    assert bye.targets == without.targets
+    assert all(target.drop is not None for target in bye.targets)
+    assert bye.targets
+
+
+def test_on_a_bye_a_status_that_lasts_still_makes_room_for_a_pickup() -> None:
+    advice = advice_for(listed_with(six(**RESERVE), "109", "IR"))
+
+    assert advice.idle == (15,)
+    assert borrowed(advice) == ["Last Man"]
+
+
+def test_on_a_bye_a_tag_kept_through_his_own_team_s_bye_still_makes_room() -> None:
+    """His team has no game in week 16, so the tag covers the first week that counts."""
+    fake = listed_with(six(**RESERVE), "109", "Out")
+    dataset = playoff_dataset()
+    resting = [
+        found
+        for found in dataset.schedule.games
+        if not (found.week == 16 and "DAL" in {found.home, found.away})
+    ]
+
+    found = []
+    for games in (dataset.schedule.games, resting):
+        context, entry = week_of(fake, dataset=replace(dataset, schedule=Schedule(games)))
+        advice = team_waivers(context, entry, {})
+        assert advice is not None
+        found.append(borrowed(advice))
+
+    assert found == [[], ["Last Man"]]
+
+
+def test_on_a_bye_a_tag_for_this_week_does_not_lock_the_roster_yet() -> None:
+    """A claim this week runs while Hurt Runner may still be on reserve."""
+    fake = listed_with(six(**RESERVE), "107", "Out")
+    fake.routes["/players/nfl"]["107"]["team"] = "MIA"
+
+    advice = advice_for(fake)
+
+    assert advice.targets
+    assert (advice.idle, advice.lock) == ((15,), None)
+
+
 def missed(**options: Any) -> FakeSleeper:
     """The league of six playoff teams, with yours in its bracket's last place but two, so that
     it missed them, and team 8 its first seed."""

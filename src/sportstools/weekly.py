@@ -554,6 +554,9 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
     gone = lapsed(everyone, games, fetched)
     # Gone, too, by the time a pickup who has played this week can play again.
     brief = lapsed(everyone, games, fetched, played=True)
+    # On a bye in the playoffs a pickup is for the first week that counts, so a tag that is gone
+    # by then makes no room for him, though a claim this week still runs under it.
+    since = min(week for week in ahead if week not in counted.idle)
     advice = find_targets(
         lineup,
         pool,
@@ -561,7 +564,12 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
         context.now,
         open_spots=open_spots(league, lineup),
         reserve_spots=reserve_spots(
-            league, lineup, later=later, started=started, lapsed=gone, brief=brief
+            league,
+            lineup,
+            later=later,
+            started=started,
+            lapsed=lapsed(everyone, games, fetched, since=since),
+            brief=brief,
         ),
         brief=brief,
         trending=trending,
