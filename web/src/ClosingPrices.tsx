@@ -3,7 +3,7 @@ import { useState } from "react";
 import { paths, post } from "./api";
 import { Lines, Outline, Prose } from "./components";
 import { plural } from "./format";
-import { failure } from "./forms";
+import { failure, wasLost } from "./forms";
 import type { BetChanged, Closing } from "./types";
 
 // The closing prices of the open bets about to kick off, on the Bets page. They are read only
@@ -32,9 +32,18 @@ function cost(credits: number, upTo: boolean): string {
 
 /**
  * Where the closing prices due stand, and the buttons that read them. `onRead` is called
- * once a read is kept in the log, so the page can show the log as it now is.
+ * once a read is kept in the log, so the page can show the log as it now is, and `onLost` when
+ * its answer was lost, so that one may have been kept.
  */
-export function ClosingPrices({ closing, onRead }: { closing: Closing; onRead: () => void }) {
+export function ClosingPrices({
+  closing,
+  onRead,
+  onLost,
+}: {
+  closing: Closing;
+  onRead: () => void;
+  onLost: () => void;
+}) {
   const [reading, setReading] = useState<Reading>({ status: "idle" });
 
   function read(props: boolean) {
@@ -46,6 +55,7 @@ export function ClosingPrices({ closing, onRead }: { closing: Closing; onRead: (
       },
       (error: unknown) => {
         setReading({ status: "error", message: failure(error) });
+        if (wasLost(error)) onLost();
       },
     );
   }

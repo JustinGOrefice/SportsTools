@@ -17,7 +17,7 @@ requests:
 
 | Item | What to do |
 |------|------------|
-| Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit, or listed Out or Doubtful, but still on the reserve list counts is for the owner, with the figures |
+| Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Built in [#419](https://github.com/JustinGOrefice/SportsTools/pull/419), waiting for review: `waivers` and the trade verdict count them, and a trade partner's, from the week they may return, those on the reserve list with the roster spot each takes. Whether a player who is fit, or listed Out or Doubtful, but still on the reserve list counts is for the owner, with the figures in Phase 3 |
 
 **Needs the owner first**
 
@@ -687,8 +687,10 @@ Built on 2026-12-10, in `src/sportstools/waivers/`:
   targets are listed apart with why: listed as out, no projection, or not rated. Sleeper
   is credited wherever they are shown.
 - A team's player listed as out or doubtful this week counts in full in later weeks. A
-  free agent on injured reserve counts from the first week he may play, at his projection
-  times the chance that he is back by then (Phase 7, "Injured free agents"). Any other
+  player on injured reserve, a free agent or the team's own, counts from the first week he may
+  play, at his projection times the chance that he is back by then (Phase 7, "Injured free
+  agents"; the team's own since [#365](https://github.com/JustinGOrefice/SportsTools/issues/365),
+  below). Any other
   free agent ruled out by injury is not a target this season, because when he returns is
   unknown. In a dynasty league any of them can be a stash for the seasons after this one.
 
@@ -717,11 +719,12 @@ What the waiver engine leaves out:
 - The roster spot that a player already on reserve takes once he no longer qualifies. Sleeper
   locks the roster until he comes off it, and a line above the moves says so (below), but a move
   can still say that a roster spot is open.
-- Every player on the reserve list, in every week, one listed Out or Doubtful among them. On the
+- A player on the reserve list who is fit, or listed Out or Doubtful, in every week. On the
   bench such a player counts as playing again from the next week on, so once he is moved to
   reserve as a list says, the next list can give the same pickup more points and a higher bid.
-  Whether he should count there is part of the owner's question in
-  [#365](https://github.com/JustinGOrefice/SportsTools/issues/365).
+  Whether he should count there is the owner's question in
+  [#365](https://github.com/JustinGOrefice/SportsTools/issues/365). One on injured reserve counts
+  (below).
 - A move to reserve for a player listed for COVID (COV). Sleeper sends a league setting for it,
   which its help pages do not mention.
 - Next season in a keeper league, which gets a warning that a drop can cost more than it
@@ -1097,6 +1100,59 @@ season, and where the team stands in the waiver order in a league without a budg
   uses, so the moves do not say whether a claim is worth the priority.
 - It was tested with made-up leagues only. No result is recorded here.
 
+On 2026-12-31 the team's own players on injured reserve, and a trade partner's, began to count
+from the week each may return, in `waivers` and in the trade verdict
+([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)), as free agents and `values`
+counted them already. Before, they counted as out for the season, and nobody on the reserve list
+counted at all:
+
+- A player whom nflverse's weekly rosters show going on injured reserve this season, and whom
+  Sleeper still lists as IR, counts each week from the first he may play at his projection times
+  the chance that he is back by then (`waivers/returns.py`), on the bench or in a starting slot.
+- One on the reserve list joins the bench in each week he may be back in, and takes a roster spot
+  then, as does one a move sends to reserve. Once more of them may be back than the roster has open
+  spots, the player whose loss costs the lineups least goes, as a drop is chosen, the one just
+  back among those who can, and counts each week his points times the chance that he is still on
+  the roster (`back_on_roster` and `least_worth` in `waivers/targets.py`, `kept` in
+  `waivers/returns.py`). The returns are taken to be independent of each other, and every way
+  they can fall is counted. Claude's choice.
+- A move that fills the last spot such a player would need says so, a week it costs the lineup says
+  why, and a move to reserve of such a player says that the spot his return takes is counted. A
+  pickup who has played this week takes no spot in it. The trade notes say that the lineups count
+  him on either team.
+- Anyone else on the reserve list still counts in no week, fit or listed Out or Doubtful among
+  them, and the roster spot such a player takes when he comes off reserve is not counted. Whether
+  they should count is for the owner (below).
+
+On made-up teams of seven starters and six bench players, with the chances measured for
+`returns.py` (19% back in the first game he may play, 53% by the sixth), and 25 made-up free
+agents each, 300 teams were run through the version before and this one:
+
+| Teams | How many | Lists that changed | Change in the first move's bid, same first move |
+|-------|---------:|-------------------:|------------------------------------------------:|
+| Nobody of theirs on injured reserve | 51 | none | none |
+| Theirs on injured reserve on the bench only | 25 | 23 | -$0.05 on average, at most -$1 |
+| Theirs on injured reserve on the reserve list | 224 | 176 | -$0.16 on average, at most -$3 |
+
+Most lists changed only in their figures, by tenths of a point, and a first move that changed
+swapped places with one that added about the same. The changes are small because the measured
+chances are low: 19% in the first game he may play. On one made-up star of 20 points a week listed
+IR, and a free agent of 12 who would start for him, the free agent's +28.8 points and $50 bid
+became +18.2 and $50, the bid still at its most, with the measured chances from the week looked at,
+and +1.3 and $16 with made-up chances of 60% to 80%, on the bench or the reserve list. The version
+before gave +28.8 and $50 in each case. Of 300 made-up trades, 289 with somebody on injured reserve
+on either team, 9 verdicts for the owner's team changed, each to or from too close to call, and 9
+for the other team.
+
+For the owner's question, 200 more made-up teams were run with a player still on the reserve list
+who is fit, listed Out or listed Doubtful, counted from the next week in full, as he would be on
+the bench, against this version, which counts him nowhere. The first move's bid fell by $4.7 on
+average for one who is fit (at most $26, 63 teams), $2.8 for one listed Out (at most $17, 65 teams)
+and $3.9 for one listed Doubtful (at most $27, 72 teams), and the lists held about 9% fewer moves.
+Sleeper locks a roster with a fit player on reserve until he comes off it (above), and a spot held
+by an Out or Doubtful tag was gone by the team's next game for 50% and 66% of them. Neither is
+counted yet.
+
 On 2026-12-31 a pickup began to use an open reserve spot before it names a drop
 ([#367](https://github.com/JustinGOrefice/SportsTools/issues/367)). Before, only the starters
 and the bench were counted, so with a player on injured reserve on the bench and a reserve spot
@@ -1121,10 +1177,10 @@ off its points:
   are for players listed Out, Doubtful, suspended, NA and DNR. That IR needs no setting is read
   from there being none: no football page says it outright.
 - The spot is only borrowed. Once he is fit he has to come off reserve, since Sleeper lets a team
-  with an ineligible player there add and claim nobody, and then somebody else has to go. The
-  tool counts the team's own players on injured reserve as out for the season
-  ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)), so nothing is counted for
-  that drop, and the move says so.
+  with an ineligible player there add and claim nobody, and then somebody else has to go. For a
+  player on injured reserve whose return is counted, that is counted since
+  [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) (below), and the move says so.
+  For anyone else nothing is counted for that drop, and the move says that too.
 - A team over its roster limit has room only once enough of these players have moved to bring it
   under, so its first pickup names each one that takes. With too few of them for that, each
   pickup names a drop as before, and does not say that the team is over its limit. Sleeper's help
@@ -7729,8 +7785,9 @@ injured reserve this season, and whom Sleeper still lists as IR, rostered or not
 the waiver wire counts him: each week from the first he may play at his projection times the
 chance that he has come back by then, from `waivers/returns.py`. His points a game, which the
 later seasons start from, stay his projection in full. The values mark him with that week and
-his chance to be back by the last week shown. The trade analyzer shows the same value, but its
-lineups still count a player on injured reserve on either team as out, and say so.
+his chance to be back by the last week shown. The trade analyzer shows the same value, and since
+[#365](https://github.com/JustinGOrefice/SportsTools/issues/365) its lineups count such a player
+on either team the same way (Phase 3).
 
 Since 2026-12-31 the values leave out the weeks that can no longer bring the owner's team first,
 second or third place ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)), as
@@ -8232,8 +8289,9 @@ deployed: Phase 4 records what went to the server.
 Closed since the table was last refreshed on 2026-12-25: #388 (#389), the weekly digest's
 short notification, #402 (#408), a sport on the Smart bets page and logging from it, #404 (#406),
 what the app says when it cannot reach the service, #405 (#407), updates to the server's container
-images, #415 (#421), `smart-bets` and a bet already in the log, and #417 (#424), money on a game
-counted twice, all filed on 2026-12-31, and before them #76 (#323), #270 (#277), #290
+images, #412 (#414), what the app says when a form's answer was lost, #415 (#421), `smart-bets` and
+a bet already in the log, and #417 (#424), money on a game counted twice, all filed on 2026-12-31,
+and before them #76 (#323), #270 (#277), #290
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
@@ -8242,9 +8300,10 @@ filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
 before a drop, and #366 (#409), the playoff weeks that count for a team, all filed on 2026-12-28,
 #377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished
-league, #410 (#416), a one-week injury tag's room on a playoff bye, and #390 (#420), a team still
-in told it is out of the title race, the last three filed on 2026-12-31, and #440 (#453), an
-earlier game with no score that turned off this week's injury statuses, filed on 2027-01-01. Two
+league, #410 (#416), a one-week injury tag's room on a playoff bye, #390 (#420), a team still
+in told it is out of the title race, and #423 (#452), a bye in the playoff bracket that Sleeper
+does not give, the last four filed on 2026-12-31, and #440 (#453), an earlier game with no score
+that turned off this week's injury statuses, filed on 2027-01-01. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -8263,7 +8322,7 @@ review's issue, #33, is closed.
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | King of the Court as a kind of promotion, `king_of_the_court`: each player's chance of leading the night from the books' points, rebounds and assists lines, the share he is likely to pay, the cheapest bet that qualifies, its report lines and the Promotions form (#399) | A read of a real night's prices with DraftKings' own lines up, and how many people enter worked out again as more nights' shares are known | The terms past the eighth, which the owner's copy stops at |
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2); what putting them right needs, built and not in use: a usage decay for each position, three other shapes of spread, and the scripts that try them, with a trial run (#356) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
-| [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures, and whether one listed Out or Doubtful does there, as he does on the bench |
+| [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet: [#419](https://github.com/JustinGOrefice/SportsTools/pull/419) is open, with the return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Review and merge of #419 | Whether a player who is fit but still on the reserve list counts from the next week, and whether one listed Out or Doubtful does there, as he does on the bench, with the figures in Phase 3 |
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | A player whose game has started named as the drop for a pickup who has played himself, the move said to be a claim for the league's clear day and counted from next week on (#422) | Nothing | Whether a player whose game has started can be the drop for a pickup yet to play where the league's `bench_lock` is off, which the issue leaves to settle first and which is not built: that rule is kept as it was |
 | [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and how much of the draft board's miss the other way is its count, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | The steps by the games played, tried with the fit after week 18, about 2027-01-12, and taken only if they bring the league with two quarterback slots closer and miss by more, beyond chance, in neither size of league | Nothing until that fit: the owner chose on 2026-12-31 to change no value before it |

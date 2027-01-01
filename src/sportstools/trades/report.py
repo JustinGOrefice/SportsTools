@@ -110,8 +110,9 @@ _HOW = (
     f"Within {_MARGIN_POINTS} of 50% it is too close to call.",
     _COVER,
     _VALUE,
-    "A player on a reserve or taxi list counts in no lineup. One who changes hands goes on the "
-    "same list at his new team if it has room there, and on its bench if not.",
+    "A player on a reserve or taxi list counts in no lineup, but for one on injured reserve who "
+    "may be back, from the week he may play. One who changes hands goes on the same list at his "
+    "new team if it has room there, and on its bench if not.",
     _LEFT_OUT,
 )
 
@@ -585,9 +586,9 @@ def _names_drafted(analysis: TradeAnalysis) -> bool:
 
 # How the verdict counts a player on injured reserve whose value counts his chance to be back.
 BACK_LINEUPS_NOTE = (
-    "The verdict's lineups still count a player on injured reserve on either team as out for "
-    "the rest of the season. Only a free agent picked up for a spot the trade frees is counted "
-    "at his chance to be back."
+    "The verdict's lineups count a player on injured reserve on either team the same way, from "
+    "the week he may play. One on a reserve list takes a roster spot once he is back, and then "
+    "the player worth least goes, counted at the chance that he is back."
 )
 
 
