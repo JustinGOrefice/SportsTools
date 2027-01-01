@@ -19,10 +19,31 @@ x-logging: &logging
     max-size: "10m"
     max-file: "5"
 
+# What keeps a service to its own work, should something go wrong in it. It can write only to
+# its volumes, it has none of the rights Docker leaves root in a container (capabilities), and
+# nothing it starts can gain any. A service that needs something back says why.
+x-limits: &limits
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 # Where the web service and the two watches that send notifications read when a copy off the
 # server last went through, on the volume backup-offsite writes it to.
 x-offsite-file: &offsite-file
   SPORTSTOOLS_OFFSITE_FILE: /offsite-status/last-copy
+
+# What those two watches read from .env. Only the web service is given the whole file, as the
+# hash of the login's password is in it. A name with no value here takes the one in .env, and
+# is not set without one there, so a setting that a watch comes to read has to be named too. A
+# name that begins with SPORTS_TOOLS_ is the one from before the project was renamed, which
+# still works.
+x-sender-settings: &sender-settings
+  <<: *offsite-file
+  SLEEPER_USERNAME:
+  SPORTSTOOLS_PUSH_KEY:
+  SPORTS_TOOLS_PUSH_KEY:
+  SPORTSTOOLS_PUSH_CONTACT:
+  SPORTS_TOOLS_PUSH_CONTACT:
 
 # backup and each watch below keep what they last did in /data/store/services. The Settings
 # page shows it with the last copy off the server, and alerts-watch, or digest-watch in its
@@ -32,6 +53,7 @@ services:
   # network below, which is what makes trusting the proxy's forwarded address
   # (--behind-proxy, the image's command) safe.
   sportstools:
+    <<: *limits
     build: ..
     image: sportstools
     restart: unless-stopped
@@ -51,6 +73,7 @@ services:
   # bankroll rules in one archive in /data/backups, kept 7 days, as NoNews's backups are
   # (wiki/Hosting.md).
   backup:
+    <<: *limits
     image: sportstools
     # The image built for the service above, never one of that name from a registry.
     pull_policy: never
@@ -58,6 +81,9 @@ services:
     command: ["sportstools", "backup", "--nightly", "--to", "/data/backups"]
     volumes:
       - data:/data
+    # A backup brought back from the bucket is sent here to be unpacked (wiki/Hosting.md). It is
+    # kept in memory, until the container stops.
+    tmpfs: ["/tmp:size=16m"]
     network_mode: none
     # The image's check asks the web service, which runs in the container above.
     healthcheck:
@@ -73,6 +99,7 @@ services:
   # went through is kept on a small volume of its own, which nothing else can write to.
   # The image is pinned to its digest, since it is given the bucket's keys: see the Dockerfile.
   backup-offsite:
+    <<: *limits
     image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
     restart: unless-stopped
     env_file:
@@ -124,6 +151,11 @@ services:
     volumes:
       - data:/data:ro
       - offsite-status:/status
+    # It runs as root, which needs this right to read the backups: only the other image's user
+    # may read those. The right is to write any file too, but the backups' volume is read only
+    # here. DAC_READ_SEARCH, for reading alone, is no better: Docker keeps it from containers,
+    # since with it a program could open files of the server's own.
+    cap_add: [DAC_OVERRIDE]
     # rclone copying a few small files uses well under this.
     mem_limit: 128m
     logging: *logging
@@ -133,12 +165,15 @@ services:
   # It spends The Odds API's credits. What it prints names the bets: `docker compose logs
   # close-watch`, which only root on the server can read.
   close-watch:
+    <<: *limits
     image: sportstools
     # The image built for the service above, never one of that name from a registry.
     pull_policy: never
     restart: unless-stopped
     command: ["sportstools", "bets", "close", "--watch", "--props"]
-    env_file: .env
+    # The one setting it reads from .env, named as for the watches that send notifications.
+    environment:
+      ODDS_API_KEY:
     volumes:
       - data:/data
     # The image's check asks the web service, which runs in its own container.
@@ -171,13 +206,13 @@ services:
   # without it only prints. What it prints names your leagues and players:
   # `docker compose logs alerts-watch`, which only root on the server can read.
   alerts-watch:
+    <<: *limits
     image: sportstools
     # The image built for the service above, never one of that name from a registry.
     pull_policy: never
     restart: unless-stopped
     command: ["sportstools", "alerts", "--watch"]
-    env_file: .env
-    environment: *offsite-file
+    environment: *sender-settings
     volumes:
       - data:/data
       - offsite-status:/offsite-status:ro
@@ -202,13 +237,19 @@ services:
   # SPORTSTOOLS_PUSH_KEY in .env, and without it only prints. What it prints names your
   # leagues: `docker compose logs digest-watch`, which only root on the server can read.
   digest-watch:
+    <<: *limits
     image: sportstools
     # The image built for the service above, never one of that name from a registry.
     pull_policy: never
     restart: unless-stopped
     command: ["sportstools", "digest", "--watch"]
-    env_file: .env
-    environment: *offsite-file
+    environment:
+      <<: *sender-settings
+      # How it builds the projections.
+      SPORTSTOOLS_PROJECTIONS:
+      SPORTS_TOOLS_PROJECTIONS:
+      SPORTSTOOLS_STATUS_MAX_AGE_HOURS:
+      SPORTS_TOOLS_STATUS_MAX_AGE_HOURS:
     volumes:
       - data:/data
       - offsite-status:/offsite-status:ro
@@ -227,6 +268,7 @@ services:
   # containers read it from the cache in the volume. It needs no settings, so it gets no
   # .env, and what it prints names no league or player.
   refresh-watch:
+    <<: *limits
     image: sportstools
     # The image built for the service above, never one of that name from a registry.
     pull_policy: never

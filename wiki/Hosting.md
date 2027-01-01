@@ -278,6 +278,13 @@ certificates, as long as NoNews's Caddyfile does not set `strict_sni_host insecu
 - **Memory:** the service's container is held to 768 MB, twice the most it was measured
   to use, and each other container has its own limit, with the reason beside it in
   `deploy/compose.yaml`.
+- **What a container may do:** it can write only to its volumes, so a file that a command in
+  one is to keep goes under `/data`. It has none of the rights Docker leaves root in a
+  container, and can gain none. Two are given something back. `backup` has a `/tmp` of 16 MB, kept
+  in memory until it stops, for a backup brought from the bucket. `backup-offsite` has root's
+  right to read another user's files, as the backups are. Only the web service is given all of
+  `.env`. Each watch is given the settings it reads, by name in `deploy/compose.yaml`, and so
+  never the password's hash.
 
 ## When a backup or a watch needs a look
 
