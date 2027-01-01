@@ -22,6 +22,12 @@ trade does for the other team as well. In a league that cuts the lowest score ea
 team's weeks after the next cut's count at its own chance to still be in then, as a waiver
 pickup's count at its team's.
 
+Each team has its own weeks that count, too. One that can no longer bring a team first, second
+or third place, such as one of its bye in the league's playoffs, counts nothing for it (`idle`),
+in its points, its drops and its pickups. Once no week left counts for a team, a dynasty league's
+trade counts for it what the players are worth after this season alone, as between seasons
+(below), and any other league's trade counts nothing for it.
+
 The players change hands as they are listed. One on a reserve or taxi list goes on the same
 list at his new team if it has room there, and on its bench if not. A player on either list
 counts in no lineup.
@@ -47,11 +53,11 @@ is then worth making when it adds points this season and after it together, and 
 clearly adds points this season or adds at least `LATER_MARGIN` in all, some of them after
 this season. It is not worth making the other way round.
 
-Once no week of the season is left for a dynasty league, only what the players are worth in
-the seasons after it counts, so a trade is worth making when that adds up to `LATER_MARGIN` or
-more. No lineup is looked at, a team over its roster's size drops the player worth least, and
-a spot a trade frees counts for nothing: between seasons it is room for a rookie or a player
-signed later.
+Once no week of the season is left to count in a dynasty league, for the league or for one of
+the teams, only what the players are worth in the seasons after it counts, so a trade is worth
+making when that adds up to `LATER_MARGIN` or more. No lineup is looked at, a team over its
+roster's size drops the player worth least, never one whose game this week has started, and a
+spot a trade frees counts for nothing: it is room for a rookie or a player signed later.
 
 Each player's value above a replacement player is given as well: what he is worth to any
 team in the league, whatever its roster, or in a league that cuts a team each week, to your
@@ -66,7 +72,7 @@ Waiver budget that changes hands is not counted.
 """
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -212,6 +218,7 @@ class Side:
     team_name: str
     gives: tuple[Traded, ...]
     gets: tuple[Traded, ...]
+    # The weeks that count for the team, the first one first.
     weeks: tuple[TradeWeek, ...]
     # The expected points the trade adds to the team's best lineups over the weeks counted,
     # with the players it drops and the free agents it picks up, and with what its bench
@@ -234,6 +241,12 @@ class Side:
     # The rookie picks given and got, which `later` counts.
     gives_picks: tuple[PickValue, ...] = ()
     gets_picks: tuple[PickValue, ...] = ()
+    # The weeks left that count nothing for the team, such as one of its bye in the league's
+    # playoffs.
+    idle: tuple[int, ...] = ()
+    # The season, when none of its weeks counts for the team: only the ones after it do, where
+    # the trade counts them, and nothing else.
+    ended: Ended | None = None
 
     @property
     def cover(self) -> float:
@@ -260,7 +273,7 @@ class Side:
 
 @dataclass(frozen=True)
 class TradeAnalysis:
-    # The weeks counted, the first one first. Empty when none is left to count.
+    # The weeks counted for either team, the first one first. Empty when none is left to count.
     weeks: tuple[int, ...]
     yours: Side
     theirs: Side
@@ -269,14 +282,17 @@ class TradeAnalysis:
     later_cap: int | None = None
     # This week, when a player in the trade has played in it, so that it is not counted.
     played: int | None = None
-    # The season that is over, when only the ones after it count.
-    ended: Ended | None = None
     # The week whose injury report is known, from which a starter's chance of missing a later
     # game is counted. None when no week is counted.
     this_week: int | None = None
     # What each week counts for, by week, for your team and then for the other team, in a
     # league that cuts a team each week, as `analyze_trade` takes them. None elsewhere.
     weights: tuple[Mapping[int, float], Mapping[int, float]] | None = None
+
+    @property
+    def ended(self) -> Ended | None:
+        """The season, when none of its weeks counts for either team. None while one does."""
+        return self.yours.ended if self.theirs.ended is not None else None
 
 
 def members(lineup: TeamLineup) -> tuple[LineupPlayer, ...]:
@@ -336,6 +352,8 @@ def analyze_trade(  # noqa: PLR0913 - the optional arguments are named
     free_agents: Sequence[str] = (),
     returns: Mapping[str, Return] | None = None,
     weights: tuple[Mapping[int, float], Mapping[int, float]] | None = None,
+    idle: tuple[Collection[int], Collection[int]] = ((), ()),
+    their_end: Ended | None = None,
 ) -> TradeAnalysis:
     """What a trade does for the owner's team and for the other team in it.
 
@@ -346,13 +364,18 @@ def analyze_trade(  # noqa: PLR0913 - the optional arguments are named
     reserve may play again. `weights` gives what each week counts for, by week, for your team
     and then for the other team, in a league that cuts a team each week: each team's own, as
     `find_targets` takes them, for its lineups, its drops and its pickups. A week left out,
-    and every week without them, counts in full. `now` must carry a time zone.
+    and every week without them, counts in full. `idle` names the weeks among `weeks` that count
+    nothing for your team, and then for the other. `now` must carry a time zone.
 
-    `weeks` is empty only when the values count the seasons after this one alone, and then no
-    free agent is picked up.
+    `weeks` is empty only when the league's season is over, so that the values count the seasons
+    after it alone. While it goes on, `values.ended` says that none of the weeks counts for your
+    team, in a dynasty league, and `their_end` that none does for the other, in any league. No
+    free agent is picked up for such a team.
     """
     if not weeks and values.ended is None:
         raise ValueError("at least one week is needed")
+    if values.ended is not None and not values.counts_later:
+        raise ValueError("a trade needs something to count for your team")
     if not (trade.give or trade.give_picks) or not (trade.get or trade.get_picks):
         raise ValueError("a trade needs a player or a pick on each side")
     if (trade.give_picks or trade.get_picks) and not values.counts_later:
@@ -365,33 +388,44 @@ def analyze_trade(  # noqa: PLR0913 - the optional arguments are named
     else:
         listed = {value.player_id: value.outlook for value in values.values}
     moving = (*trade.give, *trade.get)
-    started = weeks and any(_started(listed.get(pid), now) for pid in moving)
-    played = weeks[0].week if started else None
-    counted = list(weeks) if played is None else _from_next_week(weeks)
+    this_week = weeks[0].week if weeks else None
+    started = bool(weeks) and any(_started(listed.get(pid), now) for pid in moving)
+    counted = _from_next_week(weeks) if started else list(weeks)
     later = values.later() if values.counts_later else None
-    found = _Found(
-        counted,
-        now,
-        later,
-        free_agents,
-        returns or {},
-        limits,
-        values,
-        listed,
-        this_week=weeks[0].week if weeks else None,
-    )
-    mine, others = weights if weights is not None else ({}, {})
+    # A season that is over is over for both teams.
+    ends = (values.ended, their_end if weeks else values.ended)
+    # This week is left out because a player in the trade has played only where it would count.
+    counts = any(end is None and this_week not in out for end, out in zip(ends, idle, strict=True))
+    played = this_week if started and counts else None
+
+    def found(team: int) -> _Found:
+        return _Found(
+            counted,
+            now,
+            later,
+            free_agents,
+            returns or {},
+            limits,
+            values,
+            listed,
+            this_week=this_week,
+            weights=weights[team] if weights is not None else None,
+            idle=[week.week for week in weeks if week.week in idle[team] and week.week != played],
+            ended=ends[team],
+        )
+
+    mine = found(0).side(yours, theirs, trade)
+    back = Trade(trade.get, trade.give, trade.get_picks, trade.give_picks)
+    others = found(1).side(theirs, yours, back)
+    either = sorted({week.week for side in (mine, others) for week in side.weeks})
     return TradeAnalysis(
-        weeks=tuple(week.week for week in counted),
-        yours=found.side(yours, theirs, trade, mine),
-        theirs=found.side(
-            theirs, yours, Trade(trade.get, trade.give, trade.get_picks, trade.give_picks), others
-        ),
+        weeks=tuple(either),
+        yours=mine,
+        theirs=others,
         counts_later=values.counts_later,
         later_cap=values.later_cap if values.counts_later else None,
         played=played,
-        ended=values.ended,
-        this_week=weeks[0].week if counted else None,
+        this_week=this_week if either else None,
         weights=weights,
     )
 
@@ -515,7 +549,7 @@ def _expected(lineups: _Lineups, ahead: int) -> float:
 
 
 class _Found:
-    """What both sides of a trade are worked out with."""
+    """What one side of a trade is worked out with."""
 
     def __init__(  # noqa: PLR0913, PLR0917 - what `analyze_trade` has read, passed on whole
         self,
@@ -529,12 +563,27 @@ class _Found:
         listed: Mapping[str, PlayerOutlook],
         *,
         this_week: int | None = None,
+        weights: Mapping[int, float] | None = None,
+        idle: Sequence[int] = (),
+        ended: Ended | None = None,
     ) -> None:
         # The weeks as given, which the waiver targets prepare for themselves, and the week
         # whose injury report is known, which they may start after.
         self.given = list(weeks)
         self.this_week = this_week
-        self.weeks = counted_weeks(weeks, returns) if weeks else ()
+        # What each week counts for, by week: in full where it is left out. The weeks that
+        # count nothing for the team, and the season where none of its weeks does.
+        self.weights = weights or {}
+        self.idle = idle if ended is None else ()
+        self.ended = ended
+        # Whether none counts though the league's season goes on.
+        self.out = ended is not None and ended.out is not None
+        prepared = counted_weeks(weeks, returns) if weeks else ()
+        # How each player is in the first week given, whether or not it counts for the team.
+        self.first = prepared[0].outlooks if prepared else {}
+        self.weeks = tuple(
+            week for week in prepared if ended is None and week.week not in self.idle
+        )
         self.now = now
         self.counts_later = later is not None
         self.later = later or {}
@@ -546,17 +595,15 @@ class _Found:
         # How each player is shown: as he is this week.
         self.listed = listed
 
-    def side(
-        self,
-        team: TeamLineup,
-        other: TeamLineup,
-        trade: Trade,
-        weights: Mapping[int, float] | None = None,
-    ) -> Side:
+    def side(self, team: TeamLineup, other: TeamLineup, trade: Trade) -> Side:
         """What the trade does for `team`, which gives what `trade` gives, each week counted
-        at its weight for the team, by week: in full where `weights` leaves it out."""
+        at its weight for the team. Nothing where neither a week of this season nor the seasons
+        after it count."""
         give, get = trade.give, trade.get
-        weights = weights or {}
+        gives = tuple(self._traded(player_id, team) for player_id in give)
+        gets = tuple(self._traded(player_id, other) for player_id in get)
+        if self.ended is not None and not self.counts_later:
+            return Side(team.team_name, gives, gets, (), 0.0, 0.5, Verdict.CLOSE, ended=self.ended)
         # A player the team gets is not on it before the trade, so a team put together by
         # hand that lists him already is read without him.
         before_trade = _without(team, set(get))
@@ -567,7 +614,7 @@ class _Found:
         freed = max((roster - held(after)) - open_before, 0)
         drops: list[Drop] = []
         for _ in range(max(excess, 0)):
-            drop = self._cheapest_drop(after, set(get), weights)
+            drop = self._cheapest_drop(after, set(get))
             if drop is None:
                 break
             drops.append(drop)
@@ -575,13 +622,13 @@ class _Found:
         adds: list[Target] = []
         for _ in range(freed if open_before == 0 else 0):
             taken = {target.player.player_id for target in adds}
-            pickup = self._best_pickup(after, taken, weights)
+            pickup = self._best_pickup(after, taken)
             if pickup is None:
                 break
             adds.append(pickup)
             after = replace(after, bench=(*after.bench, _listed(pickup.player)))
         weeks = tuple(
-            _change(week.week, self._ahead(week.week), before, now, weights.get(week.week, 1.0))
+            _change(week.week, self._ahead(week.week), before, now, self._weight(week.week))
             for week, before, now in zip(
                 self.weeks, self._lineups(before_trade), self._lineups(after), strict=True
             )
@@ -599,8 +646,8 @@ class _Found:
         )
         return Side(
             team_name=team.team_name,
-            gives=tuple(self._traded(player_id, team) for player_id in give),
-            gets=tuple(self._traded(player_id, other) for player_id in get),
+            gives=gives,
+            gets=gets,
             weeks=weeks,
             gain=gain,
             chance=chance,
@@ -613,7 +660,13 @@ class _Found:
             open_before=open_before,
             gives_picks=trade.give_picks,
             gets_picks=trade.get_picks,
+            idle=tuple(self.idle),
+            ended=self.ended,
         )
+
+    def _weight(self, week: int) -> float:
+        """What a week counts for, for the team."""
+        return self.weights.get(week, 1.0)
 
     def _ahead(self, week: int) -> int:
         """How many weeks `week` is after the one whose injury report is known: none when
@@ -628,12 +681,12 @@ class _Found:
             for week in self.weeks
         ]
 
-    def _points(self, lineup: TeamLineup, weights: Mapping[int, float]) -> float:
+    def _points(self, lineup: TeamLineup) -> float:
         """What the team's best lineups are expected to score over the weeks counted, less
         what they are expected to lose when a starter misses a game, each week at its weight
         for the team."""
         return sum(
-            weights.get(week.week, 1.0) * _expected(found, self._ahead(week.week))
+            self._weight(week.week) * _expected(found, self._ahead(week.week))
             for week, found in zip(self.weeks, self._lineups(lineup), strict=True)
         )
 
@@ -646,7 +699,7 @@ class _Found:
             )
         return Traded(outlook, self.values.get(player_id))
 
-    def _projected_points(self, player_id: str, weights: Mapping[int, float]) -> float | None:
+    def _projected_points(self, player_id: str) -> float | None:
         """What a player is expected to score over the weeks he can be started in, each week
         at its weight for the team. None when he has no projection in any of them."""
         points = None
@@ -655,13 +708,11 @@ class _Found:
             if outlook is None or outlook.points is None:
                 continue
             startable = classify(outlook, self.now) is Status.AVAILABLE
-            weight = weights.get(week.week, 1.0)
+            weight = self._weight(week.week)
             points = (points or 0.0) + (weight * outlook.points if startable else 0.0)
         return points
 
-    def _cheapest_drop(
-        self, lineup: TeamLineup, kept: set[str], weights: Mapping[int, float]
-    ) -> Drop | None:
+    def _cheapest_drop(self, lineup: TeamLineup, kept: set[str]) -> Drop | None:
         """The player whose loss costs the team least, this season and after it together, each
         week at its weight for the team.
 
@@ -671,53 +722,51 @@ class _Found:
         """
         roster = [item.player for item in lineup.starters if item.player is not None]
         roster += lineup.bench
-        points = self._points(lineup, weights)
+        points = self._points(lineup)
         best: tuple[tuple[float, float, str, str], Drop] | None = None
         for member in roster:
             if member.player_id in kept:
                 continue
-            judged = self._judged(member.player_id, weights)
+            judged = self._judged(member.player_id)
             if judged is None:
                 continue
             outlook, projected = judged
-            cost = _clean(points - self._points(_without(lineup, {member.player_id}), weights))
+            cost = _clean(points - self._points(_without(lineup, {member.player_id})))
             later = self.later.get(member.player_id, 0.0)
             key = (cost + later, projected, outlook.name, outlook.player_id)
             if best is None or key < best[0]:
                 best = key, Drop(self.listed.get(member.player_id, outlook), cost, later)
         return best[1] if best is not None else None
 
-    def _judged(
-        self, player_id: str, weights: Mapping[int, float]
-    ) -> tuple[PlayerOutlook, float] | None:
-        """A player's outlook in the first week counted and his projected points, when he can
+    def _judged(self, player_id: str) -> tuple[PlayerOutlook, float] | None:
+        """A player's outlook in the first week given and his projected points, when he can
         be judged as a drop. None when he cannot.
 
         With no week left to count, only his value after this season is at stake, so any
         player with an outlook can be, but for one that value is counted for and who has none:
-        a rookie yet to play is worth something nobody here can tell. Among those worth the
-        same it goes by their points a game.
+        a rookie yet to play is worth something nobody here can tell. Nor can one whose game
+        this week has started, while the league's season goes on. Among those worth the same it
+        goes by their points a game.
         """
         if not self.weeks:
             outlook = self.listed.get(player_id)
             if outlook is None or (self.counts_later and player_id not in self.later):
                 return None
+            if self.out and _started(outlook, self.now):
+                return None
             value = self.values.get(player_id)
             return outlook, value.rate if value is not None else 0.0
-        outlook = self.weeks[0].outlooks.get(player_id)
-        projected = self._projected_points(player_id, weights)
-        if outlook is None or projected is None:
+        first, projected = self.first.get(player_id), self._projected_points(player_id)
+        if first is None or projected is None:
             return None
-        if classify(outlook, self.now) not in {Status.AVAILABLE, Status.BYE}:
+        if classify(first, self.now) not in {Status.AVAILABLE, Status.BYE}:
             return None
-        return outlook, projected
+        return first, projected
 
-    def _best_pickup(
-        self, lineup: TeamLineup, taken: set[str], weights: Mapping[int, float]
-    ) -> Target | None:
+    def _best_pickup(self, lineup: TeamLineup, taken: set[str]) -> Target | None:
         """The best waiver target for a roster spot the trade frees, if one is worth adding,
-        each week at its weight for the team."""
-        if not self.given:
+        each week at its weight for the team. None with no week left to count."""
+        if not self.weeks:
             return None
         pool = [player_id for player_id in self.free_agents if player_id not in taken]
         advice = find_targets(
@@ -732,7 +781,8 @@ class _Found:
             # needed.
             most=1,
             this_week=self.this_week,
-            weights=weights or None,
+            weights=self.weights or None,
+            idle=self.idle,
         )
         return advice.targets[0] if advice.targets else None
 

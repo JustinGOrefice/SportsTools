@@ -98,15 +98,18 @@ def later_only(out: Out, counted: str) -> str:
     return f"Your team {out}, so a move counts only {counted}."
 
 
+def no_game_in(idle: Sequence[int]) -> str:
+    """The weeks left in which a team has no game in its league's playoffs, as a report says it
+    after "Your team has"."""
+    return f"no game in {named_weeks(idle)} of the league's playoffs"
+
+
 def idle_line(idle: Sequence[int]) -> str | None:
     """That the weeks left in which a team has no game in its league's playoffs, such as one of
     its bye, are not counted. None where there is none."""
     if not idle:
         return None
-    return (
-        f"Your team has no game in {named_weeks(idle)} of the league's playoffs, so a move's "
-        "points then are not counted."
-    )
+    return f"Your team has {no_game_in(idle)}, so a move's points then are not counted."
 
 
 def closed(over: str, following: int, *, championship: bool = True) -> str:

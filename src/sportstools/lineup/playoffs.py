@@ -68,6 +68,22 @@ class Out(StrEnum):
     PLACES = "can no longer play for first, second or third place"
 
 
+@dataclass(frozen=True)
+class TeamWeeks:
+    """Which of the weeks a command looks at may still bring a team first, second or third
+    place in its league, the places the owner counts."""
+
+    # Those that count nothing for the team, such as one of its bye in the playoffs. Empty
+    # when every week counts, and when none does.
+    idle: tuple[int, ...] = ()
+    # What the team can no longer do, when none of the weeks counts. None while one may.
+    out: Out | None = None
+
+
+# Every week counting, as in a league without playoffs.
+EVERY_WEEK = TeamWeeks()
+
+
 def round_weeks(start: int, round_type: int | None, rounds: int) -> dict[int, tuple[int, ...]]:
     """The weeks each round is played in, from the league's first week of playoffs."""
     weeks: dict[int, tuple[int, ...]] = {}

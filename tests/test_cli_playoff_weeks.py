@@ -16,7 +16,7 @@ from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.lineup import playoffs_report
-from sportstools.lineup.playoffs import Out
+from sportstools.lineup.playoffs import EVERY_WEEK, Out, TeamWeeks
 from sportstools.lineup.report import html_prose
 from sportstools.projections.models import Schedule
 from sportstools.projections.sources import BASELINE
@@ -33,7 +33,6 @@ from sportstools.waivers.report import (
 from sportstools.waivers.targets import WaiverAdvice
 from sportstools.weekly import (
     ONLY_DYNASTY,
-    TeamWeeks,
     _ahead,
     _team_weeks,
     team_playoffs,
@@ -65,7 +64,6 @@ from tests.test_cli_weights import counting, section
 MONDAY = datetime.fromisoformat("2026-12-21T12:00:00+00:00")
 WEEK = timedelta(weeks=1)
 
-EVERY = TeamWeeks()
 NO_PLACE = TeamWeeks(out=Out.PLACES)
 NO_PLAYOFFS = TeamWeeks(out=Out.PLAYOFFS)
 # Every week but week 15.
@@ -162,7 +160,7 @@ def test_a_bye_week_counts_nothing_and_the_weeks_after_it_count() -> None:
     found = each(fake, range(1, 9))
 
     # Teams 1 and 2 have byes, 3 to 6 play in week 15, and 7 and 8 missed the playoffs.
-    expected = by_team({BYE: (1, 2), EVERY: (3, 4, 5, 6), NO_PLACE: (7, 8)})
+    expected = by_team({BYE: (1, 2), EVERY_WEEK: (3, 4, 5, 6), NO_PLACE: (7, 8)})
     assert found == expected
 
 
@@ -200,9 +198,9 @@ def test_a_team_that_lost_a_semifinal_plays_for_third_place() -> None:
     found = each(fake, range(1, 9), week=16, now=now)
     without_it = each(no_third, range(1, 9), week=16, now=now)
 
-    expected = by_team({EVERY: (1, 2, 3, 4), NO_PLACE: (5, 6, 7, 8)})
+    expected = by_team({EVERY_WEEK: (1, 2, 3, 4), NO_PLACE: (5, 6, 7, 8)})
     # Where the bracket has no such game, a loss before the final is the end.
-    ended = by_team({EVERY: (1, 2), NO_PLACE: range(3, 9)})
+    ended = by_team({EVERY_WEEK: (1, 2), NO_PLACE: range(3, 9)})
     assert found == expected
     assert without_it == ended
 
@@ -233,7 +231,7 @@ def test_a_game_for_fifth_place_or_among_the_teams_that_missed_counts_nothing(fi
     found = each(fake, range(1, 9), week=16, now=FRIDAY + WEEK)
 
     # Every one of teams 5 to 8 has a game in week 16.
-    expected = by_team({EVERY: (1, 2, 3, 4), NO_PLACE: (5, 6, 7, 8)})
+    expected = by_team({EVERY_WEEK: (1, 2, 3, 4), NO_PLACE: (5, 6, 7, 8)})
     assert found == expected
 
 
@@ -246,7 +244,7 @@ def test_a_semifinal_that_is_over_before_sleeper_moves_on_leaves_all_four_a_game
     found = each(fake, range(1, 9), now=MONDAY)
 
     # A winner has the final to come, and a loser the game for third place.
-    expected = by_team({EVERY: (1, 2, 3, 4), NO_PLACE: (5, 6, 7, 8)})
+    expected = by_team({EVERY_WEEK: (1, 2, 3, 4), NO_PLACE: (5, 6, 7, 8)})
     assert found == expected
 
 
@@ -262,7 +260,7 @@ def test_without_a_game_for_third_place_the_points_put_a_semifinal_s_loser_out()
     level = each(tied, range(1, 5), now=MONDAY)
     unread = each(unknown, range(1, 5), now=MONDAY)
 
-    everyone = by_team({EVERY: range(1, 5)})
+    everyone = by_team({EVERY_WEEK: range(1, 5)})
     # Until the games are over the points so far settle nothing, nor do level ones, nor none.
     assert (during, after) == (everyone, everyone | {3: NO_PLACE, 4: NO_PLACE})
     assert (level, unread) == (everyone | {3: NO_PLACE}, everyone)
@@ -281,7 +279,7 @@ def test_a_final_or_a_game_for_third_place_that_is_over_puts_nobody_out() -> Non
 
     found = each(fake, range(1, 5), week=16, now=MONDAY + WEEK)
 
-    expected = by_team({EVERY: range(1, 5)})
+    expected = by_team({EVERY_WEEK: range(1, 5)})
     assert found == expected
 
 
@@ -304,7 +302,7 @@ def test_a_league_that_re_seeds_is_followed_by_its_seeds() -> None:
     by_seed = each(unnamed, range(1, 9))
     after = each(over, range(1, 9), now=MONDAY)
 
-    expected = by_team({BYE: (1, 2), EVERY: (3, 4, 5, 6), NO_PLACE: (7, 8)})
+    expected = by_team({BYE: (1, 2), EVERY_WEEK: (3, 4, 5, 6), NO_PLACE: (7, 8)})
     assert found == expected
     assert by_seed == expected
     assert after == expected | {5: NO_PLACE, 6: NO_PLACE}
@@ -320,7 +318,7 @@ def test_where_the_re_seeding_cannot_be_followed_only_a_loss_puts_a_team_out() -
     byes_unnamed = each(unnamed, range(1, 9))
 
     # Sleeper pairs teams 1 and 2 with nobody in week 15, which counts nothing even so.
-    expected = by_team({BYE: (1, 2), EVERY: (3, 4, 5, 6), NO_PLACE: (7, 8)})
+    expected = by_team({BYE: (1, 2), EVERY_WEEK: (3, 4, 5, 6), NO_PLACE: (7, 8)})
     assert during == expected
     assert after == expected | {5: NO_PLACE, 6: NO_PLACE}
     # Teams 7 and 8 have a game in the first round's week, so neither can be on a bye.
@@ -350,7 +348,7 @@ def test_without_a_bracket_to_read_only_a_week_with_no_game_counts_nothing(
 
     found = each(fake, (1, 3, 7))
 
-    assert found == {1: BYE, 3: EVERY, 7: EVERY}
+    assert found == {1: BYE, 3: EVERY_WEEK, 7: EVERY_WEEK}
 
 
 def test_without_the_week_s_games_to_read_every_week_the_bracket_leaves_open_counts() -> None:
@@ -362,8 +360,8 @@ def test_without_the_week_s_games_to_read_every_week_the_bracket_leaves_open_cou
 
     # The bracket names the bye and leaves out team 7. Once the round is over its points decide
     # who is left, and they cannot be read.
-    assert during == {1: BYE, 3: EVERY, 7: NO_PLACE}
-    assert after == {1: EVERY, 3: EVERY, 7: EVERY}
+    assert during == {1: BYE, 3: EVERY_WEEK, 7: NO_PLACE}
+    assert after == {1: EVERY_WEEK, 3: EVERY_WEEK, 7: EVERY_WEEK}
 
 
 def test_a_bracket_that_re_seeding_cannot_pair_says_nothing() -> None:
@@ -372,7 +370,7 @@ def test_a_bracket_that_re_seeding_cannot_pair_says_nothing() -> None:
 
     found = each(fake, (1, 3, 7))
 
-    assert found == {1: BYE, 3: EVERY, 7: EVERY}
+    assert found == {1: BYE, 3: EVERY_WEEK, 7: EVERY_WEEK}
 
 
 def test_with_results_still_to_come_in_only_a_week_with_no_game_counts_nothing() -> None:
@@ -381,7 +379,7 @@ def test_with_results_still_to_come_in_only_a_week_with_no_game_counts_nothing()
 
     found = each(fake, (1, 3, 7))
 
-    assert found == {1: BYE, 3: EVERY, 7: EVERY}
+    assert found == {1: BYE, 3: EVERY_WEEK, 7: EVERY_WEEK}
 
 
 def test_the_last_week_with_no_game_leaves_a_team_nothing_to_play_for() -> None:
@@ -390,7 +388,7 @@ def test_the_last_week_with_no_game_leaves_a_team_nothing_to_play_for() -> None:
 
     found = each(fake, (1, 5), week=17, now=FRIDAY + 2 * WEEK)
 
-    assert found == {1: EVERY, 5: NO_PLACE}
+    assert found == {1: EVERY_WEEK, 5: NO_PLACE}
 
 
 # What `playoffs` says of a team, and what counts for it.
@@ -437,7 +435,7 @@ def test_a_semifinal_s_loser_is_out_of_the_title_and_still_plays_for_third_place
     assert outlook is not None
     where = playoffs_report.standing(outlook)
     assert where == playoffs_report.OUT
-    assert found == EVERY
+    assert found == EVERY_WEEK
 
 
 # Before the playoffs.
@@ -472,7 +470,7 @@ def test_a_team_that_can_no_longer_make_the_playoffs_on_wins_is_out() -> None:
     found = each(fake, range(1, 9), week=13, now=now)
 
     # Teams 1, 7 and 8 can reach 5, 6 and 4 wins, and four teams have 7 or more.
-    expected = by_team({EVERY: (2, 3, 4, 5, 6), NO_PLAYOFFS: (1, 7, 8)})
+    expected = by_team({EVERY_WEEK: (2, 3, 4, 5, 6), NO_PLAYOFFS: (1, 7, 8)})
     assert found == expected
 
 
@@ -486,7 +484,7 @@ def test_a_tie_counts_as_half_a_win_in_what_a_team_can_reach() -> None:
     kept = counted(race(13, level), week=13, now=now)
     out = counted(race(13, behind), week=13, now=now)
 
-    assert (kept, out) == (EVERY, NO_PLAYOFFS)
+    assert (kept, out) == (EVERY_WEEK, NO_PLAYOFFS)
 
 
 def test_a_game_against_the_median_counts_as_a_result_left() -> None:
@@ -500,7 +498,7 @@ def test_a_game_against_the_median_counts_as_a_result_left() -> None:
     kept = counted(fake, week=13, now=now)
     out = counted(behind, week=13, now=now)
 
-    assert (kept, out) == (EVERY, NO_PLAYOFFS)
+    assert (kept, out) == (EVERY_WEEK, NO_PLAYOFFS)
 
 
 @pytest.mark.parametrize("change", ["divisions", "bracket", "unfilled", "seeds", "results"])
@@ -518,7 +516,7 @@ def test_a_team_is_not_out_on_wins_where_that_is_not_certain(change: str) -> Non
 
     found = counted(fake, week=13, now=FRIDAY - 2 * WEEK)
 
-    assert found == EVERY
+    assert found == EVERY_WEEK
 
 
 def test_before_the_playoffs_the_bracket_is_read_only_once_the_wins_say_a_team_is_out() -> None:
@@ -532,7 +530,7 @@ def test_before_the_playoffs_the_bracket_is_read_only_once_the_wins_say_a_team_i
     asked = list(fake.requests)
     out = _team_weeks(context, entry.league, rosters, rosters[0], ahead)
 
-    assert (kept, asked) == (EVERY, [])
+    assert (kept, asked) == (EVERY_WEEK, [])
     assert (out, fake.requests) == (NO_PLAYOFFS, [BRACKET])
 
 
@@ -545,9 +543,9 @@ def test_once_the_last_results_are_in_the_bracket_says_who_is_out() -> None:
     found = each(fake, (1, 3, 7), week=14, now=now)
     unread = each(behind, (1, 3, 7), week=14, now=now)
 
-    assert found == {1: BYE, 3: EVERY, 7: NO_PLACE}
+    assert found == {1: BYE, 3: EVERY_WEEK, 7: NO_PLACE}
     # A bracket read before Sleeper filled it from the last results says nothing yet.
-    assert unread == {1: EVERY, 3: EVERY, 7: EVERY}
+    assert unread == {1: EVERY_WEEK, 3: EVERY_WEEK, 7: EVERY_WEEK}
 
 
 # Leagues the rule leaves alone.
@@ -569,7 +567,7 @@ def test_every_week_counts_in_a_league_without_playoffs_and_nothing_is_read_for_
             for team in (*rosters, None)
         ]
 
-        assert found == [EVERY] * 9
+        assert found == [EVERY_WEEK] * 9
         assert fake.requests == []
 
 
@@ -579,7 +577,7 @@ def test_a_team_nobody_knows_counts_every_week() -> None:
 
     found = _team_weeks(context, entry.league, rosters, None, (15, 16, 17))
 
-    assert found == EVERY
+    assert found == EVERY_WEEK
 
 
 # `waivers`.

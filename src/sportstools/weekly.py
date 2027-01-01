@@ -36,9 +36,11 @@ from sportstools.lineup.matchup import (
 )
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
 from sportstools.lineup.playoffs import (
+    EVERY_WEEK,
     FINAL_WEEK,
     Duel,
     Out,
+    TeamWeeks,
     has_lost,
     last_playoff_week,
     last_week,
@@ -130,7 +132,7 @@ from sportstools.trades.analysis import (
     members,
 )
 from sportstools.trades.picks import Giver, find_pick, names_pick
-from sportstools.trades.report import TradeReport
+from sportstools.trades.report import TradeReport, no_verdict
 from sportstools.values.ages import age_on
 from sportstools.values.curves import fitted_curves
 from sportstools.values.picks import (
@@ -142,13 +144,20 @@ from sportstools.values.picks import (
     league_picks,
     value_picks,
 )
-from sportstools.values.report import TeamValues, ValuesReport, estimates_note, seasons_label
+from sportstools.values.report import (
+    TeamValues,
+    ValuesReport,
+    estimates_note,
+    nothing_left,
+    seasons_label,
+)
 from sportstools.values.rookies import pick_worths
 from sportstools.values.worth import (
     DraftedRookie,
     Ended,
     Later,
     LeagueValues,
+    later_alone,
     later_values,
     league_values,
     with_drafted,
@@ -583,9 +592,7 @@ def _when_out(
     saying what it can no longer do: in a dynasty league its stashes for the seasons to come,
     at the later values `values` shows, and in any other league no move."""
     if not is_dynasty(league):
-        line = no_moves(out)
-        keeper = league.settings.type in KEEPER_TYPES
-        return season_ended(f"{line} {ONLY_DYNASTY}" if keeper else line)
+        return season_ended(_for_keepers(league, no_moves(out)))
     ahead = _ahead(context, league)
     outlooks = _league_outlooks(context, league, _valued_players(context, league, rosters), ahead)
     values = _league_values(context, league, rosters, ahead, outlooks)
@@ -609,6 +616,12 @@ def _when_out(
     )
     gone = lapsed(everyone, games, context.client.players_as_of)
     return replace(advice, caution=_reserve_lock(league, lineup, gone))
+
+
+def _for_keepers(league: League, line: str) -> str:
+    """Why nothing counts for a team this season, and in a keeper league that the seasons after
+    it do not either."""
+    return f"{line} {ONLY_DYNASTY}" if league.settings.type in KEEPER_TYPES else line
 
 
 def _reserve_lock(league: League, lineup: TeamLineup, lapsed: Collection[str] = ()) -> str | None:
@@ -912,21 +925,29 @@ def _league_values(  # noqa: PLR0913 - the weights are named
     outlooks: Sequence[Mapping[str, PlayerOutlook]],
     *,
     weights: Mapping[int, float] | None = None,
+    counted: TeamWeeks = EVERY_WEEK,
 ) -> LeagueValues:
     """Each player's value over the weeks `ahead`, each week at its weight in `weights`, by
     week, where it is given. The replacement level is set for a lineup for each of the
     league's teams, or in a league in play that cuts a team each week, each of the teams
     left. A player on injured reserve counts from the first week he may play, at the chance
-    that he is back by then, as `returning` gives it."""
+    that he is back by then, as `returning` gives it. `counted` says which of the weeks count
+    for the team the values are for: with none of them left, as only a dynasty league's values
+    may be, they are those of the seasons after this one alone. What a player is worth in those
+    is the same whichever weeks count."""
     found = guillotine.cuts(league, rosters)
     left = found.left if found is not None and found.members is not None else None
     teams = left or league.total_rosters or len(rosters)
     later = later_seasons(context, league)
     slots = league.roster_slots.starting
     back = returning(context, outlooks[0]) if outlooks else {}
-    values = league_values(slots, teams, ahead, outlooks, later, weights=weights, returns=back)
+    values = league_values(
+        slots, teams, ahead, outlooks, later, weights=weights, returns=back, idle=counted.idle
+    )
     values = replace(values, teams_left=left is not None)
-    return _with_drafted(context, league, values, outlooks[0] if outlooks else {})
+    values = _with_drafted(context, league, values, outlooks[0] if outlooks else {})
+    ended = _ended_for(context, counted)
+    return values if ended is None else later_alone(values, ended)
 
 
 def _rookie(player: Player | None) -> bool:
@@ -1000,6 +1021,14 @@ def _ended(context: Week, league: League, rosters: Sequence[Roster] | None = Non
     return None
 
 
+def _ended_for(context: Week, counted: TeamWeeks) -> Ended | None:
+    """The season, when none of its weeks left counts for a team, as `counted` says. None while
+    one does."""
+    if counted.out is None:
+        return None
+    return Ended(context.season, context.week, counted.out)
+
+
 def _nothing_left(
     context: Week, league: League, rosters: Sequence[Roster] | None = None
 ) -> str | None:
@@ -1025,12 +1054,18 @@ def _later_values(
     return _with_drafted(context, league, values, averages)
 
 
-def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
+def team_values(context: Week, entry: LeagueLineup, *, by_place: bool = False) -> TeamValues:
     """Each player's value in a league for the rest of the season, and in a dynasty league
     the seasons after it, the owner's marked.
 
     Once no week of the season is left, a dynasty league's values are those of the seasons
     after it alone, and any other league has none, with the reason.
+
+    `by_place` counts only the weeks that may still bring the owner's team first, second or
+    third place (`_team_weeks`), as `values` does, and with none of them left gives what it
+    gives once the season is over. Without it every week left counts, as for the draft board,
+    the reviews' worth today and the waiver targets, which take the later values alone from
+    here. Those are the same either way.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
@@ -1047,11 +1082,19 @@ def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
         values = _later_values(context, league, rosters, later)
         return TeamValues(entry, values, mine, taken)
     ahead = _ahead(context, league, rosters)
+    roster = find_roster(rosters, context.user.user_id)
+    counted = EVERY_WEEK
+    if by_place:
+        counted = _team_weeks(context, league, rosters, roster, ahead)
+    if counted.out is not None and later is None:
+        return TeamValues(entry, None, over=_for_keepers(league, nothing_left(counted.out)))
     wanted = _valued_players(context, league, rosters)
     outlooks = _league_outlooks(context, league, wanted, ahead)
     survival = _still_in(context, league, rosters, dict(zip(ahead, outlooks, strict=True)))
-    weights = _weights(survival, find_roster(rosters, context.user.user_id), ahead)
-    values = _league_values(context, league, rosters, ahead, outlooks, weights=weights)
+    weights = _weights(survival, roster, ahead)
+    values = _league_values(
+        context, league, rosters, ahead, outlooks, weights=weights, counted=counted
+    )
     return TeamValues(entry, values, mine, taken, outlooks=outlooks[0])
 
 
@@ -1272,9 +1315,10 @@ class TradeTeams:
     # number. None of them when the owner has no team in the league, or when no trade can be
     # looked at.
     others: Sequence[tuple[int, TeamLineup]]
-    # The season that is over, when a trade counts only the ones after it.
+    # The season, when a trade counts only the ones after it for the owner's team: it is over,
+    # or no week left of it counts for the team.
     ended: Ended | None = None
-    # Why no trade can be looked at: the league has nothing left to count.
+    # Why no trade can be looked at: nothing is left to count, in the league or for the team.
     over: str | None = None
     # The rookie picks each team has, by its roster's number, and the owner's roster. No picks
     # outside a dynasty league.
@@ -1308,6 +1352,14 @@ class TradeOffer:
     refused: str | None = None
 
 
+def _no_trade(league: League, counted: TeamWeeks) -> str | None:
+    """Why no trade is looked at for the owner's team while its league's season goes on:
+    outside a dynasty league, no week left of it counts for the team. None when one may be."""
+    if counted.out is None or is_dynasty(league):
+        return None
+    return _for_keepers(league, no_verdict(counted.out))
+
+
 def trade_teams(context: Week, entry: LeagueLineup) -> TradeTeams:
     """Each other team in the owner's league, with its players and its rookie picks, as a
     trade reads them."""
@@ -1321,6 +1373,12 @@ def trade_teams(context: Week, entry: LeagueLineup) -> TradeTeams:
         return TradeTeams(entry, (), over=guillotine.CUT)
     rosters = _rosters(context, league, cutting)
     mine = find_roster(rosters, context.user.user_id)
+    ended = _ended(context, league, rosters)
+    if ended is None:
+        counted = _team_weeks(context, league, rosters, mine, _ahead(context, league, rosters))
+        if (over := _no_trade(league, counted)) is not None:
+            return TradeTeams(entry, (), over=over)
+        ended = _ended_for(context, counted)
     names = team_names(context.client, league, rosters)
     picks = _rookie_picks(context, league, rosters)
     others = tuple(
@@ -1332,7 +1390,7 @@ def trade_teams(context: Week, entry: LeagueLineup) -> TradeTeams:
     return TradeTeams(
         entry,
         others,
-        _ended(context, league, rosters),
+        ended,
         picks=picks,
         mine=mine.roster_id if mine is not None else None,
     )
@@ -1444,9 +1502,11 @@ def team_trade(
 
     `give` names what the owner gives and `get` what the other team does: players, each by
     name, part of a name or Sleeper id, and in a dynasty league rookie picks, as
-    `trades/picks.py` reads them. What is got must all be on one team. A trade that cannot be
-    looked at raises `TradeError` with the reason: among them, a league whose season is over
-    and that is no dynasty league, in which nothing is left to count.
+    `trades/picks.py` reads them. What is got must all be on one team. Each team counts its own
+    weeks: those that may still bring it first, second or third place (`_team_weeks`). A trade
+    that cannot be looked at raises `TradeError` with the reason: among them, a league that is
+    no dynasty league and whose season is over, or has no week left that counts for the owner's
+    team, so that nothing is left to count.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
@@ -1456,11 +1516,17 @@ def team_trade(
         raise TradeError(over)
     if guillotine.is_cut(league, lineup):
         raise TradeError(guillotine.CUT)
-    named = _named_trade(context, league, lineup, give, get)
-    their_lineup = build_lineup(league, named.theirs, context.players, named.their_name)
     rosters = _rosters(context, league, cutting)
     later = later_seasons(context, league)
-    if later is not None and _ended(context, league) is not None:
+    finished = later is not None and _ended(context, league) is not None
+    ahead = () if finished else _ahead(context, league, rosters)
+    mine = find_roster(rosters, context.user.user_id)
+    counted = EVERY_WEEK if finished else _team_weeks(context, league, rosters, mine, ahead)
+    if (refused := _no_trade(league, counted)) is not None:
+        raise TradeError(refused)
+    named = _named_trade(context, league, lineup, give, get)
+    their_lineup = build_lineup(league, named.theirs, context.players, named.their_name)
+    if later is not None and finished:
         values = _later_values(context, league, rosters, later)
         analysis = analyze_trade(
             lineup,
@@ -1472,16 +1538,18 @@ def team_trade(
             limits=Limits.of(league),
         )
         return TradeReport(entry, context.shown, analysis)
-    ahead = _ahead(context, league, rosters)
+    theirs_counted = _team_weeks(context, league, rosters, named.theirs, ahead)
     # The free agents a spot the trade frees can go to, whom the values count among others.
     pool = free_agents(league, rosters, context.players)
     outlooks = _league_outlooks(context, league, _valued_players(context, league, rosters), ahead)
     # In a league that cuts a team each week, each team's weeks count at its own chance to
     # still be in then, and the values at yours, as `values` gives them.
     survival = _still_in(context, league, rosters, dict(zip(ahead, outlooks, strict=True)))
-    yours = _weights(survival, find_roster(rosters, context.user.user_id), ahead)
+    yours = _weights(survival, mine, ahead)
     theirs = _weights(survival, named.theirs, ahead)
-    values = _league_values(context, league, rosters, ahead, outlooks, weights=yours)
+    values = _league_values(
+        context, league, rosters, ahead, outlooks, weights=yours, counted=counted
+    )
     analysis = analyze_trade(
         lineup,
         their_lineup,
@@ -1493,6 +1561,8 @@ def team_trade(
         free_agents=pool,
         returns=returning(context, pool),
         weights=(yours or {}, theirs or {}) if survival is not None else None,
+        idle=(counted.idle, theirs_counted.idle),
+        their_end=_ended_for(context, theirs_counted),
     )
     return TradeReport(entry, context.week, analysis, context.season_notes)
 
@@ -1529,7 +1599,8 @@ def season_ages(players: Mapping[str, Player], season: int) -> dict[str, int]:
 
 
 def player_values(context: Week, lineups: Sequence[LeagueLineup], top: int) -> ValuesReport:
-    teams = [with_picks(context, team_values(context, entry)) for entry in lineups]
+    """Each league's player values, over the weeks that count for the owner's team in it."""
+    teams = [with_picks(context, team_values(context, entry, by_place=True)) for entry in lineups]
     return ValuesReport(context.season, context.shown, teams, top, context.season_notes)
 
 
@@ -2662,18 +2733,6 @@ class _Bracket:
         return {team for match in self.path for team in match.teams}
 
 
-@dataclass(frozen=True)
-class TeamWeeks:
-    """Which of the weeks a command looks at may still bring a team first, second or third
-    place in its league, the places the owner counts, as `_team_weeks` finds them."""
-
-    # Those that count nothing for the team, such as one of its bye in the playoffs. Empty
-    # when every week counts, and when none does.
-    idle: tuple[int, ...] = ()
-    # What the team can no longer do, when none of the weeks counts. None while one may.
-    out: Out | None = None
-
-
 def _team_weeks(
     context: Week,
     league: League,
@@ -2701,7 +2760,7 @@ def _team_weeks(
     """
     start = league.settings.playoff_week_start
     if roster is None or league.is_guillotine or not start:
-        return TeamWeeks()
+        return EVERY_WEEK
     if context.week < start and _final(league, rosters) is None:
         missed = _misses_on_wins(context, league, rosters, roster.roster_id)
         return TeamWeeks(out=Out.PLAYOFFS if missed else None)

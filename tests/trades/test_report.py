@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from sportstools.lineup.playoffs import Out
 from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import PlayerOutlook
@@ -26,9 +27,11 @@ from sportstools.trades.report import (
     ended_line,
     ended_note,
     lead_lines,
+    no_verdict,
     notes_for,
     render_team,
     render_text,
+    side_heading,
     verdict_line,
     weights_line,
 )
@@ -36,7 +39,7 @@ from sportstools.values.pick_report import TRADE_NOTES
 from sportstools.values.picks import PickValue, RookiePick
 from sportstools.values.report import UNSIGNED_NOTE, estimates_note
 from sportstools.values.worth import Ended, PlayerValue
-from sportstools.waivers.targets import Target
+from sportstools.waivers.targets import MARGIN_BASIS, Target
 from tests.lineup.builders import player, team_lineup
 
 GIVEN = player("Rush Carrier", "RB", 10.0, team="DAL")
@@ -423,8 +426,11 @@ def after_season(**fields: Any) -> TradeAnalysis:
         later=-20.0,
         **nothing,
     )
-    found = {"weeks": (), "yours": yours, "theirs": theirs, "counts_later": True, "ended": OVER}
-    return analysis(**(found | fields))
+    found: dict[str, Any] = {"weeks": (), "yours": yours, "theirs": theirs, "counts_later": True}
+    found |= fields
+    # The season is over for both teams.
+    over = {whose: replace(found[whose], ended=OVER) for whose in ("yours", "theirs")}
+    return analysis(**(found | over))
 
 
 def after_report(found: TradeAnalysis) -> TradeReport:
@@ -739,3 +745,228 @@ def test_a_week_that_counts_for_less_says_what_it_counts_for() -> None:
     ) in text
     # +2.0 at 99% rounds to +2.0 still, so nothing is added.
     assert "    - Week 17: +2.0. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL).\n" in text
+
+
+# While the season goes on, the weeks that count nothing for a team, and a team for which none
+# left does.
+OUT = Ended(2026, 15, Out.PLACES)
+YOUR_BYE = (
+    "Your team has no game in week 15 of the league's playoffs, so nothing the trade does then "
+    "counts for you."
+)
+YOU_ARE_OUT = (
+    "Your team can no longer play for first, second or third place, so only what a trade adds "
+    "in the seasons from 2027 on counts for you."
+)
+THEY_ARE_OUT = (
+    "Rival Squad can no longer play for first, second or third place, so only what a trade adds "
+    "in the seasons from 2027 on counts for them."
+)
+
+
+def rival(**fields: Any) -> Side:
+    return side(Verdict.DECLINE, team_name="Rival Squad", gain=-4.0, chance=0.29, **fields)
+
+
+def test_a_week_that_counts_nothing_for_a_team_is_said_with_why() -> None:
+    yours = side(weeks=(week(4.0, 16),), idle=(15,))
+    both = rival(weeks=(week(-4.0, 16),), idle=(15,))
+
+    one = lead_lines(report(analysis(weeks=(15, 16), yours=yours)))
+    two = lead_lines(report(analysis(weeks=(16,), yours=yours, theirs=both)))
+    other = lead_lines(report(analysis(weeks=(15, 16), theirs=rival(idle=(15, 16)))))
+
+    assert one[0] == "A trade with Rival Squad, counted over weeks 15 to 16."
+    assert one[3:] == [YOUR_BYE]
+    assert two[0] == "A trade with Rival Squad, counted over week 16."
+    assert two[3:] == [
+        YOUR_BYE,
+        (
+            "Rival Squad has no game in week 15 of the league's playoffs, so nothing the trade "
+            "does then counts for them."
+        ),
+    ]
+    assert other[3:] == [
+        (
+            "Rival Squad has no game in weeks 15 and 16 of the league's playoffs, so nothing the "
+            "trade does then counts for them."
+        )
+    ]
+
+
+def test_cover_is_said_over_the_weeks_that_count_for_each_team() -> None:
+    quiet: dict[str, Any] = {"joins": (), "leaves": ()}
+    later = (week(0.0, 17, cover=-0.6, **quiet), week(0.0, 18, cover=-0.4, **quiet))
+    yours = side(weeks=later, idle=(15, 16))
+    theirs = rival(weeks=(week(0.0, 16, cover=0.5, **quiet), *later))
+    found = analysis(weeks=(16, 17, 18), this_week=15, yours=yours, theirs=theirs)
+
+    lines = render_team(report(found)).splitlines()
+
+    cover = [line.split("that one does: ")[1] for line in lines if "Cover for injuries" in line]
+    assert cover == [
+        "9% in week 17, rising to 11% by week 18. The figures count it.",
+        "6% in week 16, rising to 11% by week 18. The figures count it.",
+    ]
+
+
+def test_a_trade_that_changes_no_lineup_that_counts_does_not_speak_of_the_others() -> None:
+    same: dict[str, Any] = {"weeks": (week(0.0, 16, joins=(), leaves=()),), "gain": 0.0}
+
+    idle = verdict_line(analysis(yours=side(Verdict.CLOSE, idle=(15,), **same)))
+    plain = verdict_line(analysis(yours=side(Verdict.CLOSE, **same)))
+
+    assert idle == (
+        "Too close to call: it changes none of your best lineups in the weeks that count for you."
+    )
+    assert plain == "Too close to call: it changes none of your best lineups."
+
+
+def one_out(*, yours: bool) -> TradeAnalysis:
+    """A dynasty league's trade between a team that is out and one that is not."""
+    given = Traded(GIVEN, PlayerValue(GIVEN, 0.0, 0, 0.0, 10.0, later=60.0))
+    got = Traded(GOT, PlayerValue(GOT, 0.0, 0, 0.0, 14.0, later=130.0))
+    out: dict[str, Any] = {"weeks": (), "gain": 0.0, "chance": 0.5, "ended": OUT}
+    mine: dict[str, Any] = {"gives": (given,), "gets": (got,), "later": 70.0}
+    if yours:
+        return analysis(yours=side(**mine | out), theirs=rival(later=-70.0), counts_later=True)
+    theirs = side(Verdict.DECLINE, team_name="Rival Squad", later=-70.0, **out)
+    return analysis(yours=side(**mine), theirs=theirs, counts_later=True)
+
+
+def test_a_trade_for_a_dynasty_team_that_is_out_is_judged_on_the_seasons_to_come() -> None:
+    found = report(one_out(yours=True), league(type=2))
+
+    lines = render_team(found).splitlines()
+
+    assert lines == [
+        "Synthetic League (2026), week 15: Synthetic Squad",
+        "  A trade with Rival Squad, counted over week 15.",
+        "  You give Rush Carrier (RB, DAL).",
+        "  You get Wire Wonder (WR, DET).",
+        f"  {YOU_ARE_OUT}",
+        "  Worth making: it adds at least 60 points over the seasons from 2027 on.",
+        "",
+        "  For you: +70.0 points after this season.",
+        (
+            "  For Rival Squad: -4.0 points, 29% to add points; -70.0 after this season. By "
+            "these projections it costs them."
+        ),
+        "    - Week 15: +4.0. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL).",
+        "",
+        "  Value above a replacement player                    Later",
+        "    Give   Rush Carrier (RB, DAL)                     +60.0",
+        "    Get    Wire Wonder (WR, DET)                     +130.0",
+        "    In all you give +60.0 and get +130.0, a difference of +70.0.",
+    ]
+
+
+def test_a_trade_with_a_dynasty_team_that_is_out_keeps_your_side_as_it_is() -> None:
+    found = one_out(yours=False)
+
+    lead, verdict = lead_lines(report(found)), verdict_line(found)
+    heading = side_heading(found, yours=False)
+
+    assert lead[3:] == [THEY_ARE_OUT]
+    assert verdict == "Worth making: it clearly adds points to your lineups."
+    assert heading == (
+        "For Rival Squad: -70.0 points after this season. By these projections it costs them."
+    )
+
+
+def test_a_trade_between_two_teams_that_are_out_counts_no_week() -> None:
+    found = one_out(yours=True)
+    theirs = one_out(yours=False).theirs
+    both = report(replace(found, weeks=(), theirs=theirs), league(type=2))
+
+    lead, notes = lead_lines(both), notes_for(both, COMMANDS)
+
+    assert lead[0] == "A trade with Rival Squad, counted over the seasons from 2027 on."
+    assert lead[3:] == [YOU_ARE_OUT, THEY_ARE_OUT]
+    left_out = NOTES[-2]
+    estimates = estimates_note(COMMANDS)
+    how = ended_note(OUT, None)
+    assert notes == [how, left_out, estimates]
+
+
+def test_the_notes_say_how_a_dynasty_team_that_is_out_is_judged() -> None:
+    usual, dynasty, out = list(NOTES), dynasty_note(None), ended_note(OUT, None)
+
+    yours = notes_for(report(one_out(yours=True), league(type=2)), COMMANDS)
+    theirs = notes_for(report(one_out(yours=False), league(type=2)), COMMANDS)
+
+    # A value this season is shown only where your team still counts one.
+    assert yours == [*usual[:3], dynasty, out, *usual[4:]]
+    assert theirs == [*usual[:3], dynasty, out, *usual[3:]]
+    assert out == (
+        "For a team in a dynasty league that can no longer play for first, second or third "
+        "place, a trade's points are what the players and any rookie picks are worth in the "
+        "seasons from 2027 on, from `sportstools values`: those got, less those given and "
+        "dropped. Nothing of its lineup is in them. A trade is worth making for it when it adds "
+        f"at least 60 points, {MARGIN_BASIS}. If it is left with more players than its roster "
+        "holds it drops the one worth least then, never one whose game this week has started, "
+        "and a roster spot the trade frees counts for nothing."
+    )
+
+
+def test_a_value_in_the_weeks_that_count_for_you_is_what_he_is_worth_to_you() -> None:
+    yours = side(weeks=(week(4.0, 16),), idle=(15,))
+    found = report(analysis(weeks=(15, 16), yours=yours))
+
+    notes = notes_for(found, COMMANDS)
+
+    assert [*notes[:3], *notes[4:]] == [*NOTES[:3], *NOTES[4:]]
+    assert notes[3] == (
+        "Value is a player's expected points over the weeks that count for your team above a "
+        "replacement player's, as `sportstools values` gives it: what he is worth to your team, "
+        "whatever its roster. The trade's points are what the players are worth to these two "
+        "teams, each over the weeks that count for it."
+    )
+
+
+def test_drops_and_freed_spots_of_a_team_that_is_out_count_the_seasons_to_come() -> None:
+    dropped = player("Last Man", "WR", 3.0, team="DAL")
+    out: dict[str, Any] = {"weeks": (), "gain": 0.0, "chance": 0.5, "ended": OUT}
+    yours = side(later=20.0, drops=(Drop(dropped, 0.0, 7.5),), undropped=1, **out)
+    theirs = side(Verdict.CLOSE, team_name="Rival Squad", freed=1, **out)
+
+    mine = render_team(report(analysis(yours=yours, counts_later=True)))
+    others = render_team(report(analysis(theirs=theirs, counts_later=True)))
+
+    drop = "Losing him costs 7.5 points, which the figures count; nobody costs less."
+    assert drop in mine
+    assert "can be judged: each has no value here or has played this week." in mine
+    freed = (
+        "    - The trade frees a roster spot, which the figures count as nothing: room for a "
+        "rookie or a free agent."
+    )
+    assert freed in others
+
+
+def test_a_trade_outside_a_dynasty_league_says_nothing_counts_for_a_team_that_is_out() -> None:
+    theirs = side(Verdict.CLOSE, team_name="Rival Squad", weeks=(), gain=0.0, chance=0.5, ended=OUT)
+
+    lines = render_team(report(analysis(theirs=theirs))).splitlines()
+
+    assert lines[4:10] == [
+        (
+            "  Rival Squad can no longer play for first, second or third place, so nothing a "
+            "trade does counts for them."
+        ),
+        "  Worth making: it clearly adds points to your lineups.",
+        "",
+        "  For you: +4.0 points, 71% to add points.",
+        "    - Week 15: +4.0. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL).",
+        "  For Rival Squad: nothing that counts.",
+    ]
+
+
+def test_the_page_says_what_a_trade_counts_for_a_team_that_is_out() -> None:
+    line = ended_line(OUT)
+    refused = no_verdict(Out.PLAYOFFS)
+
+    assert line == YOU_ARE_OUT
+    assert refused == (
+        "Your team can no longer make the playoffs, so what a trade adds this season is not "
+        "counted, and it gets no verdict."
+    )
