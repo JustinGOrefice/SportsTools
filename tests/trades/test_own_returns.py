@@ -28,10 +28,6 @@ EVERYONE = (WEAK_RB, STAR_WR, SPARE_WR, GOOD_RB, THEIR_WR, BACKUP_RB, HURT)
 BACK = Return(placed=11, earliest=16, chances={16: 0.5, 17: 0.5})
 
 
-def their_team_with_him_on_reserve() -> object:
-    return replace(theirs(), reserve=(listed(HURT),))
-
-
 @pytest.mark.parametrize(
     ("returns", "gains"), [({}, [0.0, 0.0, 0.0]), ({"Hurt Back": BACK}, [0.0, 5.0, 5.0])]
 )
