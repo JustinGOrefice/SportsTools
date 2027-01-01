@@ -23,8 +23,43 @@ export class ApiError extends Error {
   }
 }
 
-const UNREACHABLE =
-  "The service cannot be reached. Start it with `uv run sportstools serve` and try again.";
+/** The names the service's own computer reaches it by, as LOCAL_HOSTS in api/app.py lists them. */
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
+/**
+ * Whether an address is that of a computer on the same network: a number, as the certificate
+ * for a phone is made for, or a name that no public site has.
+ */
+function onSameNetwork(host: string): boolean {
+  return /^[\d.]+$/.test(host) || !host.includes(".") || host.endsWith(".local");
+}
+
+/**
+ * What to do when a request got no answer. The browser does not say why: no signal, a service
+ * that is stopped and a certificate that is refused all look the same. So this goes by the
+ * address the app was opened at, and says what to check there, the likeliest first. Only
+ * `online` tells more: a browser that says it is offline has no connection.
+ */
+export function unreachable(host: string, online: boolean): string {
+  if (LOCAL_HOSTS.includes(host)) {
+    return "The service cannot be reached. Start it with `uv run sportstools serve` and try again.";
+  }
+  if (!online) {
+    return "The service cannot be reached: this device seems to be offline. Connect it and try again.";
+  }
+  if (onSameNetwork(host)) {
+    return "The service cannot be reached. Check that this device is on the same network as the computer the service runs on, and that the service is running there. If both are so, its certificate may have run out.";
+  }
+  return "The service cannot be reached. Check this device's connection, then wait a minute and try again. If that does not help, check that this device's certificate is installed and has not run out.";
+}
+
+/**
+ * What a proxy in front of the service answers, in words of its own or none, while the service
+ * does not. The connection and the certificate are good then, as the proxy was reached.
+ */
+const FROM_PROXY = [502, 503, 504];
+const NOT_ANSWERING =
+  "The server was reached, but the service on it is not answering. It may be starting again, as after an update: wait a minute and try again.";
 
 /** Where the app logs in. A wrong password there is the login page's to show. */
 const LOGIN = "/api/login";
@@ -99,7 +134,7 @@ function isKeptLeagues(value: unknown): value is KeptLeagues {
   );
 }
 
-/** The error the service answered with, in its words. */
+/** The error the service answered with, in its words, or what to do when it was not the service. */
 async function refusal(response: Response): Promise<ApiError> {
   try {
     const body: unknown = await response.json();
@@ -113,8 +148,15 @@ async function refusal(response: Response): Promise<ApiError> {
   } catch {
     // Not JSON: fall through to the status.
   }
-  const message = `The service answered with an error (HTTP ${String(response.status)}).`;
+  const message = FROM_PROXY.includes(response.status)
+    ? NOT_ANSWERING
+    : `The service answered with an error (HTTP ${String(response.status)}).`;
   return new ApiError(response.status, message);
+}
+
+/** The error for a request that got no answer, or only a part of one. */
+function notReached(): ApiError {
+  return new ApiError(0, unreachable(window.location.hostname, navigator.onLine));
 }
 
 async function ask<T>(to: string, init: RequestInit): Promise<T> {
@@ -122,14 +164,22 @@ async function ask<T>(to: string, init: RequestInit): Promise<T> {
   try {
     response = await fetch(to, init);
   } catch {
-    throw new ApiError(0, UNREACHABLE);
+    throw notReached();
   }
   if (!response.ok) {
     const error = await refusal(response);
     if (response.status === 401 && to !== LOGIN) loggedOut(error.message);
     throw error;
   }
-  return (await response.json()) as T;
+  let body: string;
+  try {
+    body = await response.text();
+  } catch (error) {
+    // The service has done what a POST asked by now, so that is not told to try again.
+    if (init.method === "POST") throw error;
+    throw notReached();
+  }
+  return JSON.parse(body) as T;
 }
 
 /**
