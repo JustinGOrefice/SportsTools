@@ -1,8 +1,10 @@
 """Each player's outlook for a week under one league's scoring rules."""
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from copy import copy
+from dataclasses import dataclass, replace
 from datetime import datetime
+from typing import Self
 
 from sportstools.projections.base import PointsProjection, ProjectionSource, StatProjection
 from sportstools.projections.baseline import Baseline, BaselineConfig
@@ -89,6 +91,14 @@ class PlayerOutlook:
     unsigned: bool = False
     # The season he played no game in, when he has no NFL team and so gets no rate either.
     missed: int | None = None
+    # Whether his injury status covers only a week before this one, so that it does not rule him
+    # out of this one: see `Projector.for_lineups`.
+    status_over: bool = False
+
+    @property
+    def ruled_out(self) -> bool:
+        """Whether his injury status says that he will not play this week."""
+        return not self.status_over and (self.injury_status or "").casefold() in RULED_OUT
 
     @property
     def projection(self) -> PointsProjection | None:
@@ -150,6 +160,19 @@ class Projector:
         self.source: ProjectionSource = source or Baseline(dataset, config)
         self._spreads: dict[tuple[object, ...], SpreadModel] = {}
         self._averages: dict[tuple[int, int], Mapping[str, StatProjection]] = {}
+        # The season and the week it is, as `in_week` gives them. None when not known.
+        self._now: tuple[int, int] | None = None
+
+    def in_week(self, season: int, week: int) -> Self:
+        """This projector while it is `week`, as Sleeper says, whichever week is asked about.
+        It shares what this one has worked out.
+
+        A game of an earlier week with no score, because the schedule's copy is from before it
+        ended or because it was never played, is then not taken for the next one.
+        """
+        found = copy(self)
+        found._now = (season, week)
+        return found
 
     def season_notes(self, season: int) -> tuple[str, ...]:
         """What to say of every projection for a season: that nflverse has no statistics of it
@@ -242,6 +265,22 @@ class Projector:
             )
         return outlooks
 
+    def for_lineups(
+        self, outlooks: Iterable[PlayerOutlook], season: int, week: int
+    ) -> dict[str, PlayerOutlook]:
+        """The outlooks for `week`, by player id, as a lineup set for it reads them: after the
+        next week to be played, out and doubtful no longer rule a player out (`status_over`).
+
+        The values, the waiver targets and the trades leave those statuses out of their later
+        weeks themselves."""
+        over = week > self._next_week(season, week)
+        return {
+            outlook.player_id: replace(outlook, status_over=True)
+            if over and (outlook.injury_status or "").casefold() in SHORT_TERM
+            else outlook
+            for outlook in outlooks
+        }
+
     def averages(
         self,
         league: League,
@@ -312,12 +351,5 @@ class Projector:
 
     def _next_week(self, season: int, week: int) -> int:
         """The first week of the season with a game still to be played, or `week` if the
-        schedule has none."""
-        return min(
-            (
-                game.week
-                for game in self.dataset.schedule.games
-                if game.season == season and not game.played
-            ),
-            default=week,
-        )
+        schedule has none. A week before the one it is has none, whatever the schedule says."""
+        return self.dataset.schedule.next_week(season, week, self._now)

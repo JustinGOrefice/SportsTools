@@ -111,7 +111,8 @@ _HOW = (
     _COVER,
     _VALUE,
     "A player on a reserve or taxi list counts in no lineup, but for one on injured reserve who "
-    "may be back, from the week he may play. One who changes hands goes on the same list at his "
+    "may be back, from the week he may play, and one on a reserve list who is fit, or listed Out "
+    "or Doubtful, in full from the next week. One who changes hands goes on the same list at his "
     "new team if it has room there, and on its bench if not.",
     _LEFT_OUT,
 )

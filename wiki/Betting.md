@@ -307,12 +307,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   The tool reads that one game, at a credit for each market named, and sets the boosted
   price against the fair chance from the books that price both sides of the line. A
   team's name fits every game it has to play, so the game is the first of them, and the
-  promotion has to give the day of its game in `kickoff_to`, or its own `expires`: without
-  one, the bet would pass to the team's next game once this one is over. When the game
-  has kicked off, the report says so. Part of a name that fits two players, or both
-  teams, is not guessed at: the report names the bets it fits. It
-  also shows what the books pay for the same bet without the boost, and the hedge when
-  your other book prices the other side.
+  promotion has to give the day of its game in `kickoff_to`: without it, the bet would pass
+  to the team's next game once this one is over. Its `expires` does not stand in for the
+  day, since the team can play again before then. A boosted price in the file without the
+  day shows no bet and has nothing read for it, and the report asks for the day. The Add a
+  promotion form asks for it too. When the game has kicked off, the report says so. Part of
+  a name that fits two players, or both teams, is not guessed at: the report names the bets
+  it fits. It also shows what the books pay for the same bet without the boost, and the
+  hedge when your other book prices the other side.
 - **Early Win**, which FanDuel and DraftKings both run, pays a moneyline as a win once its
   team leads by a margin at any point in the game, overtime included, or wins at the end.
   FanDuel's "10 up to win" is `kind = "early_win"` with `margin = 10`; DraftKings' margin
@@ -768,7 +770,12 @@ repository.
   bet. That is refused when the bet no longer reads, and is not noticed otherwise.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
-  cash-out needs.
+  cash-out needs. The bet counts from now, or from the time `--on` gives, and the answer says
+  which, with the year's summary it is in. The log does not know when the book settled it, so
+  a bet on a December 31 game settled the next morning goes in the new year. When the game
+  started in an earlier year and `--on` was left out, the answer also gives the command that
+  moves the bet to that year. A parlay goes by the last of its games
+  in the log.
 - **Changing a result.** Settle a bet again to change its result, such as one picked wrong,
   with the reason, which must be given: `bets settle 1 lost --reason "picked the wrong
   result"`. Nothing is lost: the bet's row as it was goes to the log's history (below), with
@@ -1002,6 +1009,12 @@ rules and never suggests one beyond them. `sportstools promos` does not set its 
 them, because a promotion's terms and a hedge's sums do, and it marks a stake or a hedge
 that is over them. If gambling is a problem for you or someone you know, call
 1-800-GAMBLER (1-800-426-2537).
+
+What the rules leave is worked out to the cent. A stake of exactly that is within them, and
+one a cent higher is over. A win logged without its payout counts at its odds, which seldom
+come to whole cents, so each such win is rounded down to the cent here. The total of your
+settled bets can then be up to a cent lower for each of them than in `bets report`. Settling
+a bet with `--payout` counts what the book really paid.
 
 ### Backups
 

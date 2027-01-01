@@ -644,6 +644,29 @@ def test_the_bankroll_names_the_rule_that_binds() -> None:
     assert "which leaves $0.00 before the loss limit\n" in spent
 
 
+def test_a_loss_limit_reached_to_the_cent_is_called_reached() -> None:
+    # As floats the three come to a hair under $30.
+    lost = [settled("lost", id=n, stake=stake) for n, stake in enumerate((5.1, 10.95, 13.95), 1)]
+    rules = BankrollRules(budget=500, max_stake=25, loss_limit=30)
+
+    text = render_bankroll(standing(rules, lost, EVENING), EVENING)
+
+    assert "$0.00. The loss limit is reached, so no stake is suggested." in text
+
+
+def test_the_bankroll_s_figures_add_up_when_a_win_does_not_come_to_whole_cents() -> None:
+    # The win pays $8.69565, and it is counted down to the cent throughout.
+    bets = [settled("won", odds=-115, stake=10), settled("lost", id=2, stake=25)]
+    rules = BankrollRules(budget=500, max_stake=25, loss_limit=100)
+
+    lines = render_bankroll(standing(rules, bets, EVENING), EVENING).splitlines()
+
+    assert "  Settled bets: -$16.31" in lines
+    assert "  Bankroll now: $483.69" in lines
+    (lost,) = [line for line in lines if line.startswith("  Lost this month")]
+    assert lost.endswith(": $16.31, which leaves $83.69 before the loss limit")
+
+
 def test_a_parlay_is_listed_with_its_legs_and_its_close_from_them() -> None:
     def leg(event_id: str, selection: str, odds: int) -> dict[str, object]:
         return {

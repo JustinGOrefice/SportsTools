@@ -41,8 +41,8 @@ _QUOTED = re.compile(r'"(?:[^"]++|"")*+"([^,\n]*)')
 
 _YES_NO = {True: "yes", False: "no"}
 _MONEY = frozenset({"stake", "payout", "boost_cap"})
-# How many hex digits of a bet's hash its version keeps: enough that a change to the bet
-# all but never leaves it the same.
+# How many hex digits of a bet's hash are kept, as its version and by `known_by`: enough that
+# another bet, or a change to this one, all but never gives the same.
 _VERSION_DIGITS = 16
 
 # What tells one bet from another in an import.
@@ -264,6 +264,15 @@ def version(bet: Bet) -> str:
     return hashlib.sha256(out.getvalue().encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
 
 
+def known_by(bet: Bet, salt: str) -> str:
+    """A short hash of what an import knows a bet by (`_identity`), to tell later whether a
+    bet with its number is still the same one. Whatever the tool changes in a bet, the log or
+    its history keeps a row that gives this. To anyone without `salt` it tells nothing of the
+    bet."""
+    told = json.dumps([salt, *_identity(bet)], default=str)
+    return hashlib.sha256(told.encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
+
+
 def merge(
     log: Sequence[Bet],
     incoming: Sequence[Bet],
@@ -396,23 +405,28 @@ def replace(bets: Sequence[Bet], changed: Bet) -> list[Bet]:
 
 
 def _identity(bet: Bet) -> _Identity:
-    """What an import knows a bet by, as the log keeps it: a time to the second and a figure
-    to the digits it is written with, so a file with more of either is known again. The time
-    is in UTC, since one in the hour the clocks go back over is otherwise equal to none in
-    another zone."""
+    """What an import knows a bet by, as the log keeps it: a time to the second, a figure to
+    the digits it is written with and a line's end of one kind, so a file with more of any is
+    known again. The time is in UTC, since one in the hour the clocks go back over is otherwise
+    equal to none in another zone."""
     return (
         bet.placed.astimezone(UTC).replace(microsecond=0),
         bet.book,
-        bet.event.casefold(),
-        bet.market,
-        bet.selection.casefold(),
-        (bet.player or "").casefold(),
+        _as_read(bet.event).casefold(),
+        _as_read(bet.market),
+        _as_read(bet.selection).casefold(),
+        _as_read(bet.player or "").casefold(),
         _as_kept(bet.point),
         _as_kept(bet.odds),
         _as_kept(bet.boost),
         bet.stake,
         bet.bonus_bet,
     )
+
+
+def _as_read(text: str) -> str:
+    """Words as the log reads them back, which takes any line's end as a plain one."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _as_kept(value: float | None) -> float | None:

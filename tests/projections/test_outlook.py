@@ -21,7 +21,7 @@ from sportstools.projections.spread import (
     Sample,
 )
 from sportstools.sleeper.models import League, Player, ScoringSettings
-from tests.fakes import game, league_json, players_json, standard_dataset
+from tests.fakes import game, league_json, players_json, standard_dataset, unscored
 
 # Plain averages, so the expected points can be worked out by hand.
 PLAIN = BaselineConfig(decay=1.0, last_season=1.0, prior_games=0.0)
@@ -313,6 +313,35 @@ def test_out_and_doubtful_rule_a_player_out_of_the_next_week_only(
     assert projector.absent(players, 2026, week) == absent
 
 
+@pytest.mark.parametrize(
+    ("status", "week", "ruled_out"),
+    [
+        (None, WEEK, False),
+        ("Out", WEEK, True),
+        ("Doubtful", WEEK, True),
+        ("IR", WEEK, True),
+        ("Out", WEEK + 1, False),
+        ("Doubtful", WEEK + 1, False),
+        ("Out", WEEK + 2, False),
+        # Injured reserve and the like last beyond the next week.
+        ("IR", WEEK + 1, True),
+        ("Sus", WEEK + 1, True),
+    ],
+)
+def test_a_lineup_for_a_later_week_counts_a_player_listed_out_or_doubtful(
+    status: str | None, week: int, ruled_out: bool
+) -> None:
+    # A game of week 13 with no score in the schedule changes nothing: it is week 15.
+    projector = Projector(unscored(standard_dataset(), WEEK - 2)).in_week(2026, WEEK)
+    receiver = PlayerOutlook("103", "Wade Receiver", injury_status=status, points=9.0)
+
+    found = projector.for_lineups([receiver], 2026, week)["103"]
+
+    assert found.ruled_out is ruled_out
+    # The status itself is kept, for the reports to show.
+    assert (found.injury_status, found.points) == (status, 9.0)
+
+
 def test_today_s_statuses_are_not_applied_to_a_week_already_played() -> None:
     source = FixedSource()
     players = {key: Player.model_validate(row) for key, row in players_json().items()}
@@ -350,6 +379,41 @@ def test_a_questionable_player_is_cut_for_the_next_week_only(
     assert receiver.questionable_cut == pytest.approx(6.0 - points)
     # The points from absent teammates are cut by the same share.
     assert receiver.covering_points == pytest.approx(3.5 * points / 6.0)
+
+
+@pytest.mark.parametrize(
+    ("week", "absent", "share"),
+    [
+        (WEEK - 1, None, 1.0),
+        (WEEK, {"107", "108"}, QUESTIONABLE_SCORE),
+        # Out and questionable still cover the next game only.
+        (WEEK + 1, {"107"}, 1.0),
+    ],
+)
+def test_an_earlier_game_with_no_score_is_not_taken_for_the_next_one(
+    week: int, absent: set[str] | None, share: float
+) -> None:
+    players = {key: Player.model_validate(row) for key, row in players_json().items()}
+    players["103"] = players["103"].model_copy(update={"injury_status": "Questionable"})
+    players["108"] = players["108"].model_copy(update={"injury_status": "Out"})
+    league = League.model_validate(league_json())
+    source = CoveringSource()
+    projector = Projector(unscored(standard_dataset(), WEEK - 2), source=source)
+
+    (receiver,) = projector.in_week(2026, WEEK).outlooks(league, ["103"], players, 2026, week)
+
+    assert source.absent[0] == absent
+    assert receiver.points == pytest.approx(6.0 * share)
+
+
+def test_once_this_week_is_over_the_statuses_cover_the_week_after_it() -> None:
+    """Sleeper's week moves on some time after the last game of the one before it."""
+    players = {key: Player.model_validate(row) for key, row in players_json().items()}
+    players["108"] = players["108"].model_copy(update={"injury_status": "Out"})
+
+    projector = Projector(standard_dataset()).in_week(2026, WEEK - 1)
+
+    assert projector.absent(players, 2026, WEEK) == {"107", "108"}
 
 
 def test_the_questionable_reason_says_how_much_was_cut() -> None:

@@ -287,7 +287,8 @@ def test_cautions_say_what_the_chance_over_a_round_rests_on() -> None:
         ROUND,
         (
             "Nobody has set a lineup for week 16 yet, so each team counts as the start/sit "
-            "engine would set it, with the injury statuses of today. Either may change."
+            "engine would set it, with the injury statuses of today, of which Out and Doubtful "
+            "cover only the next week to be played. The lineups and the statuses may change."
         ),
     ]
     assert cautions(MatchupOutlook(MINE, RIVAL, 0.5), median=False, unpaired=16) == [
