@@ -3,6 +3,7 @@ import { useState } from "react";
 import { address, paths, post } from "./api";
 import { Lines, Loaded, Notes, Outline, PricesBar, Prose } from "./components";
 import { LogForm, LostLine, useLostBet } from "./LogPlay";
+import type { OnLost } from "./LogPlay";
 import { go, links } from "./router";
 import type { BetChanged, SmartBetsPage as SmartBets, ToLog } from "./types";
 import { useReport } from "./useReport";
@@ -124,7 +125,7 @@ function LogSmartBet({
   sport: string;
   bet: ToLog;
   onLogged: () => void;
-  onLost: (message: string | null) => void;
+  onLost: OnLost;
   /** Why the page could not be read again once this bet was logged. Null when it was. */
   missed: string | null;
 }) {

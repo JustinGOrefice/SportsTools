@@ -9,7 +9,7 @@ import {
   sameGameShort,
   sameGameWorth,
 } from "./fixtures";
-import { NEW_PRICES } from "./PromosPage";
+import { CHANGED } from "./PromosPage";
 import { links } from "./router";
 import { AWAY, bodiesSent, headersSent, held, open, Refusal, serve } from "./testing";
 import type { PromosPage, SameGamePair } from "./types";
@@ -363,7 +363,7 @@ describe("a checked price, when the page is read again", () => {
     return {
       ...promosRead,
       prices: { ...promosRead.prices, lines: ["Prices read just now."] },
-      same_game: promosRead.same_game.map((pair) => ({ ...pair, prices_version: "new", ...changes })),
+      same_game: promosRead.same_game.map((pair) => ({ ...pair, version: "new", ...changes })),
     };
   }
 
@@ -382,7 +382,7 @@ describe("a checked price, when the page is read again", () => {
     expect(screen.queryByText("If you place it, log it with:")).toBeNull();
     expect(screen.queryByRole("button", { name: LOG_BUTTON })).toBeNull();
     expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
-    expect(screen.getByText(NEW_PRICES)).toBeTruthy();
+    expect(screen.getByText(CHANGED)).toBeTruthy();
     expect(screen.getByLabelText(PRICE_BOX)).toHaveProperty("value", "+300");
   }
 
@@ -435,11 +435,11 @@ describe("a checked price, when the page is read again", () => {
 
     expect(screen.getByText("Worth taking at this price.")).toBeTruthy();
     expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+290");
-    expect(screen.queryByText(NEW_PRICES)).toBeNull();
+    expect(screen.queryByText(CHANGED)).toBeNull();
   });
 
   it("reads the page again when the check was made against newer prices than it shows", async () => {
-    const newer = { ...sameGameWorth, prices_version: "new" };
+    const newer = { ...sameGameWorth, version: "new" };
     const answers: Record<string, unknown> = { "/api/promos": promosRead, [CHECK]: newer };
     const asked = serve(answers);
     open(links.promos);
@@ -450,14 +450,14 @@ describe("a checked price, when the page is read again", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check price" }));
     // The check is the newer of the two, so it shows while the page catches up with it.
     expect(await screen.findByText("Worth taking at this price.")).toBeTruthy();
-    expect(screen.queryByText(NEW_PRICES)).toBeNull();
+    expect(screen.queryByText(CHANGED)).toBeNull();
     expect(asked).toEqual(["/api/promos", CHECK, "/api/promos"]);
     slow.give(newPrices());
     await wait(0.1);
 
     expect(screen.getByText("Prices read just now.")).toBeTruthy();
     expect(screen.getByText("Worth taking at this price.")).toBeTruthy();
-    expect(screen.queryByText(NEW_PRICES)).toBeNull();
+    expect(screen.queryByText(CHANGED)).toBeNull();
   });
 
   it("keeps a form whose answer was lost when new prices clear its check", async () => {
@@ -471,7 +471,7 @@ describe("a checked price, when the page is read again", () => {
       promotion: "Two-leg boost",
       number: 1,
       pair: "Dallas Cowboys +6.5 + Over 47.5",
-      prices_version: "other",
+      version: "other",
       logged: null,
     };
     const second = newPrices({ number: 2 });
@@ -480,7 +480,7 @@ describe("a checked price, when the page is read again", () => {
 
     expect(screen.queryByText("Worth taking at this price.")).toBeNull();
     expect(screen.queryByText("If you place it, log it with:")).toBeNull();
-    expect(screen.getByText(NEW_PRICES)).toBeTruthy();
+    expect(screen.getByText(CHANGED)).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toMatch(LOST);
     expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+290");
     expect(screen.getByLabelText("Stake")).toHaveProperty("value", "5");
@@ -508,7 +508,7 @@ describe("a checked price, when the page is read again", () => {
 
     expect(screen.getByText(IN_LOG)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText(NEW_PRICES)).toBeNull();
+    expect(screen.queryByText(CHANGED)).toBeNull();
     expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
   });
 
@@ -533,6 +533,114 @@ describe("a checked price, when the page is read again", () => {
     answers["/api/promos"] = { ...newPrices(), same_game: [] };
     await wait(5);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  /** What the form said, at the top of the page now that the form is gone. */
+  const KEPT = new RegExp(
+    `^${PAIR.replaceAll("+", "\\+")}: This may have gone through\\..* Look for it on the Bets page\\.$`,
+  );
+  const kept = () => screen.queryAllByRole("alert").filter((each) => KEPT.test(each.textContent));
+
+  it("keeps the message on the page when the price is checked again after new prices", async () => {
+    const answers: Record<string, unknown> = { [LOG]: AWAY };
+    await check(answers);
+    await loseLog();
+    answers["/api/promos"] = newPrices();
+    answers[CHECK] = { ...sameGameWorth, version: "new" };
+    await wait(5);
+    // Its own form says it until then, and it is said once.
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(kept()).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+    fireEvent.click(await screen.findByRole("button", { name: LOG_BUTTON }));
+
+    expect(kept()).toHaveLength(1);
+    // The new form was not sent, so closing it settles nothing.
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(kept()).toHaveLength(1);
+
+    // Sent and lost as well, the new form says so itself. Logged, nothing is in doubt.
+    fireEvent.click(screen.getByRole("button", { name: LOG_BUTTON }));
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toMatch(LOST);
+    });
+    answers[LOG] = sameGameLogged;
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
+  it("keeps it when that check is lost too", async () => {
+    const answers: Record<string, unknown> = { [LOG]: AWAY };
+    await check(answers);
+    await loseLog();
+
+    answers["/api/promos"] = AWAY;
+    answers[CHECK] = AWAY;
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+    await wait(1);
+
+    expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+    expect(kept()).toHaveLength(1);
+  });
+
+  it("keeps what is said of a loss that is known once the price was checked again", async () => {
+    const slow = held();
+    await check({ [LOG]: slow.answer });
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+    expect(await screen.findByRole("button", { name: LOG_BUTTON })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    slow.give(AWAY);
+    await wait(0.1);
+
+    expect(kept()).toHaveLength(1);
+  });
+
+  it("has nothing in doubt once a check says that the parlay is in the log", async () => {
+    const answers: Record<string, unknown> = { [LOG]: AWAY };
+    await check(answers);
+    await loseLog();
+
+    // The page is not read again meanwhile, so only the check says it.
+    answers["/api/promos"] = AWAY;
+    answers[CHECK] = { ...sameGameWorth, log: null, logged: IN_LOG };
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+
+    expect(await screen.findByText(IN_LOG)).toBeTruthy();
+    expect(screen.queryByText(/This may have gone through/)).toBeNull();
+  });
+
+  it("keeps the form and its message with the one sent of two parlays of one name", async () => {
+    const [first] = promosRead.same_game;
+    if (first === undefined) throw new Error("the page lists no parlay");
+    const warned = vi.spyOn(console, "error");
+    const second = CHECK.replace("number=1", "number=2");
+    const answers: Record<string, unknown> = {
+      "/api/promos": { ...promosRead, same_game: [first, { ...first, number: 2, version: "two" }] },
+      [second]: { ...sameGameWorth, version: "two" },
+      [LOG]: AWAY,
+    };
+    serve(answers);
+    open(links.promos);
+    const box = await screen.findByLabelText(`Price the app offers for 2. ${PAIR}`);
+    fireEvent.change(box, { target: { value: "+300" } });
+    const button = screen.getAllByRole("button", { name: "Check price" })[1];
+    if (button === undefined) throw new Error("the second parlay has no form");
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole("button", { name: LOG_BUTTON }));
+    await loseLog();
+
+    await wait(10);
+
+    expect(screen.getByRole("alert").textContent).toMatch(LOST);
+    const form = screen.getByRole("button", { name: "Log it" }).closest(".price-check");
+    expect(form?.textContent).toContain(`2. ${PAIR}`);
+    expect(warned).not.toHaveBeenCalled();
   });
 });
 

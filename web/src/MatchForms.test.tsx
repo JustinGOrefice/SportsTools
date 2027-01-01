@@ -322,6 +322,19 @@ describe("a parlay's leg whose answer was lost", () => {
     expect(screen.queryByText(/^Matched leg 1 of 2 of bet #4/)).toBeNull();
   });
 
+  it("leaves what matching the leg before it said when the service refused this one", async () => {
+    const { table } = await openLog({ "POST /api/bets/4/leg": legMatched });
+    table["/api/bets"] = log(A_BET, { ...A_LEG, leg: 2, legs: 3 });
+    send();
+    await screen.findByText(/^Matched leg 1 of 2 of bet #4/);
+
+    table["POST /api/bets/4/leg"] = new Refusal(409, "No such game.");
+    fireEvent.click(await card(PARLAY).findByRole("button", { name: "Match leg 2" }));
+
+    expect((await card(PARLAY).findByRole("alert")).textContent).toBe("No such game.");
+    expect(screen.getByText(/^Matched leg 1 of 2 of bet #4/)).toBeTruthy();
+  });
+
   it("leaves nothing there when the page shows it before the loss is known", async () => {
     const slow = held();
     const { table } = await openLog({ "POST /api/bets/4/leg": slow.answer, "POST /api/bets/6/link": AWAY });
@@ -402,10 +415,13 @@ describe("naming a prop's player", () => {
     expect(sent(1)).toEqual({});
   });
 
-  it("takes away what an earlier change to the bet said when its answer was lost", async () => {
+  it.each([
+    ["takes away", "its answer was lost", AWAY, /^This may have gone through\. /, 0],
+    ["leaves", "the service refused", new Refusal(422, "Say who it is on."), /^Say who it is on\.$/, 1],
+  ])("%s what an earlier change to the bet said when %s", async (_, _when, answer, why, left) => {
     await openProp({
       "POST /api/bets/7/edit": { lines: [item("Corrected bet #7: over 250.5 (player_pass_yds) -115 at FanDuel, $6.00")] },
-      "POST /api/bets/7/player": AWAY,
+      "POST /api/bets/7/player": answer,
     });
     fireEvent.click(card(MATCHED_PROP).getByRole("button", { name: "Correct bet 7" }));
     fireEvent.click(screen.getByRole("button", { name: "Correct it" }));
@@ -413,7 +429,7 @@ describe("naming a prop's player", () => {
 
     fireEvent.click(card(MATCHED_PROP).getByRole("button", { name: "Name the player of bet 7" }));
 
-    expect((await card(MATCHED_PROP).findByRole("alert")).textContent).toMatch(/^This may have gone through\. /);
-    expect(screen.queryByText(/^Corrected bet #7/)).toBeNull();
+    expect((await card(MATCHED_PROP).findByRole("alert")).textContent).toMatch(why);
+    expect(screen.queryAllByText(/^Corrected bet #7/)).toHaveLength(left);
   });
 });

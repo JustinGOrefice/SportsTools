@@ -4,6 +4,7 @@ import type { SubmitEvent } from "react";
 import { get, paths, post } from "./api";
 import { Lines, Loaded, Notes, Outline, PricesBar, Prose } from "./components";
 import { LogForm, LogPlay, LostLine, useLostBet } from "./LogPlay";
+import type { OnLost } from "./LogPlay";
 import { AddPromotion, RemovePromotion } from "./PromoForm";
 import type {
   BetChanged,
@@ -153,16 +154,19 @@ type Checked =
   | { status: "done"; check: SameGameCheck; at: number }
   | { status: "error"; message: string };
 
-/** What takes the place of a check made against other prices than the page now shows. */
-export const NEW_PRICES = "New prices have come since you checked this price. Check it again.";
+/** What takes the place of a check made against other prices or terms than the page now shows. */
+export const CHANGED =
+  "The prices or the promotion have changed since you checked this price. Check it again.";
 
 /**
  * A form to type the price the app offers for one same-game parlay, what it is worth, and the
  * button that logs it once placed. `readAt` is when the page that lists it was asked for, and
  * `again` asks for it once more.
  *
- * New prices can change what a price is worth, so a check goes once the page shows other prices
- * than it was made against. What was typed stays, and so does a form that was sent.
+ * New prices can change what a price is worth, and so can other terms of the promotion, as when
+ * it was taken out and added again. So a check goes once the page shows others than it was made
+ * against. What was typed stays, and so does a form that was sent, until the price is checked
+ * again: what it said of a lost answer then stays at the top of the page.
  */
 function PriceCheck({
   pair,
@@ -173,7 +177,7 @@ function PriceCheck({
   pair: SameGamePair;
   readAt: number;
   again: () => void;
-  onLost: (message: string | null) => void;
+  onLost: OnLost;
 }) {
   const [price, setPrice] = useState("");
   const [checked, setChecked] = useState<Checked>({ status: "idle" });
@@ -193,8 +197,10 @@ function PriceCheck({
     }).then(
       (check) => {
         setChecked({ status: "done", check, at });
-        // The service has read other prices than the page shows, as from another device.
-        if (check.prices_version !== pair.prices_version) again();
+        // The service has other prices than the page shows, as read from another device.
+        if (check.version !== pair.version) again();
+        // In the log, it is no longer in doubt.
+        if (check.logged !== null) onLost(null);
       },
       (error: unknown) => {
         const message = error instanceof Error ? error.message : "Something went wrong.";
@@ -209,7 +215,7 @@ function PriceCheck({
   // parlay is in the log, and for the prices.
   const readSince = checked.status === "done" && checked.at < readAt;
   const logged = check === null || readSince ? pair.logged : check.logged;
-  const outdated = check !== null && readSince && check.prices_version !== pair.prices_version;
+  const outdated = check !== null && readSince && check.version !== pair.version;
   const log = logged === null && check !== null ? check.log : null;
   return (
     <div className="price-check">
@@ -237,7 +243,7 @@ function PriceCheck({
           <Prose text={checked.message} />
         </p>
       )}
-      {outdated && logged === null && <p role="status">{NEW_PRICES}</p>}
+      {outdated && logged === null && <p role="status">{CHANGED}</p>}
       {check !== null && !outdated && (
         <div role="status">
           <Outline items={check.lines} />

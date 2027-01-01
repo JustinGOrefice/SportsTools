@@ -184,7 +184,7 @@ def test_the_page_lists_each_pair_with_its_promotion(client: TestClient) -> None
         "promotion": "Two-leg boost",
         "number": 1,
         "pair": PAIR,
-        "prices_version": listed["prices_version"],
+        "version": listed["version"],
         "logged": None,
     }
     # The section is the promotion's own card on the page, which names the pair.
@@ -205,13 +205,13 @@ def test_a_pair_and_its_check_say_when_the_prices_they_go_by_are_others(
     def versions() -> tuple[str, str]:
         (listed,) = client.get("/api/promos").json()["same_game"]
         assert listed["pair"] == PAIR
-        return listed["prices_version"], check(client, pair=PAIR).json()["prices_version"]
+        return listed["version"], check(client, pair=PAIR).json()["version"]
 
     read_prices(client)
     first, checked = versions()
     assert checked == first
     # It is not of the price typed, the bets logged or the time.
-    assert check(client, price="+150").json()["prices_version"] == first
+    assert check(client, price="+150").json()["version"] == first
     log(client)
     recorder.now += timedelta(minutes=5)
     assert versions() == (first, first)
@@ -223,6 +223,31 @@ def test_a_pair_and_its_check_say_when_the_prices_they_go_by_are_others(
     second, checked = versions()
     assert second != first
     assert checked == second
+
+
+def test_a_pair_and_its_check_say_when_their_promotion_s_terms_are_others(
+    client: TestClient, settings: Settings
+) -> None:
+    """As when it is taken out and added again under its name, with the same prices."""
+
+    def versions() -> tuple[str, str]:
+        (listed,) = client.get("/api/promos").json()["same_game"]
+        assert listed["pair"] == PAIR
+        return listed["version"], check(client, pair=PAIR).json()["version"]
+
+    read_prices(client)
+    first, checked = versions()
+    assert checked == first
+
+    other = BOOST.replace("max_stake = 25", "max_stake = 5")
+    settings.promos_file.write_text(other + BONUS_BET, encoding="utf-8")
+    second, checked = versions()
+    assert second != first
+    assert checked == second
+
+    # Another promotion's terms have no part in it.
+    settings.promos_file.write_text(BOOST, encoding="utf-8")
+    assert versions() == (first, first)
 
 
 def test_before_prices_are_read_the_page_lists_no_pairs(client: TestClient) -> None:
@@ -479,7 +504,7 @@ def test_an_sgp_plus_is_listed_checked_and_logged_with_its_legs_by_game(
 
     assert first["pair"].count(" + ") == 2
     assert checked["worth_taking"] is True
-    assert checked["prices_version"] == first["prices_version"]
+    assert checked["version"] == first["version"]
     assert response.status_code == 200
     (logged,) = read_log(settings.bets_file)
     assert logged.leg_count == 3
@@ -835,7 +860,7 @@ def test_a_promotion_naming_fewer_markets_than_the_page_read_is_checked_on_its_p
 
     assert response.status_code == 200
     assert response.json()["worth_taking"] is True
-    assert response.json()["prices_version"] == listed["prices_version"]
+    assert response.json()["version"] == listed["version"]
     assert len(odds_api.requests) == requests
     placed = log(client, promotion="Narrow boost")
     assert placed.status_code == 200
@@ -876,7 +901,7 @@ def test_a_prop_pair_on_the_page_is_the_one_checked(
 
     # The check pairs the props as the page did, with each player's team from Sleeper.
     assert response.status_code == 200
-    assert response.json()["prices_version"] == listed["prices_version"]
+    assert response.json()["version"] == listed["version"]
     assert "/players/nfl" in recorder.sleeper.requests
 
 

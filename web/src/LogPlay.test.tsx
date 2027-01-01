@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { playLogged, promosRead } from "./fixtures";
@@ -209,6 +209,83 @@ describe("logging a recommended bet", () => {
       await wait(5);
 
       expect(screen.queryByText(/^Logged bet #5/)).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    /** Lose the answer of the form under the first promotion's best play. */
+    async function lose(): Promise<Record<string, unknown>> {
+      const answers: Record<string, unknown> = { "/api/promos": promosRead, [LOG]: AWAY };
+      serve(answers);
+      await openForm();
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      expect((await screen.findByRole("alert")).textContent).toMatch(LOST);
+      return answers;
+    }
+    const KEPT = /^Dallas Cowboys moneyline at FanDuel: This may have gone through\. /;
+
+    it("keeps it too when the bet is listed again and is not in the log", async () => {
+      const answers = await lose();
+      answers["/api/promos"] = { ...promosRead, plays: [] };
+      await wait(5);
+
+      answers["/api/promos"] = promosRead;
+      await wait(5);
+
+      expect(screen.getByRole("button", { name: PLAY_BUTTON })).toBeTruthy();
+      const said = screen.getByRole("alert").textContent;
+      expect(said).toMatch(KEPT);
+      expect(said).toMatch(/\. Look for it on the Bets page\.$/);
+    });
+
+    it("keeps it when the best bet becomes the first bet of the hedge", async () => {
+      const answers = await lose();
+      const [play, hedge] = promosRead.plays;
+      if (play === undefined || hedge === undefined) throw new Error("the page lists no hedge");
+      const best = { ...play, bet: "Houston Texans moneyline at FanDuel", version: "1111111111111111" };
+      answers["/api/promos"] = {
+        ...promosRead,
+        plays: [best, { ...play, kind: "first", line: hedge.line }, hedge],
+      };
+      await wait(5);
+
+      expect(
+        screen.getByRole("button", { name: "Log the first bet: Dallas Cowboys moneyline at FanDuel" }),
+      ).toBeTruthy();
+      expect(screen.getByRole("alert").textContent).toMatch(KEPT);
+    });
+
+    it("keeps it when the form of another bet is closed, and when that bet is logged", async () => {
+      const answers = await lose();
+      answers["/api/promos"] = { ...promosRead, plays: promosRead.plays.slice(1) };
+      await wait(5);
+
+      fireEvent.click(screen.getByRole("button", { name: HEDGE_BUTTON }));
+      fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+      expect(screen.getByRole("alert").textContent).toMatch(KEPT);
+
+      answers[LOG] = playLogged;
+      fireEvent.click(screen.getByRole("button", { name: HEDGE_BUTTON }));
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      await screen.findByText(/^Logged bet #5/);
+      expect(screen.getByRole("alert").textContent).toMatch(KEPT);
+    });
+
+    it("keeps nothing of a bet the service refused to log, which is not in doubt", async () => {
+      const answers: Record<string, unknown> = {
+        "/api/promos": promosRead,
+        [LOG]: new Refusal(409, "This is no longer a bet the page recommends, so it was not logged."),
+        "POST /api/promos/prices": { ...promosRead, plays: [] },
+      };
+      serve(answers);
+      await openForm();
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      await screen.findByRole("alert");
+
+      fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+      await waitFor(() => {
+        expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+      });
+
       expect(screen.queryByRole("alert")).toBeNull();
     });
   });

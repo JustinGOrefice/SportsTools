@@ -64,7 +64,7 @@ from sportstools.promos.report import (
     usage_note,
     when,
 )
-from sportstools.promos.same_game import SameGameCheck
+from sportstools.promos.same_game import SameGameCheck, check_version
 from sportstools.review import report as review_report
 from sportstools.review.layout import Layout, TeamLayout
 from sportstools.review.season import SeasonReview, TeamReview
@@ -154,9 +154,9 @@ class SameGameOut(Schema):
     number: int
     # The parlay as the report names it, such as Kansas City Chiefs -6.5 + Under 47.5.
     pair: str
-    # Changes when new prices change what a price for it is worth. A check carries it too, so
-    # the page can tell one made against other prices.
-    prices_version: str
+    # Changes when new prices, or other terms of its promotion, can change what a price for it
+    # is worth. A check carries it too, so the page can tell one that no longer holds.
+    version: str
     # That it is in the log already for this promotion. None when it is not.
     logged: str | None
 
@@ -253,8 +253,8 @@ class SameGameCheckOut(Schema):
     # The lines the command line prints for the check.
     lines: list[ItemOut]
     worth_taking: bool
-    # The `prices_version` of the parlay as it was checked.
-    prices_version: str
+    # The `version` of the parlay as it was checked.
+    version: str
     # When it is worth taking, how to log it once placed. None otherwise, and for one in the
     # log already.
     log: LogOut | None
@@ -1287,7 +1287,7 @@ def same_game_out(report: PromoReport, log: Sequence[Bet]) -> list[SameGameOut]:
                     promotion=recommendation.promotion.name,
                     number=number,
                     pair=pair_name(parlay),
-                    prices_version=parlay.prices_version,
+                    version=check_version(boost, parlay),
                     logged=_in_the_log(values, report.generated, log),
                 )
             )
@@ -1307,7 +1307,7 @@ def same_game_check(
     return SameGameCheckOut(
         lines=outline(promos_report.check_lines(checked, promotion, now, standing)),
         worth_taking=checked.worth_taking,
-        prices_version=checked.parlay.prices_version,
+        version=check_version(promotion, checked.parlay),
         log=_log_out(checked, promotion) if checked.worth_taking and logged is None else None,
         logged=logged,
     )

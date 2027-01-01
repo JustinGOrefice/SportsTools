@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
@@ -32,15 +32,18 @@ export type Typed = number | string | null;
 
 /**
  * Told what a form says when its answer was lost, and null once that is over: the bet was logged
- * on a later press, or the form was closed.
+ * on a later press, or the form was closed. `gone` is whether the form has left the page, and its
+ * message with it.
  */
-type OnLost = (message: string | null) => void;
+export type OnLost = (message: string | null, gone?: boolean) => void;
 
 /** A bet whose form lost its answer: its key on the page, its name and what the form says. */
 interface LostBet {
   key: string;
   bet: string;
   message: string;
+  /** Whether that form has left the page. */
+  gone: boolean;
 }
 
 /**
@@ -52,9 +55,9 @@ export function useLostBet(): {
   onLost: (key: string, bet: string) => OnLost;
 } {
   const [lost, setLost] = useState<LostBet | null>(null);
-  const onLost = (key: string, bet: string) => (message: string | null) => {
+  const onLost = (key: string, bet: string) => (message: string | null, gone = false) => {
     setLost((now) => {
-      if (message !== null) return { key, bet, message };
+      if (message !== null) return { key, bet, message, gone };
       return now?.key === key ? null : now;
     });
   };
@@ -62,10 +65,10 @@ export function useLostBet(): {
 }
 
 /**
- * What a form said when its answer was lost, once its page no longer lists the bet and the form
- * is gone with it, as when new prices came or its game began. The bet may be in the log all the
- * same. `listed` is the bet as the page lists it. Once that says it is in the log nothing is in
- * doubt, and `onLogged` is called.
+ * What a form said when its answer was lost, once the form is gone: with its bet, as when new
+ * prices came or its game began, or because the price was checked again. The bet may be in the
+ * log all the same. `listed` is the bet as the page lists it. Once that says it is in the log
+ * nothing is in doubt, and `onLogged` is called.
  */
 export function LostLine({
   lost,
@@ -80,11 +83,12 @@ export function LostLine({
   useEffect(() => {
     if (logged) onLogged();
   }, [logged, onLogged]);
-  if (listed !== undefined) return null;
+  if (logged || (listed !== undefined && !lost.gone)) return null;
   return (
     <p className="error" role="alert">
-      <strong>{lost.bet}</strong>: <Prose text={lost.message} /> This page no longer lists the bet,
-      so look for it on the <a href={links.bets}>Bets page</a>.
+      <strong>{lost.bet}</strong>: <Prose text={lost.message} />{" "}
+      {listed === undefined ? "This page no longer lists the bet, so look" : "Look"} for it on the{" "}
+      <a href={links.bets}>Bets page</a>.
     </p>
   );
 }
@@ -154,12 +158,29 @@ export function LogForm({
   const [odds, setOdds] = useState<string | null>(null);
   const [stake, setStake] = useState<string | null>(null);
   const [sending, setSending] = useState<Sending>({ status: "idle" });
+  // What this form says while its bet is in doubt, and whether it is still on the page.
+  const doubt = useRef<string | null>(null);
+  const here = useRef(true);
+  const tell = useRef(onLost);
+  useEffect(() => {
+    tell.current = onLost;
+  });
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      if (doubt.current !== null) tell.current(doubt.current, true);
+    };
+  }, []);
 
   function close() {
     setAsking(false);
     setOdds(null);
     setStake(null);
     setSending({ status: "idle" });
+    // One opened anew, and not sent, leaves what another said of the same bet.
+    if (doubt.current === null) return;
+    doubt.current = null;
     onLost(null);
   }
 
@@ -169,12 +190,15 @@ export function LogForm({
     send(figure(odds ?? shown.odds) ?? null, figure(stake ?? shown.stake) ?? null).then(
       (logged) => {
         setSending({ status: "done", logged });
+        doubt.current = null;
         onLost(null);
       },
       (error: unknown) => {
         const message = failure(error);
         setSending({ status: "error", message });
-        if (wasLost(error)) onLost(message);
+        if (!wasLost(error)) return;
+        doubt.current = message;
+        onLost(message, !here.current);
       },
     );
   }

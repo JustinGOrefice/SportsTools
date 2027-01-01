@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { draft, draftPage, endedDraftPage, overview } from "./fixtures";
 import { links } from "./router";
-import { follow, open, Refusal, serve } from "./testing";
+import { follow, held, open, Refusal, serve } from "./testing";
 import type { DraftPage } from "./types";
 
 const DRAFT = "/api/draft";
@@ -201,6 +201,24 @@ describe("following a draft", () => {
 
     await pass(31);
     expect(asked).toEqual([DRAFT, REFRESH, REFRESH, DRAFT]);
+  });
+
+  it("reads once more after a refresh during which the draft was read by itself", async () => {
+    const answers: Record<string, unknown> = { [DRAFT]: draftPage };
+    const asked = serve(answers);
+    open(links.draft());
+    await screen.findByText(ON_THE_CLOCK);
+    const slow = held();
+    answers[REFRESH] = slow.answer;
+    await pass(27);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh from Sleeper" }));
+    await pass(5);
+    expect(asked).toEqual([DRAFT, REFRESH, DRAFT]);
+
+    slow.give(moved);
+    await pass(1);
+
+    expect(asked).toEqual([DRAFT, REFRESH, DRAFT, DRAFT]);
   });
 
   it("reads nothing out of sight, and at once on coming back", async () => {

@@ -129,6 +129,23 @@ describe("the closing prices on the Bets page", () => {
     expect(screen.getByText(/^Corrected bet #2/)).toBeTruthy();
   });
 
+  it("leave what an open bet was told of how to get one when the read is refused", async () => {
+    const told = "Its closing price was cleared, since it was read for the bet as it was.";
+    await openLog(DUE, {
+      "/api/bets": priced(DUE),
+      "POST /api/bets/3/edit": { lines: [item(told)] },
+      "POST /api/bets/close": new Refusal(429, "The Odds API quota for this month is used up"),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Correct bet 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Correct it" }));
+    await screen.findByText(told);
+
+    fireEvent.click(prices().getByRole("button", { name: "Read closing prices (2 credits)" }));
+
+    await prices().findByRole("alert");
+    expect(screen.getByText(told)).toBeTruthy();
+  });
+
   it("offer the player props apart, counting the rest in what they could cost", async () => {
     const both: Closing = { ...DUE, props: true, prop_credits: 3 };
     const { asked } = await openLog(both, { "POST /api/bets/close": read });
