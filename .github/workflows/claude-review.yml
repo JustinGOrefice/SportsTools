@@ -51,6 +51,11 @@ jobs:
         with:
           fetch-depth: 1
 
+      # A link could lead a command that reads files out of the checkout. The diff still
+      # shows one that the pull request adds.
+      - name: Take links out of the checkout
+        run: find . -type l -delete
+
       # Main's copy, kept outside the checkout: a pull request doesn't set the rules of
       # its own review.
       - name: Fetch the check on the reviewer's commands
