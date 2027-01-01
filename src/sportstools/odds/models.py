@@ -7,15 +7,26 @@ Prices are decimal odds. Books and markets are named by short keys, such as `fan
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol, runtime_checkable
+from typing import Final, Literal, Protocol, runtime_checkable
 
 # The books the owner has accounts at. Bets are only ever recommended at these; any other
-# book is read for its prices alone.
-FANDUEL = "fanduel"
-DRAFTKINGS = "draftkings"
-OWNER_BOOKS = (FANDUEL, DRAFTKINGS)
+# book is read for its prices alone. The bet log, the promotions file and the Pennsylvania
+# markets list take no other, so a book taken out of here makes a log with a bet at it
+# unreadable. The web app's forms have the same list, as BOOKS in web/src/forms.tsx.
+OwnerBook = Literal["fanduel", "draftkings", "betmgm"]
+FANDUEL: Final = "fanduel"
+DRAFTKINGS: Final = "draftkings"
+BETMGM: Final = "betmgm"
+OWNER_BOOKS: tuple[OwnerBook, ...] = (FANDUEL, DRAFTKINGS, BETMGM)
 # How the reports name them.
-BOOK_NAMES = {FANDUEL: "FanDuel", DRAFTKINGS: "DraftKings"}
+BOOK_NAMES = {FANDUEL: "FanDuel", DRAFTKINGS: "DraftKings", BETMGM: "BetMGM"}
+
+
+def owner_books(joined: Literal["and", "or"]) -> str:
+    """The owner's books in a sentence: "FanDuel, DraftKings and BetMGM", or with "or"."""
+    *names, last = (BOOK_NAMES[book] for book in OWNER_BOOKS)
+    return f"{', '.join(names)} {joined} {last}"
+
 
 # The markets a provider returns for every game of a sport in one call.
 MONEYLINE = "h2h"

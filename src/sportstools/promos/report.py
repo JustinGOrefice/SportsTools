@@ -75,8 +75,8 @@ NOTES = (
     "Expected value is the average profit in dollars if the same bet were made many times.",
     "A fair chance is the average across the books read, with each book's margin removed. "
     "It is an estimate, and prices move: check the price in the app before you bet.",
-    "Sportsbooks can limit accounts that only play promotions, so each one is shown with "
-    "and without a hedge. The choice is yours.",
+    "Sportsbooks can limit accounts that only play promotions, so where a hedge is worked out, "
+    "the play is shown without it as well. The choice is yours.",
     "Each promotion's own terms apply, and the tool checks only the limits entered with it.",
     "Every bet is placed by you, by hand, in your own account, while in Pennsylvania.",
 )
@@ -129,6 +129,12 @@ EARLY_WIN_FEW_MEASURED = (
 # past it: name its games, or allow more with --max-credits.
 DEFAULT_MAX_GAME_CREDITS = 20
 
+# Why a promotion has no hedge, at a book whose terms leave none to work out.
+NO_HEDGE_BOOK = (
+    "No hedge is worked out for a {book} promotion: its terms count hedging with bonus funds as "
+    "abuse."
+)
+
 # What the lines on a promotion's play and on its hedge are headed. The web app puts the
 # form that logs each bet under them.
 BEST_PLAY = "Best play:"
@@ -149,15 +155,15 @@ class PromoReport:
     # When the report was made, in the time zone its times are shown in.
     generated: datetime
     recommendations: Sequence[Recommendation]
-    # Promotions in the file whose time has passed, when the file could not be rewritten
-    # without them.
+    # Promotions whose time has passed that are still in the file: it was only read, or it
+    # could not be rewritten without them.
     expired: Sequence[AnyPromotion] = ()
     # The provider's credits, as it last reported them.
     usage: Usage | None = None
     # Where the owner's bankroll rules stand. None when there is no rules file, and then
     # no stake is held against any rule.
     standing: Standing | None = None
-    # Promotions whose time had passed, taken out of the file before the report was made.
+    # Promotions whose time had passed, taken out of the file.
     removed: Sequence[AnyPromotion] = ()
     # The credits the report's own read used. None when it did not count them, as on a
     # page made from prices already read.
@@ -873,7 +879,9 @@ def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | 
     if option is None or option.hedge is None or option.hedge_leg is None:
         if recommendation.no_hedge is not None:
             return [f"  {recommendation.no_hedge}"]
-        other = BOOK_NAMES[promotion.other_book]
+        if promotion.hedge_book is None:
+            return [f"  {NO_HEDGE_BOOK.format(book=BOOK_NAMES[promotion.book])}"]
+        other = BOOK_NAMES[promotion.hedge_book]
         return [f"  No hedge: {other} does not price the other side of a bet that fits."]
     unhedged = recommendation.unhedged
     same = unhedged is not None and unhedged.legs == option.legs

@@ -2,9 +2,9 @@
 
 Every outcome the promotion's book prices, inside the promotion's limits, is a candidate.
 Each is valued with its fair chance, which is the consensus of the books read. The
-recommendation is the candidate with the highest expected value, and, where the owner's
-other book prices the opposite side, the candidate that locks in the most with a hedge
-there. The two can be different bets.
+recommendation is the candidate with the highest expected value, and, where the book its
+hedges go to prices the opposite side, the candidate that locks in the most with a hedge
+there. The two can be different bets. A promotion at BetMGM has no hedge: see `HEDGE_BOOKS`.
 
 A bet on a whole-number line can push, which returns the stake. Where the chance of that is
 known, as `sportstools.smart_bets.pushes` has it for the NFL's spreads and totals, it is
@@ -16,9 +16,9 @@ A boosted price is the exception: the promotion names its bet and gives its pric
 there is nothing to choose. It is valued against what the books read pay for the same
 bet, when any of them prices both of its sides.
 
-Bets are only ever recommended at the owner's two books, and, given the Pennsylvania
+Bets are only ever recommended at the owner's books, and, given the Pennsylvania
 markets list, only in markets it has at the book for the sport. A hedge is held to the
-list at the other book. The tool recommends and the owner places every bet by hand.
+list at the book it is at. The tool recommends and the owner places every bet by hand.
 """
 
 import math
@@ -50,7 +50,15 @@ from sportstools.odds.maths import (
     american_from_decimal,
     fair_probabilities,
 )
-from sportstools.odds.models import BOOK_NAMES, SPREADS, Event, Market, Outcome
+from sportstools.odds.models import (
+    BOOK_NAMES,
+    MONEYLINE,
+    OUTRIGHTS,
+    SPREADS,
+    Event,
+    Market,
+    Outcome,
+)
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, night_leader, sgp_plus, valuation
@@ -290,10 +298,17 @@ KING_COUNTED = (
     "or lacks its star, every chance of leading here is too high and every share too low."
 )
 
+# What each of two plays is told when they are on both sides of a game at a book that no
+# hedge involves: the two together are one.
+BOTH_SIDES = (
+    "The play for {other} is on the other side of {game}, and at {book} too. {book}'s terms "
+    "count betting on both sides of an event with bonus funds as abuse, so do not place both."
+)
+
 # Why a futures bet has no hedge, as a parlay has none.
 FUTURES_NO_HEDGE = (
     "No hedge is worked out for a futures bet: its market has many outcomes, so no one bet "
-    "at the other book covers every way it can lose."
+    "at another book covers every way it can lose."
 )
 
 # How the reports name each way of taking a book's margin out of its prices.
@@ -320,7 +335,7 @@ class Option:
     stake: float
     # The expected profit in dollars, with the hedge counted in when there is one.
     expected_value: float
-    # The bet on the other side at the owner's other book, and the profit either way.
+    # The bet on the other side at another of the owner's books, and the profit either way.
     hedge_leg: Leg | None = None
     hedge: Hedge | None = None
 
@@ -348,7 +363,8 @@ class Recommendation:
     """The best use of a promotion at current prices, with and without a hedge.
 
     `unhedged` is None when no current market fits the promotion's limits. `hedged` is
-    None as well when the other book prices no opposite side, and for parlays.
+    None as well when the book its hedges go to prices no opposite side, when it has no such
+    book, and for parlays.
     """
 
     promotion: AnyPromotion
@@ -450,7 +466,59 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
             spreads = _spreads_read(promotion, left_out)
             found = replace(found, remarks=(*said, _partly_listed(promotion, left_out), *spreads))
         recommendations.append(_with_unknown_pushes(found))
-    return recommendations
+    return _with_both_sides(recommendations)
+
+
+def _with_both_sides(found: Sequence[Recommendation]) -> list[Recommendation]:
+    """The recommendations, with a word on each two plays that are on both sides of a game at
+    a book that no hedge involves.
+
+    Each promotion is valued by itself, so nothing else keeps the plays of two of them apart.
+    A play at another book is not looked at, and nor is a smart bet or a bet in the log.
+    """
+    said: list[tuple[str, ...]] = [()] * len(found)
+    for (one, first), (two, second) in combinations(enumerate(found), 2):
+        book = first.promotion.book
+        if first.promotion.hedge_book is not None or second.promotion.book != book:
+            continue
+        game = _both_sides(first, second)
+        if game is not None:
+            for index, other in ((one, second), (two, first)):
+                line = BOTH_SIDES.format(
+                    other=other.promotion.name, game=_matchup(game), book=BOOK_NAMES[book]
+                )
+                said[index] = (*said[index], line)
+    return [
+        replace(each, remarks=(*each.remarks, *lines)) if lines else each
+        for each, lines in zip(found, said, strict=True)
+    ]
+
+
+def _both_sides(first: Recommendation, second: Recommendation) -> Event | None:
+    """The game that the plays of two promotions are on both sides of, if there is one."""
+    if first.unhedged is None or second.unhedged is None:
+        return None
+    for leg, other in product(first.unhedged.legs, second.unhedged.legs):
+        if leg.event.event_id == other.event.event_id and _against(leg, other):
+            return leg.event
+    return None
+
+
+def _against(leg: Leg, other: Leg) -> bool:
+    """Whether two bets on one game are on its two sides: on one team and the other, by the
+    moneyline or the spread, or on the over and the under of one total or one player's prop."""
+    # A futures market has a field of outcomes, not two sides.
+    if OUTRIGHTS in (leg.market, other.market) or leg.outcome.name == other.outcome.name:
+        return False
+    ours, theirs = family(leg.market), family(other.market)
+    teams = {MONEYLINE, SPREADS}
+    return {ours, theirs} <= teams or (
+        ours == theirs and leg.outcome.description == other.outcome.description
+    )
+
+
+def _matchup(event: Event) -> str:
+    return f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
 
 
 def _with_unknown_pushes(found: Recommendation) -> Recommendation:
@@ -927,7 +995,7 @@ def _early_win(
     in the range measured. A bet is paid as a win with the team's fair chance and its
     fitted chance of leading by the margin and losing, added; the report says beside each
     play on a long underdog that its figure may be high. The hedge is the other team's
-    moneyline at the owner's other book, staked to even out the team winning and the team
+    moneyline at the book its hedges go to, staked to even out the team winning and the team
     losing without the lead: when it leads and loses, both are paid. That chance of both
     is what the hedge keeps, so the hedged bets are ranked by expected value too, not by
     the amount locked in, which a hedge on any moneyline holds near nothing.
@@ -1147,7 +1215,7 @@ def _king_counted(
     counted = Counter(event_id for event_id, _ in expected)
     priced, unpriced = [], []
     for event in games:
-        name = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
+        name = _matchup(event)
         if players := counted[event.event_id]:
             priced.append(f"{players} in {name}")
         else:
@@ -1199,9 +1267,12 @@ def _hedge_unlisted(
 
     Only the markets the list has at the promotion's own book count: a bet is made in
     no other, so no other needs a hedge. So do only the sports it is valued in: an Early
-    Win makes no bet in a sport it was not measured for.
+    Win makes no bet in a sport it was not measured for. A promotion whose hedges go to no
+    book has none whatever the list says, and the report says why.
     """
-    other = promotion.other_book
+    other = promotion.hedge_book
+    if other is None:
+        return None
     used = [
         (sport, market)
         for sport in promotion.valued_sports
@@ -1438,9 +1509,9 @@ def _boosted_hedge(
     quotes: Sequence[_Quote],
     offered: PaMarkets | None = None,
 ) -> Option | None:
-    """The boosted bet with the other side staked at the owner's other book."""
+    """The boosted bet with the other side staked at the book the promotion's hedges go to."""
     for quote in quotes:
-        if quote.book != promotion.other_book:
+        if quote.book != promotion.hedge_book:
             continue
         if offered is not None and not offered.offers(
             quote.book, quote.event.sport, quote.market.key
@@ -1450,11 +1521,11 @@ def _boosted_hedge(
         if other is None or not loggable(other.price):
             continue
         chance = FairChance(1.0 - leg.probability, leg.chance.books, leg.chance.estimated)
-        # The hedge is in the market the other book prices it in, which need not be the
+        # The hedge is in the market that book prices it in, which need not be the
         # one the bet itself is shown in: each book is counted from any market named.
         hedge_leg = Leg(
             leg.event,
-            promotion.other_book,
+            quote.book,
             quote.market.key,
             other,
             quote.market.updated,
@@ -1466,23 +1537,22 @@ def _boosted_hedge(
 
 
 def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = None) -> Leg | None:
-    """The opposite side of `leg` at the owner's other book, if it offers the same line.
+    """The opposite side of `leg` at the book hedges go to, if it offers the same line.
 
     The other side is looked for in every market of the leg's family there, so a bet on
-    an alternate total can be hedged on the other book's main total, and the other way
+    an alternate total can be hedged on that book's main total, and the other way
     round. Where it is in more than one, the longest price is taken.
     """
+    other = promotion.hedge_book
+    if other is None:
+        return None
     event = leg.event
-    wanted = _opposite_in(event, promotion.book, leg) or _opposite_in(
-        event, promotion.other_book, leg
-    )
+    wanted = _opposite_in(event, promotion.book, leg) or _opposite_in(event, other, leg)
     if wanted is None:
         return None
     found: tuple[Market, Outcome] | None = None
-    for market in _family_markets(event, promotion.other_book, leg.market):
-        if offered is not None and not offered.offers(
-            promotion.other_book, event.sport, market.key
-        ):
+    for market in _family_markets(event, other, leg.market):
+        if offered is not None and not offered.offers(other, event.sport, market.key):
             continue
         for outcome in market.outcomes:
             if (
@@ -1497,7 +1567,7 @@ def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = No
     # The two sides cover every result but a push, which is one on both, so the hedge wins
     # when the bet loses.
     chance = FairChance(1.0 - leg.probability, leg.chance.books, leg.chance.estimated)
-    return Leg(event, promotion.other_book, market.key, outcome, market.updated, chance, leg.push)
+    return Leg(event, other, market.key, outcome, market.updated, chance, leg.push)
 
 
 def _family_markets(event: Event, book_key: str, market_key: str) -> list[Market]:

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from pydantic_core import ErrorDetails
 
-from sportstools.odds.models import OUTRIGHTS
+from sportstools.odds.models import OUTRIGHTS, owner_books
 from sportstools.promos import models
 
 
@@ -37,7 +37,7 @@ DAY = "a day, such as 2026-12-20"
 # The box each setting is typed in, by the setting's name in the file.
 BOXES = {
     "name": Box("Name"),
-    "book": Box("Book", "FanDuel or DraftKings"),
+    "book": Box("Book", owner_books("or")),
     "kind": Box("Kind", "one of the kinds listed"),
     "expires": Box("Day it expires", DAY),
     "terms": Box("Terms"),

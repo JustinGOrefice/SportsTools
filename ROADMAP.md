@@ -2,9 +2,9 @@
 
 SportsTools is a personal fantasy football and sports betting assistant. It reads the owner's
 Sleeper leagues and recommends who to start, who to sit and who to pick up, each with a
-confidence figure. It also works out the best use of FanDuel and DraftKings promotions and
-finds bets priced better than the market. It runs from the command line and as one web app
-that installs on a phone.
+confidence figure. It also works out the best use of FanDuel, DraftKings and BetMGM
+promotions and finds bets priced better than the market. It runs from the command line and
+as one web app that installs on a phone.
 
 ## What's next
 
@@ -24,6 +24,7 @@ into these lists yet.
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
+| BetMGM ([#519](https://github.com/JustinGOrefice/SportsTools/issues/519)) | Its markets confirmed in the app, and a few prices compared with the tool's, since The Odds API does not promise Pennsylvania's. Which books follow is for later, as the owner said on 2027-01-01 |
 | A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
 
 **Waiting for a date or an event**
@@ -222,7 +223,7 @@ sportsbook accounts. Opening it to other people would raise its own legal questi
 advertising rules, redistribution terms for odds data, app store review) and is not planned.
 
 The owner bets in Pennsylvania, where online sports betting is legal for people aged 21 and
-over who are physically in the state, and where FanDuel and DraftKings both operate. Only
+over who are physically in the state, and where FanDuel, DraftKings and BetMGM operate. Only
 promotions and markets offered in Pennsylvania are considered: the markets are the ones on
 `pa-markets.toml`, a list the owner keeps by hand, which may hold a market before it is
 confirmed in the book's app, as Phase 5 describes.
@@ -252,7 +253,7 @@ primary source before the phase that depends on it.
 | Every bet is placed by the owner, by hand, in their own account, while in Pennsylvania | Pennsylvania prohibits betting on behalf of another person, and has every book's terms prohibit letting anyone else use an account and betting from outside the state (58 Pa. Code §§ 1401a.7 and 1408a.4, quoted under "Pennsylvania's sports wagering regulations") |
 | The tool covers one person's own accounts. It has no features for other people's bets or for a second account at a book | The same regulations |
 | No automated access to a sportsbook and no stored sportsbook credentials | The sportsbooks' terms of use, which § 1408a.4 has prohibit betting by automated software |
-| Each promotion is used within its own terms, which are entered with it. Hedge suggestions were held back until both books' terms had been read, which the owner did on 2026-12-10 | Hedging appears to be legal in regulated states, but a book's terms may restrict it |
+| Each promotion is used within its own terms, which are entered with it. Hedge suggestions were held back until both books' terms had been read, which the owner did on 2026-12-10. No hedge is worked out for a BetMGM promotion or sent to BetMGM | Hedging appears to be legal in regulated states, but a book's terms may restrict it, as BetMGM's do ("Sportsbook terms") |
 | Data comes from documented sources, within their terms and licences, with attribution where asked. Undocumented endpoints are used only if the provider's terms allow it | Sleeper's terms of use, the odds provider's terms, CollegeBasketballData's and CollegeFootballData's terms, and the CC BY 4.0 licences on nflverse's and Bet Better's data. SportsDataverse's files built from ESPN are used under their CC BY 4.0 licence, as nflverse's are, although ESPN's terms forbid the scripted collection behind them: the owner allowed them on 2026-12-21. "Phase 0 findings" records how each was read, and the owner's decisions on the sources for other sports |
 | Sleeper is read only through its documented API, for non-commercial use, without a login, under 1,000 calls a minute, with the player list fetched at most once a day and Sleeper credited wherever its trending data is shown | Sleeper's API documentation allows this much. Its Terms of Use prohibit automated access to its apps and website without written consent, and only Sleeper can say whether the documentation is that consent ("Read again on 2026-12-27") |
 | No real data is committed: no league or league-mate names, no bet records and no provider responses. Test fixtures are synthetic | The repository is public, league-mates' data is theirs, and providers restrict redistribution |
@@ -274,6 +275,7 @@ issue of its own before any code changes. The next re-read is due in August 2027
 | Sleeper's General Terms of Use and API documentation | Personal, non-commercial use of the API, attribution, endpoints outside the documentation ("Phase 0 findings") | 2026-12-27, by the owner, with alternatives researched the same day; terms last updated 2026-12-22 ("Read again on 2026-12-27") |
 | The Odds API's terms | Personal use on the free plan, caching, redistribution ("Odds providers") | 2026-12-10, and again in Phase 5; terms last updated 2026-08-31 |
 | FanDuel's and DraftKings' Pennsylvania terms and house rules | Automated access, account sharing, hedging, arbitrage and misuse of promotions. Both sites refuse an automated reader, so the owner reads them in a browser ("Sportsbook terms") | 2026-12-10, by the owner |
+| BetMGM's Pennsylvania terms and house rules | The same, with its policy on AI and on tools that advise a player ("Sportsbook terms") | The terms on 2027-01-01, by Claude and by the owner, dated 2026-10-06. Its house rules are still to be read |
 | nflverse's data licence and DynastyProcess's id table | CC BY 4.0 attribution for nflverse, the rankings' terms, and the id table's GPL-3.0 ("Projection sources") | 2026-12-10 |
 | CollegeBasketballData's and CollegeFootballData's terms | Use through their own API with the owner's own key, nothing fetched committed | 2026-12-21 |
 | Bet Better's data and SportsDataverse's data-use terms | CC BY 4.0 attribution, and the files SportsDataverse builds from ESPN | 2026-12-21 |
@@ -1622,8 +1624,9 @@ it asks for one:
 - A session is a random token in a cookie that is `HttpOnly`, `Secure` and
   `SameSite=Strict`, with the `__Host-` prefix, and it lasts 30 days. The SQLite file keeps
   a hash of each token, so the installed app stays logged in when the service starts again,
-  and logging out ends the session even for a copy of the cookie. A new password ends every
-  session.
+  and logging out ends the session even for a copy of the cookie. When the file cannot be
+  changed at that moment, the service refuses the session until it stops, tries the delete
+  again, also as it stops, and says so on the login page. A new password ends every session.
 - After five wrong passwords in a row, each one makes the next try wait twice as long, from
   a second up to 15 minutes, and tries are checked one at a time, so a device on the
   network can try about a hundred a day at most.
@@ -1717,11 +1720,12 @@ up in a book's app on a phone can be entered there:
   settings by their names in the file (`promos/entry.py`), writes them as a `[[promotion]]`
   table and reads that text back through the file's own checks, so what is checked is what
   the file will say. Every promotion in `promos.example.toml` reads back the same way.
-- The table goes at the end of the file, which is made if there is none, and every line
-  already there stays as typed. The file is written beside itself and then over itself, as
-  pruning writes it, and only when it then reads as the promotions it held and the new one.
-  A promotion that is over already, or whose name another one has, is not added: the
-  same-game checks find a promotion by its name.
+- The table goes at the end of the file, which is made if there is none. The promotions
+  that are over are taken out, and every other line already there stays as typed. The file
+  is written beside itself and then over itself, as pruning writes it, and only when it then
+  reads as the promotions left and the new one.
+  A promotion that is over already, or that has the name of another still on offer, is not
+  added: the same-game checks find a promotion by its name.
 - Under each promotion, **Remove** takes it out of the file after asking, with the comment
   lines just above it, as pruning takes out one that is over. Using a promotion is the
   owner's to say, since the tool never sees the book's account.
@@ -2841,7 +2845,8 @@ by web push, now that the server runs all the time:
   notifications on again.
 - The Settings page turns them on and off on each device and sends a test, through three
   POSTs under the login. The devices are kept in the SQLite store, whose schema moved to
-  version 3, and a device whose push service says it is gone is dropped.
+  version 3, and a device whose push service says it is gone is dropped, as is one whose
+  address or a key, as the store holds it, cannot be used.
 - On the server, `alerts-watch` runs it from the same image and volume, held to 384 MB,
   over twice the most a check of the owner's leagues was measured to use (138 MB).
 
@@ -3902,19 +3907,21 @@ The rest is Claude's choice:
   the key was replaced has the service take out the address it had with the old key first, since no
   button could once its browser had dropped it, and it would go on counting as a device refused.
 - **When the last device is said to be dropped:** once a send, a test from the app included, was
-  answered 404 or 410, and taking that device out left none with notifications on. One dropped while
-  another is still on marks nothing, by the same rule as a refusal: every device must be out of
-  reach. It lasts until a device is turned on, or turned off in the app, as the owner then knows. A
+  answered 404 or 410, or found that the address or a key kept for the device could not be used,
+  and taking that device out left none with notifications on. The line says which. One dropped
+  while another is still on marks nothing, by the same rule as a refusal: every device must be out
+  of reach. It lasts until a device is turned on, or turned off in the app, as the owner then knows. A
   push service does not say why a subscription ended, so a phone whose owner blocked notifications
   in the browser's settings or its own is marked too, and the wiki says how to take that away. The
   part on notifications says when the last was dropped as well, and "No device has them on" in place
   of "yet", which was not true once one had.
-- **How that is kept:** in `push_sent` too, as the one tag `push-last-dropped`, in the same write
-  that takes the device out. The store has one way to take out a device turned off in the app and
-  another for one that a send found to have ended (`turn_off_device` and `drop_device`), and only
-  the second keeps it. An older image, as after a rollback, knows nothing of the tag. A device
-  turned on and then off again there leaves no trace in the store, so once the newer image is back
-  the page still says that the last was dropped, until a device is turned on or off in it.
+- **How that is kept:** in `push_sent` too, as the one tag `push-last-dropped`, or
+  `push-last-unusable` for an address or a key that could not be used, in the same write that takes
+  the device out. The store has one way to take out a device turned off in the app and another for
+  one that a send found to have ended or could not send to (`turn_off_device` and `drop_device`),
+  and only the second keeps it. An older image, as after a rollback, may know nothing of the tag.
+  A device turned on and then off again there leaves no trace in the store, so once the newer image
+  is back the page still says that the last was dropped, until a device is turned on or off in it.
 - **The buttons work on the phone that was dropped,** whose browser may still hold the subscription
   that ended. The page went by the browser alone, so it could show the phone as on, and turning
   notifications on gave the service the same ended subscription again. Now the page asks the service
@@ -3951,11 +3958,11 @@ The rest is Claude's choice:
   arithmetic and suits the template's strict typing and coverage floor.
 - Promotions are entered through a short form with type, terms, limits and expiry.
 - For each promotion the optimizer picks the best current market and reports the expected
-  value, with an optional hedge at the other book.
+  value, with an optional hedge at another of the owner's books where one is worked out.
 
 | Promotion | How it is valued | What a push is worth |
 |-----------|------------------|----------------------|
-| Bonus bet (stake not returned) | Share of face value converted to cash; highest on longer odds, and fixed in advance when hedged at the other book | 70% of face value: it comes back as a bonus bet |
+| Bonus bet (stake not returned) | Share of face value converted to cash; highest on longer odds, and fixed in advance when hedged at another book, which a BetMGM one is not | 70% of face value: it comes back as a bonus bet |
 | Profit boost, or a boosted price on one named bet | Expected value against the fair price, with the largest stake worth using | Nothing: the stake comes back and the boost is used up |
 | No-sweat or second-chance bet | Normal expected value plus the refund's value times the chance of losing | Nothing: the stake comes back and the no-sweat is used up |
 | Deposit match with playthrough | Bonus amount minus the expected cost of the required wagering | The value is the same: the bet is made again |
@@ -3966,9 +3973,9 @@ The rest is Claude's choice:
 The last column is counted for the NFL's spreads and totals since 2026-12-31, when the owner
 confirmed it: see "What a push is worth" below.
 
-Having accounts at both books is what makes hedging possible. Sportsbooks can limit accounts
-that only ever play promotions, so the tool shows the unhedged option as well. The owner read
-both books' Pennsylvania terms on 2026-12-10, which the legal rules required before hedge
+Having accounts at FanDuel and DraftKings is what makes hedging possible. Sportsbooks can
+limit accounts that only ever play promotions, so the tool shows the unhedged option as well.
+The owner read both books' Pennsylvania terms on 2026-12-10, which the legal rules required before hedge
 suggestions were built. Each promotion's own terms still apply to it.
 
 Built so far, on 2026-12-10, in `src/sportstools/odds/`:
@@ -4327,7 +4334,10 @@ without being asked. Built that day:
   none of its games is left to bet on after that.
 - `promos`, `promos --list` and the web app's Promotions page take each promotion that is
   over out of the file as they read it, with the comment lines just above it, and name
-  what they took out. Every other line stays as it was typed.
+  what they took out. Every other line stays as it was typed. Since 2027-01-01 opening the
+  Promotions page changes nothing in the file, as with every other page: it leaves out the
+  promotions that are over and names them. They are taken out once the page's prices are
+  read, or when a promotion is added there or removed.
 - The file is cut at its `[[promotion]]` lines, and written only when what is left reads
   as exactly the promotions that should be left. It is written beside the file and
   renamed over it, so it is never left half written, and it keeps its permissions. A
@@ -5694,10 +5704,35 @@ copied its terms from the night of 2026-12-29:
   accents or suffixes, before anything is worked out. The chances matched 200,000 simulated
   nights to within 0.1 points. A DraftKings bet named from real prices is still to be seen.
 
+#### BetMGM
+
+The tool recommended bets at FanDuel and DraftKings alone until the owner asked on 2027-01-01 to
+start with BetMGM and look at other books later
+([#519](https://github.com/JustinGOrefice/SportsTools/issues/519), which has the research on
+every online book in Pennsylvania). Built that day, in two steps:
+
+- **One list of books.** `odds/models.py` has it, as `OwnerBook`, `OWNER_BOOKS` and
+  `BOOK_NAMES` (#521). `HEDGE_BOOKS` in `promos/models.py` and `NAMES` in `promos/sgp_plus.py`
+  add something for each book, the web app's forms have a list of their own, and the notice
+  under every page names the books. Tests hold all of these to the list. The bet log reads no
+  other book, so a book can be added and not taken out again while the log has a bet there.
+- **Prices.** BetMGM was already one of the ten books a fair chance is averaged over, so nothing
+  about the fair chance or the credits changes. The smart bets list its price when it is the
+  best, or name it beside the best. Promotions entered at BetMGM are valued like any other,
+  from its own prices.
+- **No hedge.** A promotion at BetMGM gets none, and no hedge goes to BetMGM, because of its
+  terms ("Sportsbook terms"). FanDuel's still go to DraftKings, and DraftKings' to FanDuel, so
+  neither changes. Two BetMGM promotions can still have their plays on both sides of one game,
+  since each is valued by itself. Each play then says so, and not to place both.
+- **Markets.** `pa-markets.toml` lists for BetMGM every market that it has for either of the
+  others, 60 in all, which adds no read. None is confirmed in the app yet, and each note says so.
+- **What was not checked.** No price was read for this, so that no credit was spent. The Odds
+  API links BetMGM to its New Jersey site, so its prices may not be Pennsylvania's.
+
 ### Phase 6: Smart bets and tracking
 
-- The fair price for a market is the consensus across books with the margin removed. FanDuel
-  and DraftKings prices that beat it are listed with their estimated edge.
+- The fair price for a market is the consensus across books with the margin removed. Prices at
+  the owner's books that beat it are listed with their estimated edge.
 - Stakes use a fraction of the Kelly amount, capped by the bankroll rules below.
 - A bet log takes manual entries and CSV imports. It reports return on investment and
   closing-line value, which shows whether picks beat the market long before the win-loss
@@ -5715,9 +5750,9 @@ Built on 2026-12-10 in `src/sportstools/smart_bets/`, with `sportstools smart-be
 show it:
 
 - The fair chance is the consensus the promotions use, from `odds/consensus.py`: up to ten
-  books, the owner's two among them, each with its margin removed by the power method. A
+  books, the owner's own among them, each with its margin removed by the power method. A
   line counts only when at least four books price it.
-- Each outcome is listed once, at whichever of FanDuel and DraftKings pays more, when its
+- Each outcome is listed once, at whichever of the owner's books pays more, when its
   edge is 1% or more. The list is largest edge first, every price shows its age, and an
   edge of 5% or more carries a warning, because it usually means a price is out of date.
 - A stake is a quarter of the Kelly amount. It is held to a `StakeLimits` of plain
@@ -8423,6 +8458,7 @@ review's issue, #33, is closed.
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | A player whose game has started named as the drop for a pickup who has played himself, the move said to be a claim for the league's clear day and counted from next week on (#422) | Nothing | Whether a player whose game has started can be the drop for a pickup yet to play where the league's `bench_lock` is off, which the issue leaves to settle first and which is not built: that rule is kept as it was |
 | [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and how much of the draft board's miss the other way is its count, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | The steps by the games played, tried with the fit after week 18, about 2027-01-12, and taken only if they bring the league with two quarterback slots closer and miss by more, beyond chance, in neither size of league | Nothing until that fit: the owner chose on 2026-12-31 to change no value before it |
 | [#425](https://github.com/JustinGOrefice/SportsTools/issues/425) | Nothing yet | For a dynasty team with no week left that counts, a player who has played named as the drop for a stash who has played, as #392 does in `targets.py`; `stashes.py` never names one | Whether to build it, as it was filed on 2026-12-31 and not picked up |
+| [#519](https://github.com/JustinGOrefice/SportsTools/issues/519) | The research on Pennsylvania's other online books; one list of the owner's books (#521); BetMGM, for its prices and its promotions, with no hedge | Three of the ten books read for a fair chance, which the free plan probably leaves out | BetMGM's markets in the app and a few of its prices; then which books come next, and which take the three places |
 
 ## Other features worth building
 
@@ -9253,7 +9289,7 @@ rookie values use, come from the same site was not checked.
 
 The recommendation is The Odds API, with SportsGameOdds as the backup. Its API host is
 `api.the-odds-api.com`. The other books are used only as prices for the consensus. The tool
-recommends bets only at FanDuel and DraftKings.
+recommends bets only at FanDuel, DraftKings and, since 2027-01-01, BetMGM.
 
 How The Odds API counts usage decides how the Phase 5 client is built:
 
@@ -9303,6 +9339,30 @@ What could be read comes from related documents, not the Pennsylvania text:
 
 Nothing read contradicts the rules under "Legal and compliance". The terms of each promotion
 were not reviewed, and they can add conditions of their own.
+
+**BetMGM.** Its [Pennsylvania terms](https://help.pa.betmgm.com/en/general-information/legal-matters/general-terms-and-conditions),
+dated 2026-10-06, were read by Claude through a page reader on 2027-01-01, for
+[#519](https://github.com/JustinGOrefice/SportsTools/issues/519). The owner then read them, and
+chose the same day to go on with BetMGM:
+
+- **Hedging.** Section 9.2 counts as bonus abuse "zero risk bets, wagering on both sides of an
+  event, or hedge betting in relation to bonus funds", for which BetMGM may void the bets and
+  keep the winnings. It does not say whether the other side has to be at BetMGM. So the tool
+  works out no hedge for a BetMGM promotion, and sends no other book's hedge there.
+- **Both sides of a game.** Section 14.1 prohibits "betting on all possible outcomes of a game or
+  event". The promotions report warns when two BetMGM promotions have plays on both sides of a
+  game. Nothing warns of the other ways it can come about: a BetMGM promotion's play against a
+  smart bet at BetMGM or a bet in the log, or against a play, a hedge or a smart bet at another
+  book.
+- **Tools and AI.** The Unfair Advantage Policy, on the same page, says that "All player actions
+  taken on the BetMGM platform must be player-generated without AI assistance", and prohibits
+  "Any tool that makes decisions for, or advises decisions to, a player". It makes no exception
+  for a tool that the player wrote. It sits beside poker rules and points to a Poker FAQ, so it
+  reads as meant for poker, but it does not say that it is. Section 34.3, among the terms for
+  poker and casino games, bars software that gives an unfair advantage over "other players".
+  The policy's penalties go as far as closing the account and keeping its funds. This tool
+  recommends bets, which the owner then places by hand. It uses no AI when it runs, and never
+  connects to BetMGM. Nothing read says whether the policy covers such a tool.
 
 ### Pennsylvania's sports wagering regulations
 

@@ -1,8 +1,8 @@
 """The bets priced better than fair value at the owner's books, and a stake for each.
 
 The fair chance of an outcome is the consensus of the books that price its line, with each
-book's margin removed: the same figure the promotions use. A price at FanDuel or
-DraftKings that pays more than that chance warrants has a positive expected value, which
+book's margin removed: the same figure the promotions use. A price at one of the
+owner's books that pays more than that chance warrants has a positive expected value, which
 is its edge. Most prices have none, so a short or empty list is the normal result, and
 every edge found is a small estimate that rests on the other books being right.
 
@@ -17,7 +17,7 @@ shows the line with one side counts by an estimate, which the bet says.
 A stake is a fraction of the Kelly amount, held to the limits it is given. The limits are
 plain figures here. The bankroll rules that set them belong to the bet log.
 
-Bets are only ever listed at the owner's two books. The tool lists and the owner places
+Bets are only ever listed at the owner's books. The tool lists and the owner places
 every bet by hand.
 """
 
@@ -133,9 +133,9 @@ class SmartBet:
     """A price at one of the owner's books that beats the fair price."""
 
     leg: Leg
-    # The same bet at the owner's other book, when it prices the same line. Its price is
-    # no better than the leg's.
-    other: Leg | None = None
+    # The same bet at each other book of the owner's that prices the same line, best price
+    # first. None is better than the leg's.
+    others: tuple[Leg, ...] = ()
     # None until `size_stakes` has been given the limits.
     stake: Stake | None = None
     # The chance the bet is a push, when its line can be one and the chance is known.
@@ -210,8 +210,8 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
     """Every bet at the owner's books with an edge of `min_edge` or more, largest first.
 
     Games that have kicked off are left out, because their prices are in-play prices. An
-    outcome both books price on the same line is listed once, at the better price. The
-    fair chance is the consensus of every book read, the owner's two included, so a price
+    outcome more than one of them prices on the same line is listed once, at the best price. The
+    fair chance is the consensus of every book read, the owner's own included, so a price
     has to beat an average that it is itself part of.
 
     `props` are the player prop markets read, by The Odds API's keys, alternates
@@ -241,12 +241,12 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
     for legs in found.values():
         # The sort is stable, so the owner's books keep their order at the same price. A
         # book can show a prop's line in its main and its alternate market: only its best
-        # price counts, so the other price named is always the other book's.
+        # price counts, so each other price named is another book's.
         by_book: dict[str, Leg] = {}
         for leg in sorted(legs, key=lambda leg: -leg.price):
             by_book.setdefault(leg.book, leg)
         best, *rest = by_book.values()
-        bet = SmartBet(best, rest[0] if rest else None)
+        bet = SmartBet(best, tuple(rest))
         # A push only lowers an edge, so a line already below the floor needs no chance.
         if bet.edge >= min_edge and counted is not None and bet.can_push:
             bet = replace(bet, push=counted.chance(best.event, best.market, best.outcome))

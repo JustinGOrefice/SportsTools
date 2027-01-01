@@ -10,7 +10,7 @@ from datetime import datetime
 from sportstools.bets.report import log_unread
 from sportstools.odds.consensus import TYPICAL_ESTIMATE_MISS, FairChance
 from sportstools.odds.metered import Spent
-from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, Usage
+from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, Usage, owner_books
 from sportstools.odds.pa_markets import LIST_NAME
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.optimizer import SPORT_NAMES
@@ -94,7 +94,7 @@ class SmartBetReport:
     # the sport, so no price in it was listed.
     unlisted: Sequence[tuple[str, str]] = ()
     # Whether any prices were read. None are when the list has none of the markets asked
-    # for at either book.
+    # for at any of the owner's books.
     read: bool = True
     # The player prop markets read, and in how many games.
     props: Sequence[str] = ()
@@ -145,24 +145,22 @@ def _games(count: int) -> str:
 def _summary(report: SmartBetReport) -> str:
     floor = f"the fair price by {percent(report.min_edge)} or more"
     if not report.read:
-        books = " or ".join(BOOK_NAMES.values())
         return (
             f"None of the markets asked for is on {LIST_NAME} for {sport_name(report.sport)} at "
-            f"{books}, so no prices were read. Add a market to pa-markets.toml once you "
-            "have seen it offered there in Pennsylvania."
+            f"{owner_books('or')}, so no prices were read. Add a market to pa-markets.toml once "
+            "you have seen it offered there in Pennsylvania."
         )
     if not report.games:
         return _no_games(report)
     if not report.bets:
         return (
-            f"No price at {' or '.join(BOOK_NAMES.values())} beats {floor}, in "
+            f"No price at {owner_books('or')} beats {floor}, in "
             f"{_games(report.games)}. That is the usual result: most posted prices lose "
             "money on average."
         )
-    books = " and ".join(BOOK_NAMES.values())
     prices = "1 price" if len(report.bets) == 1 else f"{len(report.bets)} prices"
     verb = "beats" if len(report.bets) == 1 else "beat"
-    return f"{prices} at {books} {verb} {floor}, in {_games(report.games)}."
+    return f"{prices} at {owner_books('and')} {verb} {floor}, in {_games(report.games)}."
 
 
 def _no_games(report: SmartBetReport) -> str:
@@ -252,7 +250,7 @@ def _unlisted(report: SmartBetReport) -> str | None:
     by_book: dict[str, list[str]] = {}
     for book, market in report.unlisted:
         by_book.setdefault(book, []).append(market)
-    left_out = ", ".join(
+    left_out = "; ".join(
         f"{_and(markets)} at {BOOK_NAMES.get(book, book)}" for book, markets in by_book.items()
     )
     return (
@@ -381,12 +379,10 @@ def _bet(number: int, bet: SmartBet, report: SmartBetReport) -> str:
         lines.append("     Stake: nothing, under your bankroll rules.")
     else:
         lines.append(f"     {_share(bet, report.kelly_fraction)}")
-    if bet.other is not None:
-        other = bet.other
-        lines.append(
-            f"     {BOOK_NAMES.get(other.book, other.book)} has the same bet at "
-            f"{american(other.price)}."
-        )
+    lines += [
+        f"     {BOOK_NAMES.get(leg.book, leg.book)} has the same bet at {american(leg.price)}."
+        for leg in bet.others
+    ]
     return "\n".join(lines)
 
 

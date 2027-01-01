@@ -148,6 +148,27 @@ describe("adding a bet", () => {
     expect(screen.getByLabelText("Time placed")).toHaveProperty("value", "");
   });
 
+  it("logs a bet at each of the books it lists", async () => {
+    await openLog({ "POST /api/bets": logged });
+    const book = screen.getByLabelText<HTMLSelectElement>("Book");
+    const offered = [...book.options].map((option) => [option.value, option.text]);
+    expect(offered).toEqual([
+      ["fanduel", "FanDuel"],
+      ["draftkings", "DraftKings"],
+      ["betmgm", "BetMGM"],
+    ]);
+
+    fireEvent.change(book, { target: { value: "betmgm" } });
+    type("Team", "chiefs");
+    type("Pick", "cowboys");
+    type("Odds", "180");
+    type("Stake", "10");
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+
+    await screen.findByText(/^Logged bet #4/);
+    expect(sent(1)).toMatchObject({ book: "betmgm", game: "chiefs" });
+  });
+
   it("looks a game up in the sport chosen, and keeps the sport for the next bet", async () => {
     await openLog({ "POST /api/bets": logged });
     expect(screen.getByLabelText("Sport")).toHaveProperty("value", "americanfootball_nfl");

@@ -40,6 +40,11 @@ SENT_BY_THE_WATCH = (
     "alerts-watch and digest-watch services do on the server. Those two also send one when a "
     "backup or a watch needs a look."
 )
+# What an address the service will not send to is refused with.
+ELSEWHERE = (
+    "This browser's push service is not one the app sends to: those of Chrome, Firefox, Safari "
+    "and Edge."
+)
 
 
 class PushService:
@@ -188,13 +193,42 @@ def test_a_test_that_fails_says_why_and_one_gone_is_taken_out(
     assert store(settings).devices() == []
 
 
+def test_a_test_to_a_device_that_cannot_be_sent_to_says_so_and_takes_it_out(
+    recorder: Recorder, settings: Settings, push_service: PushService
+) -> None:
+    devices = Devices(settings, http=push_service.client, clock=NOW.timestamp)
+    client = make_client(make_engine(recorder, settings), devices=devices)
+    # As in a damaged store: its key was cut short.
+    store(settings).save_device(Subscription(ENDPOINT, RFC_RECEIVER[:-4], RFC_SECRET), NOW)
+
+    answer = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+
+    assert answer.json() == {
+        "text": (
+            "Not sent: the address or a key kept for this device could not be used. Turn "
+            "notifications on again, then send a test."
+        ),
+        "on": False,
+        "notifications": {
+            "key": KEY.public,
+            "text": (
+                f"{SENT_BY_THE_WATCH} No device has them on: the last was dropped at Sat Dec 19, "
+                "7:00 PM EST, as the address or a key kept for it could not be used."
+            ),
+            "devices": 0,
+        },
+    }
+    assert push_service.requests == []
+    assert store(settings).devices() == []
+
+
 def test_a_device_gone_that_cannot_be_taken_out_is_off_too(
     client: TestClient, push_service: PushService, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
     push_service.status = 410
 
-    def unwritable(*_: object) -> bool:
+    def unwritable(*_: object, **__: object) -> bool:
         raise StoreError("the store could not be used (OperationalError).")
 
     monkeypatch.setattr(Store, "drop_device", unwritable)
@@ -449,11 +483,11 @@ def test_a_test_needs_notifications_turned_on(
 @pytest.mark.parametrize(
     ("device", "detail"),
     [
-        (
-            DEVICE | {"endpoint": "https://127.0.0.1:8000/api/bets"},
-            "This browser's push service is not one the app sends to: those of Chrome, "
-            "Firefox, Safari and Edge.",
-        ),
+        (DEVICE | {"endpoint": "https://127.0.0.1:8000/api/bets"}, ELSEWHERE),
+        # No browser gives an address with one of these in it, and nothing can be sent there.
+        (DEVICE | {"endpoint": "https://fcm.googleapis.com/fcm/send/made\tup"}, ELSEWHERE),
+        (DEVICE | {"endpoint": "https://fcm.googleapis.com/fcm/send/made\x01up"}, ELSEWHERE),
+        (DEVICE | {"endpoint": "https://fcm.googleapis.com/fcm/send/made up"}, ELSEWHERE),
         (
             DEVICE | {"keys": {"p256dh": "made-up", "auth": RFC_SECRET}},
             "The keys this browser gave for its notifications cannot be used.",

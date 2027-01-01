@@ -1,7 +1,7 @@
 """The bets a promotion's report recommends, and those the smart bets list, as the bet log
 takes them.
 
-The report names a play and, where the other book prices the other side, a hedge. The
+The report names a play and, where another book prices the other side, a hedge. The
 owner places each by hand in a sportsbook's app, and the web app's Log this bet then
 records it here, at the price and the stake the app gave. Nothing here places a bet.
 

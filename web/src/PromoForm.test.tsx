@@ -80,6 +80,18 @@ describe("adding a promotion", () => {
     expect(screen.getByLabelText("Amount, in dollars")).toHaveProperty("value", "");
   });
 
+  it("adds a promotion at BetMGM", async () => {
+    await openPage({ "POST /api/promos": added });
+    pick("Book", "betmgm");
+    type("Name", "Sunday bonus");
+    type("Amount, in dollars", "25");
+
+    add();
+    await screen.findByText("Added to the promotions file:");
+
+    expect(sent(1)).toEqual({ name: "Sunday bonus", book: "betmgm", kind: "bonus_bet", amount: 25 });
+  });
+
   it("keeps the book and the kind for the next promotion", async () => {
     await openPage({ "POST /api/promos": added });
     pick("Book", "draftkings");

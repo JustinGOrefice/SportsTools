@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { ApiError } from "./api";
+import type { Book } from "./types";
 
 // What the forms that write to the owner's files share: the Add a bet form and the form
 // under each open bet on the Bets page, and the Add a promotion form on the Promotions
@@ -62,6 +63,44 @@ export const SPORTS: [string, string][] = [
   ["icehockey_nhl", "NHL"],
   ["baseball_mlb", "MLB"],
 ];
+
+/**
+ * The books a bet or a promotion can be at, as the engine's OWNER_BOOKS and BOOK_NAMES have
+ * them, which a test in tests/api/test_bet_log.py holds this list to.
+ */
+export const BOOKS: [Book, string][] = [
+  ["fanduel", "FanDuel"],
+  ["draftkings", "DraftKings"],
+  ["betmgm", "BetMGM"],
+];
+
+/** The list a form picks the book from. */
+export function BookSelect({
+  id,
+  value,
+  onPick,
+}: {
+  id: string;
+  value: Book;
+  onPick: (book: Book) => void;
+}) {
+  return (
+    <select
+      id={id}
+      value={value}
+      onChange={(event) => {
+        const picked = BOOKS.find(([key]) => key === event.target.value);
+        if (picked !== undefined) onPick(picked[0]);
+      }}
+    >
+      {BOOKS.map(([key, name]) => (
+        <option key={key} value={key}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 /** A box with its label, and a hint under the label that the box can point to. */
 export function Field({

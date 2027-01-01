@@ -693,6 +693,11 @@ Sent to 1 device.
   does not answer in time, is tried again: what another 4xx means is each push service's
   own, and some pass, so one taken as final could lose an alert a later try would get
   through.
+- A device whose address or a key, as the store holds it, cannot be used, as in a damaged
+  store, is sent nothing and is taken out of the store, and the others get theirs: "1 device
+  had an address or a key that could not be used, so it is no longer sent to." When that
+  leaves no device with them on, the Settings page marks the two as well. Turn them on again
+  on that device to get them back.
 - The lineups are read from Sleeper again at each check. The injury statuses are as old as
   Sleeper's player list, which is fetched at most once a day. With `refresh --watch`
   running, as on the server, it is fetched at 11:40 AM each day, so the check before the
@@ -937,8 +942,9 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   The wait is kept as the push service gave it, to the second, so the lineup alerts,
   `digest --send` and Send a test keep to that, and not to the copy's try.
   A device whose notifications have ended at its push service (HTTP 404 or 410), as when it
-  turned them off, is taken out of the store. When that leaves no device with them on, the
-  Settings page marks the lineup alerts and the weekly digest, as
+  turned them off, is taken out of the store, as is one whose address or a key there cannot
+  be used. When that leaves no device with them on, the Settings page marks the lineup alerts
+  and the weekly digest, as
   [Hosting](Hosting#when-a-backup-or-a-watch-needs-a-look) says.
   The line says what went to how many devices and why some did not, then "Tried again for 1
   device in 5 minutes.", "Tried again for 1 device at Thu Dec 17, 5:30 PM EST, as its push

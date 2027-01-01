@@ -3,7 +3,7 @@ import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Prose } from "./components";
-import { failure, Field, figure, moment, wasLost, words } from "./forms";
+import { BookSelect, failure, Field, figure, moment, wasLost, words } from "./forms";
 import type { BetChanged, BetDetails } from "./types";
 
 // The form under every bet on the Bets page, open or settled, that corrects its details, as
@@ -167,16 +167,13 @@ export function CorrectBet({
     <form className="bet-form correct" onSubmit={submit}>
       <p>Correct bet {betId}</p>
       <Field id={`${id}-book`} label="Book">
-        <select
+        <BookSelect
           id={`${id}-book`}
           value={boxes.book}
-          onChange={(event) => {
-            set("book", event.target.value === "draftkings" ? "draftkings" : "fanduel");
+          onPick={(book) => {
+            set("book", book);
           }}
-        >
-          <option value="fanduel">FanDuel</option>
-          <option value="draftkings">DraftKings</option>
-        </select>
+        />
       </Field>
       {details.takes_player && (
         <Field id={`${id}-player`} label="Player" hint="The full name, for a prop.">

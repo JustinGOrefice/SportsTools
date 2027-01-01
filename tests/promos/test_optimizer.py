@@ -2,12 +2,13 @@ import math
 from dataclasses import replace
 from datetime import timedelta
 from itertools import combinations, product
+from typing import Any
 
 import pytest
 
-from sportstools.odds.consensus import fair_chances, selection
+from sportstools.odds.consensus import FairChance, fair_chances, selection
 from sportstools.odds.maths import fair_probabilities
-from sportstools.odds.models import Event, Market, Outcome
+from sportstools.odds.models import OWNER_BOOKS, Event, Market, Outcome
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, optimizer, same_game, valuation
@@ -125,6 +126,138 @@ def test_a_promotion_at_draftkings_is_hedged_at_fanduel() -> None:
     assert hedged.legs[0].price == price(300)
     assert hedged.hedge_leg.book == "fanduel"
     assert hedged.hedge_leg.price == price(-400)
+
+
+def three_books() -> Event:
+    """One game at each of the owner's books, with BetMGM's price the longest on both sides."""
+    return event(
+        book("fanduel", moneyline(-400, 310)),
+        book("draftkings", moneyline(-380, 300)),
+        book("betmgm", moneyline(-360, 320)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "settings"),
+    [
+        ("bonus_bet", {"amount": 25}),
+        ("profit_boost", {"boost": 50, "max_stake": 25}),
+        ("no_sweat", {"max_stake": 25}),
+        ("early_win", {"margin": 10, "max_stake": 25}),
+    ],
+)
+def test_a_promotion_at_betmgm_has_a_play_and_no_hedge(kind: str, settings: dict[str, Any]) -> None:
+    entry = promotion(kind, book="betmgm", **settings)
+    games = [replace(three_books(), sport=NBA)]
+
+    (found,) = recommend([entry], {NBA: games, NFL: [three_books()]}, NOW)
+
+    assert only_leg(found).book == "betmgm"
+    assert found.hedged is None
+    # The list has every market at every book, so it is not the list that leaves none.
+    (listed_too,) = recommend(
+        [entry],
+        {NBA: games, NFL: [three_books()]},
+        NOW,
+        offered=listed(*((key, sport, "h2h") for key in OWNER_BOOKS for sport in (NBA, NFL))),
+    )
+    assert (listed_too.hedged, listed_too.no_hedge) == (None, None)
+
+
+def test_no_hedge_is_sent_to_betmgm() -> None:
+    # Its price for the other side is the longest, and the hedge goes to the other two's.
+    for at, to in (("fanduel", "draftkings"), ("draftkings", "fanduel")):
+        hedged = one(promotion("bonus_bet", amount=25, book=at), [three_books()]).hedged
+        assert hedged is not None
+        assert hedged.hedge_leg is not None
+        assert hedged.hedge_leg.book == to
+
+    # With no price at the other of the two, there is none.
+    alone = event(book("fanduel", moneyline(-400, 310)), book("betmgm", moneyline(-360, 300)))
+    assert one(promotion("bonus_bet", amount=25), [alone]).hedged is None
+
+
+LONG_SHOT = {"kind": "bonus_bet", "amount": 25, "name": "Bonus bet"}
+FAVOURITE = {
+    "kind": "bet_and_get",
+    "stake": 10,
+    "bonus": 50,
+    "requires_win": True,
+    "name": "Bet and get",
+}
+
+
+def both_sides(book_key: str, *settings: dict[str, Any], games: list[Event]) -> list[list[str]]:
+    """What each promotion's play is told of another's on the other side of its game."""
+    entries = [promotion(**each, book=book_key) for each in settings]
+    found = recommend(entries, {NFL: games}, NOW)
+    assert all(each.unhedged for each in found)
+    return [[line for line in each.remarks if "on the other side" in line] for each in found]
+
+
+def test_two_betmgm_plays_on_both_sides_of_a_game_say_not_to_place_both() -> None:
+    said = both_sides("betmgm", LONG_SHOT, FAVOURITE, games=[three_books()])
+
+    assert said == [
+        [
+            (
+                f"The play for {other} is on the other side of Away Team at Home Team, and at "
+                "BetMGM too. BetMGM's terms count betting on both sides of an event with bonus "
+                "funds as abuse, so do not place both."
+            )
+        ]
+        for other in ("Bet and get", "Bonus bet")
+    ]
+
+
+def test_plays_that_are_not_both_sides_at_betmgm_say_nothing_of_each_other() -> None:
+    # Two on the same side, two on different games, and the same two plays where hedges go.
+    same = both_sides("betmgm", LONG_SHOT, LONG_SHOT | {"name": "Another"}, games=[three_books()])
+    apart = both_sides(
+        "betmgm",
+        LONG_SHOT,
+        FAVOURITE | {"games": ["Hosts"]},
+        games=[three_books(), replace(three_books(), event_id="game-2", home_team="Hosts")],
+    )
+    elsewhere = both_sides("fanduel", LONG_SHOT, FAVOURITE, games=[three_books()])
+
+    assert same == [[], []]
+    assert elsewhere == [[], []]
+    assert apart == [[], []]
+
+
+@pytest.mark.parametrize(
+    ("one_bet", "other_bet", "opposed"),
+    [
+        (("h2h", "Home Team", None, None), ("h2h", "Away Team", None, None), True),
+        (("h2h", "Home Team", None, None), ("spreads", "Away Team", 3.5, None), True),
+        (("spreads", "Home Team", -3.5, None), ("alternate_spreads", "Away Team", 7.5, None), True),
+        (("h2h", "Home Team", None, None), ("spreads", "Home Team", -3.5, None), False),
+        (("totals", "Over", 44.5, None), ("alternate_totals", "Under", 50.5, None), True),
+        (("h2h", "Home Team", None, None), ("totals", "Under", 44.5, None), False),
+        (
+            ("player_points", "Over", 9.5, "A"),
+            ("player_points_alternate", "Under", 12.5, "A"),
+            True,
+        ),
+        (("player_points", "Over", 9.5, "A"), ("player_points", "Under", 9.5, "B"), False),
+        (("player_points", "Over", 9.5, "A"), ("player_assists", "Under", 9.5, "A"), False),
+        # A title's field has many outcomes, so two of them are not its two sides.
+        (("outrights", "Alpha", None, None), ("outrights", "Bravo", None, None), False),
+    ],
+)
+def test_which_bets_on_a_game_are_its_two_sides(
+    one_bet: tuple[str, str, float | None, str | None],
+    other_bet: tuple[str, str, float | None, str | None],
+    opposed: bool,
+) -> None:
+    first, second = (
+        Leg(event(), "betmgm", key, Outcome(name, 1.9, point, player), UPDATED, FairChance(0.5, 4))
+        for key, name, point, player in (one_bet, other_bet)
+    )
+
+    assert optimizer._against(first, second) is opposed
+    assert optimizer._against(second, first) is opposed
 
 
 def test_odds_limits_are_kept() -> None:
@@ -853,6 +986,20 @@ def test_a_boosted_price_is_hedged_with_the_other_side_at_the_other_book() -> No
     assert hedge.stake == pytest.approx(46 / price(-108), abs=0.01)
     assert hedge.profit_if_bet_wins == pytest.approx(hedge.profit_if_hedge_wins, abs=0.02)
     assert hedge.guaranteed > 0
+
+
+def test_a_boosted_price_is_hedged_neither_from_betmgm_nor_there() -> None:
+    sides = points("Star Scorer", 29.5, -118, -108)
+    game = event(*(book(key, sides) for key in ("fanduel", "betmgm")))
+
+    at_betmgm = one(boosted(book="betmgm"), [game])
+    # DraftKings' own promotion is hedged at FanDuel, and not at BetMGM when FanDuel has none.
+    at_draftkings = one(boosted(), [event(book("betmgm", sides))])
+
+    assert only_leg(at_betmgm).book == "betmgm"
+    assert at_betmgm.hedged is None
+    assert only_leg(at_draftkings).book == "draftkings"
+    assert at_draftkings.hedged is None
 
 
 def estimate(alternate: float, main: tuple[float, float]) -> float:

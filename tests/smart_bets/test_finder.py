@@ -55,7 +55,7 @@ def test_a_price_above_the_fair_price_is_listed_with_its_edge() -> None:
     assert found.edge == pytest.approx(0.0229, abs=0.0001)
     assert found.fair_price == pytest.approx(1.0 / chance)
     assert found.kelly == pytest.approx(found.edge / 1.08)
-    assert found.other is None
+    assert found.others == ()
     assert found.stake is None
     assert not found.suspect
 
@@ -89,7 +89,7 @@ def test_a_line_that_too_few_books_price_is_not_listed() -> None:
 def test_a_line_only_the_owners_book_shows_is_not_listed() -> None:
     # Everyone else has the spread at 3.5. FanDuel alone shows 2.5, at a generous price.
     others = [
-        book(key, spread(-110, -110)) for key in ("betmgm", "betrivers", "pinnacle", "lowvig")
+        book(key, spread(-110, -110)) for key in ("betonlineag", "betrivers", "pinnacle", "lowvig")
     ]
     game = event(*others, book("fanduel", spread(+120, -140, point=-2.5)))
 
@@ -131,9 +131,8 @@ def test_a_bet_at_both_books_is_listed_once_at_the_better_price() -> None:
 
     assert found.leg.book == "draftkings"
     assert found.leg.price == pytest.approx(2.10)
-    assert found.other is not None
-    assert found.other.book == "fanduel"
-    assert found.other.price == pytest.approx(2.06)
+    assert [leg.book for leg in found.others] == ["fanduel"]
+    assert found.others[0].price == pytest.approx(2.06)
 
 
 def test_the_same_price_at_both_books_lists_fanduel_first() -> None:
@@ -144,8 +143,20 @@ def test_the_same_price_at_both_books_lists_fanduel_first() -> None:
     (found,) = find_bets([game], NOW)
 
     assert found.leg.book == "fanduel"
-    assert found.other is not None
-    assert found.other.book == "draftkings"
+    assert [leg.book for leg in found.others] == ["draftkings"]
+
+
+def test_a_bet_at_three_books_names_the_other_two_best_price_first() -> None:
+    game = game_with(
+        book("fanduel", moneyline(+104, -124)),
+        book("draftkings", moneyline(+106, -126)),
+        book("betmgm", moneyline(+112, -132)),
+    )
+
+    (found,) = find_bets([game], NOW)
+
+    assert found.leg.book == "betmgm"
+    assert [leg.book for leg in found.others] == ["draftkings", "fanduel"]
 
 
 def test_bets_come_largest_edge_first() -> None:
@@ -446,11 +457,11 @@ def test_a_price_in_a_market_off_the_pennsylvania_list_is_not_listed() -> None:
     (unchecked,) = find_bets([game], NOW)
 
     assert unchecked.leg.book == "draftkings"
-    assert unchecked.other is not None
+    assert [leg.book for leg in unchecked.others] == ["fanduel"]
     assert found.leg.book == "fanduel"
     # DraftKings is no longer named beside it, and its price is still part of the fair
     # chance: the list says where a bet can be made, not what the market thinks.
-    assert found.other is None
+    assert found.others == ()
     assert found.leg.chance == unchecked.leg.chance
 
 
@@ -626,5 +637,4 @@ def test_a_book_that_shows_a_prop_line_in_two_markets_counts_once() -> None:
     (found,) = find_bets([game], NOW, props=props)
 
     assert (found.leg.book, found.leg.market) == ("fanduel", "player_pass_yds")
-    assert found.other is not None
-    assert (found.other.book, found.other.price) == ("draftkings", 2.0)
+    assert [(leg.book, leg.price) for leg in found.others] == [("draftkings", 2.0)]
