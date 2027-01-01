@@ -8,7 +8,11 @@ Logging in gives the device a session: a random token in a cookie that the page'
 scripts cannot read, sent only over https and only with the app's own requests. The
 service keeps a hash of each token, with when it runs out, in the store. That way the
 installed app stays logged in when the service starts again. Changing the password ends
-every session.
+every session, since each one is kept with the salt of the password it was opened with.
+
+When the store cannot be used, the service says what that changes: a login it could not
+keep ends when the service stops, and one it could not delete at logout is refused until
+the delete works or the service stops.
 
 Wrong passwords are slowed down. After a few in a row, each one makes the next try wait
 twice as long, up to a limit, so a device on the network cannot guess quickly. Tries are
@@ -70,6 +74,15 @@ FREE_TRIES = 5
 FIRST_WAIT = timedelta(seconds=1)
 LONGEST_WAIT = timedelta(minutes=15)
 
+# How long after a delete that failed the next request tries it again, whether or not it has
+# a session. A try can wait some seconds on a busy store, so not every request makes one.
+RETRY_AFTER = timedelta(minutes=1)
+
+# With this many ended sessions remembered, one that this run of the service never saw open
+# is added only if the store has it. Logging out needs no session, so this keeps the memory
+# small whatever cookies come while the store cannot be changed.
+MOST_UNSEEN = 1000
+
 NOT_LOGGED_IN = (
     "This service is on your network, so it asks for a password. Log in with the one set "
     "with `sportstools password` on the computer it runs on."
@@ -79,9 +92,25 @@ NOT_LOGGED_IN_ON_SERVER = (
     "This service is on a server, so it asks for a password. Log in with the one set with "
     "`sportstools password`, whose hash is in the server's settings."
 )
-RUN_OUT = "Your login on this device has run out or was ended. Log in again."
+RUN_OUT = (
+    "Your login on this device has run out or was ended, or the service could not look it "
+    "up. Log in again."
+)
 WRONG = "That is not the password set for this service."
 LOGGED_OUT = "Logged out on this device."
+# The same when the session's row could not be deleted from the store.
+LOGGED_OUT_NOT_DELETED = (
+    f"{LOGGED_OUT} The service could not delete this login from its file, though. It "
+    "refuses the login while it runs and tries the delete again, but if it stops before "
+    "that works, a copy of the login's cookie works again once it starts. If someone else "
+    "may have a copy, set a new password with `sportstools password` and start the service "
+    "again, which ends every login."
+)
+# What the settings page adds about a session the store did not take.
+NOT_SAVED = (
+    "The service could not save this one in its file, though, so it also ends when the "
+    "service stops."
+)
 NO_LOGIN = "The service listens on this computer only, so it asks for no password."
 
 BAD_HASH = (
@@ -233,7 +262,9 @@ class Sessions:
 
     Each one is known by a hash of its token. This run of the service remembers those it
     has seen, so the store is read once per session, not once per request. A store that
-    cannot be used is a warning: the sessions then last until the service stops.
+    cannot be used is a warning: the sessions then last until the service stops. One that
+    ends while its row cannot be deleted is remembered by the same hash and refused, and
+    the delete is tried again until it works, the last time as the service stops.
     """
 
     def __init__(self, store: Store | None, stored: PasswordHash) -> None:
@@ -243,50 +274,134 @@ class Sessions:
         # the key, which stays in `.env`, it lets no one check a guess.
         self._salt = _encode(stored.salt)
         self._known: dict[str, datetime] = {}
+        # Those open now that the store did not take, so they end when the service stops.
+        self._unsaved: set[str] = set()
+        # Those that ended, until their rows are gone from the store.
+        self._ended: set[str] = set()
+        # When retry() tries to delete those rows again. None with none left to delete.
+        self._retry_at: datetime | None = None
+        # Those whose rows are being read now, once for each request that reads one.
+        self._reading: list[str] = []
         self._lock = threading.Lock()
 
     def start(self, now: datetime) -> tuple[str, datetime]:
         """A new session's token, and when it runs out."""
         token = secrets.token_urlsafe(32)
+        hashed = _digest(token)
         expires = now + SESSION_LENGTH
         with self._lock:
-            self._known[_digest(token)] = expires
-        self._keep(lambda store: store.save_session(_digest(token), self._salt, expires, now))
+            self._known[hashed] = expires
+        if self._keep(
+            lambda store: store.save_session(hashed, self._salt, expires, now),
+            "The sessions could not be kept, so they last until the service stops",
+        ):
+            # The store works now, so there is no need to wait for the next try.
+            self.delete_ended(now)
+        else:
+            with self._lock:
+                self._unsaved.add(hashed)
         return token, expires
+
+    def saved(self, token: str) -> bool:
+        """Whether an open session outlasts this run of the service."""
+        with self._lock:
+            return _digest(token) not in self._unsaved
 
     def find(self, token: str, now: datetime) -> datetime | None:
         """When the session with this token runs out, or None if it is not open now."""
         hashed = _digest(token)
         with self._lock:
+            # Its row may still be there, and reading it could wait on a busy store.
+            if hashed in self._ended:
+                return None
             expires = self._known.get(hashed)
         if expires is None and self._store is not None:
-            try:
-                expires = self._store.find_session(hashed, self._salt, now)
-            except StoreError as error:
-                logger.warning("The sessions could not be read: %s", error)
-            if expires is not None:
-                with self._lock:
-                    self._known[hashed] = expires
+            expires = self._read(self._store, hashed, now)
         if expires is None or expires <= now:
             return None
         return expires
 
-    def end(self, token: str) -> None:
+    def end(self, token: str, now: datetime) -> bool:
+        """End a session. False if its row could not be deleted, so that only this run of
+        the service knows that it ended."""
         hashed = _digest(token)
         with self._lock:
-            self._known.pop(hashed, None)
-        self._keep(lambda store: store.end_session(hashed))
+            full = len(self._ended) >= MOST_UNSEEN
+        if full:
+            # One the store has is then among those seen, so it is remembered all the same.
+            self.find(token, now)
+        with self._lock:
+            seen = self._known.pop(hashed, None) is not None
+            if hashed in self._unsaved:
+                # The store never took it, so there is no row to delete.
+                self._unsaved.remove(hashed)
+                return True
+            # Before the delete, which can wait on a busy store: a request that came
+            # meanwhile would read the row and take the session as open again.
+            if seen or len(self._ended) < MOST_UNSEEN:
+                self._ended.add(hashed)
+        return self.delete_ended(now, hashed)
 
-    def _keep(self, change: Callable[[Store], None]) -> None:
+    def retry(self, now: datetime) -> None:
+        """Try again to delete the rows of the sessions that ended, when a try failed and the
+        last one was RETRY_AFTER ago or more."""
+        with self._lock:
+            due = self._retry_at is not None and now >= self._retry_at
+        if due:
+            self.delete_ended(now)
+
+    def delete_ended(self, now: datetime, *more: str) -> bool:
+        """Delete the rows of the sessions that ended, and of `more`, and forget them. False
+        if the store could not be used, and retry() then tries again later."""
+        with self._lock:
+            ended = self._ended.union(more)
+            if not ended:
+                return True
+            # Set before the try, so that other requests do not wait on the store with it.
+            self._retry_at = now + RETRY_AFTER
+        if not self._keep(
+            lambda store: store.end_sessions(ended),
+            "Ended sessions could not be deleted, so they are refused until the service "
+            "stops and the delete is tried again",
+        ):
+            return False
+        with self._lock:
+            # A request that is reading one's row may have it from before the delete, so that
+            # one is refused until the next try.
+            self._ended -= ended.difference(self._reading)
+            if not self._ended:
+                self._retry_at = None
+        return True
+
+    def _read(self, store: Store, hashed: str, now: datetime) -> datetime | None:
+        """When a session runs out, from its row, and remember it as open. None if it has no
+        row, if the store could not be read, or if it ended while the row was read."""
+        expires = None
+        with self._lock:
+            self._reading.append(hashed)
+        try:
+            expires = store.find_session(hashed, self._salt, now)
+        except StoreError as error:
+            logger.warning("The sessions could not be read: %s", error)
+        with self._lock:
+            self._reading.remove(hashed)
+            if hashed in self._ended:
+                return None
+            if expires is not None:
+                self._known[hashed] = expires
+        return expires
+
+    def _keep(self, change: Callable[[Store], None], otherwise: str) -> bool:
+        """Make a change to the store, when there is one. False if it could not be used, with
+        a warning that says what holds `otherwise`."""
         if self._store is None:
-            return
+            return True
         try:
             change(self._store)
         except StoreError as error:
-            logger.warning(
-                "The sessions could not be kept, so they last until the service stops: %s",
-                error,
-            )
+            logger.warning("%s: %s", otherwise, error)
+            return False
+        return True
 
 
 class Login:
@@ -330,16 +445,26 @@ class Login:
 
     def session(self, token: str | None) -> datetime | None:
         """When the session with this token runs out, or None if it is not open now."""
-        if not token:
-            return None
-        return self._sessions.find(token, self._clock())
+        now = self._clock()
+        # Before the token is looked at: a browser that logged out sends none.
+        self._sessions.retry(now)
+        return self._sessions.find(token, now) if token else None
 
-    def log_out(self, token: str | None) -> None:
-        if token:
-            self._sessions.end(token)
+    def log_out(self, token: str | None) -> str:
+        """End the session with this token, and what the login page then says."""
+        if not token or self._sessions.end(token, self._clock()):
+            return LOGGED_OUT
+        return LOGGED_OUT_NOT_DELETED
 
-    def until(self, expires: datetime) -> str:
-        """What the settings page says about a session open until `expires`, in Eastern time."""
+    def stop(self) -> None:
+        """Try once more to delete the rows of the sessions that ended, as the service stops:
+        the next run does not know that they did."""
+        self._sessions.delete_ended(self._clock())
+
+    def until(self, token: str, expires: datetime) -> str:
+        """What the settings page says about the session with this token, open until
+        `expires`, in Eastern time."""
         last = when(expires, PENNSYLVANIA, self._clock())
         days = SESSION_LENGTH.days
-        return f"Logged in on this device until {last}. A login lasts {days} days."
+        said = f"Logged in on this device until {last}. A login lasts {days} days."
+        return said if self._sessions.saved(token) else f"{said} {NOT_SAVED}"

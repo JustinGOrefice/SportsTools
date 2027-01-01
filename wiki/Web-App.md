@@ -290,14 +290,23 @@ A device without a session then gets the login page and nothing else: every answ
 own files load without one, since they hold no data and the login page is part of them. A
 login lasts 30 days on the device, also when the service is started again, so the app
 installed on a phone stays logged in. The Settings page says until when, and has a Log out
-button. After five wrong passwords in a row, each one makes the next try wait twice as
-long, from a second up to a quarter of an hour.
+button. If the service could not save a login in its file, the page says that it also ends
+when the service stops. After five wrong passwords in a row, each one makes the next try
+wait twice as long, from a second up to a quarter of an hour.
 
 The session is a random token in a cookie that the page's scripts cannot read, sent only
 over https and only with the app's own requests. The service keeps only a hash of it, in
 the SQLite file described under [Backtest](Betting#backtest), so logging out ends the session even
 for a copy of the cookie. [Hosting](Hosting#hosting) runs it on a server, where only your own
 devices can reach it.
+
+If the service cannot delete the hash from the file at a logout, as while another program
+is writing to it, it refuses the session all the same and tries the delete again until it
+works: at the next login, when a page is opened a minute or more after the last try, with or
+without a session, and once more as it stops. Only the running service knows that the
+session ended, so if it stops and the delete has not worked, a copy of the cookie works
+again once it starts. The login page says so after such a logout. If someone else may have a
+copy, set a new password and start the service again, which ends every session.
 
 ## Installing it
 

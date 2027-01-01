@@ -194,12 +194,14 @@ class Store:
             ).fetchone()
         return None if row is None else datetime.fromtimestamp(int(row[0]), UTC)
 
-    def end_session(self, token: str) -> None:
-        """Drop a session, so its token lets no one in again."""
+    def end_sessions(self, tokens: Collection[str]) -> None:
+        """Drop the sessions with these hashes, so their tokens let no one in again."""
         if not self.path.exists():
             return
         with self._open() as connection:
-            connection.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            connection.executemany(
+                "DELETE FROM sessions WHERE token = ?", [(token,) for token in tokens]
+            )
 
     def save_device(self, device: Subscription, now: datetime) -> None:
         """Keep a device that turned notifications on. One that turns them on again with
