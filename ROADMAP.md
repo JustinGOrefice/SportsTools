@@ -1219,10 +1219,11 @@ of a suspended player, a holdout or a player listed NA lasts was not measured. H
   when the rules on a pickup who has played and on a locked roster came in, none of them with a
   player on reserve who no longer qualifies. No result from a real league is recorded here.
 
-On 2026-12-31 `waivers` began to count only the weeks that may still bring a team first, second
-or third place ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)). Before, it
-read neither the matchups nor the bracket, so a team on a bye, or already out, was told to bid
-and to drop players for weeks that decide nothing:
+On 2026-12-31 `waivers`, `values` and `trade` began to count only the weeks that may still bring
+a team first, second or third place
+([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)). Before, they read neither
+the matchups nor the bracket, so `waivers` told a team on a bye, or already out, to bid and to
+drop players for weeks that decide nothing. The rule, and how `waivers` goes by it:
 
 - The rule is the owner's, for every league with playoffs: those three places are paid, and
   "otherwise they dont matter". A week of the playoffs counts in full while the team may, as far as
@@ -1245,8 +1246,9 @@ and to drop players for weeks that decide nothing:
   that a player whose game has started is not the drop for one and that the reserve spot of a
   player listed Out or Doubtful makes no room for one are Claude's choices.
 - `_team_weeks` in `weekly.py` finds the weeks for any team of a league. It reads this week's
-  matchups and the winners' bracket, and before the playoffs the bracket only once the wins say
-  that the team is out. No projection is run for it.
+  matchups and the winners' bracket, the matchups of a round that is over where the bracket does
+  not say who won it yet, and before the playoffs the bracket alone, only once the wins say that
+  the team is out. No projection is run for it.
 - A round whose weeks are all over goes to the team with more of Sleeper's points, whether or not
   Sleeper has moved on or filled its bracket in. A tie, or points that are missing, keep both teams
   in, and so does any round not over yet, however far behind a team is. Claude's choice.
@@ -1259,11 +1261,37 @@ and to drop players for weeks that decide nothing:
   `playoffs` can call such a team out while it is still in
   ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)).
 - The start/sit calls, the alerts, the matchups, the digest and the playoffs page are as they were.
-  `values` and `trade` are to follow the rule too, as the owner chose, and count every week to the
-  league's last until they do.
+  So are the draft board and the reviews' worth today, which count every week up to the league's
+  last: that these two do is Claude's choice.
 - A bid for a move that adds nothing this season is $1. Where the lineup had no points to set it
   against, it was half of the budget left, or all of it in the league's last week.
-- It was tested with made-up leagues. No result from a real league is recorded here.
+
+How `values` and `trade` go by it. That they do is the owner's choice, and the rest is Claude's:
+
+- `values` counts the weeks that count for the owner's team, for every player and the replacement
+  player alike, so on a bye a value is what a player is worth to that team. The page names the
+  weeks counted and says which is left out.
+- A team with no week left that counts gets no values outside a dynasty league, and the reason in
+  place of a table of zeros. In a dynasty league it gets those of the seasons after this one
+  alone, laid out as between seasons (`worth.later_alone`).
+- What a player is worth after this season is the same whichever weeks count, in `values`, in a
+  trade and in the later values the waiver wire takes. His points a game still come from every
+  week left, up to the league's last.
+- In `trade` each team counts its own weeks, in its points, its drops and its pickups, and the
+  page says what is left out for either. The values beside the trade are the owner's team's.
+- Outside a dynasty league a trade for a team that is out gets the reason and no verdict. One with
+  such a team gets its verdict for the owner's team, and "nothing that counts" for the other.
+- In a dynasty league a team that is out, either of the two, is judged as between seasons: on the
+  later values alone, at the same margin of 60 points, with no lineup looked at and nothing
+  counted for a spot the trade frees. A player whose game this week has started is not the drop
+  for it, as he is not for a waiver move.
+- Each is read once for a league, for both teams of a trade too, and no more projections are run
+  than before.
+
+All three were tested with made-up leagues. On 85 of them, of each of Sleeper's league types and
+with teams in, on a bye and out, the values and the trades were those of the version before
+wherever every week counts for the teams in them, and the later values and the reviews' worth
+today were everywhere. No result from a real league is recorded here.
 
 ### Phase 4: Web app
 
@@ -7481,6 +7509,10 @@ later seasons start from, stay his projection in full. The values mark him with 
 his chance to be back by the last week shown. The trade analyzer shows the same value, but its
 lineups still count a player on injured reserve on either team as out, and say so.
 
+Since 2026-12-31 the values leave out the weeks that can no longer bring the owner's team first,
+second or third place ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)), as
+Phase 3 records with the waiver wire's.
+
 Later values came to count how far a player may score from his expected rate on 2026-12-27
 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), in `values/ages.py` and
 `values/worth.py`. Until then a later season counted only what his expected rate adds, so a player
@@ -8422,6 +8454,10 @@ rough order of value for the effort:
    A dynasty league's rookie picks can be named and count since 2026-12-23
    ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), as "Player values" records
    too.
+
+   Since 2026-12-31 each team counts only the weeks that may still bring it first, second or
+   third place ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)), as Phase 3
+   records.
 
    Left out so far: waiver budget, which has no value yet. The command was first run against the
    owner's leagues on 2026-12-23, for trades with rookie picks in them.

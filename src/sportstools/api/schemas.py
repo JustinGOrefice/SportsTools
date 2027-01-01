@@ -424,8 +424,8 @@ class TradeSideOut(Schema):
 class TradeOut(Schema):
     """A trade's worth to both teams in it, as `sportstools trade` prints it."""
 
-    # Who the trade is with and over which weeks, who changes hands, and in a league that cuts
-    # a team each week how each team's later weeks count.
+    # Who the trade is with and over which weeks, who changes hands, which weeks count nothing
+    # for a team, and in a league that cuts a team each week how each team's later weeks count.
     lead: list[str]
     # Whether the trade is worth making for you, and why.
     verdict: str
@@ -445,7 +445,8 @@ class TradePage(Schema):
     week: int | None
     weeks: list[int]
     current_week: int | None
-    # Which seasons a trade counts, once no week of the league's season is left. None before.
+    # Which seasons a trade counts, once no week of the league's season is left that counts for
+    # your team. None before.
     counted: str | None
     # Your players, any of whom a trade can give. None when you have no team in the league.
     yours: list[TradePlayerOut] | None
@@ -479,9 +480,9 @@ class PicksOut(Schema):
 class ValuesOut(Schema):
     """A league's player values, as `sportstools values` lists them."""
 
-    # Which weeks and seasons the values cover and how many teams the league has, then the
-    # replacement player at each position, and in a league that cuts a team each week how its
-    # later weeks count.
+    # Which weeks and seasons the values cover and how many teams the league has, which weeks
+    # left count nothing for your team, the replacement player at each position, and in a league
+    # that cuts a team each week how its later weeks count.
     lead: list[str]
     # Your players that have a value, and how many have none: None when all have one.
     yours_title: str
@@ -505,7 +506,7 @@ class ValuesPage(Schema):
     current_week: int | None
     # How many of the league's most valuable players the address asks for.
     top: int
-    # None when you have no team in the league, or when nothing is left to count, and
+    # None when you have no team in the league, or when nothing is left to count for it, and
     # `skipped` says why.
     values: ValuesOut | None
     skipped: str | None

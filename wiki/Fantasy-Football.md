@@ -1507,8 +1507,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   agent who would only sit on your bench adds nothing.
 - **Only weeks that may bring your team first, second or third place count**, in every league
   with playoffs. That is the owner's rule, of 2026-12-31: those three places are paid, and the
-  others are not. It holds in `waivers` so far: [`values`](#player-values) and
-  [`trade`](#trade-analyzer) count every week up to the league's last.
+  others are not. [`values`](#player-values) and [`trade`](#trade-analyzer) go by it too, and
+  say what it leaves out in words of their own.
   - A week of the playoffs counts in full when your team may play in it, as far as is known, a
     match on the way to the title or the game for third place, however unlikely your team is to
     get there.
@@ -1533,7 +1533,8 @@ Synthetic League (2026), week 15: Synthetic Squad
     a tie both teams count as still in. Where the bracket cannot be read, or does not say who
     plays, every week counts but this one when Sleeper lists no game for your team in it.
   - The start/sit calls, the alerts, the matchups, the playoffs and the digest do not go by this
-    rule, so a game for fifth place still gets its start/sit calls.
+    rule, so a game for fifth place still gets its start/sit calls. Nor do the draft board and
+    [the reviews'](#review) worth today, which count every week up to the league's last.
 - **The drop** is the player whose loss costs your lineup least over those weeks. With an
   open roster spot nobody is dropped. A player with no projection, one ruled out by
   injury and one whose game has started are never suggested as the drop.
@@ -1824,7 +1825,8 @@ Synthetic League (2026), week 15: Synthetic Squad
 the expected points he scores from this week to the league's last week (that of its playoffs,
 or week 17 where its settings don't say, or in a [guillotine league](#guillotine-leagues) the
 week its last two teams play), minus what a replacement player at his position is
-expected to score over the same weeks. With
+expected to score over the same weeks. Weeks that can no longer bring your team first, second
+or third place are left out (below). With
 made-up players and `--top 4`, in a league of two teams whose QB and SUPER_FLEX slots start
 every quarterback there is:
 
@@ -1861,8 +1863,25 @@ Synthetic League (2026): Synthetic Squad
   play only the teams left fill their lineups, so the bar falls as teams are cut, and each
   week after the next cut's counts at the chance your team is still in then, for every
   player and the replacement player alike, so a value is what a player is worth to you.
-- **Plays** is how many of the weeks he is expected to play. A week on a bye, or ruled out
-  this week as out or doubtful, counts nothing, and he counts in full in the later weeks.
+- **Only weeks that may bring your team first, second or third place count**, by
+  [the rule `waivers` goes by](#waivers), so the same player can be worth more or less to
+  another team in the league.
+  - On a bye in the league's playoffs the first line names the weeks that count, and the next
+    says what is left out: "Your team has no game in week 15 of the league's playoffs, so
+    nobody's points then are counted, and a value is what a player is worth to you."
+  - Once no week left counts, there are no values in a league that is not a dynasty league, and
+    the reason stands in their place: "Your team can no longer play for first, second or third
+    place, so nothing is left this season for a player to be worth." A team out before the
+    playoffs is told that it "can no longer make the playoffs".
+  - In a dynasty league the values are then those of the later seasons alone, laid out as
+    [between seasons](#between-seasons): "Values for the seasons from 2027 on, with 8 teams.
+    Your team can no longer play for first, second or third place, so nothing of 2026 counts."
+    `Per game` is what a player is projected to score in a game he plays, on average over the
+    weeks left.
+  - `Later` is the same whichever weeks count.
+- **Plays** is how many of the weeks counted he is expected to play. A week in which his NFL team
+  has a bye, or this week when he is ruled out as out or doubtful, counts nothing, and he counts
+  in full in the later weeks.
 - **A player on injured reserve**, rostered or a free agent, counts as the waiver wire counts
   a free agent on it: from the first week he may play, each week at his projection times the
   chance that he has come back by then, as [`waivers`](#waivers) says. He is shown as
@@ -2045,11 +2064,13 @@ Everlasting League (2027): Synthetic Squad
   is over, a rookie taken in it counts what his pick is worth until he plays. A player who has
   yet to play in the NFL and was taken with no rookie pick has no value here.
 
-This season's value goes as the league's last week ends. The later values can move then too: that
-week's games are counted, and its opponent, betting line and injured teammates are no longer in a
-player's points a game. In a league whose playoffs end before week 17, they move again as each
-week after that ends, up to week 17, since its games are counted too. They move again at the
-next season's week 1: week 18's games count again from then on, and everyone is a year older.
+This season's value goes as the league's last week ends, or before that once no week left
+[counts for your team](#player-values), which moves none of the later values. They can move as the
+last week ends: that week's games are counted, and its opponent, betting line and injured
+teammates are no longer in a player's points a game. In a league whose playoffs end before week
+17, they move again as each week after that ends, up to week 17, since its games are counted
+too. They move again at the next season's week 1: week 18's games count again from then on, and
+everyone is a year older.
 Naming a week or a season with `--week` or `--season` gets the answer the other commands give.
 
 ### Rookie picks in a dynasty league
@@ -2185,6 +2206,20 @@ Synthetic League (2026), week 15: Synthetic Squad
   the most, and byes and injuries count week by week. Each team is set against its own
   roster, so one trade can help both teams. In a [guillotine league](#guillotine-leagues)
   each team's weeks after the next cut's count at its own chance to still be in then.
+- **Each team counts its own weeks**, those that may still bring it first, second or third
+  place, by [the rule `waivers` goes by](#waivers), in its points, its drops and its pickups.
+  - For a team on a bye in the league's playoffs a line under the players says what is left out:
+    "Rival Manager has no game in week 15 of the league's playoffs, so nothing the trade does then
+    counts for them."
+  - Once no week left counts for your team, a trade gets no verdict in a league that is not a
+    dynasty league. The reason stands in its place: "Your team can no longer play for first,
+    second or third place, so what a trade adds this season is not counted, and it gets no
+    verdict." When it is the other team that is out, yours still gets its verdict, and theirs has
+    "nothing that counts".
+  - In a dynasty league a team that is out, yours or the other, is judged as between seasons
+    (below), on what the players and any rookie picks are worth after this season, while the
+    other still counts its own weeks. Its drop is never a player whose game this week has
+    started.
 - **Cover for injuries.** In each week after this one, each quarterback, running back,
   receiver and tight end in a team's lineup has a chance of missing his game, the same
   chance `sportstools waivers` counts: 5.5% a week ahead, rising to about 1 in 4 three
@@ -2213,9 +2248,10 @@ Synthetic League (2026), week 15: Synthetic Squad
   his points this week go to is not known here.
 - **Value** is each player's value above a replacement player, from `sportstools values`:
   what he is worth to any team in the league, whatever its roster. The points above are
-  what the players are worth to these two teams, which is why the two can differ. In a
-  [guillotine league](#guillotine-leagues) a value counts your team's chance to still be in
-  each week, as `values` does, so it is what he is worth to your team, and the notes say so.
+  what the players are worth to these two teams, which is why the two can differ. Where a week
+  left counts nothing for your team, and in a [guillotine league](#guillotine-leagues), where a
+  value counts your team's chance to still be in each week, it is what he is worth to your team,
+  as `values` gives it, and the notes say so.
 - **In a dynasty league** the trade also counts what the players and any rookie picks are
   worth after this season: those got and picked up, less those given and dropped. The values
   gain `Later`
@@ -2310,8 +2346,10 @@ uv run sportstools draft --watch         # read each draft again every 30 second
   the list leaves out players who have most likely stopped playing, since Sleeper does not say
   who has: one with no NFL team who did not play last season, and one who came into the NFL three
   or more seasons ago, has not played in the last three and is on no depth chart.
-- **The values, once the season has begun.** The same figures as `sportstools values`. A rookie
-  who has yet to play has none until he does, so he is counted and not ranked.
+- **The values, once the season has begun.** The same figures as `sportstools values`, but with
+  every week up to the league's last counted, whether or not it can still bring your team a
+  place that counts. A rookie who has yet to play has none until he does, so he is counted and
+  not ranked.
 - **Adds.** What your best lineup gains with a player over the weeks the values count, from the
   players you have already: your roster and your picks in this draft. A slot nobody of yours
   can fill counts as one a replacement player fills, so the first player at a position adds his
@@ -2699,7 +2737,8 @@ Synthetic League (2026): Synthetic Squad
   points, so it counts on neither measure. Waiver budget that changed hands is listed too.
 - **Worth today** sets each side against the other by what it is worth now, by the tool's
   [values](#player-values): a player at his value over a replacement player for the rest
-  of this season, and in a dynasty league for the seasons after it too, and a pick still to
+  of this season, with every week up to the league's last counted whether or not your team can
+  still play for a place, and in a dynasty league for the seasons after it too, and a pick still to
   be used at its value as a [rookie pick](#what-a-rookie-pick-is-worth), the average over its round until
   its place is known, with the least and the most it can be. It counts what changed hands
   in the trade, wherever the players and picks are now. A player released to make room

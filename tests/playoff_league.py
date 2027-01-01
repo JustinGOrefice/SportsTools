@@ -68,7 +68,7 @@ def record(won: int, lost: int, ties: int = 0, points: int = 1450) -> dict[str, 
     return {"wins": won, "losses": lost, "ties": ties, "fpts": points}
 
 
-def in_order(teams: int, first: int = 1) -> dict[int, dict[int, int]]:
+def in_order(teams: int, first: int = 1) -> dict[int, dict[str, int]]:
     """Records that seed the teams by their ids, with 14 results each, for `playoff_league`."""
     return {team: record(14 - team, team) for team in range(first, teams + first)}
 
