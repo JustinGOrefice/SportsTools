@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from sportstools.lineup.playoffs import Out
 from sportstools.places import COMMANDS
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import PlayerOutlook
@@ -20,6 +21,7 @@ from sportstools.values.report import (
     covers_line,
     ended_note,
     estimates_note,
+    idle_line,
     kept_line,
     later_note,
     lead_lines,
@@ -37,6 +39,8 @@ RUNNER = player("Rush Carrier", "RB", 12.0, team="DAL")
 CATCHER = player("Wire Wonder", "WR", 14.0, team=None, unsigned=True)
 ROOKIE = player("New Signing", "WR", None)
 OVER = Ended(2026, 18)
+# The season goes on, and no week left of it counts for your team.
+OUT = Ended(2026, 15, Out.PLACES)
 
 
 def ended(cap: int | None = None, found: Ended = OVER, *values: PlayerValue) -> LeagueValues:
@@ -125,6 +129,66 @@ def test_the_note_says_why_the_season_s_last_week_is_left_out() -> None:
     assert rested in ended_note(OVER, None)
     # A league whose playoffs end in week 16 is over in week 17, before any starter rests.
     assert "from his games before week 17. Seasons is" in ended_note(Ended(2026, 17), None)
+
+
+def test_a_team_that_is_out_is_told_so_and_shown_the_later_values_alone() -> None:
+    mine = frozenset({"Rush Carrier", "New Signing"})
+    values = ended(None, OUT, PlayerValue(RUNNER, 0.0, 0, 0.0, 12.0, later=80.0, seasons=2.0))
+
+    text = render_text(ValuesReport(2026, 15, [team(values, mine=mine, taken=mine)], top=1))
+
+    lines, note, estimates = text.splitlines(), ended_note(OUT, None), estimates_note(COMMANDS)
+    assert lines == [
+        "Everlasting League (2026): Synthetic Squad",
+        (
+            "  Values for the seasons from 2027 on, with 12 teams. Your team can no longer play "
+            "for first, second or third place, so nothing of 2026 counts."
+        ),
+        "  Replacement level, in points a game: RB 7.2 (the 25th best); WR 8.0 (the 37th best).",
+        "",
+        "      Your players                              Per game  Seasons    Later",
+        "      Rush Carrier (RB, DAL)                        12.0      2.0    +80.0",
+        # The values come from the weeks left, as they do while the season is played.
+        "      Not valued: 1 with no projection or no slot to start in.",
+        "",
+        "      The 1 most valuable in the league         Per game  Seasons    Later",
+        "   1. Rush Carrier (RB, DAL)                        12.0      2.0    +80.0  yours",
+        "",
+        ENDED_HOW,
+        note,
+        PICKS_NOTE,
+        estimates,
+        ATTRIBUTION,
+    ]
+
+
+def test_the_note_on_a_team_that_is_out_says_where_the_points_a_game_come_from() -> None:
+    note = ended_note(OUT, 2)
+    before = ended_note(replace(OUT, out=Out.PLAYOFFS), None)
+
+    assert (
+        "Where your team in a dynasty league can no longer play for first, second or third "
+        "place, the values count the 2027 to 2028 seasons and nothing of 2026. Per game is what "
+        "a player is projected to score in a game he plays, on average over the weeks left. "
+        "Seasons is how many seasons he is expected to play after this one, from"
+    ) in note
+    assert (
+        "Where your team in a dynasty league can no longer make the playoffs, the values count "
+        "the seasons from 2027 on and nothing of 2026."
+    ) in before
+
+
+def test_a_week_with_no_game_in_the_playoffs_is_said_to_count_nothing() -> None:
+    values = replace(in_season(), weeks=(16, 17), idle=(15,))
+    line = (
+        "Your team has no game in week 15 of the league's playoffs, so nobody's points then are "
+        "counted, and a value is what a player is worth to you."
+    )
+
+    lead, level, none = lead_lines(values), replacement_line(values), idle_line(in_season())
+
+    assert lead == ["Values for weeks 16 to 17, with 12 teams.", line, level]
+    assert none is None
 
 
 CUT = player("Cut Man", "WR", None, team=None)

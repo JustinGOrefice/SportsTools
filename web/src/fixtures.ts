@@ -1417,7 +1417,8 @@ export const draftPage: DraftPage = {
   ],
   notes: [
     "The players still there are ranked by each league's values, as the league's Values tab " +
-      "gives them.",
+      "gives them, but with every week up to the league's last counted, whether or not it can " +
+      "still bring your team first, second or third place.",
   ],
 };
 

@@ -107,7 +107,8 @@ the week after it, the weekly commands and pages count none of its weeks, apart 
 over, `values` and `trade` count only the seasons to come in a dynasty league and nothing
 in any other, and `waivers` says when moves open again. [The reviews](Fantasy-Football#review) grade no week
 after it either. So week 18 counts in no league unless its settings put its playoffs in that
-week.
+week. Before then `waivers`, `values` and `trade` leave out the weeks that can no longer bring a
+team first, second or third place, as [Waivers](Fantasy-Football#waivers) says.
 
 A league Sleeper lists as complete is over from then too, even before that last week, as a
 guillotine league can be once it is down to its winner. `start-sit`, `alerts`, `matchups`
