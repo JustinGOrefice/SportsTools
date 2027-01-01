@@ -582,6 +582,12 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   as out, doubtful, on injured reserve or suspended, is not started. A questionable
   player stays eligible at his projection cut by 11%, with a warning and the player to
   start if he sits.
+- Out and doubtful cover only the next week to be played (#436, 2027-01-01), as the projections
+  and the values already had it. In the lineup of a later week a player listed as either counts
+  at his full projection, with a warning to check his status: in the later weeks of `playoffs`,
+  the other week of a round in `matchups`, and `start-sit`, `matchups` and `alerts` with a later
+  `--week`. Injured reserve, suspended and the like still rule him out of every week. The chances
+  run a little high where he misses more than one game.
 - A starter without a projection, such as a player with no past games, is left where the
   owner has him. A bench player without one only fills a slot that would otherwise be empty.
 
@@ -2370,8 +2376,9 @@ with made-up leagues only. Each choice in it is Claude's:
   1, as the chance to make the playoffs is, unless the team is sure to be cut in the first
   week.
 - A later week counts every team, yours included, with the lineup the start/sit engine would
-  set from its roster as it is now, with today's injury statuses, as the playoffs count a
-  later week. The players a cut team leaves on waivers count for no team.
+  set from its roster as it is now, with today's injury statuses, Out and Doubtful for the next
+  week to be played only, as the playoffs count a later week. The players a cut team leaves on
+  waivers count for no team.
 - The first week is Sleeper's week while its games are still to play, as the chance to survive
   in `matchups` takes it, so after a week with two cuts it is the week the teams left play,
   not the count's next cut. Once its games are over and the count has its cut made, before
@@ -8244,7 +8251,8 @@ before a drop, and #366 (#409), the playoff weeks that count for a team, all fil
 #377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished
 league, #410 (#416), a one-week injury tag's room on a playoff bye, and #390 (#420), a team still
 in told it is out of the title race, the last three filed on 2026-12-31, and #440 (#453), an
-earlier game with no score that turned off this week's injury statuses, filed on 2027-01-01. Two
+earlier game with no score that turned off this week's injury statuses, and #436 (#460), a player
+listed Out or Doubtful counted as out of every later week's lineups, both filed on 2027-01-01. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -9563,6 +9571,12 @@ Settled by the owner on 2026-12-31:
 
 | Where a player's chance of leading a King of the Court night comes from ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)) | The night's points, rebounds and assists lines, at a credit a game, and not box scores alone, as Claude recommended |
 | What a share of its pool is worth ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)) | The pool over the people taken to have backed that player: 80,000 entered, each player backed as often as he leads, and players under a 2.5% chance left out, as Claude recommended ("King of the Court" in Phase 5) |
+
+Settled by the owner on 2027-01-01:
+
+| Decision | Choice |
+|----------|--------|
+| Whether a player listed Out or Doubtful this week counts as out in the lineups of later weeks ([#436](https://github.com/JustinGOrefice/SportsTools/issues/436)) | No, he counts from the next week, as in the projections, the values and the waiver targets, and as Claude recommended, knowing that the chances then run a little high when he misses more than one week. One on injured reserve still counts as out |
 
 Still open:
 

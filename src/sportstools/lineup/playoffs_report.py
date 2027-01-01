@@ -151,8 +151,9 @@ LAST_TEAM_HOW = (
     "of the runs in which the team survives it that end with it as the last team. One team is "
     "taken to be cut each week. A later week counts every team, yours included, with the "
     "lineup the start/sit engine would set from its roster as it is now, with today's injury "
-    "statuses, and the players a cut team leaves on waivers count for no team. A team is shown "
-    "at 0% or 100% only when that is settled."
+    "statuses, of which Out and Doubtful cover only the next week to be played, and the players "
+    "a cut team leaves on waivers count for no team. A team is shown at 0% or 100% only when "
+    "that is settled."
 )
 
 
@@ -196,8 +197,8 @@ _HOW = (
     "through a bracket is worked out exactly, without a simulation.",
     "This week's lineups count as they are set now, with the points scored so far. In a later "
     "week every team, yours included, counts with the lineup the start/sit engine would set, "
-    "with the injury statuses of today. A week of a round already played counts at Sleeper's "
-    "points.",
+    "with the injury statuses of today, of which Out and Doubtful cover only the next week to "
+    "be played. A week of a round already played counts at Sleeper's points.",
     "A starter on a bye, without an NFL team, ruled out or without a projection, such as a "
     "player with no past games, counts as 0, for every team.",
 )
