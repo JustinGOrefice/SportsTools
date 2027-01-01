@@ -89,6 +89,9 @@ SEVERAL_LINES = [
     "1,2,140,20\n2,140,20",
     "hedged, 2026-12-10\nhedged, fanduel\nhedged, 2026-12-10",
     "2026-12-10, fanduel, A game, h2h\n2026-12-11, fanduel, A game, h2h",
+    # The end of a bet, under the columns after the notes.
+    "hedged at FanDuel, 12/10/2026, +120, 50\nthen let it ride",
+    "hedged, FanDuel, +120, 50\nhedged, FanDuel, Home Team, +120, 50",
 ]
 
 
@@ -360,7 +363,7 @@ def test_a_quote_mark_that_a_later_one_closes_is_refused_too(
         "the bet log has problems:",
         (
             "  line 3: notes: the quote mark that opens here is not closed until line "
-            f"{closed_on}, so the cell takes in another bet. {CLOSE_IT}"
+            f"{closed_on}. {CLOSE_IT}"
         ),
     ]
 
@@ -382,7 +385,7 @@ def test_a_bet_in_a_note_is_found_wherever_the_notes_are(columns: str, closed_on
         "the bet log has problems:",
         (
             "  line 2: notes: the quote mark that opens here is not closed until line "
-            f"{closed_on}, so the cell takes in another bet. {CLOSE_IT}"
+            f"{closed_on}. {CLOSE_IT}"
         ),
     ]
 
@@ -428,8 +431,56 @@ def test_a_bet_in_a_note_is_found_when_cells_are_on_two_lines(
         "the bet log has problems:",
         (
             f"  line {opens}: notes: the quote mark that opens here is not closed until line "
-            f"{closes}, so the cell takes in another bet. {CLOSE_IT}"
+            f"{closes}. {CLOSE_IT}"
         ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A quote mark on a line of its own after the note, and a later note in quote marks.
+        """odds,stake,notes,placed,book,event,market,selection
+-110,20,"half now
+"",12/9/2026,fanduel,Game one,h2h,Home
++150,50,"he said ""yes""\",12/10/2026,draftkings,Game two,h2h,Away
+""",
+        # Empty cells written as two quote marks, as some programs do.
+        """odds,stake,notes,player,placed,book,event,market,selection
+-110,20,"half now,"",12/9/2026,fanduel,Game one,h2h,Home
++150,50,"all of it","",12/10/2026,draftkings,Game two,h2h,Away
+""",
+    ],
+)
+def test_a_bet_is_not_lost_where_doubled_quote_marks_hide_the_open_one(text: str) -> None:
+    found = refusal(text, number=True)
+
+    line = 3 if "player" in text else 4
+    assert found[1:] == [
+        f"  line 2: notes: the quote mark that opens here is not closed until line {line}. "
+        f"{CLOSE_IT}"
+    ]
+
+
+def test_text_after_a_note_of_several_lines_is_refused() -> None:
+    """It looks the same as a quote mark that opens a later note and closes this one."""
+    found = refusal(FOUR.replace("note 2", '"yes,\nthen no" he said'))
+
+    assert found[1:] == [
+        f"  line 3: notes: the quote mark that opens here is not closed until line 4. {CLOSE_IT}"
+    ]
+
+
+@pytest.mark.parametrize("after", ["", "\nand more"])
+def test_a_note_with_a_row_of_the_file_on_one_of_its_lines_is_refused(after: str) -> None:
+    row = FOUR.splitlines()[3]
+
+    found = refusal(FOUR.replace("note 2", f'"as it was:\n{row}{after}"'))
+
+    closes = 5 if after else 4
+    assert found[1:] == [
+        f"  line 3: notes: the quote mark that opens here is not closed until line {closes}. "
+        f"{CLOSE_IT}"
     ]
 
 
@@ -442,8 +493,8 @@ def test_the_first_of_two_quote_marks_left_open_is_the_one_named() -> None:
 
     assert found[1:] == [
         (
-            "  line 3: event_id: the quote mark that opens here is not closed until line 4, so "
-            f"the cell takes in another bet. {CLOSE_IT}"
+            "  line 3: event_id: the quote mark that opens here is not closed until line 4. "
+            f"{CLOSE_IT}"
         )
     ]
 
@@ -494,13 +545,22 @@ def test_the_log_reads_back_a_note_of_several_lines(tmp_path: Path) -> None:
         (' "yes"', '"yes"'),
         ('"yes" he said', "yes he said"),
         ('"yes, then no" ', "yes, then no"),
-        ('"yes,\nthen no" he said', "yes,\nthen no he said"),
+        # A blank after the quote mark that closes a note of several lines.
+        ('"yes,\nthen no" ', "yes,\nthen no"),
     ],
 )
 def test_a_quote_mark_typed_by_hand_is_read_as_before(typed: str, read: str) -> None:
     found = parse_bets(FOUR.replace("note 2", typed))
 
     assert [each.notes for each in found] == ["note 1", read, "note 3", "note 4"]
+
+
+def test_a_cell_typed_by_hand_is_read_beside_a_note_of_several_lines() -> None:
+    text = FOUR.replace("note 1", '"one\ntwo"').replace(GAME, '"Chiefs" at home', 1)
+
+    found = parse_bets(text)
+
+    assert (found[0].event, found[0].notes) == ("Chiefs at home", "one\ntwo")
 
 
 def test_a_note_before_cells_too_long_to_read_as_one_is_read() -> None:

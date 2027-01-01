@@ -15,6 +15,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 import tempfile
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -34,6 +35,9 @@ COLUMNS = tuple(Bet.model_fields)
 REQUIRED = ("placed", "book", "event", "market", "selection", "odds", "stake")
 # Three of them that tell a bet from a line of a note, as words cannot fill them.
 _TELLING = frozenset({"placed", "book", "odds"})
+# A cell in quote marks as it stands in a file, and what follows it up to the next comma or the
+# end of its line: nothing, where the file is written as CSV is.
+_QUOTED = re.compile(r'"(?:[^"]++|"")*+"([^,\n]*)')
 
 _YES_NO = {True: "yes", False: "no"}
 _MONEY = frozenset({"stake", "payout", "boost_cap"})
@@ -448,42 +452,51 @@ def _left_open(header: Sequence[str], row: _Row) -> int | None:
     """Which cell of a row, counted from 0, opens with a quote mark that is left open, or None.
 
     It is the last cell of a row the file ends inside. A later quote mark can also happen to
-    close it, and the cell then holds rows of the file, where a note of several lines holds
-    words. So it is also a cell of several lines that holds a bet (`_holds_a_bet`).
+    close it, lines further down. Most often that one opens a cell of its own, so text follows
+    it, where a comma or the line's end follows one that closes a cell (`_closed_late`). If not,
+    as with the one in 6' 2", the cell holds a row of the file.
     """
+    if len(row.lines) == 1 and not row.unclosed:
+        return None
+    late = _closed_late("".join(row.lines))
     above = 0
     for at, cell in enumerate(row.cells):
-        if row.unclosed and at == len(row.cells) - 1:
+        if at == late or (row.unclosed and at == len(row.cells) - 1):
             return at
-        breaks = cell.count("\n")
-        if breaks and _holds_a_bet(header, row, at, above):
+        below = above + cell.count("\n")
+        if below > above and _holds_a_row(header, row, at, above, below):
             return at
-        above += breaks
+        above = below
     return None
 
 
-def _holds_a_bet(header: Sequence[str], row: _Row, at: int, above: int) -> bool:
-    """Whether cell `at` of a row, which opens `above` lines down in it, holds a bet, or a
-    part of one that tells it from a note.
+def _holds_a_row(header: Sequence[str], row: _Row, at: int, above: int, below: int) -> bool:
+    """Whether one of the lines cell `at` of a row goes on over, after the one it opens on, is
+    itself a row of the file. `above` and `below` are the first line and the last, from 0."""
+    if any(_is_bet(header, _split([line])) for line in row.lines[above + 1 : below]):
+        return True
+    # The last line goes on with the rest of the cell's own row, which says nothing of what is
+    # before it. So that part has to have two columns that tell a bet: one alone, such as a
+    # date, can begin a line of a note.
+    ending = _split(row.lines[below:])
+    own = header[: max(len(ending) - len(row.cells) + at, 0)]
+    return len(_TELLING.intersection(own)) > 1 and _is_bet(header, ending)
 
-    The bet of the row itself does not count: what tells it is before the cell or after it.
-    """
-    before, after = row.cells[:at], row.cells[at + 1 :]
-    words = row.cells[at].split("\n")
-    last = above + len(words) - 1
-    if any(_is_bet(header, _split([line])) for line in row.lines[above + 1 : last]):
-        return True
-    # The line the cell ends on goes on with the rest of its row, so the bet there is one the
-    # cell took in when what tells it comes before that.
-    ending = _split(row.lines[last:])
-    if _tells(header[: len(ending)][: -len(after) - 1]) and _is_bet(header, ending):
-        return True
-    # The bet the cell opens in went on after the cell's words, whose own commas part them
-    # once the quote mark is out: the columns after the cell are the last of the line.
-    rest = len(header) - at
-    return _tells(header[at + 1 :]) and any(
-        _is_bet(header, [*before, *_split([line])[-rest:]]) for line in words[:-1]
-    )
+
+def _closed_late(text: str) -> int | None:
+    """The first cell of a row's text that is in quote marks over several lines and goes on
+    after the one that closes it, counted from 0, or None."""
+    at = start = 0
+    while True:
+        quoted = _QUOTED.match(text, start)
+        if quoted is None and text.startswith('"', start):
+            return None
+        if quoted is not None and "\n" in quoted[0] and quoted[1].strip():
+            return at
+        comma = text.find(",", start if quoted is None else quoted.end())
+        if comma < 0 or "\n" in text[start if quoted is None else quoted.end() : comma]:
+            return None
+        at, start = at + 1, comma + 1
 
 
 def _split(lines: Iterable[str]) -> list[str]:
@@ -493,13 +506,6 @@ def _split(lines: Iterable[str]) -> list[str]:
         return next(csv.reader(lines), [])
     except csv.Error:
         return []
-
-
-def _tells(columns: Iterable[str]) -> bool:
-    """Whether these columns tell a bet from a line of a note. One does not, as a note can hold
-    a date or a book's name between its commas. Two of the three do, and when a cell cuts a
-    bet in two, one part always has two."""
-    return len(_TELLING.intersection(columns)) > 1
 
 
 def _is_bet(header: Sequence[str], values: Iterable[str]) -> bool:
@@ -521,11 +527,8 @@ def _quote_problem(header: Sequence[str], row: _Row, at: int) -> str:
     """What to say of the quote mark left open in cell `at` of a row (`_left_open`)."""
     line = row.line + sum(cell.count("\n") for cell in row.cells[:at])
     column = f"{header[at]}: " if at < len(header) else ""
-    if row.unclosed and at == len(row.cells) - 1:
-        until = ""
-    else:
-        closed = line + row.cells[at].count("\n")
-        until = f" until line {closed}, so the cell takes in another bet"
+    ends = row.unclosed and at == len(row.cells) - 1
+    until = "" if ends else f" until line {line + row.cells[at].count(chr(10))}"
     return (
         f"line {line}: {column}the quote mark that opens here is not closed{until}. "
         "Close it at the end of the cell, or take it out"

@@ -760,12 +760,12 @@ repository.
   take the bets after it into the note. The log, its history and a file to import are refused
   then, with the line and the column where it opens: "line 3: notes: the quote mark that
   opens here is not closed. Close it at the end of the cell, or take it out". They are also
-  refused when a later quote mark closes it, if the cell holds another bet by then. What the
-  app and a spreadsheet write is read as it is, such as a note with commas, quote marks or
-  several lines. Only a note with a row of the file on a line of its own is refused, as it
-  looks the same, and the app does not log one. A quote mark closed on the line it opens on
-  can take in only other cells of its own bet. That is refused when the bet no longer reads,
-  and is not noticed otherwise.
+  refused when a quote mark further down closes it, which shows where text follows that one,
+  or where a line of the cell is a row of the file. What a spreadsheet writes is read as it
+  is, such as a note with commas, quote marks or several lines. Only a note of several lines
+  with a row of the file on one of them is refused, as it looks the same, and the app does not
+  log one. A quote mark closed on the line it opens on can take in only other cells of its own
+  bet. That is refused when the bet no longer reads, and is not noticed otherwise.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
   cash-out needs.

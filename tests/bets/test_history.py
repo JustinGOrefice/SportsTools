@@ -267,7 +267,7 @@ def test_every_problem_in_a_history_is_reported_with_its_line() -> None:
     ("closing", "said"),
     [
         ("plain", "is not closed"),
-        ('"first, then second"', "is not closed until line 4, so the cell takes in another bet"),
+        ('"first, then second"', "is not closed until line 4"),
     ],
 )
 def test_a_quote_mark_left_open_in_the_history_is_refused_and_nothing_written(
