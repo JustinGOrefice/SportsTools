@@ -1597,9 +1597,12 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
 
     `on` is when it settled, as typed. Left out, it is now for an open bet, and for a bet
     settled already when it settled before, so a result changed later counts in the same
-    year as the one it replaces. `payout` left out is worked out from the odds, except for
-    a settled bet left with the result it has, which keeps what it was paid, such as a dead
-    heat's, as the page sends it: changing only when it settled changes only that.
+    year as the one it replaces. The answer for an open bet says when it counts from, and
+    how to move it when `on` was left out and its game started in an earlier year.
+
+    `payout` left out is worked out from the odds, except for a settled bet left with the
+    result it has, which keeps what it was paid, such as a dead heat's, as the page sends
+    it: changing only when it settled changes only that.
 
     A settled bet is settled again to change its result, its settle date or its payout,
     which needs `reason`, and an open bet is refused one. The settled bet's row as it was
@@ -1640,7 +1643,13 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
     changed = _new_bet(values)
     if bet.is_open:
         write_log(path, replace(bets, changed))
-        return f"Settled bet #{changed.id} as {result}: {pick(changed)}\n    It {_ended(changed)}."
+        return "\n".join(
+            [
+                f"Settled bet #{changed.id} as {result}: {pick(changed)}",
+                f"    It {_ended(changed)}.",
+                *_counted(changed, now, dated=bool(on)),
+            ]
+        )
     if version(changed) == version(bet):
         return f"Bet #{bet.id} has settled as {bet.result} already: {pick(bet)}"
     what = _what_changes(bet, changed)
@@ -1692,6 +1701,37 @@ def _what_changes(bet: Bet, changed: Bet) -> str:
 def _is(what: str) -> str:
     """The verb for what `_what_changes` names: "are" for two things, else "is"."""
     return "are" if " and " in what else "is"
+
+
+def _counted(bet: Bet, now: datetime, *, dated: bool) -> list[str]:
+    """When a bet just settled counts from, and the year's summary it is in, as lines of the
+    answer, as the owner chose on 2027-01-01.
+
+    The log does not know when the book settled the bet. So when the date was left out and
+    the bet's game started in an earlier year, such as one played on December 31 and settled
+    the morning after, a second line says how to move it. `dated` is whether `--on` gave the
+    date, which is then taken as meant.
+
+    A parlay goes by the last of the games the log has for it, since it cannot settle as won
+    before that one ends.
+    """
+    year = year_of(bet)
+    lines = [f"    It counts from {when(bet.counted_on, now.tzinfo, now)}, in {year}'s summary."]
+    kickoffs = [leg.kickoff for leg in bet.legs]
+    if bet.kickoff is not None:
+        kickoffs.append(bet.kickoff)
+    if dated or not kickoffs:
+        return lines
+    day = _day(max(kickoffs))
+    if day.year < year:
+        # A parlay can have legs not matched to a game yet, so only the log's are spoken for.
+        started = "The last of its games in the log" if bet.is_parlay else "Its game"
+        lines.append(
+            f"    {started} started in {day.year}. If the book settled the bet that year too, "
+            f"move it there with `sportstools bets settle {bet.id} {bet.result} --on "
+            f'{day.isoformat()} --reason "settled in {day.year}"`.'
+        )
+    return lines
 
 
 def _moved(bet: Bet, changed: Bet, now: datetime) -> list[str]:

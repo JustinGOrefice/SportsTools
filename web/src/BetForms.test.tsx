@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { READ_BEFORE, READ_LATER, READ_SINCE } from "./BetForms";
 import { betDetails, betsPage, item, noBetsPage } from "./fixtures";
 import { links } from "./router";
-import { bodiesSent, headersSent, open, Refusal, serve } from "./testing";
+import { AWAY, bodiesSent, headersSent, held, open, Refusal, serve } from "./testing";
 import type { BetChanged, BetItem, BetsPage } from "./types";
 
 const logged: BetChanged = {
@@ -284,6 +285,335 @@ describe("adding a bet", () => {
     await screen.findByText(/^There is no bet log at bets\.csv yet\./);
     expect(screen.getByText("Add a bet")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Log this bet" })).toBeTruthy();
+  });
+});
+
+describe("a bet whose answer was lost", () => {
+  const LOST = /^This may have gone through\. Look before you try again\. /;
+  const NEW = "4. Dallas Cowboys moneyline +180 at FanDuel";
+
+  /** The log once it has the bet that was sent. */
+  function withNew(): BetsPage {
+    const [first] = betsPage.bets;
+    if (first === undefined) throw new Error("the made-up log has no bet");
+    return { ...betsPage, bets: [{ ...first, id: 4, version: "made-up-4", item: item(NEW) }, ...betsPage.bets] };
+  }
+
+  async function wait(seconds: number) {
+    await act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Fill in the form and send it, while the service is away. */
+  async function sendAndLose(answers: Record<string, unknown>) {
+    answers["POST /api/bets"] = AWAY;
+    const asked = await openLog(answers);
+    type("Team", "chiefs");
+    type("Pick", "cowboys");
+    type("Odds", "+180");
+    type("Stake", "10");
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(LOST);
+    return asked;
+  }
+
+  it("reads the bets again once the service is back, and says so, keeping what was typed", async () => {
+    const answers: Record<string, unknown> = {};
+    const asked = await sendAndLose(answers);
+    answers["/api/bets"] = AWAY;
+
+    // Until then a look at the bets would miss it, and the form says so.
+    expect(screen.getByRole("status").textContent).toBe(READ_BEFORE);
+    await wait(5);
+    expect(asked).toEqual(["/api/bets", "POST /api/bets", "/api/bets"]);
+    expect(screen.getByRole("status").textContent).toBe(READ_BEFORE);
+    expect(screen.queryByText(NEW)).toBeNull();
+
+    answers["/api/bets"] = withNew();
+    await wait(5);
+    expect(await screen.findByText(NEW)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
+    expect(screen.getByRole("alert").textContent).toMatch(LOST);
+    expect(screen.getByLabelText("Team")).toHaveProperty("value", "chiefs");
+    expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+180");
+    expect(screen.getByLabelText("Stake")).toHaveProperty("value", "10");
+    expect(asked).toEqual(["/api/bets", "POST /api/bets", "/api/bets", "/api/bets"]);
+  });
+
+  it("goes on reading for the minute it says to wait, so a bet saved late shows, and then stops", async () => {
+    const answers: Record<string, unknown> = {};
+    const asked = await sendAndLose(answers);
+    await wait(56);
+    expect(screen.queryByText(NEW)).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
+
+    // The service needed most of a minute to look up the game.
+    answers["/api/bets"] = withNew();
+    await wait(5);
+
+    expect(screen.getByText(NEW)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
+    const before = asked.length;
+    await wait(60);
+    expect(asked).toHaveLength(before);
+    expect(asked.filter((each) => each.startsWith("POST"))).toHaveLength(1);
+  });
+
+  it("goes on until the service is back, and then needs one read a minute after", async () => {
+    const answers: Record<string, unknown> = {};
+    const asked = await sendAndLose(answers);
+    answers["/api/bets"] = AWAY;
+    await wait(120);
+    expect(screen.getByRole("status").textContent).toBe(READ_BEFORE);
+
+    answers["/api/bets"] = withNew();
+    await wait(5);
+
+    expect(screen.getByText(NEW)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
+    const before = asked.length;
+    await wait(60);
+    expect(asked).toHaveLength(before);
+  });
+
+  it("reads on after a read made as the app is opened again, which can be too early", async () => {
+    const answers: Record<string, unknown> = {};
+    const asked = await sendAndLose(answers);
+    await wait(1);
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await wait(0.1);
+    expect(asked).toEqual(["/api/bets", "POST /api/bets", "/api/bets"]);
+    expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
+
+    answers["/api/bets"] = withNew();
+    await wait(5);
+
+    expect(screen.getByText(NEW)).toBeTruthy();
+  });
+
+  it("gives the service time to finish before it reads the bets again", async () => {
+    const asked = await sendAndLose({});
+
+    await wait(4);
+    expect(asked).toEqual(["/api/bets", "POST /api/bets"]);
+    expect(screen.getByRole("status").textContent).toBe(READ_BEFORE);
+    await wait(1);
+    expect(asked).toEqual(["/api/bets", "POST /api/bets", "/api/bets"]);
+  });
+
+  it("starts over when it is sent again and lost again", async () => {
+    await sendAndLose({});
+    await wait(61);
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
+
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+    await screen.findByRole("alert");
+
+    expect(screen.getByRole("status").textContent).toBe(READ_BEFORE);
+    await wait(5);
+    expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
+    await wait(56);
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
+  });
+
+  it("does not take a read begun before the second loss as one made since", async () => {
+    const answers: Record<string, unknown> = {};
+    await sendAndLose(answers);
+    const slow = held();
+    answers["/api/bets"] = slow.answer;
+    await wait(5);
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+    await screen.findByRole("alert");
+
+    slow.give(betsPage);
+    await wait(0.1);
+    expect(screen.getByRole("status").textContent).toBe(READ_BEFORE);
+
+    answers["/api/bets"] = withNew();
+    await wait(5);
+    expect(screen.getByText(NEW)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
+  });
+
+  it("does not say that the bets were read before it was sent when they were read while it was", async () => {
+    const slow = held();
+    const answers: Record<string, unknown> = {
+      "POST /api/bets": slow.answer,
+      "POST /api/bets/3/settle": settled,
+    };
+    const asked = await openLog(answers);
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+    await wait(3);
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+    await screen.findByText("It won $9.52.");
+    await wait(2);
+    expect(asked).toEqual(["/api/bets", "POST /api/bets", "POST /api/bets/3/settle", "/api/bets"]);
+
+    answers["/api/bets"] = AWAY;
+    slow.give(AWAY);
+    expect((await screen.findByRole("alert")).textContent).toMatch(LOST);
+
+    expect(screen.queryByText(READ_BEFORE)).toBeNull();
+    expect(screen.getByText(READ_SINCE)).toBeTruthy();
+    // A read made while the bet was on its way is not one made a minute after.
+    await wait(70);
+    expect(screen.getByText(READ_SINCE)).toBeTruthy();
+    answers["/api/bets"] = withNew();
+    await wait(5);
+    expect(screen.getByText(READ_LATER)).toBeTruthy();
+    expect(screen.getByText(NEW)).toBeTruthy();
+  });
+
+  it.each([
+    ["back by ten minutes before the bet is sent", -600, 0],
+    ["back by ten minutes after its answer is lost", 0, -600],
+    ["on by ten minutes after its answer is lost", 0, 600],
+  ])("finds the bet when the device's clock is put %s", async (_, before, after) => {
+    const jump = (seconds: number) => {
+      vi.setSystemTime(Date.now() + seconds * 1000);
+    };
+    const answers: Record<string, unknown> = { "POST /api/bets": AWAY };
+    await openLog(answers);
+    await wait(20);
+    jump(before);
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+    await screen.findByRole("alert");
+    jump(after);
+    expect(screen.getByRole("status").textContent).toBe(READ_BEFORE);
+    await wait(20);
+    expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
+
+    answers["/api/bets"] = withNew();
+    await wait(5);
+
+    expect(screen.getByText(NEW)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
+  });
+
+  it("goes by its own loss when another form's answer is lost later", async () => {
+    await sendAndLose({ "POST /api/bets/3/settle": AWAY });
+    await wait(61);
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
+
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+    await waitFor(() => {
+      expect(screen.getAllByRole("alert")).toHaveLength(2);
+    });
+
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
+  });
+
+  it("keeps a bet logged meanwhile in the list when an older read ends after it", async () => {
+    const answers: Record<string, unknown> = { "POST /api/bets/3/settle": AWAY, "POST /api/bets": logged };
+    await openLog(answers);
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+    await screen.findByRole("alert");
+    const slow = held();
+    answers["/api/bets"] = slow.answer;
+    await wait(6);
+
+    answers["/api/bets"] = withNew();
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+    expect(await screen.findByText(NEW)).toBeTruthy();
+    slow.give(betsPage);
+    await wait(0.1);
+
+    expect(screen.getByText(NEW)).toBeTruthy();
+  });
+
+  it("says nothing of the bets below when the service refuses the bet", async () => {
+    const answers: Record<string, unknown> = {};
+    await sendAndLose(answers);
+    await wait(5);
+    answers["POST /api/bets"] = new Refusal(422, "Fill in Odds.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toBe("Fill in Odds.");
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("shows a bet settled all the same as settled, and does not ask to settle it again", async () => {
+    const answers: Record<string, unknown> = { "POST /api/bets/3/settle": AWAY };
+    await openLog(answers);
+    answers["/api/bets"] = AWAY;
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(LOST);
+
+    answers["/api/bets"] = withBet(3, { open: false, settled: { result: "won", payout: null } });
+    await wait(5);
+
+    expect(await screen.findByRole("button", { name: "Change result of bet 3" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Settle bet 3" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(LOST);
+  });
+
+  it("takes away what an earlier change to the bet said, and nothing said of another", async () => {
+    const answers: Record<string, unknown> = {
+      "POST /api/bets/2/edit": { lines: [item("Corrected bet #2: Over 44.5 -110 at FanDuel, $11.00")] },
+      "POST /api/bets/3/settle": settled,
+    };
+    await openLog(answers);
+    fireEvent.click(screen.getByRole("button", { name: "Correct bet 2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Correct it" }));
+    await screen.findByText(/^Corrected bet #2/);
+    answers["/api/bets"] = withBet(3, { open: false, settled: { result: "won", payout: null } });
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change result of bet 3" }));
+    expect(screen.getByText("It won $9.52.")).toBeTruthy();
+
+    // The service makes it lost, and its answer is lost.
+    answers["POST /api/bets/3/settle"] = AWAY;
+    answers["/api/bets"] = withBet(3, {
+      open: false,
+      settled: { result: "lost", payout: null },
+      item: item(COWBOYS, "Placed Thu Dec 17. Stake $10.00. Lost."),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Change it" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(LOST);
+    expect(await screen.findByText("Placed Thu Dec 17. Stake $10.00. Lost.")).toBeTruthy();
+    expect(screen.queryByText(/^Settled bet #3 as won/)).toBeNull();
+    expect(screen.getByText(/^Corrected bet #2/)).toBeTruthy();
+  });
+
+  it("leaves what an earlier change said when the service refuses a later one", async () => {
+    const answers: Record<string, unknown> = { "POST /api/bets/3/settle": settled };
+    await openLog(answers);
+    answers["/api/bets"] = withBet(3, { open: false, settled: { result: "won", payout: null } });
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change result of bet 3" }));
+    answers["POST /api/bets/3/settle"] = new Refusal(409, "Made-up refusal.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Change it" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Made-up refusal.");
+    expect(screen.getByText("It won $9.52.")).toBeTruthy();
+  });
+
+  it.each([
+    ["correcting it", "Correct bet 3", "Correct it", "edit"],
+    ["removing it", "Remove bet 3", "Remove it", "remove"],
+  ])("takes it away after %s was lost too", async (_, opens, sends, path) => {
+    await openLog({ "POST /api/bets/3/settle": settled, [`POST /api/bets/3/${path}`]: AWAY });
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+    await screen.findByText("It won $9.52.");
+
+    fireEvent.click(screen.getByRole("button", { name: opens }));
+    fireEvent.click(screen.getByRole("button", { name: sends }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(LOST);
+    expect(screen.queryByText("It won $9.52.")).toBeNull();
   });
 });
 

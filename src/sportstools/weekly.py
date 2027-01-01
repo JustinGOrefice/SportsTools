@@ -587,7 +587,9 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
         last_run=_last_run(context, league, rosters),
         later=later,
         later_cap=context.later_cap,
-        returns=returning(context, pool),
+        # The team's own players on injured reserve count from the week each may return too.
+        returns=returning(context, wanted),
+        roster_limit=len(league.roster_slots.starting) + league.roster_slots.bench,
         past=past_claims(
             league_transactions(context.client, league, [context.week]), context.players
         ),
@@ -1598,7 +1600,15 @@ def team_trade(
         values=values,
         limits=Limits.of(league),
         free_agents=pool,
-        returns=returning(context, pool),
+        # Both teams' players on injured reserve count from the week each may return, as the
+        # free agents do.
+        returns=returning(
+            context,
+            [
+                *pool,
+                *(player.player_id for team in (lineup, their_lineup) for player in members(team)),
+            ],
+        ),
         weights=(yours or {}, theirs or {}) if survival is not None else None,
         idle=(counted.idle, theirs_counted.idle),
         their_end=_ended_for(context, theirs_counted),

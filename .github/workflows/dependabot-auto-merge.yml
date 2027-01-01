@@ -1,14 +1,16 @@
 name: Dependabot auto-merge
 
-# Turns on auto-merge for Dependabot's minor and patch updates, so they merge
-# once the ruleset's required checks pass. Major updates are left for review.
-# A grouped pull request counts as major if any update in it is.
+# Turns on auto-merge for Dependabot's minor and patch updates, so they merge once
+# the owner has approved them and the required checks pass. The approval is the one
+# that .github/rulesets/require-approval.json asks for. Major updates are left for the
+# owner to review and merge. A grouped pull request counts as major if any update in
+# it is.
 #
-# Updates to GitHub Actions and container images are left for review too. The
+# Updates to GitHub Actions and container images are left for the owner too. The
 # actions are pinned to commits, and an update is new code that runs with this
 # repository's secrets, such as the Claude review's token. An image is new code
 # that runs on the server, beside the owner's data. Claude's review skips
-# Dependabot's pull requests, so the owner looks and merges.
+# Dependabot's pull requests, so the owner's look is the only one any of them gets.
 
 on: pull_request
 

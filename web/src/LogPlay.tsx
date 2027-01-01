@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Lines, Outline, Prose } from "./components";
-import { failure, Field, figure } from "./forms";
+import { failure, Field, figure, wasLost } from "./forms";
+import { links } from "./router";
 import type { BetChanged, Play } from "./types";
 
 // The form under a promotion's best play, under its hedge, under a same-game parlay whose price
@@ -29,8 +30,96 @@ const OPENS: Record<Play["kind"], string> = {
 /** What a box holds, as the service takes it. An empty one is null: the bet needs it. */
 export type Typed = number | string | null;
 
+/**
+ * Told what a form says when its answer was lost, and null once nothing is in doubt: the bet was
+ * logged, or the form was closed. `gone` is whether the form has left the page, and what it says
+ * with it.
+ */
+export type OnLost = (message: string | null, gone?: boolean) => void;
+
+/** A bet whose form lost its answer: its key on the page, its name and what the form says. */
+interface LostBet {
+  key: string;
+  bet: string;
+  message: string;
+  /** Whether that form has left the page. */
+  gone: boolean;
+}
+
+/**
+ * The bets here whose forms lost their answers, for `LostLines` to show once a form is gone.
+ * `onLost` gives the form of the bet with this key and name what it tells. A form can be gone
+ * when its bet is logged, and then only the page can say so: `again` reads it once more, where
+ * the page is not read after each bet logged.
+ */
+export function useLostBets(again?: () => void): {
+  lost: LostBet[];
+  onLost: (key: string, bet: string) => OnLost;
+} {
+  const [lost, setLost] = useState<LostBet[]>([]);
+  const onLost = (key: string, bet: string) => (message: string | null, gone = false) => {
+    setLost((now) => {
+      const others = now.filter((each) => each.key !== key);
+      return message === null ? others : [...others, { key, bet, message, gone }];
+    });
+    if (message === null && gone) again?.();
+  };
+  return { lost, onLost };
+}
+
+/** A `LostLine` for each bet in doubt. `listed` finds a bet by its key as the page lists it. */
+export function LostLines({
+  lost,
+  listed,
+  onLost,
+}: {
+  lost: LostBet[];
+  listed: (key: string) => { logged: string | null } | undefined;
+  onLost: (key: string, bet: string) => OnLost;
+}) {
+  return lost.map((each) => (
+    <LostLine
+      key={each.key}
+      lost={each}
+      listed={listed(each.key)}
+      onLogged={() => {
+        onLost(each.key, each.bet)(null);
+      }}
+    />
+  ));
+}
+
+/**
+ * What a form said when its answer was lost, once the form is gone: with its bet, as when new
+ * prices came or its game began, or because the price was checked again. The bet may be in the
+ * log all the same. `listed` is the bet as the page lists it. Once that says it is in the log
+ * nothing is in doubt, and `onLogged` is called.
+ */
+function LostLine({
+  lost,
+  listed,
+  onLogged,
+}: {
+  lost: LostBet;
+  listed: { logged: string | null } | undefined;
+  onLogged: () => void;
+}) {
+  const logged = listed !== undefined && listed.logged !== null;
+  useEffect(() => {
+    if (logged) onLogged();
+  }, [logged, onLogged]);
+  if (logged || (listed !== undefined && !lost.gone)) return null;
+  return (
+    <p className="error" role="alert">
+      <strong>{lost.bet}</strong>: <Prose text={lost.message} />{" "}
+      {listed === undefined ? "This page no longer lists the bet, so look" : "Look"} for it on the{" "}
+      <a href={links.bets}>Bets page</a>.
+    </p>
+  );
+}
+
 /** The button that logs one recommended bet, or that it is in the log already. */
-export function LogPlay({ play }: { play: Play }) {
+export function LogPlay({ play, onLost }: { play: Play; onLost: OnLost }) {
   if (play.logged !== null) return <Lines lines={[play.logged]} soft />;
   return (
     <LogForm
@@ -38,6 +127,8 @@ export function LogPlay({ play }: { play: Play }) {
       opens={OPENS[play.kind]}
       bet={play.bet}
       report={play}
+      hold
+      onLost={onLost}
       send={(odds, stake) =>
         post<BetChanged>(paths.promoLog, {
           promotion: play.promotion,
@@ -52,7 +143,8 @@ export function LogPlay({ play }: { play: Play }) {
 
 /**
  * The button that opens the form to log one bet. Once the bet is logged the form goes and what
- * was logged stays, so one press cannot become two bets.
+ * was logged stays, so one press cannot become two bets. `onLost` is told what the form says when
+ * its answer was lost, for the page to keep should the form go.
  */
 export function LogForm({
   id,
@@ -60,6 +152,8 @@ export function LogForm({
   bet,
   report,
   hold = false,
+  outdated = false,
+  onLost,
   send,
 }: {
   id: string;
@@ -74,6 +168,12 @@ export function LogForm({
    * may be placed at those figures, and a new one would be logged in their place unseen.
    */
   hold?: boolean;
+  /**
+   * Whether the report is out of date, as once new prices came. Then only a form that was sent
+   * stays, with what was typed and what it says.
+   */
+  outdated?: boolean;
+  onLost: OnLost;
   send: (odds: Typed, stake: Typed) => Promise<BetChanged>;
 }) {
   const [asking, setAsking] = useState(false);
@@ -83,12 +183,30 @@ export function LogForm({
   const [odds, setOdds] = useState<string | null>(null);
   const [stake, setStake] = useState<string | null>(null);
   const [sending, setSending] = useState<Sending>({ status: "idle" });
+  // What this form says while its bet is in doubt, and whether it is still on the page.
+  const doubt = useRef<string | null>(null);
+  const here = useRef(true);
+  const tell = useRef(onLost);
+  useEffect(() => {
+    tell.current = onLost;
+  });
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      if (doubt.current !== null) tell.current(doubt.current, true);
+    };
+  }, []);
 
   function close() {
     setAsking(false);
     setOdds(null);
     setStake(null);
     setSending({ status: "idle" });
+    // One opened anew, and not sent, leaves what another said of the same bet.
+    if (doubt.current === null) return;
+    doubt.current = null;
+    onLost(null);
   }
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -97,9 +215,15 @@ export function LogForm({
     send(figure(odds ?? shown.odds) ?? null, figure(stake ?? shown.stake) ?? null).then(
       (logged) => {
         setSending({ status: "done", logged });
+        doubt.current = null;
+        onLost(null, !here.current);
       },
       (error: unknown) => {
-        setSending({ status: "error", message: failure(error) });
+        const message = failure(error);
+        setSending({ status: "error", message });
+        if (!wasLost(error)) return;
+        doubt.current = message;
+        onLost(message, !here.current);
       },
     );
   }
@@ -111,6 +235,7 @@ export function LogForm({
       </div>
     );
   }
+  if (outdated && sending.status === "idle") return null;
   if (!asking) {
     return (
       <button
