@@ -201,13 +201,13 @@ describe("a form whose answer was lost", () => {
   const nothing = () => Promise.reject(new TypeError("Failed to fetch"));
   const proxy = (status: number, body: unknown) => () => Promise.resolve(answer(body, status));
 
-  const NOW = Date.parse("2026-12-17T12:00:00Z");
+  const NOW = 90_000;
 
   let listening = new AbortController();
   // When each answer was lost, as the pages are told.
   let heard: unknown[] = [];
   beforeEach(() => {
-    vi.spyOn(Date, "now").mockReturnValue(NOW);
+    vi.spyOn(performance, "now").mockReturnValue(NOW);
     listening = new AbortController();
     heard = [];
     window.addEventListener(

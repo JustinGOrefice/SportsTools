@@ -168,6 +168,33 @@ describe("the backtest page", () => {
     expect(asked.filter((each) => each.startsWith("POST"))).toHaveLength(1);
   });
 
+  it("asks no more often after a lost answer than for a run started elsewhere", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const answers: Record<string, unknown> = {
+      "/api/backtest": noBacktestPage,
+      "POST /api/backtest/run": AWAY,
+    };
+    const asked = serve(answers);
+    open(links.backtest);
+    fireEvent.click(await screen.findByRole("button", { name: "Run the backtest" }));
+    await screen.findByRole("alert");
+    answers["/api/backtest"] = { ...noBacktestPage, running: true };
+    /** How many reads 50 seconds bring, in steps so that the page draws what each brought. */
+    const reads = async () => {
+      const before = asked.length;
+      for (let gone = 0; gone < 50; gone++) await act(() => vi.advanceTimersByTimeAsync(1000));
+      return asked.length - before;
+    };
+
+    // One every five seconds in the minute after the loss, and no fewer once it is over, as the
+    // run goes on.
+    for (const count of [await reads(), await reads(), await reads()]) {
+      expect(count).toBeGreaterThanOrEqual(9);
+      expect(count).toBeLessThanOrEqual(10);
+    }
+    expect(asked.filter((each) => each.startsWith("POST"))).toHaveLength(1);
+  });
+
   it("keeps the page when asking again fails", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const answers: Record<string, unknown> = {

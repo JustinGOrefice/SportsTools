@@ -3,7 +3,7 @@ import type { SubmitEvent } from "react";
 
 import { ApiError, paths, post } from "./api";
 import { Outline, Prose } from "./components";
-import { failure, Field, figure, moment, SPORTS, words } from "./forms";
+import { failure, Field, figure, moment, SPORTS, wasLost, words } from "./forms";
 import type { BetChanged, Settled } from "./types";
 import { LOST_MS } from "./useReport";
 
@@ -19,8 +19,8 @@ type Sending =
   | { status: "idle" }
   | { status: "sending" }
   | { status: "done"; changed: BetChanged }
-  /** `lostAt` is when its answer was lost, if it was: the bet may be in the log all the same. */
-  | { status: "error"; message: string; lostAt: number | null };
+  /** `lost` is when it was sent and its answer lost, if it was: the bet may be in the log. */
+  | { status: "error"; message: string; lost: { sentAt: number; lostAt: number } | null };
 
 const MARKETS: [string, string][] = [
   ["h2h", "Moneyline"],
@@ -96,9 +96,12 @@ export const READ_SINCE =
   "The bets below have been read again since you sent this. The service may still be at work on it, so they go on being read for a minute.";
 export const READ_LATER = "The bets below were read again a minute or more after you sent this.";
 
-/** Which of these holds for a bet whose answer was lost, with the bets asked for at `readAt`. */
-function standing(lostAt: number, readAt: number | null): string {
-  if (readAt === null || readAt <= lostAt) return READ_BEFORE;
+/**
+ * Which of these holds for a bet sent at `sentAt` whose answer was lost at `lostAt`, with the bets
+ * asked for at `readAt`. They can be read while the bet is on its way, as when another is settled.
+ */
+function standing(sentAt: number, lostAt: number, readAt: number | null): string {
+  if (readAt === null || readAt <= sentAt) return READ_BEFORE;
   return readAt < lostAt + LOST_MS ? READ_SINCE : READ_LATER;
 }
 
@@ -166,6 +169,7 @@ export function AddBet({ onAdded, readAt }: { onAdded: () => void; readAt: numbe
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    const sentAt = performance.now();
     setSending({ status: "sending" });
     post<BetChanged>(paths.bets, betBody(draft)).then(
       (changed) => {
@@ -177,7 +181,8 @@ export function AddBet({ onAdded, readAt }: { onAdded: () => void; readAt: numbe
       },
       (error: unknown) => {
         const lostAt = error instanceof ApiError ? error.lostAt : null;
-        setSending({ status: "error", message: failure(error), lostAt });
+        const lost = lostAt === null ? null : { sentAt, lostAt };
+        setSending({ status: "error", message: failure(error), lost });
       },
     );
   }
@@ -346,8 +351,8 @@ export function AddBet({ onAdded, readAt }: { onAdded: () => void; readAt: numbe
             <Prose text={sending.message} />
           </p>
         )}
-        {sending.status === "error" && sending.lostAt !== null && (
-          <p role="status">{standing(sending.lostAt, readAt)}</p>
+        {sending.status === "error" && sending.lost !== null && (
+          <p role="status">{standing(sending.lost.sentAt, sending.lost.lostAt, readAt)}</p>
         )}
         {sending.status === "done" && (
           <div role="status">
@@ -385,7 +390,8 @@ interface Shown {
  * It sends the version of the bet the page showed, so the service refuses a bet that changed
  * since, such as by settling elsewhere or by a closing price kept. `onSettled` gets what the
  * service said, and `onRefused` gets what it said when it would not record the result, so the
- * page can be read again and say so should the bet have gone from the log. What it said stays
+ * page can be read again and say so should the bet have gone from the log, and whether its
+ * answer was lost, so that the result may be recorded all the same. What it said stays
  * in view here, even when the bet now shows as settled. A change of result refused keeps what
  * was picked and typed. An open bet settled elsewhere meanwhile now shows Change result, which
  * starts from the result it has, as the service's words say: pick its result again.
@@ -401,7 +407,7 @@ export function SettleBet({
   version: string;
   settled: Settled | null;
   onSettled: (changed: BetChanged) => void;
-  onRefused: (message: string) => void;
+  onRefused: (message: string, lost: boolean) => void;
 }) {
   const [result, setResult] = useState("won");
   const [payout, setPayout] = useState("");
@@ -442,7 +448,7 @@ export function SettleBet({
       (error: unknown) => {
         const message = failure(error);
         setSending({ status: "error", message });
-        onRefused(message);
+        onRefused(message, wasLost(error));
       },
     );
   }

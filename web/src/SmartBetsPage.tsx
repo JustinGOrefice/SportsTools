@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { address, paths, post } from "./api";
 import { Lines, Loaded, Notes, Outline, PricesBar, Prose } from "./components";
-import { LogForm } from "./LogPlay";
+import { LogForm, LostLine, useLostBet } from "./LogPlay";
 import { go, links } from "./router";
 import type { BetChanged, SmartBetsPage as SmartBets, ToLog } from "./types";
 import { useReport } from "./useReport";
@@ -20,9 +20,11 @@ export function SmartBetsPage({ sport }: { sport?: string }) {
   const { report, acting, actionError, act, again, missed } = useReport<SmartBets>(
     paths.smartBets,
     { sport },
+    { forms: true },
   );
   // The version of the last bet logged here, under which a read after it that failed is said.
   const [last, setLast] = useState<string | null>(null);
+  const { lost, onLost } = useLostBet();
   return (
     <main>
       <Loaded
@@ -45,6 +47,15 @@ export function SmartBetsPage({ sport }: { sport?: string }) {
                 act(address(paths.smartBetPrices, { sport: page.sport }));
               }}
             />
+            {lost !== null && (
+              <LostLine
+                lost={lost}
+                listed={page.to_log.find((bet) => bet.version === lost.key)}
+                onLogged={() => {
+                  onLost(lost.key, lost.bet)(null);
+                }}
+              />
+            )}
             <Lines lines={page.summary} />
             <Outline
               items={page.bets}
@@ -62,6 +73,7 @@ export function SmartBetsPage({ sport }: { sport?: string }) {
                         setLast(bet.version);
                         again();
                       }}
+                      onLost={onLost(bet.version, bet.bet)}
                       missed={bet.version === last ? missed : null}
                     />
                   )
@@ -106,11 +118,13 @@ function LogSmartBet({
   sport,
   bet,
   onLogged,
+  onLost,
   missed,
 }: {
   sport: string;
   bet: ToLog;
   onLogged: () => void;
+  onLost: (message: string | null) => void;
   /** Why the page could not be read again once this bet was logged. Null when it was. */
   missed: string | null;
 }) {
@@ -124,6 +138,7 @@ function LogSmartBet({
         bet={bet.bet}
         report={bet}
         hold
+        onLost={onLost}
         send={async (odds, stake) => {
           const logged = await post<BetChanged>(paths.smartBetLog, {
             sport,

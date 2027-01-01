@@ -10,7 +10,7 @@ export class ApiError extends Error {
   readonly kept: KeptLeagues | null;
   /**
    * When a form was sent and its answer lost, so that the service may have done it: the time
-   * the loss was found, as Date.now gives it. Null for any other error.
+   * the loss was found, as performance.now gives it. Null for any other error.
    */
   readonly lostAt: number | null;
 
@@ -93,8 +93,8 @@ const PUSH_CHECK = "/api/push/devices/check";
 const HARMLESS = [LOGIN, LOGOUT, PUSH_CHECK];
 
 /**
- * The event a page hears when a form's answer was lost, to read again what it shows, so that a
- * look at it tells whether the form went through. Its detail is when, as `lostAt` of the error.
+ * The event a page with a form hears when a form's answer was lost, to read again what it shows,
+ * so that a look at it tells whether the form went through. Its detail is when, as `lostAt` of the error.
  */
 export const ANSWER_LOST = "sportstools:answer-lost";
 
@@ -175,7 +175,7 @@ function isKeptLeagues(value: unknown): value is KeptLeagues {
  */
 function unanswered(status: number, check: (then: Then) => string, sent: boolean): ApiError {
   if (!sent) return new ApiError(status, check("try again"));
-  return new ApiError(status, `${IN_DOUBT} ${check("look")}`, null, null, Date.now());
+  return new ApiError(status, `${IN_DOUBT} ${check("look")}`, null, null, performance.now());
 }
 
 /**
@@ -253,7 +253,7 @@ export function get<T>(path: string, params: Params = {}): Promise<T> {
  * website can set one off through this browser.
  *
  * When the answer is lost, the service may have done it all the same. The error then says so
- * first, and the page is told to read again what it shows.
+ * first, and a page with a form is told to read again what it shows.
  */
 export async function post<T>(path: string, body?: unknown): Promise<T> {
   const headers = { Accept: "application/json", "X-SportsTools": "1" };

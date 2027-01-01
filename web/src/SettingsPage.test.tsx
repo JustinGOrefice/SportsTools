@@ -123,7 +123,7 @@ async function settingsOn(state: Awaited<ReturnType<typeof pushState>>) {
 
 /** Press the button that turns them on, and lose the answer. */
 async function loseTurnOn() {
-  const lost = new ApiError(502, "This may have gone through.", null, null, Date.now());
+  const lost = new ApiError(502, "This may have gone through.", null, null, performance.now());
   vi.mocked(turnOn).mockImplementation(() => {
     window.dispatchEvent(new CustomEvent(ANSWER_LOST, { detail: lost.lostAt }));
     return Promise.reject(lost);
@@ -274,6 +274,11 @@ describe("notifications on the settings page", () => {
 
       expect(screen.getByText(/1 device\(s\) have them on/)).toBeTruthy();
       expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
+
+      // Settings asked for after it are newer.
+      serve({ "/api/settings": { ...settingsWithPush, notifications: standing(2) } });
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(screen.getByText(/2 device\(s\) have them on/)).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

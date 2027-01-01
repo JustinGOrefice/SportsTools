@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { playLogged, promosRead } from "./fixtures";
 import { links } from "./router";
@@ -134,6 +134,83 @@ describe("logging a recommended bet", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("when the page is read again by itself", () => {
+    const OTHERS = { odds: "+120", stake: "28.10" };
+    const LOST = /^This may have gone through\. Look before you try again\. /;
+
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function wait(seconds: number) {
+      await act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+    }
+
+    it("keeps the odds and the stake an open form showed, and logs those", async () => {
+      const answers: Record<string, unknown> = {
+        "/api/promos": promosRead,
+        "POST /api/promos/prices": AWAY,
+        [LOG]: playLogged,
+      };
+      const asked = serve(answers);
+      open(links.promos);
+      fireEvent.click(await screen.findByRole("button", { name: "Read prices again" }));
+      await screen.findByRole("alert");
+      fireEvent.click(screen.getByRole("button", { name: PLAY_BUTTON }));
+
+      // The bet is placed at those figures, and then the new prices come.
+      answers["/api/promos"] = withPlays(() => OTHERS);
+      await wait(5);
+
+      expect(asked.filter((each) => each === "/api/promos")).toHaveLength(2);
+      expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+150");
+      expect(screen.getByLabelText("Stake")).toHaveProperty("value", "25.00");
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      await screen.findByText(/^Logged bet #5/);
+      expect(JSON.parse(bodiesSent()[asked.indexOf(LOG)] as string)).toMatchObject({ odds: 150, stake: 25 });
+
+      // A form opened from here on starts from the new ones.
+      fireEvent.click(screen.getByRole("button", { name: HEDGE_BUTTON }));
+      expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+120");
+    });
+
+    it("keeps what a lost form said when its bet is no longer listed", async () => {
+      const answers: Record<string, unknown> = { "/api/promos": promosRead, [LOG]: AWAY };
+      serve(answers);
+      await openForm();
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      expect((await screen.findByRole("alert")).textContent).toMatch(LOST);
+
+      answers["/api/promos"] = { ...promosRead, plays: [] };
+      await wait(5);
+
+      expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+      expect(screen.getByRole("alert").textContent).toMatch(
+        /^Dallas Cowboys moneyline at FanDuel: This may have gone through\..* look for it on the Bets page\.$/,
+      );
+    });
+
+    it("has nothing in doubt once a later press logged the bet", async () => {
+      const answers: Record<string, unknown> = { "/api/promos": promosRead, [LOG]: AWAY };
+      serve(answers);
+      await openForm();
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      await screen.findByRole("alert");
+      answers[LOG] = playLogged;
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      await screen.findByText(/^Logged bet #5/);
+
+      answers["/api/promos"] = { ...promosRead, plays: [] };
+      await wait(5);
+
+      expect(screen.queryByText(/^Logged bet #5/)).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
   });
 
   it("sends an empty box as nothing, for the service to say what the bet needs", async () => {

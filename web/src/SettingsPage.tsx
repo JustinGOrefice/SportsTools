@@ -96,7 +96,7 @@ function NotificationsSection({ start, readAt }: { start: Notifications; readAt:
     setError(null);
     run().then(
       ({ state: next, changed }) => {
-        actedAt.current = Date.now();
+        actedAt.current = performance.now();
         setState(next);
         if (changed === null) {
           if (next === "off") setSaid(NOT_ALLOWED);
@@ -107,7 +107,7 @@ function NotificationsSection({ start, readAt }: { start: Notifications; readAt:
         setDoing(null);
       },
       (failed: unknown) => {
-        actedAt.current = Date.now();
+        actedAt.current = performance.now();
         setError(failed instanceof Error ? failed.message : "Something went wrong.");
         // The service does not have this device, so it can be turned on again.
         if (what === "test" && failed instanceof ApiError && failed.status === 409) {
@@ -301,7 +301,7 @@ function InstallSection() {
 }
 
 export function SettingsPage() {
-  const { report, readAt } = useReport<Settings>(paths.settings);
+  const { report, readAt } = useReport<Settings>(paths.settings, undefined, { forms: true });
   return (
     <main>
       <h1>Settings</h1>

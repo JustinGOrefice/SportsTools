@@ -3,7 +3,7 @@ import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Prose } from "./components";
-import { failure } from "./forms";
+import { failure, wasLost } from "./forms";
 import type { BetChanged } from "./types";
 
 // The button under every bet on the Bets page, open or settled, that removes a bet logged by
@@ -20,7 +20,8 @@ type Sending = { status: "idle" } | { status: "sending" } | { status: "error"; m
  * The button under a bet that removes it from the log, after asking why. `version` is the
  * bet's version as the page shows it. `onRemoved` gets what the service said, and the page
  * takes the button away. `onRefused` gets what the service said when it would not remove
- * it, so the page can be read again and say so should the bet have gone from the log.
+ * it, so the page can be read again and say so should the bet have gone from the log, and
+ * whether its answer was lost, so that the bet may be removed all the same.
  */
 export function RemoveBet({
   betId,
@@ -31,7 +32,7 @@ export function RemoveBet({
   betId: number;
   version: string;
   onRemoved: (changed: BetChanged) => void;
-  onRefused: (message: string) => void;
+  onRefused: (message: string, lost: boolean) => void;
 }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
@@ -44,7 +45,7 @@ export function RemoveBet({
     post<BetChanged>(paths.remove(betId), { version, reason }).then(onRemoved, (error: unknown) => {
       const message = failure(error);
       setSending({ status: "error", message });
-      onRefused(message);
+      onRefused(message, wasLost(error));
     });
   }
 

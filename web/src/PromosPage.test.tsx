@@ -1,9 +1,18 @@
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { promosRead, promosUnread, sameGameLogged, sameGameShort, sameGameWorth } from "./fixtures";
+import {
+  item,
+  promosRead,
+  promosUnread,
+  sameGameLogged,
+  sameGameShort,
+  sameGameWorth,
+} from "./fixtures";
+import { NEW_PRICES } from "./PromosPage";
 import { links } from "./router";
-import { AWAY, bodiesSent, headersSent, open, Refusal, serve } from "./testing";
+import { AWAY, bodiesSent, headersSent, held, open, Refusal, serve } from "./testing";
+import type { PromosPage, SameGamePair } from "./types";
 
 /** The box for the price the app offers for the first same-game parlay listed. */
 const PRICE_BOX = "Price the app offers for 1. Kansas City Chiefs -6.5 + Under 47.5";
@@ -341,18 +350,253 @@ describe("a checked price, when the page is read again", () => {
     expect(asked.filter((each) => each === LOG)).toHaveLength(1);
   });
 
-  it.each([
-    ["were read", promosRead],
-    ["may have been read, the answer being lost", AWAY],
-  ])("clears the check once new prices %s, as it was made against the last ones", async (_, answer) => {
-    await check({ "POST /api/promos/prices": answer });
+  const PRICES = "POST /api/promos/prices";
+  const PAIR = "Kansas City Chiefs -6.5 + Under 47.5";
+  const LOST = /^This may have gone through\. Look before you try again\. /;
+
+  async function wait(seconds: number) {
+    await act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+  }
+
+  /** The page with new prices, which change what a price for the parlay is worth. */
+  function newPrices(changes: Partial<SameGamePair> = {}): PromosPage {
+    return {
+      ...promosRead,
+      prices: { ...promosRead.prices, lines: ["Prices read just now."] },
+      same_game: promosRead.same_game.map((pair) => ({ ...pair, prices_version: "new", ...changes })),
+    };
+  }
+
+  /** Send the form that logs the parlay, with odds and a stake typed, and lose the answer. */
+  async function loseLog() {
+    fireEvent.change(screen.getByLabelText("Odds"), { target: { value: "+290" } });
+    fireEvent.change(screen.getByLabelText("Stake"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(LOST);
+  }
+
+  /** The check is gone, with its button and its form, and what was typed to check is not. */
+  function expectCleared() {
+    expect(screen.getByText("Prices read just now.")).toBeTruthy();
+    expect(screen.queryByText("Worth taking at this price.")).toBeNull();
+    expect(screen.queryByText("If you place it, log it with:")).toBeNull();
+    expect(screen.queryByRole("button", { name: LOG_BUTTON })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+    expect(screen.getByText(NEW_PRICES)).toBeTruthy();
+    expect(screen.getByLabelText(PRICE_BOX)).toHaveProperty("value", "+300");
+  }
+
+  it("clears the check once the button brought new prices, as it was made against others", async () => {
+    await check({ [PRICES]: newPrices() });
 
     fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
-    await act(() => vi.advanceTimersByTimeAsync(100));
+    await wait(0.1);
 
-    expect(screen.getByRole("button", { name: "Read prices again" })).toHaveProperty("disabled", false);
+    expectCleared();
+  });
+
+  it("clears it when they come as the page is read again, and not when their answer is lost", async () => {
+    const answers: Record<string, unknown> = { [PRICES]: AWAY };
+    await check(answers);
+    fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+    await wait(6);
+    // The service is still reading them: the page shows the prices that the check was made against.
+    expect(screen.getByText("Worth taking at this price.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Log it" })).toBeTruthy();
+
+    answers["/api/promos"] = newPrices();
+    await wait(5);
+
+    expectCleared();
+  });
+
+  it("clears one made after that loss too", async () => {
+    const answers: Record<string, unknown> = { "/api/promos": promosRead, [PRICES]: AWAY, [CHECK]: sameGameWorth };
+    serve(answers);
+    open(links.promos);
+    fireEvent.click(await screen.findByRole("button", { name: "Read prices again" }));
+    await wait(6);
+    fireEvent.change(screen.getByLabelText(PRICE_BOX), { target: { value: "+300" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+    expect(await screen.findByRole("button", { name: LOG_BUTTON })).toBeTruthy();
+
+    answers["/api/promos"] = newPrices();
+    await wait(5);
+
+    expectCleared();
+  });
+
+  it("keeps the check, and the form with what was typed, when the prices read are the same", async () => {
+    await check({ [PRICES]: promosRead });
+    fireEvent.change(screen.getByLabelText("Odds"), { target: { value: "+290" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+    await wait(0.1);
+
+    expect(screen.getByText("Worth taking at this price.")).toBeTruthy();
+    expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+290");
+    expect(screen.queryByText(NEW_PRICES)).toBeNull();
+  });
+
+  it("reads the page again when the check was made against newer prices than it shows", async () => {
+    const newer = { ...sameGameWorth, prices_version: "new" };
+    const answers: Record<string, unknown> = { "/api/promos": promosRead, [CHECK]: newer };
+    const asked = serve(answers);
+    open(links.promos);
+    fireEvent.change(await screen.findByLabelText(PRICE_BOX), { target: { value: "+300" } });
+    const slow = held();
+    answers["/api/promos"] = slow.answer;
+
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+    // The check is the newer of the two, so it shows while the page catches up with it.
+    expect(await screen.findByText("Worth taking at this price.")).toBeTruthy();
+    expect(screen.queryByText(NEW_PRICES)).toBeNull();
+    expect(asked).toEqual(["/api/promos", CHECK, "/api/promos"]);
+    slow.give(newPrices());
+    await wait(0.1);
+
+    expect(screen.getByText("Prices read just now.")).toBeTruthy();
+    expect(screen.getByText("Worth taking at this price.")).toBeTruthy();
+    expect(screen.queryByText(NEW_PRICES)).toBeNull();
+  });
+
+  it("keeps a form whose answer was lost when new prices clear its check", async () => {
+    const answers: Record<string, unknown> = { [LOG]: AWAY };
+    await check(answers);
+    await loseLog();
+
+    // They rank the parlay second now, so it has another number.
+    const other: SameGamePair = {
+      section: 2,
+      promotion: "Two-leg boost",
+      number: 1,
+      pair: "Dallas Cowboys +6.5 + Over 47.5",
+      prices_version: "other",
+      logged: null,
+    };
+    const second = newPrices({ number: 2 });
+    answers["/api/promos"] = { ...second, same_game: [other, ...second.same_game] };
+    await wait(5);
+
     expect(screen.queryByText("Worth taking at this price.")).toBeNull();
+    expect(screen.queryByText("If you place it, log it with:")).toBeNull();
+    expect(screen.getByText(NEW_PRICES)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(LOST);
+    expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+290");
+    expect(screen.getByLabelText("Stake")).toHaveProperty("value", "5");
+    const box = `Price the app offers for 2. ${PAIR}`;
+    expect(screen.getByLabelText(box)).toHaveProperty("value", "+300");
+
+    // Closed, it cannot be opened again from the old check.
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: LOG_BUTTON })).toBeNull();
+    // Nor does its message come back once the parlay is no longer listed.
+    answers["/api/promos"] = { ...second, same_game: [other] };
+    await wait(5);
+    expect(screen.queryByLabelText(box)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says that the parlay is in the log, and no more, once it is and new prices came", async () => {
+    const answers: Record<string, unknown> = { [LOG]: AWAY };
+    await check(answers);
+    await loseLog();
+
+    answers["/api/promos"] = newPrices({ logged: IN_LOG });
+    await wait(5);
+
+    expect(screen.getByText(IN_LOG)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(NEW_PRICES)).toBeNull();
     expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
-    expect(screen.getByLabelText(PRICE_BOX)).toHaveProperty("value", "");
+  });
+
+  it("keeps the message on the page when new prices no longer list the parlay", async () => {
+    const answers: Record<string, unknown> = { [LOG]: AWAY };
+    await check(answers);
+    await loseLog();
+
+    answers["/api/promos"] = newPrices({ pair: "Kansas City Chiefs -7 + Under 47.5" });
+    await wait(5);
+
+    expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+    const kept = screen.getByRole("alert");
+    expect(kept.textContent).toMatch(new RegExp(`^${PAIR.replaceAll("+", "\\+")}: This may have gone through`));
+    expect(kept.textContent).toMatch(/This page no longer lists the bet, so look for it on the Bets page\.$/);
+    expect(kept.querySelector("a")?.getAttribute("href")).toBe(links.bets);
+
+    // Listed again and in the log, it is no longer in doubt, whatever is listed after.
+    answers["/api/promos"] = newPrices({ logged: IN_LOG });
+    await wait(5);
+    expect(screen.queryByRole("alert")).toBeNull();
+    answers["/api/promos"] = { ...newPrices(), same_game: [] };
+    await wait(5);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("a promotion taken out while prices are read", () => {
+  const PRICES = "POST /api/promos/prices";
+  const REMOVED = "Removed from the promotions file:";
+  /** The page without its last promotion. */
+  const without: PromosPage = {
+    ...promosRead,
+    promotions: promosRead.promotions.slice(0, 2),
+    entered: promosRead.entered.slice(0, 2),
+    same_game: [],
+  };
+
+  /** Press Read prices, and take the promotion out before the answer comes. */
+  async function removeMeanwhile(answers: Record<string, unknown>) {
+    const prices = held();
+    answers["/api/promos"] = promosRead;
+    answers[PRICES] = prices.answer;
+    answers["POST /api/promos/remove"] = { lines: [item(REMOVED, "Two-leg boost")] };
+    const asked = serve(answers);
+    open(links.promos);
+    fireEvent.click(await screen.findByRole("button", { name: "Read prices again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Two-leg boost" }));
+    return { asked, prices };
+  }
+
+  const listed = () => screen.queryByRole("heading", { name: /^Two-leg boost/ }) !== null;
+
+  it("stays out when the prices, worked out with it, come after the page was read again", async () => {
+    const answers: Record<string, unknown> = {};
+    const { asked, prices } = await removeMeanwhile(answers);
+    answers["/api/promos"] = without;
+    fireEvent.click(screen.getByRole("button", { name: "Remove it" }));
+    await screen.findByText(REMOVED);
+    await waitFor(() => {
+      expect(listed()).toBe(false);
+    });
+
+    prices.give(promosRead);
+
+    await screen.findByRole("button", { name: "Read prices again" });
+    await waitFor(() => {
+      expect(asked.filter((each) => each === "/api/promos")).toHaveLength(3);
+      expect(listed()).toBe(false);
+    });
+  });
+
+  it("stays out when they come while the page is being read again", async () => {
+    const answers: Record<string, unknown> = {};
+    const { asked, prices } = await removeMeanwhile(answers);
+    const slow = held();
+    answers["/api/promos"] = slow.answer;
+    fireEvent.click(screen.getByRole("button", { name: "Remove it" }));
+    await screen.findByText(REMOVED);
+
+    answers["/api/promos"] = without;
+    prices.give(promosRead);
+    await screen.findByRole("button", { name: "Read prices again" });
+    slow.give(without);
+
+    await waitFor(() => {
+      expect(asked.filter((each) => each === "/api/promos")).toHaveLength(3);
+      expect(listed()).toBe(false);
+    });
   });
 });

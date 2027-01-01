@@ -42,6 +42,7 @@ function BetList({
   bets,
   said,
   changed,
+  lost,
   removed,
   refused,
 }: {
@@ -51,6 +52,8 @@ function BetList({
   // changing its result or correcting it.
   said: ReadonlyMap<number, BetChanged>;
   changed: (betId: number, answer: BetChanged) => void;
+  // The answer to a change was lost, so that the bet may have changed all the same.
+  lost: (betId: number) => void;
   removed: (said: BetChanged) => void;
   refused: (refusal: Refused) => void;
 }) {
@@ -84,13 +87,23 @@ function BetList({
     const told = (answer: BetChanged) => {
       changed(id, answer);
     };
+    const inDoubt = () => {
+      lost(id);
+    };
+    const turnedDown = (message: string, answerLost: boolean) => {
+      keep();
+      if (answerLost) inDoubt();
+      refused({ betId: id, message });
+    };
     return (
       <>
         {last !== undefined && <Said changed={last} />}
         {bet.open && !settled.has(id) && (
           <>
-            {bet.match !== null && <MatchBet betId={id} match={bet.match} onMatched={told} />}
-            {bet.name_player && <NamePlayer betId={id} onNamed={told} />}
+            {bet.match !== null && (
+              <MatchBet betId={id} match={bet.match} onMatched={told} onLost={inDoubt} />
+            )}
+            {bet.name_player && <NamePlayer betId={id} onNamed={told} onLost={inDoubt} />}
           </>
         )}
         <SettleBet
@@ -102,10 +115,7 @@ function BetList({
             keep();
             told(answer);
           }}
-          onRefused={(message) => {
-            keep();
-            refused({ betId: id, message });
-          }}
+          onRefused={turnedDown}
         />
         <CorrectBet
           betId={id}
@@ -116,10 +126,7 @@ function BetList({
             keep();
             told(answer);
           }}
-          onRefused={(message) => {
-            keep();
-            refused({ betId: id, message });
-          }}
+          onRefused={turnedDown}
         />
         <RemoveBet
           betId={id}
@@ -128,10 +135,7 @@ function BetList({
             setGone((now) => new Set(now).add(id));
             removed(answer);
           }}
-          onRefused={(message) => {
-            keep();
-            refused({ betId: id, message });
-          }}
+          onRefused={turnedDown}
         />
       </>
     );
@@ -177,12 +181,21 @@ function BetList({
   );
 }
 
+/** The numbers of the bets the page shows as open. */
+function openIn(page: Bets): number[] {
+  return page.bets.filter((bet) => bet.open).map((bet) => bet.id);
+}
+
 function LogTab() {
-  const { report, again, readAt } = useReport<Bets>(paths.bets);
+  const { report, again, readAt } = useReport<Bets>(paths.bets, undefined, { forms: true });
   // What the latest change made to each bet here said, by its number, kept in view until the
   // page is left. Only the latest shows, since a later change can make what an earlier one
-  // said untrue. Reading closing prices here does too, of an open bet told how to get one.
+  // said untrue, also one whose answer was lost, which may have gone through. Reading closing
+  // prices here does too, of an open bet told how to get one.
   const [said, setSaid] = useState<ReadonlyMap<number, BetChanged>>(new Map());
+  const unsay = (betIds: number[]) => {
+    setSaid((now) => new Map([...now].filter(([betId]) => !betIds.includes(betId))));
+  };
   // What removing a bet said, shown once its card has gone, even when it was the last.
   const [removed, setRemoved] = useState<BetChanged | null>(null);
   // A bet's settling, change of result, correction or removal refused. It shows under the
@@ -217,9 +230,11 @@ function LogTab() {
             <ClosingPrices
               closing={page.closing}
               onRead={() => {
-                const open = new Set(page.bets.filter((bet) => bet.open).map((bet) => bet.id));
-                setSaid((now) => new Map([...now].filter(([betId]) => !open.has(betId))));
+                unsay(openIn(page));
                 again();
+              }}
+              onLost={() => {
+                unsay(openIn(page));
               }}
             />
           )}
@@ -239,6 +254,9 @@ function LogTab() {
                 // above the list should its bet leave the log later.
                 setRefused(null);
                 again();
+              }}
+              lost={(betId) => {
+                unsay([betId]);
               }}
               removed={(answer) => {
                 setRemoved(answer);

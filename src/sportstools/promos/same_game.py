@@ -28,6 +28,7 @@ of its chance that it came in at there. The margin and the points are linked as
 only the legs its lean makes likelier are listed. `copula.rectangle` puts the two together.
 """
 
+import hashlib
 import math
 import statistics
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
@@ -442,6 +443,9 @@ BEAM = 10
 ROUGH_FROM = 5
 FINALISTS = 3
 
+# How many hex digits of the hash `SameGameParlay.prices_version` keeps, as a play's does.
+_VERSION_DIGITS = 16
+
 
 @dataclass(frozen=True)
 class SameGameParlay:
@@ -504,6 +508,15 @@ class SameGameParlay:
     def has_prop(self) -> bool:
         """Whether one of the legs is a player prop."""
         return any(leg.market not in FEATURED_MARKETS for leg in self.legs)
+
+    @property
+    def prices_version(self) -> str:
+        """A short hash of what the prices make of the parlay: every figure a check of it goes
+        by. A page compares a check's with the parlay's as it now lists it, so a check made
+        against other prices does not stay beside these. New prices that change nothing keep
+        it, and it says nothing of how long ago they were seen."""
+        figures = (self.probability, self.separate_price, self.likely_price, self.break_even)
+        return hashlib.sha256(repr(figures).encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
 
 
 @dataclass(frozen=True)

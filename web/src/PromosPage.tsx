@@ -3,7 +3,7 @@ import type { SubmitEvent } from "react";
 
 import { get, paths, post } from "./api";
 import { Lines, Loaded, Notes, Outline, PricesBar, Prose } from "./components";
-import { LogForm, LogPlay } from "./LogPlay";
+import { LogForm, LogPlay, LostLine, useLostBet } from "./LogPlay";
 import { AddPromotion, RemovePromotion } from "./PromoForm";
 import type {
   BetChanged,
@@ -29,9 +29,14 @@ import { useReport } from "./useReport";
  * taking has the same form to log it, once placed, unless it is in the log already.
  */
 export function PromosPage() {
-  const { report, acting, actionError, act, acted, readAt, again } = useReport<Promos>(paths.promos);
+  const { report, acting, actionError, act, readAt, again } = useReport<Promos>(
+    paths.promos,
+    undefined,
+    { forms: true },
+  );
   // What taking a promotion out said, shown once its card has gone.
   const [removed, setRemoved] = useState<PromoChanged | null>(null);
+  const { lost, onLost } = useLostBet();
   return (
     <main>
       <Loaded report={report} loading="Loading.">
@@ -46,10 +51,26 @@ export function PromosPage() {
                 act(paths.promoPrices);
               }}
             />
+            {lost !== null && (
+              <LostLine
+                lost={lost}
+                listed={
+                  page.plays.find((play) => play.version === lost.key) ??
+                  page.same_game.find((pair) => named(pair) === lost.key)
+                }
+                onLogged={() => {
+                  onLost(lost.key, lost.bet)(null);
+                }}
+              />
+            )}
             <AddPromotion
               onAdded={() => {
                 setRemoved(null);
                 again();
+              }}
+              // The one added can be the one taken out, which is then on the page again.
+              onLost={() => {
+                setRemoved(null);
               }}
             />
             {removed !== null && (
@@ -67,7 +88,11 @@ export function PromosPage() {
                   {page.plays
                     .filter((play) => play.section === index && play.line === line)
                     .map((play) => (
-                      <LogPlay key={play.version} play={play} />
+                      <LogPlay
+                        key={play.version}
+                        play={play}
+                        onLost={onLost(play.version, play.bet)}
+                      />
                     ))}
                   {page.not_logged
                     .filter((play) => play.section === index && play.line === line)
@@ -82,14 +107,16 @@ export function PromosPage() {
                   <>
                     {page.same_game
                       .filter((pair) => pair.section === index)
-                      .map((pair) => (
-                        // New prices can change what a price is worth, so a check made against
-                        // the last ones is cleared with them. Reading the page again, as after
-                        // an answer was lost, keeps the check and what was typed.
+                      .map((pair, at, pairs) => (
+                        // New prices can list a parlay under another number, so each is keyed by
+                        // its name, and by its place among any that share it, as when two teams
+                        // meet twice.
                         <PriceCheck
-                          key={`${String(acted)} ${pair.promotion} ${String(pair.number)} ${pair.pair}`}
+                          key={`${pair.pair} ${String(pairs.slice(0, at).filter((each) => each.pair === pair.pair).length)}`}
                           pair={pair}
                           readAt={readAt ?? 0}
+                          again={again}
+                          onLost={onLost(named(pair), pair.pair)}
                         />
                       ))}
                     {name !== undefined && (
@@ -114,18 +141,40 @@ export function PromosPage() {
   );
 }
 
+/** A same-game parlay's key on the page: the service knows one by its promotion and its name. */
+function named(pair: SameGamePair): string {
+  return `${pair.promotion}: ${pair.pair}`;
+}
+
 type Checked =
   | { status: "idle" }
   | { status: "checking" }
-  /** `at` is when it was asked for, as Date.now gives it. */
+  /** `at` is when it was asked for, as performance.now gives it. */
   | { status: "done"; check: SameGameCheck; at: number }
   | { status: "error"; message: string };
 
+/** What takes the place of a check made against other prices than the page now shows. */
+export const NEW_PRICES = "New prices have come since you checked this price. Check it again.";
+
 /**
  * A form to type the price the app offers for one same-game parlay, what it is worth, and the
- * button that logs it once placed. `readAt` is when the page that lists it was asked for.
+ * button that logs it once placed. `readAt` is when the page that lists it was asked for, and
+ * `again` asks for it once more.
+ *
+ * New prices can change what a price is worth, so a check goes once the page shows other prices
+ * than it was made against. What was typed stays, and so does a form that was sent.
  */
-function PriceCheck({ pair, readAt }: { pair: SameGamePair; readAt: number }) {
+function PriceCheck({
+  pair,
+  readAt,
+  again,
+  onLost,
+}: {
+  pair: SameGamePair;
+  readAt: number;
+  again: () => void;
+  onLost: (message: string | null) => void;
+}) {
   const [price, setPrice] = useState("");
   const [checked, setChecked] = useState<Checked>({ status: "idle" });
   const id = `same-game-${String(pair.section)}-${String(pair.number)}`;
@@ -135,7 +184,7 @@ function PriceCheck({ pair, readAt }: { pair: SameGamePair; readAt: number }) {
     const typed = price.trim();
     if (typed === "") return;
     setChecked({ status: "checking" });
-    const at = Date.now();
+    const at = performance.now();
     get<SameGameCheck>(paths.promoSameGame, {
       promotion: pair.promotion,
       number: pair.number,
@@ -144,6 +193,8 @@ function PriceCheck({ pair, readAt }: { pair: SameGamePair; readAt: number }) {
     }).then(
       (check) => {
         setChecked({ status: "done", check, at });
+        // The service has read other prices than the page shows, as from another device.
+        if (check.prices_version !== pair.prices_version) again();
       },
       (error: unknown) => {
         const message = error instanceof Error ? error.message : "Something went wrong.";
@@ -154,10 +205,11 @@ function PriceCheck({ pair, readAt }: { pair: SameGamePair; readAt: number }) {
 
   const checking = checked.status === "checking";
   const check = checked.status === "done" ? checked.check : null;
-  // Whether the parlay is in the log is for the later of the two to say: the check, or a page
-  // read again since.
-  const logged =
-    checked.status === "done" && checked.at >= readAt ? checked.check.logged : pair.logged;
+  // The later of the two holds: the check, or a page read again since. That goes for whether the
+  // parlay is in the log, and for the prices.
+  const readSince = checked.status === "done" && checked.at < readAt;
+  const logged = check === null || readSince ? pair.logged : check.logged;
+  const outdated = check !== null && readSince && check.prices_version !== pair.prices_version;
   const log = logged === null && check !== null ? check.log : null;
   return (
     <div className="price-check">
@@ -185,7 +237,8 @@ function PriceCheck({ pair, readAt }: { pair: SameGamePair; readAt: number }) {
           <Prose text={checked.message} />
         </p>
       )}
-      {check !== null && (
+      {outdated && logged === null && <p role="status">{NEW_PRICES}</p>}
+      {check !== null && !outdated && (
         <div role="status">
           <Outline items={check.lines} />
           {log !== null && (
@@ -207,6 +260,8 @@ function PriceCheck({ pair, readAt }: { pair: SameGamePair; readAt: number }) {
           opens="Log this bet"
           bet={pair.pair}
           report={log}
+          outdated={outdated}
+          onLost={onLost}
           send={(odds, stake) =>
             post<BetChanged>(paths.promoSameGameLog, {
               promotion: pair.promotion,

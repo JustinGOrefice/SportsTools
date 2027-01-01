@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { address, ANSWER_LOST, ApiError, get, post } from "./api";
 import type { Params } from "./api";
@@ -15,8 +15,9 @@ interface Held<T> {
   path: string;
   report: Report<T>;
   /**
-   * How new the report is, as Date.now gives it: when it was asked for, or when it came if the
-   * service had something to do first. Null for one that failed.
+   * How new the report is, as performance.now gives it: when it was asked for, or when it came if
+   * the service had something to do first. Null for one that failed. That clock goes on evenly
+   * when the device's own is set, which would make a new report look older than the last.
    */
   at: number | null;
 }
@@ -33,6 +34,13 @@ interface Lost {
 }
 
 const NONE: Params = {};
+
+interface Options {
+  /** Whether a `reload` that fails leaves the report on screen. */
+  keep?: boolean;
+  /** Whether the report can show what a form or a button did, so it is read after a lost answer. */
+  forms?: boolean;
+}
 
 /** How often a page is read again once a form's answer was lost on it. */
 const LOST_SECONDS = 5;
@@ -69,16 +77,16 @@ function errorReport<T>(error: unknown): Report<T> {
  * is in. `missed` says why the last read of a report on screen failed, until one goes through.
  * With `keep`, a `reload` that fails leaves the report on screen too, and `missed` says why.
  *
- * When the answer to a form on the page is lost, the report is read again every few seconds,
- * until one asked for a minute or more after the loss is in, so that a look at the page tells
- * whether the form went through. `readAt` is how new the report on screen is: when it was asked
- * for, or when it came after a `reload` or an `act`. It is null without one. `acted` is how many
- * times `act` has gone through, or may have, its answer being lost.
+ * With `forms`, the report is read again every few seconds once a form's answer is lost, until
+ * one asked for a minute or more after the loss is in, so that a look at the page tells whether
+ * the form went through. `inDoubt` is true until then. A report that no form changes does without.
+ * `readAt` is how new the report on screen is: when it was asked for, or when it came after a
+ * `reload` or an `act`. It is null without one.
  */
 export function useReport<T>(
   path: string,
   params: Params = NONE,
-  keep = false,
+  { keep = false, forms = false }: Options = {},
 ): {
   report: Report<T>;
   reloading: boolean;
@@ -89,17 +97,18 @@ export function useReport<T>(
   acting: boolean;
   actionError: string | null;
   act: (to: string) => void;
-  acted: number;
+  inDoubt: boolean;
   readAt: number | null;
 } {
   const key = address(path, params);
   const [held, setHeld] = useState<Held<T> | null>(null);
   const [reloading, setReloading] = useState(false);
   const [acting, setActing] = useState(false);
-  const [acted, setActed] = useState(0);
   const [failed, setFailed] = useState<Failed | null>(null);
   const [miss, setMiss] = useState<Failed | null>(null);
   const [lost, setLost] = useState<Lost | null>(null);
+  // When the report was last asked for again.
+  const askedAt = useRef(Number.NEGATIVE_INFINITY);
 
   const show = useCallback(
     (report: Report<T>, at: number | null) => {
@@ -117,7 +126,7 @@ export function useReport<T>(
 
   useEffect(() => {
     let current = true;
-    const at = Date.now();
+    const at = performance.now();
     get<T>(key).then(
       (data) => {
         if (current) setHeld({ path: key, report: { status: "ready", data }, at });
@@ -131,26 +140,9 @@ export function useReport<T>(
     };
   }, [key]);
 
-  const reload = useCallback(() => {
-    setReloading(true);
-    get<T>(key, { refresh: true })
-      .then(
-        (data) => {
-          show({ status: "ready", data }, Date.now());
-          setMiss(null);
-        },
-        (error: unknown) => {
-          if (keep) setMiss({ path: key, message: failure(error) });
-          else show(errorReport(error), null);
-        },
-      )
-      .finally(() => {
-        setReloading(false);
-      });
-  }, [key, show, keep]);
-
   const look = useCallback(() => {
-    const at = Date.now();
+    const at = performance.now();
+    askedAt.current = at;
     return get<T>(key).then(
       (data) => {
         show({ status: "ready", data }, at);
@@ -167,30 +159,61 @@ export function useReport<T>(
     void look();
   }, [look]);
 
+  /**
+   * Show what a button pressed at `pressed` brought. The service may have worked it out before a
+   * change made here meanwhile, such as a bet logged. This answer takes the place of a read asked
+   * for after that change, or has that read dropped as older, so the report is read once more.
+   */
+  const bring = useCallback(
+    (data: T, pressed: number) => {
+      show({ status: "ready", data }, performance.now());
+      setMiss(null);
+      if (askedAt.current >= pressed) again();
+    },
+    [show, again],
+  );
+
+  const reload = useCallback(() => {
+    const pressed = performance.now();
+    setReloading(true);
+    get<T>(key, { refresh: true })
+      .then(
+        (data) => {
+          bring(data, pressed);
+        },
+        (error: unknown) => {
+          if (keep) setMiss({ path: key, message: failure(error) });
+          else show(errorReport(error), null);
+        },
+      )
+      .finally(() => {
+        setReloading(false);
+      });
+  }, [key, show, bring, keep]);
+
   const act = useCallback(
     (to: string) => {
+      const pressed = performance.now();
       setActing(true);
       setFailed(null);
       post<T>(to)
         .then(
           (data) => {
-            show({ status: "ready", data }, Date.now());
-            setMiss(null);
-            setActed((now) => now + 1);
+            bring(data, pressed);
           },
           (error: unknown) => {
             setFailed({ path: key, message: failure(error) });
-            if (error instanceof ApiError && error.lostAt !== null) setActed((now) => now + 1);
           },
         )
         .finally(() => {
           setActing(false);
         });
     },
-    [key, show],
+    [key, bring],
   );
 
   useEffect(() => {
+    if (!forms) return undefined;
     const heard = (event: Event) => {
       if (event instanceof CustomEvent && typeof event.detail === "number") {
         setLost({ path: key, at: event.detail });
@@ -200,10 +223,11 @@ export function useReport<T>(
     return () => {
       window.removeEventListener(ANSWER_LOST, heard);
     };
-  }, [key]);
+  }, [key, forms]);
 
   const readAgain = useCallback(() => {
-    const at = Date.now();
+    const at = performance.now();
+    askedAt.current = at;
     return get<T>(key).then(
       (data) => {
         show({ status: "ready", data }, at);
@@ -233,7 +257,7 @@ export function useReport<T>(
     acting,
     actionError,
     act,
-    acted,
+    inDoubt,
     readAt,
   };
 }

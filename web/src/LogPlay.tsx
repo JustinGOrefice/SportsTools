@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Lines, Outline, Prose } from "./components";
-import { failure, Field, figure } from "./forms";
+import { failure, Field, figure, wasLost } from "./forms";
+import { links } from "./router";
 import type { BetChanged, Play } from "./types";
 
 // The form under a promotion's best play, under its hedge, under a same-game parlay whose price
@@ -29,8 +30,67 @@ const OPENS: Record<Play["kind"], string> = {
 /** What a box holds, as the service takes it. An empty one is null: the bet needs it. */
 export type Typed = number | string | null;
 
+/**
+ * Told what a form says when its answer was lost, and null once that is over: the bet was logged
+ * on a later press, or the form was closed.
+ */
+type OnLost = (message: string | null) => void;
+
+/** A bet whose form lost its answer: its key on the page, its name and what the form says. */
+interface LostBet {
+  key: string;
+  bet: string;
+  message: string;
+}
+
+/**
+ * The last bet here whose form lost its answer, for `LostLine` to show once the form is gone.
+ * `onLost` gives the form of the bet with this key and name what it tells.
+ */
+export function useLostBet(): {
+  lost: LostBet | null;
+  onLost: (key: string, bet: string) => OnLost;
+} {
+  const [lost, setLost] = useState<LostBet | null>(null);
+  const onLost = (key: string, bet: string) => (message: string | null) => {
+    setLost((now) => {
+      if (message !== null) return { key, bet, message };
+      return now?.key === key ? null : now;
+    });
+  };
+  return { lost, onLost };
+}
+
+/**
+ * What a form said when its answer was lost, once its page no longer lists the bet and the form
+ * is gone with it, as when new prices came or its game began. The bet may be in the log all the
+ * same. `listed` is the bet as the page lists it. Once that says it is in the log nothing is in
+ * doubt, and `onLogged` is called.
+ */
+export function LostLine({
+  lost,
+  listed,
+  onLogged,
+}: {
+  lost: LostBet;
+  listed: { logged: string | null } | undefined;
+  onLogged: () => void;
+}) {
+  const logged = listed !== undefined && listed.logged !== null;
+  useEffect(() => {
+    if (logged) onLogged();
+  }, [logged, onLogged]);
+  if (listed !== undefined) return null;
+  return (
+    <p className="error" role="alert">
+      <strong>{lost.bet}</strong>: <Prose text={lost.message} /> This page no longer lists the bet,
+      so look for it on the <a href={links.bets}>Bets page</a>.
+    </p>
+  );
+}
+
 /** The button that logs one recommended bet, or that it is in the log already. */
-export function LogPlay({ play }: { play: Play }) {
+export function LogPlay({ play, onLost }: { play: Play; onLost: OnLost }) {
   if (play.logged !== null) return <Lines lines={[play.logged]} soft />;
   return (
     <LogForm
@@ -38,6 +98,8 @@ export function LogPlay({ play }: { play: Play }) {
       opens={OPENS[play.kind]}
       bet={play.bet}
       report={play}
+      hold
+      onLost={onLost}
       send={(odds, stake) =>
         post<BetChanged>(paths.promoLog, {
           promotion: play.promotion,
@@ -52,7 +114,8 @@ export function LogPlay({ play }: { play: Play }) {
 
 /**
  * The button that opens the form to log one bet. Once the bet is logged the form goes and what
- * was logged stays, so one press cannot become two bets.
+ * was logged stays, so one press cannot become two bets. `onLost` is told what the form says when
+ * its answer was lost, for the page to keep should the form go.
  */
 export function LogForm({
   id,
@@ -60,6 +123,8 @@ export function LogForm({
   bet,
   report,
   hold = false,
+  outdated = false,
+  onLost,
   send,
 }: {
   id: string;
@@ -74,6 +139,12 @@ export function LogForm({
    * may be placed at those figures, and a new one would be logged in their place unseen.
    */
   hold?: boolean;
+  /**
+   * Whether the report is out of date, as once new prices came. Then only a form that was sent
+   * stays, with what was typed and what it says.
+   */
+  outdated?: boolean;
+  onLost: OnLost;
   send: (odds: Typed, stake: Typed) => Promise<BetChanged>;
 }) {
   const [asking, setAsking] = useState(false);
@@ -89,6 +160,7 @@ export function LogForm({
     setOdds(null);
     setStake(null);
     setSending({ status: "idle" });
+    onLost(null);
   }
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -97,9 +169,12 @@ export function LogForm({
     send(figure(odds ?? shown.odds) ?? null, figure(stake ?? shown.stake) ?? null).then(
       (logged) => {
         setSending({ status: "done", logged });
+        onLost(null);
       },
       (error: unknown) => {
-        setSending({ status: "error", message: failure(error) });
+        const message = failure(error);
+        setSending({ status: "error", message });
+        if (wasLost(error)) onLost(message);
       },
     );
   }
@@ -111,6 +186,7 @@ export function LogForm({
       </div>
     );
   }
+  if (outdated && sending.status === "idle") return null;
   if (!asking) {
     return (
       <button

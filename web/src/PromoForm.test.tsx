@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { item, promosRead, promosUnread } from "./fixtures";
 import { links } from "./router";
-import { bodiesSent, headersSent, open, Refusal, serve } from "./testing";
+import { AWAY, bodiesSent, headersSent, open, Refusal, serve } from "./testing";
 import type { PromoChanged } from "./types";
 
 const added: PromoChanged = {
@@ -673,6 +673,23 @@ describe("taking a promotion out", () => {
     expect(sent(1)).toEqual({ name: "Sunday boost" });
     expect(await screen.findByRole("button", { name: "Remove Parlay cover" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Remove Sunday boost" })).toBeNull();
+  });
+
+  it("says no more that it was taken out once it may have been added again", async () => {
+    serve({
+      "/api/promos": promosRead,
+      "POST /api/promos/remove": removed,
+      "POST /api/promos": AWAY,
+    });
+    open(links.promos);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Sunday boost" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove it" }));
+    await screen.findByText("Removed from the promotions file:");
+
+    add();
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^This may have gone through\./);
+    expect(screen.queryByText("Removed from the promotions file:")).toBeNull();
   });
 
   it("keeps it when asked to", async () => {
