@@ -300,7 +300,9 @@ def _stake(bet: SmartBet, stake: Stake, report: SmartBetReport) -> str:
         return f"Stake: {money(stake.amount)}, which is {share}."
     amount = money(stake.amount) if stake.amount > 0.0 else "nothing"
     on_game = report.limits.on_game(bet.leg.event.event_id) if report.limits else 0.0
-    already = f", and you have {money(on_game)} on this game in open bets" if on_game else ""
+    # Without the rules, only the open bets that are on the list themselves are counted.
+    where = "open bets" if report.from_rules else "bets listed here"
+    already = f", and you have {money(on_game)} on this game in {where}" if on_game else ""
     reason = {
         "max_stake": "held to your maximum stake",
         "game": f"because bets on one game share one maximum stake{already}",

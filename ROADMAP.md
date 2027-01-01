@@ -5603,7 +5603,7 @@ limit. A bet logged in the owner's words with `--event` has no id and could be o
 the list names each such bet whose game is still to come in its sport, says that no game's
 maximum stake counts it, and says that `--game` or `bets link` matches a bet to its game.
 Matching the words to a game was the other choice, and it would guess. Without a rules file
-the bet log is not read, so the open bets count only under the rules.
+the open bets are not counted, except those on the list itself since #415, below.
 
 A parlay has no id of its own unless it was logged with `--game`, so until 2026-12-23 one
 whose legs were all matched, as the Promotions page logs a same-game parlay, counted on no
@@ -5633,10 +5633,16 @@ on the NFL, each sport shows its own prices and cost, and choosing one reads not
 each bet, **Log this bet** works as on the Promotions page: the service works the list out
 again from the prices it keeps, so a bet no longer listed, or in the log already, is not
 logged. A bet in the log gets no new stake on the page, so what the bankroll rules leave goes
-to the bets not placed yet. `smart-bets` does not look for its bets in the log, and can still
-give one of them a stake. The chance of a push has been counted for the NFL only, and the list
+to the bets not placed yet. The chance of a push has been counted for the NFL only, and the list
 says so for the other sports. It is tested with made-up prices, and has not been run against
 real ones for a sport other than the NFL.
+
+`smart-bets` gave such a bet a new stake until
+[#415](https://github.com/JustinGOrefice/SportsTools/issues/415). It now looks for its bets in
+the log by the page's own check, player props included. With `--bankroll` and no rules file the
+open bets are not counted, except that the money on a listed one counts on its game: without
+that, the other bets there could take the game past its maximum stake. It is tested with made-up
+prices and bets.
 
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,

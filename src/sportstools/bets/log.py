@@ -76,22 +76,29 @@ def read_rows(  # noqa: UP047 - CodeQL misreads PEP 695 type parameters
     The columns are the log's, headed as a spreadsheet may head them: `Closing Odds` is
     `closing_odds`. A file to import needs no `id`. `extra` are columns of the file's own
     beside the bet's, which it must have, such as the history's. A header that cannot be
-    used is refused at once, naming the file as `what` does. Empty rows are left out.
+    used is refused at once, naming the file as `what` does, and so is text that is not CSV.
+    Empty rows are left out.
 
     `build` reads one row from its filled cells, by column, and how many rows were read
     before it, or raises the checks' error for a row that cannot be used.
     """
     reader = csv.DictReader(io.StringIO(text.removeprefix("\ufeff")))
-    header = [_column(name) for name in reader.fieldnames or ()]
-    problems = _header_problems(header, importing, extra)
-    if problems:
-        raise BetLogError(report(what, problems))
+    try:
+        header = [_column(name) for name in reader.fieldnames or ()]
+        problems = _header_problems(header, importing, extra)
+        if problems:
+            raise BetLogError(report(what, problems))
+        rows = [(f"line {reader.line_num}", raw) for raw in reader]
+    except csv.Error as error:
+        # As when a quote mark left open takes the rest of a long file into one cell. The line
+        # number is that of the last row read, so the row with the cell starts after it.
+        problem = f"line {reader.line_num + 1}: {error}. A quote mark there may not be closed"
+        raise BetLogError(report(what, [problem])) from None
     read: list[T] = []
-    for raw in reader:
+    for where, raw in rows:
         values = [raw.get(name) or "" for name in reader.fieldnames or ()]
         if not any(value.strip() for value in values):
             continue
-        where = f"line {reader.line_num}"
         if None in raw:
             problems.append(f"{where}: it has more cells than the header has columns")
             continue

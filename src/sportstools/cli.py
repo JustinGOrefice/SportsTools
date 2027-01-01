@@ -1270,6 +1270,8 @@ def run_smart_bets(
         teams=tuple(args.games),
     )
     lazy = lazy_pushes(settings, now, pushes)
+    # Read before the rules read it again, so a bet said to be in it is always counted there.
+    log = bets.logged_bets(settings.bets_file)
     try:
         plan = stake_plan(settings, now, args.bankroll, args.max_stake)
         offered = load_pa_markets(settings.markets_file)
@@ -1288,7 +1290,15 @@ def run_smart_bets(
                     print(smart_over_the_cap(cost.one_game, args.max_credits))
                     return 1
             metered = MeteredSource(source)
-            report = smart_bet_report(choices, plan, metered, now, offered, pushes=lazy)
+            report = smart_bet_report(
+                choices,
+                plan,
+                metered,
+                now,
+                offered,
+                pushes=lazy,
+                in_log=lambda bet: bets.smart_bet_in(log, bet, now),
+            )
             spent = metered.spent if choices.props else None
             print(render_smart_bets(replace(report, spent=spent)))
             return 0
