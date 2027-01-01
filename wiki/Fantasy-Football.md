@@ -1578,14 +1578,18 @@ Synthetic League (2026), week 15: Synthetic Squad
   - He stays on your team, so nothing is taken off the move's points for him, and he is not the
     drop for a move below. Moving him costs your lineup nothing, since he is ruled out this week
     already. From next week on, your lineups count a player listed Out or Doubtful as playing
-    again, and one with any other of these statuses as out for the season. That is while he is on
-    your bench or in your lineup. The tool counts nobody on your reserve list in any week, so once
-    you have moved a player listed Out or Doubtful, the next list can give the same pickup more
-    points and a higher bid than this one did.
+    again, one on injured reserve from the week he may be back (below), and one with any other of
+    these statuses as out for the season. That is while he is on your bench or in your lineup.
+    On your reserve list the tool counts a player on injured reserve the same way, and nobody
+    else, so once you have moved a player listed Out or Doubtful, the next list can give the same
+    pickup more points and a higher bid than this one did.
   - The spot is only borrowed. Once he no longer qualifies he has to come off reserve, and
     somebody else has to go then: Sleeper's help page "How does Injured Reserve (IR) work?" says
     that a team with a player on reserve who is no longer eligible cannot add, claim or adjust
-    its roster. Nothing is counted for that later drop, and the move says so.
+    its roster. For a player on injured reserve whose return is counted (below), that is counted:
+    once he may be back he takes a roster spot, and the player whose loss costs your lineups least
+    goes then, at the chance that he is back. For anyone else nothing is counted for that later
+    drop, and the move says so.
   - When a player on your reserve list no longer qualifies by Sleeper's player list, a line names
     him and says that your roster is locked, and no move uses a reserve spot. It stands above the
     moves, or beside "No move this week", which the lock itself can bring about. He qualifies as
@@ -1598,8 +1602,8 @@ Synthetic League (2026), week 15: Synthetic Squad
     player whom one of the moves sends to reserve, since the claim for another can come after his
     tag has gone. Take him off reserve before that claim runs. The line names the Wednesday for a
     player listed Out alone.
-  - The roster spot that a player takes when he comes off reserve is not counted, so a move below
-    the line can still say that you have an open one.
+  - The roster spot that a player who no longer qualifies takes when he comes off reserve is not
+    counted, so a move below the line can still say that you have an open one.
   - So a pickup that borrows the spot of a player listed Out or Doubtful often looks better than
     it is. In nflverse's injury reports for 2021 to 2025, over players at 4 or more PPR points a
     game, the spot was gone by the team's next game for 50% of those listed Out and 66% of those
@@ -1825,6 +1829,14 @@ Synthetic League (2026), week 15: Synthetic Squad
   suggested on points he may not score, and the reason gives the week he went on injured
   reserve, the first week he may play and his chance to be back by the last week shown.
   Any other free agent ruled out by injury is not suggested for this season.
+- **Your own players on injured reserve** count the same way, from the first week each may
+  play, at his projection times the chance that he is back by then, whether he is on your
+  bench, in your lineup or on your reserve list. One on the reserve list joins your bench in
+  each week he may be back in, and takes a roster spot then: once more of them may be back than
+  you have open roster spots, the player whose loss costs your lineups least goes, who can be the
+  one just back, counted each week at the chance that he is still on your roster. So a pickup who
+  fills your last open spot can add less, and a move says so when it does. Anyone else on the
+  reserve list counts in no week.
 - **A player's worth as cover for an injury** counts. In each week after this one, every
   quarterback, running back, receiver and tight end in the best lineup has a chance of
   missing his game, whatever the reason: 5.5% a week ahead, 8.7% two weeks ahead, rising to
@@ -1933,8 +1945,8 @@ Synthetic League (2026): Synthetic Squad
   to be back by the last week shown, and Plays counts the weeks he may play. His later
   seasons go by his projection in full. One whom the weekly rosters do not show going on
   injured reserve this season, and the other statuses that rule a player out, count nothing
-  in any week. The trade analyzer shows his value the same way, but its lineups still count a
-  player on injured reserve on either team as out.
+  in any week. The trade analyzer shows his value the same way, and its lineups count a player
+  on injured reserve on either team as `waivers` does.
 - A team defence has no age, so in a dynasty league it counts this season only. An individual
   defender has one, so his value follows his position's age curve.
 - Outside a dynasty league the values cover this season only, so in a keeper league a
@@ -2286,8 +2298,11 @@ Synthetic League (2026), week 15: Synthetic Squad
   best waiver target for each, if one is worth adding, and he may have to be claimed on
   waivers first. A team with open spots already gets no pickup counted, because one worth
   making there is worth making without the trade.
-- **Reserve and taxi.** A player on either list counts in no lineup. One who changes hands
-  goes on the same list at his new team if it has room there, and on its bench if not.
+- **Reserve and taxi.** A player on either list counts in no lineup, but for one on injured
+  reserve who may be back: on either team he counts from the first week he may play, at his
+  projection times the chance that he is back, and takes a roster spot once back, as
+  [`waivers`](#waivers) counts him. One who changes hands goes on the same list at his new team
+  if it has room there, and on its bench if not.
 - **A player who has played this week** moves the trade to next week, because which team
   his points this week go to is not known here.
 - **Value** is each player's value above a replacement player, from `sportstools values`:
