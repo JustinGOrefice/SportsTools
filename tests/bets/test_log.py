@@ -1,6 +1,10 @@
+import csv
+import io
 import re
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -22,7 +26,8 @@ from sportstools.bets.log import (
 )
 from sportstools.bets.models import Bet
 from sportstools.promos.models import PENNSYLVANIA
-from tests.bets.builders import NOW, bet, settled
+from tests.bets.builders import GAME, NOW, bet, settled
+from tests.odds.fakes import EVENT_ID
 
 EXAMPLE = Path(__file__).parents[2] / "bets.example.csv"
 
@@ -58,6 +63,52 @@ Placed,Book,Event,Market,Selection,Point,Odds,Stake,Bonus Bet,Result
 12/11/2026 9:30 AM,draftkings,Green Bay Packers at Detroit Lions,h2h,Detroit Lions,,150,40,yes,won
 ,,,,,,,,,
 """
+
+# A log of four bets, each with a note that needs no quote marks.
+FOUR = render_csv([bet(id=number, notes=f"note {number}") for number in range(1, 5)])
+CLOSE_IT = "Close it at the end of the cell, or take it out"
+
+# Where the notes can stand among the columns of a file to import: last, as in the log, first,
+# or with some of what tells a bet from a note before them and the rest after them.
+LAYOUTS = [
+    "placed,book,event,market,selection,odds,stake,notes",
+    "notes,placed,book,event,market,selection,odds,stake",
+    "placed,book,event,market,selection,notes,odds,stake",
+    "placed,event,market,notes,book,selection,odds,stake",
+    "book,event,market,selection,notes,placed,odds,stake",
+    "odds,stake,event,market,selection,notes,placed,book",
+]
+
+# Notes as a spreadsheet can hold them, all in quote marks once they are written. None of
+# their lines is a bet, though some have commas, numbers, a date or a book where a bet does.
+SEVERAL_LINES = [
+    "took the points, then hedged\nhalf of it, at the half",
+    'he said "take it",\n\n"or leave it"\n',
+    "\n, a, b, c, d, e, f, g, h\n",
+    "quarters, 7, 140, 3\n7, 3, 10, 7, 0, 140, 3, 21\n7, 140, 3",
+    "1,2,140,20\n2,140,20",
+    "hedged, 2026-12-10\nhedged, fanduel\nhedged, 2026-12-10",
+    "2026-12-10, fanduel, A game, h2h\n2026-12-11, fanduel, A game, h2h",
+    # The end of a bet, under the columns after the notes.
+    "hedged at FanDuel, 12/10/2026, +120, 50\nthen let it ride",
+    "hedged, FanDuel, +120, 50\nhedged, FanDuel, Home Team, +120, 50",
+]
+
+
+def text_of(notes: Sequence[str], columns: str, **dialect: Any) -> str:
+    """A file with a bet for each note and these columns, as a spreadsheet writes it."""
+    out = io.StringIO()
+    writer = csv.DictWriter(out, columns.split(","), extrasaction="ignore", **dialect)
+    writer.writeheader()
+    writer.writerows(log.cells(bet()) | {"notes": note} for note in notes)
+    return out.getvalue()
+
+
+def refusal(text: str, *, number: bool = False) -> list[str]:
+    """What is said of a file that is refused, a line for each problem."""
+    with pytest.raises(BetLogError) as refused:
+        parse_bets(text, number=number)
+    return str(refused.value).splitlines()
 
 
 def test_the_example_file_is_a_log_that_shows_every_result() -> None:
@@ -242,6 +293,336 @@ def test_a_cell_too_long_to_read_is_reported_with_the_line_its_row_starts_on(
             "not be closed"
         ),
     ]
+
+
+@pytest.mark.parametrize("ends", ["\n", "\r\n"])
+@pytest.mark.parametrize("start", ["", "\ufeff"])
+@pytest.mark.parametrize("after", ["", "\n\n", ",,,\n"])
+def test_a_quote_mark_left_open_is_refused_by_the_line_it_opens_on(
+    tmp_path: Path, start: str, after: str, ends: str
+) -> None:
+    path = tmp_path / "bets.csv"
+    text = start + FOUR.replace("note 2", '"note 2') + after
+    path.write_bytes(text.replace("\n", ends).encode())
+    problem = f"  line 3: notes: the quote mark that opens here is not closed. {CLOSE_IT}"
+
+    with pytest.raises(BetLogError) as read:
+        read_log(path)
+    with pytest.raises(BetLogError) as imported:
+        read_import(path)
+
+    assert str(read.value).splitlines() == [f"the bet log at {path} has problems:", problem]
+    assert str(imported.value).splitlines() == [f"{path} has problems:", problem]
+
+
+@pytest.mark.parametrize(
+    ("text", "where"),
+    [
+        (FOUR.replace(f",{EVENT_ID},", f',"{EVENT_ID},', 1), "line 2: event_id: "),
+        (FOUR.replace("\n3,", "\n\n\n3,").replace("note 3", '"note 3'), "line 6: notes: "),
+        # The row's event is on two lines, and the quote mark opens on the second.
+        (FOUR.replace(GAME, '"one\ntwo"', 1).replace("note 1", '"note 1'), "line 3: notes: "),
+        # In a cell past the last column, which has no name.
+        (FOUR.replace("note 2", 'note 2,"more'), "line 3: "),
+        # In the last row, where it takes in nothing: the file may have been cut short.
+        (FOUR.replace("note 4\n", '"note 4'), "line 5: notes: "),
+        # In the header of a log with no bets.
+        (render_csv([]).replace("notes", '"notes'), "line 1: notes: "),
+    ],
+)
+def test_a_quote_mark_left_open_is_found_wherever_it_is(text: str, where: str) -> None:
+    found = refusal(text)
+
+    assert found == [
+        "the bet log has problems:",
+        f"  {where}the quote mark that opens here is not closed. {CLOSE_IT}",
+    ]
+
+
+@pytest.mark.parametrize("closed_on", [4, 5])
+@pytest.mark.parametrize(
+    ("column", "typed"),
+    [
+        ("notes", '"tailed a friend, then hedged"'),
+        ("notes", '"all of it"'),
+        ("notes", "on a receiver of 6' 2\""),
+        ("notes", 'said "yes", then no'),
+        ("event", '"Cowboys, Chiefs"'),
+    ],
+)
+def test_a_quote_mark_that_a_later_one_closes_is_refused_too(
+    column: str, typed: str, closed_on: int
+) -> None:
+    lines = FOUR.replace("note 2", '"note 2, and more').splitlines(keepends=True)
+    cell = GAME if column == "event" else f"note {closed_on - 1}"
+    lines[closed_on - 1] = lines[closed_on - 1].replace(cell, typed)
+
+    found = refusal("".join(lines))
+
+    assert found == [
+        "the bet log has problems:",
+        (
+            "  line 3: notes: the quote mark that opens here is not closed until line "
+            f"{closed_on}. {CLOSE_IT}"
+        ),
+    ]
+
+
+@pytest.mark.parametrize("closed_on", [3, 4])
+@pytest.mark.parametrize("columns", LAYOUTS)
+def test_a_bet_in_a_note_is_found_wherever_the_notes_are(columns: str, closed_on: int) -> None:
+    notes = ["note 1", "note 2", "note 3"]
+    plain = text_of(notes, columns)
+    # The quote mark opens before the first note and closes at one further down.
+    text = plain.replace("note 1", '"note 1, and more').replace(
+        f"note {closed_on - 1}", f'"note {closed_on - 1}"'
+    )
+
+    found = refusal(text, number=True)
+
+    assert [each.notes for each in parse_bets(plain, number=True)] == notes
+    assert found == [
+        "the bet log has problems:",
+        (
+            "  line 2: notes: the quote mark that opens here is not closed until line "
+            f"{closed_on}. {CLOSE_IT}"
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "opens", "closes"),
+    [
+        # The event of the bet with the note is on two lines too.
+        (
+            FOUR.replace(GAME, '"one\ntwo"', 1)
+            .replace("note 1", '"note 1')
+            .replace("note 2", '"note 2"'),
+            3,
+            4,
+        ),
+        # The row it closes on has a problem of its own, and the one between them has none.
+        (
+            FOUR.replace("note 2", '"note 2')
+            .replace("4,2026", "4,never")
+            .replace("note 4", '"note 4"'),
+            3,
+            5,
+        ),
+        # The quote mark taken out is the one that closed a note of two lines, and what tells
+        # its bet from a note comes after the notes, on the second.
+        (text_of(["one\ntwo", '"three"'], f"id,{LAYOUTS[5]}").replace('two"', "two"), 2, 4),
+        # The event of the bet it closes on is on two lines, and comes after the notes.
+        (
+            text_of(["note 1", "note 2"], "id,placed,book,notes,event,market,selection,odds,stake")
+            .replace("note 1", '"note 1')
+            .replace(f"note 2,{GAME}", '"note 2","one\ntwo"'),
+            2,
+            3,
+        ),
+    ],
+)
+def test_a_bet_in_a_note_is_found_when_cells_are_on_two_lines(
+    text: str, opens: int, closes: int
+) -> None:
+    found = refusal(text)
+
+    assert found == [
+        "the bet log has problems:",
+        (
+            f"  line {opens}: notes: the quote mark that opens here is not closed until line "
+            f"{closes}. {CLOSE_IT}"
+        ),
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # A quote mark on a line of its own after the note, and a later note in quote marks.
+        """odds,stake,notes,placed,book,event,market,selection
+-110,20,"half now
+"",12/9/2026,fanduel,Game one,h2h,Home
++150,50,"he said ""yes""\",12/10/2026,draftkings,Game two,h2h,Away
+""",
+        # Empty cells written as two quote marks, as some programs do.
+        """odds,stake,notes,player,placed,book,event,market,selection
+-110,20,"half now,"",12/9/2026,fanduel,Game one,h2h,Home
++150,50,"all of it","",12/10/2026,draftkings,Game two,h2h,Away
+""",
+    ],
+)
+def test_a_bet_is_not_lost_where_doubled_quote_marks_hide_the_open_one(text: str) -> None:
+    found = refusal(text, number=True)
+
+    line = 3 if "player" in text else 4
+    assert found[1:] == [
+        f"  line 2: notes: the quote mark that opens here is not closed until line {line}. "
+        f"{CLOSE_IT}"
+    ]
+
+
+def test_text_after_a_note_of_several_lines_is_refused() -> None:
+    """It looks the same as a quote mark that opens a later note and closes this one."""
+    found = refusal(FOUR.replace("note 2", '"yes,\nthen no" he said'))
+
+    assert found[1:] == [
+        f"  line 3: notes: the quote mark that opens here is not closed until line 4. {CLOSE_IT}"
+    ]
+
+
+@pytest.mark.parametrize("after", ["", "\nand more"])
+def test_a_note_with_a_row_of_the_file_on_one_of_its_lines_is_refused(after: str) -> None:
+    row = FOUR.splitlines()[3]
+
+    found = refusal(FOUR.replace("note 2", f'"as it was:\n{row}{after}"'))
+
+    closes = 5 if after else 4
+    assert found[1:] == [
+        f"  line 3: notes: the quote mark that opens here is not closed until line {closes}. "
+        f"{CLOSE_IT}"
+    ]
+
+
+def test_the_first_of_two_quote_marks_left_open_is_the_one_named() -> None:
+    lines = FOUR.splitlines(keepends=True)
+    lines[2] = lines[2].replace(EVENT_ID, f'"{EVENT_ID}')
+    lines[3] = lines[3].replace(EVENT_ID, '"x"').replace("note 3", '"note 3')
+
+    found = refusal("".join(lines))
+
+    assert found[1:] == [
+        (
+            "  line 3: event_id: the quote mark that opens here is not closed until line 4. "
+            f"{CLOSE_IT}"
+        )
+    ]
+
+
+def test_the_rows_after_a_quote_mark_left_open_are_not_reported() -> None:
+    text = (
+        FOUR.replace("fanduel", "betmgm", 1)
+        .replace("note 2", '"note 2')
+        .replace("note 3", '"note 3"')
+        .replace("note 4", "note 4, and more")
+    )
+
+    found = refusal(text)
+
+    assert [problem.partition(": ")[0] for problem in found[1:]] == ["  line 2", "  line 3"]
+
+
+@pytest.mark.parametrize("columns", LAYOUTS)
+@pytest.mark.parametrize("quoting", [csv.QUOTE_MINIMAL, csv.QUOTE_ALL])
+@pytest.mark.parametrize("ends", ["\n", "\r\n"])
+def test_a_note_of_several_lines_is_read_as_a_spreadsheet_writes_it(
+    tmp_path: Path, columns: str, quoting: int, ends: str
+) -> None:
+    path = tmp_path / "from-a-spreadsheet.csv"
+    text = text_of(SEVERAL_LINES, columns, quoting=quoting, lineterminator=ends)
+    path.write_bytes(f"\ufeff{text}".encode())
+
+    read = read_import(path)
+
+    assert [each.notes for each in read] == [note.strip() for note in SEVERAL_LINES]
+    assert {each.event for each in read} == {GAME}
+
+
+def test_the_log_reads_back_a_note_of_several_lines(tmp_path: Path) -> None:
+    path = tmp_path / "bets.csv"
+    bets = [bet(id=number, notes=note) for number, note in enumerate(SEVERAL_LINES, 1)]
+
+    write_log(path, bets)
+
+    assert read_log(path) == bets
+
+
+@pytest.mark.parametrize(
+    ("typed", "read"),
+    [
+        ("on a receiver of 6' 2\"", "on a receiver of 6' 2\""),
+        ('said "yes" to it', 'said "yes" to it'),
+        (' "yes"', '"yes"'),
+        ('"yes" he said', "yes he said"),
+        ('"yes, then no" ', "yes, then no"),
+        # A blank after the quote mark that closes a note of several lines.
+        ('"yes,\nthen no" ', "yes,\nthen no"),
+    ],
+)
+def test_a_quote_mark_typed_by_hand_is_read_as_before(typed: str, read: str) -> None:
+    found = parse_bets(FOUR.replace("note 2", typed))
+
+    assert [each.notes for each in found] == ["note 1", read, "note 3", "note 4"]
+
+
+def test_a_cell_typed_by_hand_is_read_beside_a_note_of_several_lines() -> None:
+    text = FOUR.replace("note 1", '"one\ntwo"').replace(GAME, '"Chiefs" at home', 1)
+
+    found = parse_bets(text)
+
+    assert (found[0].event, found[0].notes) == ("Chiefs at home", "one\ntwo")
+
+
+def test_a_note_before_cells_too_long_to_read_as_one_is_read() -> None:
+    # The note's last line is its closing quote mark alone. Read by itself that opens a cell,
+    # which the rest of the row then makes longer than the reader takes.
+    words = "x" * 70_000
+    row = f'"one\n",2026-12-10,fanduel,{words},h2h,{words},-110,20\n'
+
+    (only,) = parse_bets(f"{LAYOUTS[1]}\n{row}", number=True)
+
+    assert (only.notes, only.event, only.selection) == ("one", words, words)
+
+
+def test_a_problem_is_named_by_the_line_its_row_starts_on() -> None:
+    text = FOUR.replace("note 2", '"one\ntwo"').replace("2,2026", "2,never")
+
+    found = refusal(text)
+
+    assert [problem.partition(": ")[0] for problem in found[1:]] == ["  line 3"]
+
+
+def test_a_header_that_runs_on_says_a_quote_mark_may_be_open() -> None:
+    header, rest = FOUR.split("\n", 1)
+    runs_on = f'{header[: -len("notes")]}"notes\n{rest}'.replace("note 2", '"note 2"')
+
+    found = refusal(runs_on)
+
+    assert (
+        found[1] == "  line 1: the header runs on to line 3. A quote mark there may not be closed"
+    )
+    assert found[2].endswith("is not a column of the bet log")
+    # A heading with a line break in it is read as before.
+    headed = parse_bets(FOUR.replace("closing_odds", '"Closing\nOdds"', 1))
+    assert len(headed) == 4
+
+
+@pytest.mark.parametrize("ends", ["\n", "\r\n", "\r"])
+def test_a_note_with_a_row_of_the_log_in_it_is_not_written(tmp_path: Path, ends: str) -> None:
+    path = tmp_path / "bets.csv"
+    write_log(path, [bet(), bet(id=2)])
+    before = path.read_bytes()
+    row = render_csv([bet(id=3)]).splitlines()[1]
+
+    with pytest.raises(BetLogError) as refused:
+        write_log(path, [bet(), bet(id=2, notes=f"as it was:{ends}{row}")])
+
+    assert str(refused.value) == (
+        "bet #2: a line of its notes reads as a bet of its own, so the file could not be read "
+        "again. Take that line out"
+    )
+    assert path.read_bytes() == before
+    # On the note's first line it is a note like any other.
+    write_log(path, [bet(), bet(id=2, notes=row)])
+    assert read_log(path)[1].notes == row
+
+
+def test_a_note_too_long_to_read_back_is_not_taken_for_one_with_a_row_in_it() -> None:
+    words = "x" * 140_000
+
+    text = render_csv([bet(notes=words)])
+
+    assert words in text
 
 
 def test_an_import_needs_no_id_column() -> None:

@@ -187,6 +187,11 @@ def _names(players: Sequence[LineupPlayer]) -> str:
 # Said after either line on a roster that locks, above the moves, which count nobody on reserve.
 ROOM_NOT_COUNTED = "These moves do not count the roster room that coming off reserve takes."
 
+# Said instead where the moves count it, for players who come off reserve in full next week.
+ROOM_COUNTED = (
+    "These moves count the roster spot that coming off reserve takes, from the next week on."
+)
+
 
 def roster_locked(players: Sequence[LineupPlayer]) -> str:
     """Why a team can add and claim nobody for now: `players` are on its reserve list and no
@@ -583,7 +588,8 @@ def _figures(advice: WaiverAdvice) -> str:
 def _above(advice: WaiverAdvice) -> list[str]:
     """What is said above the moves, where the report says so: which seasons and weeks count,
     where not every one left does, why the moves may have to wait, and that the roster locks."""
-    lock = f"{advice.lock} {ROOM_NOT_COUNTED}" if advice.lock is not None else None
+    room = ROOM_COUNTED if advice.lock_counted else ROOM_NOT_COUNTED
+    lock = f"{advice.lock} {room}" if advice.lock is not None else None
     lines = (advice.over, idle_line(advice.idle), advice.caution, lock)
     return [line for line in lines if line is not None]
 

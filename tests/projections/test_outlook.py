@@ -313,6 +313,35 @@ def test_out_and_doubtful_rule_a_player_out_of_the_next_week_only(
     assert projector.absent(players, 2026, week) == absent
 
 
+@pytest.mark.parametrize(
+    ("status", "week", "ruled_out"),
+    [
+        (None, WEEK, False),
+        ("Out", WEEK, True),
+        ("Doubtful", WEEK, True),
+        ("IR", WEEK, True),
+        ("Out", WEEK + 1, False),
+        ("Doubtful", WEEK + 1, False),
+        ("Out", WEEK + 2, False),
+        # Injured reserve and the like last beyond the next week.
+        ("IR", WEEK + 1, True),
+        ("Sus", WEEK + 1, True),
+    ],
+)
+def test_a_lineup_for_a_later_week_counts_a_player_listed_out_or_doubtful(
+    status: str | None, week: int, ruled_out: bool
+) -> None:
+    # A game of week 13 with no score in the schedule changes nothing: it is week 15.
+    projector = Projector(unscored(standard_dataset(), WEEK - 2)).in_week(2026, WEEK)
+    receiver = PlayerOutlook("103", "Wade Receiver", injury_status=status, points=9.0)
+
+    found = projector.for_lineups([receiver], 2026, week)["103"]
+
+    assert found.ruled_out is ruled_out
+    # The status itself is kept, for the reports to show.
+    assert (found.injury_status, found.points) == (status, 9.0)
+
+
 def test_today_s_statuses_are_not_applied_to_a_week_already_played() -> None:
     source = FixedSource()
     players = {key: Player.model_validate(row) for key, row in players_json().items()}

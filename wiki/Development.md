@@ -52,6 +52,23 @@ into the branch, so the ruleset asks for the last push to be approved as well. C
 skips drafts, Dependabot's pull requests and any pull request that changes the workflow
 file, because the action runs only the copy on `main`.
 
+The tools behind the checks are pinned too. GitHub Actions and the hooks in
+`.pre-commit-config.yaml` are pinned to commits, with the version in a comment. CI takes
+uv's version from the `Dockerfile` and pip-audit's from `uv.lock`, where it has a group of
+its own, `audit`, that `uv sync` leaves out. Dependabot raises all of these. gitleaks is
+raised by hand: its commit in `.pre-commit-config.yaml`, and its version and checksum in
+`ci.yml`. CI runs the hooks' file checks as well, so a commit made without the hooks is
+held to them.
+
+Auto-merge is turned on only when each package in Dependabot's pull request is known to be
+a minor or patch update. It gives the commit a short message of its own, in place of the
+packages' release notes. A merge by hand on GitHub's page starts from the release notes, so
+clear them there, or merge with a message:
+
+```bash
+gh pr merge 123 --squash --body "Raised by Dependabot. The release notes are in the pull request."
+```
+
 ## Layout
 
 ```
@@ -99,8 +116,9 @@ src/sportstools/   the package
   store.py          the SQLite file that keeps backtest runs, login sessions, the devices
                     with notifications on, the digests and lineup alerts sent, which
                     devices' push services refuse them, when the last device was dropped as
-                    its push service said that they had ended there, and which backups and
-                    watches were reported as needing a look, for the web app and the watches
+                    its push service said that they had ended there, which backups and
+                    watches were reported as needing a look, and which forms logged a bet,
+                    for the web app and the watches
   outline.py        a report's indented lines as an outline, for the web app and the HTML
                     pages
   places.py         where each league tool's notes send you next, on the command line or

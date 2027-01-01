@@ -637,6 +637,35 @@ def test_a_source_that_is_not_one_of_the_choices_is_refused(
 
 
 @pytest.mark.usefixtures("friday")
+@pytest.mark.parametrize("scored", [True, False])
+@pytest.mark.parametrize(("week", "out"), [(15, True), (16, False)])
+def test_start_sit_counts_a_player_listed_out_again_in_a_later_week(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
+    week: int,
+    out: bool,
+    scored: bool,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    sleeper.routes["/players/nfl"]["101"]["injury_status"] = "Out"
+    matchups = f"/league/{LEAGUE_ID}/matchups"
+    sleeper.routes[f"{matchups}/16"] = sleeper.routes[f"{matchups}/15"]
+    # It is week 15 whether or not every game of week 14 has its score.
+    dataset = waiver_dataset() if scored else unscored(waiver_dataset(), 14)
+
+    for command in ("start-sit", "alerts"):
+        argv = [command, "--league", LEAGUE_ID, "--week", str(week)]
+        assert main(argv, settings=settings, client=sleeper.client(), dataset=dataset) == 0
+
+    found = capsys.readouterr().out
+    check = ": check that he is active before kickoff."
+    assert ("in place of Quinn Backer (QB, KC) [Out]" in found) is out
+    assert (f"- Listed Out{check}" in found) is not out
+    assert ("Quinn Backer is listed Out. His game" in found) is out
+    assert (f"Quinn Backer is listed Out{check}" in found) is not out
+
+
+@pytest.mark.usefixtures("friday")
 def test_start_sit_leaves_reserve_and_taxi_players_out(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1219,12 +1248,19 @@ def test_waivers_move_a_player_to_reserve_where_the_league_s_setting_lets_him(
     assert (
         f"    1. Add Wire Wonder (WR, DET), move Last Man (WR, DAL) [{status}] to reserve first: "
     ) in on
+    # An Out or Doubtful tag covers one week, so the spot he takes once off reserve is counted
+    # from the next week (#427). How long the others last is not known, so theirs is not.
+    after = (
+        "he has to come off it and takes a roster spot again, or Sleeper locks your roster to adds "
+        "and claims. The player worth least goes then, which the total counts from the next week."
+        if status in {"Out", "Doubtful"}
+        else "he has to come off it and somebody else has to go, or Sleeper locks your roster to "
+        "adds and claims. That is not counted."
+    )
     assert (
         f"         - Last Man is listed {status}, so he can go to an open reserve spot, and nobody "
         "has to be dropped.\n"
-        f"         - Once he no longer qualifies for reserve{often} he has to come off it and "
-        "somebody else has to go, or Sleeper locks your roster to adds and claims. That is not "
-        "counted.\n"
+        f"         - Once he no longer qualifies for reserve{often} {after}\n"
     ) in on
 
 
@@ -1311,8 +1347,8 @@ def test_waivers_say_that_sleeper_locks_a_roster_with_nobody_moved_to_reserve(
 
     assert fit[1] == (
         "  Hurt Runner is on reserve and no longer qualifies for it, so Sleeper locks your roster: "
-        "nobody can be added or claimed until he comes off it. These moves do not count the roster "
-        "room that coming off reserve takes."
+        "nobody can be added or claimed until he comes off it. These moves count the roster spot "
+        "that coming off reserve takes, from the next week on."
     )
     assert fit[3].startswith("    1. Add Wire Wonder (WR, DET), drop ")
     assert not any("to reserve first" in line for line in fit)
@@ -1333,8 +1369,8 @@ def test_waivers_say_that_the_roster_is_locked_on_sunday_night(
 
     assert fit[1] == (
         "  Hurt Runner is on reserve and no longer qualifies for it, so Sleeper locks your roster: "
-        "nobody can be added or claimed until he comes off it. These moves do not count the roster "
-        "room that coming off reserve takes."
+        "nobody can be added or claimed until he comes off it. These moves count the roster spot "
+        "that coming off reserve takes, from the next week on."
     )
     assert fit[3].startswith("    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): ")
     assert not any("to reserve first" in line for line in fit)
@@ -1389,7 +1425,8 @@ def test_waivers_say_that_a_move_s_one_week_tag_goes_before_the_claim_of_another
 
     assert f"  Last Man goes to reserve in the moves below{TAG_GOES}" in both
     assert "    1. Add Sore Catcher (WR, BUF), move Last Man (WR, DAL) [Out] to reserve" in both
-    assert "    2. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): " in both
+    # With Last Man back on the roster from next week (#427), another drop costs least.
+    assert "    2. Add Wire Wonder (WR, DET), drop Flex Option (WR, GB) [Questionable]: " in both
     assert "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): " in alone
     assert "locks your roster: " not in alone
 
