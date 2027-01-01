@@ -240,6 +240,22 @@ describe("correcting a bet", () => {
     });
   });
 
+  it("keeps a bet at BetMGM there when another box changes", async () => {
+    const same = await sentFor(betDetails({ book: "betmgm" }), () => {
+      expect(card(COWBOYS).getByLabelText("Book")).toHaveProperty("value", "betmgm");
+      type(COWBOYS, "Odds", "+120");
+    });
+    expect(same).toEqual({ ...VERSION, odds: 120 });
+  });
+
+  it("moves a bet to BetMGM", async () => {
+    const body = await sentFor(betDetails(), () => {
+      type(COWBOYS, "Book", "betmgm");
+    });
+
+    expect(body).toEqual({ ...VERSION, book: "betmgm" });
+  });
+
   it("sends a box emptied as null, which clears it, and a note emptied as no words", async () => {
     const body = await sentFor(PROP, () => {
       for (const label of [

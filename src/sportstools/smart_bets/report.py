@@ -94,7 +94,7 @@ class SmartBetReport:
     # the sport, so no price in it was listed.
     unlisted: Sequence[tuple[str, str]] = ()
     # Whether any prices were read. None are when the list has none of the markets asked
-    # for at either book.
+    # for at any of the owner's books.
     read: bool = True
     # The player prop markets read, and in how many games.
     props: Sequence[str] = ()

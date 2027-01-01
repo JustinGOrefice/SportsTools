@@ -501,7 +501,7 @@ def test_the_first_of_two_quote_marks_left_open_is_the_one_named() -> None:
 
 def test_the_rows_after_a_quote_mark_left_open_are_not_reported() -> None:
     text = (
-        FOUR.replace("fanduel", "betmgm", 1)
+        FOUR.replace("fanduel", "betrivers", 1)
         .replace("note 2", '"note 2')
         .replace("note 3", '"note 3"')
         .replace("note 4", "note 4, and more")

@@ -420,6 +420,9 @@ def test_a_promotion_at_betmgm_says_why_it_has_no_hedge() -> None:
         "funds as abuse."
     ) in text.splitlines()
     assert "Hedge:" not in text
+    # Nor do the notes under it say that there is one to choose.
+    assert "with and without a hedge" not in text
+    assert "so where a hedge is worked out, the play is shown without it as well." in text
 
 
 def test_nothing_fits() -> None:

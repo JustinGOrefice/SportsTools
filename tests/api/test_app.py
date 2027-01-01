@@ -15,6 +15,7 @@ from sportstools.config import Settings
 from sportstools.exposure import report as exposure_report
 from sportstools.lineup import alerts, matchup_report, playoffs_report
 from sportstools.lineup import report as lineup_report
+from sportstools.odds.models import BOOK_NAMES
 from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError
@@ -1410,7 +1411,7 @@ def test_the_notice_says_whose_project_this_is_and_where_to_get_help(client: Tes
 
     text = " ".join(lines)
     assert "personal project" in text
-    for name in ("Sleeper", "FanDuel", "DraftKings", "the NFL", "nflverse"):
+    for name in ("Sleeper", *BOOK_NAMES.values(), "the NFL", "nflverse"):
         assert name in text
     assert "not affiliated" in text
     assert "nothing in it is betting advice" in text

@@ -275,7 +275,7 @@ issue of its own before any code changes. The next re-read is due in August 2027
 | Sleeper's General Terms of Use and API documentation | Personal, non-commercial use of the API, attribution, endpoints outside the documentation ("Phase 0 findings") | 2026-12-27, by the owner, with alternatives researched the same day; terms last updated 2026-12-22 ("Read again on 2026-12-27") |
 | The Odds API's terms | Personal use on the free plan, caching, redistribution ("Odds providers") | 2026-12-10, and again in Phase 5; terms last updated 2026-08-31 |
 | FanDuel's and DraftKings' Pennsylvania terms and house rules | Automated access, account sharing, hedging, arbitrage and misuse of promotions. Both sites refuse an automated reader, so the owner reads them in a browser ("Sportsbook terms") | 2026-12-10, by the owner |
-| BetMGM's Pennsylvania terms and house rules | The same, with its policy on AI and on tools that advise a player ("Sportsbook terms") | 2027-01-01, by Claude, terms dated 2026-10-06; not yet by the owner |
+| BetMGM's Pennsylvania terms and house rules | The same, with its policy on AI and on tools that advise a player ("Sportsbook terms") | The terms on 2027-01-01, by Claude, dated 2026-10-06. Not yet by the owner, and its house rules are still to be read |
 | nflverse's data licence and DynastyProcess's id table | CC BY 4.0 attribution for nflverse, the rankings' terms, and the id table's GPL-3.0 ("Projection sources") | 2026-12-10 |
 | CollegeBasketballData's and CollegeFootballData's terms | Use through their own API with the owner's own key, nothing fetched committed | 2026-12-21 |
 | Bet Better's data and SportsDataverse's data-use terms | CC BY 4.0 attribution, and the files SportsDataverse builds from ESPN | 2026-12-21 |
@@ -3938,11 +3938,11 @@ The rest is Claude's choice:
   arithmetic and suits the template's strict typing and coverage floor.
 - Promotions are entered through a short form with type, terms, limits and expiry.
 - For each promotion the optimizer picks the best current market and reports the expected
-  value, with an optional hedge at the other book.
+  value, with an optional hedge at another of the owner's books where one is worked out.
 
 | Promotion | How it is valued | What a push is worth |
 |-----------|------------------|----------------------|
-| Bonus bet (stake not returned) | Share of face value converted to cash; highest on longer odds, and fixed in advance when hedged at the other book | 70% of face value: it comes back as a bonus bet |
+| Bonus bet (stake not returned) | Share of face value converted to cash; highest on longer odds, and fixed in advance when hedged at another book, which a BetMGM one is not | 70% of face value: it comes back as a bonus bet |
 | Profit boost, or a boosted price on one named bet | Expected value against the fair price, with the largest stake worth using | Nothing: the stake comes back and the boost is used up |
 | No-sweat or second-chance bet | Normal expected value plus the refund's value times the chance of losing | Nothing: the stake comes back and the no-sweat is used up |
 | Deposit match with playthrough | Bonus amount minus the expected cost of the required wagering | The value is the same: the bet is made again |
@@ -5688,16 +5688,19 @@ start with BetMGM and look at other books later
 ([#519](https://github.com/JustinGOrefice/SportsTools/issues/519), which has the research on
 every online book in Pennsylvania). Built that day, in two steps:
 
-- **One list of books.** `OWNER_BOOKS` in `odds/models.py` is the only place the engine names
-  them, and a test holds the web app's forms to it (#521). The bet log reads no other book, so a
-  book can be added to the list and not taken out of it while the log has a bet there.
+- **One list of books.** `odds/models.py` has it, as `OwnerBook`, `OWNER_BOOKS` and
+  `BOOK_NAMES` (#521). `HEDGE_BOOKS` in `promos/models.py` and `NAMES` in `promos/sgp_plus.py`
+  add something for each book, the web app's forms have a list of their own, and the notice
+  under every page names the books. Tests hold all of these to the list. The bet log reads no
+  other book, so a book can be added and not taken out again while the log has a bet there.
 - **Prices.** BetMGM was already one of the ten books a fair chance is averaged over, so nothing
   about the fair chance or the credits changes. The smart bets list its price when it is the
   best, or name it beside the best. Promotions entered at BetMGM are valued like any other,
   from its own prices.
 - **No hedge.** A promotion at BetMGM gets none, and no hedge goes to BetMGM, because of its
   terms ("Sportsbook terms"). FanDuel's still go to DraftKings, and DraftKings' to FanDuel, so
-  neither changes. `HEDGE_BOOKS` in `promos/models.py` says where each book's go.
+  neither changes. Two BetMGM promotions can still have their plays on both sides of one game,
+  since each is valued by itself. Each play then says so, and not to place both.
 - **Markets.** `pa-markets.toml` lists for BetMGM every market that it has for either of the
   others, 60 in all, which adds no read. None is confirmed in the app yet, and each note says so.
 - **What was not checked.** No price was read for this, so that no credit was spent. The Odds
@@ -5705,8 +5708,8 @@ every online book in Pennsylvania). Built that day, in two steps:
 
 ### Phase 6: Smart bets and tracking
 
-- The fair price for a market is the consensus across books with the margin removed. FanDuel
-  and DraftKings prices that beat it are listed with their estimated edge.
+- The fair price for a market is the consensus across books with the margin removed. Prices at
+  the owner's books that beat it are listed with their estimated edge.
 - Stakes use a fraction of the Kelly amount, capped by the bankroll rules below.
 - A bet log takes manual entries and CSV imports. It reports return on investment and
   closing-line value, which shows whether picks beat the market long before the win-loss
@@ -9323,8 +9326,10 @@ yet, and should before betting on what the tool recommends there:
   keep the winnings. It does not say whether the other side has to be at BetMGM. So the tool
   works out no hedge for a BetMGM promotion, and sends no other book's hedge there.
 - **Both sides of a game.** Section 14.1 prohibits "betting on all possible outcomes of a game or
-  event". The tool names BetMGM for one side of a line at most, unless a price there is out of
-  date. When two books are far enough apart, the smart bets can list the other side at another.
+  event". The promotions report warns when two BetMGM promotions have plays on both sides of a
+  game. Nothing warns of the other ways it can come about: a BetMGM promotion's play against a
+  smart bet at BetMGM or a bet in the log, or against a play, a hedge or a smart bet at another
+  book.
 - **Tools and AI.** The Unfair Advantage Policy, on the same page, says that "All player actions
   taken on the BetMGM platform must be player-generated without AI assistance", and prohibits
   "Any tool that makes decisions for, or advises decisions to, a player". It sits beside poker

@@ -75,8 +75,8 @@ NOTES = (
     "Expected value is the average profit in dollars if the same bet were made many times.",
     "A fair chance is the average across the books read, with each book's margin removed. "
     "It is an estimate, and prices move: check the price in the app before you bet.",
-    "Sportsbooks can limit accounts that only play promotions, so each one is shown with "
-    "and without a hedge. The choice is yours.",
+    "Sportsbooks can limit accounts that only play promotions, so where a hedge is worked out, "
+    "the play is shown without it as well. The choice is yours.",
     "Each promotion's own terms apply, and the tool checks only the limits entered with it.",
     "Every bet is placed by you, by hand, in your own account, while in Pennsylvania.",
 )

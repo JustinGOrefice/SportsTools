@@ -50,7 +50,15 @@ from sportstools.odds.maths import (
     american_from_decimal,
     fair_probabilities,
 )
-from sportstools.odds.models import BOOK_NAMES, SPREADS, Event, Market, Outcome
+from sportstools.odds.models import (
+    BOOK_NAMES,
+    MONEYLINE,
+    OUTRIGHTS,
+    SPREADS,
+    Event,
+    Market,
+    Outcome,
+)
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, night_leader, sgp_plus, valuation
@@ -290,6 +298,13 @@ KING_COUNTED = (
     "or lacks its star, every chance of leading here is too high and every share too low."
 )
 
+# What each of two plays is told when they are on both sides of a game at a book that no
+# hedge involves: the two together are one.
+BOTH_SIDES = (
+    "The play for {other} is on the other side of {game}, and at {book} too. {book}'s terms "
+    "count betting on both sides of an event with bonus funds as abuse, so do not place both."
+)
+
 # Why a futures bet has no hedge, as a parlay has none.
 FUTURES_NO_HEDGE = (
     "No hedge is worked out for a futures bet: its market has many outcomes, so no one bet "
@@ -451,7 +466,59 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
             spreads = _spreads_read(promotion, left_out)
             found = replace(found, remarks=(*said, _partly_listed(promotion, left_out), *spreads))
         recommendations.append(_with_unknown_pushes(found))
-    return recommendations
+    return _with_both_sides(recommendations)
+
+
+def _with_both_sides(found: Sequence[Recommendation]) -> list[Recommendation]:
+    """The recommendations, with a word on each two plays that are on both sides of a game at
+    a book that no hedge involves.
+
+    Each promotion is valued by itself, so nothing else keeps the plays of two of them apart.
+    A play at another book is not looked at, and nor is a smart bet or a bet in the log.
+    """
+    said: list[tuple[str, ...]] = [()] * len(found)
+    for (one, first), (two, second) in combinations(enumerate(found), 2):
+        book = first.promotion.book
+        if first.promotion.hedge_book is not None or second.promotion.book != book:
+            continue
+        game = _both_sides(first, second)
+        if game is not None:
+            for index, other in ((one, second), (two, first)):
+                line = BOTH_SIDES.format(
+                    other=other.promotion.name, game=_matchup(game), book=BOOK_NAMES[book]
+                )
+                said[index] = (*said[index], line)
+    return [
+        replace(each, remarks=(*each.remarks, *lines)) if lines else each
+        for each, lines in zip(found, said, strict=True)
+    ]
+
+
+def _both_sides(first: Recommendation, second: Recommendation) -> Event | None:
+    """The game that the plays of two promotions are on both sides of, if there is one."""
+    if first.unhedged is None or second.unhedged is None:
+        return None
+    for leg, other in product(first.unhedged.legs, second.unhedged.legs):
+        if leg.event.event_id == other.event.event_id and _against(leg, other):
+            return leg.event
+    return None
+
+
+def _against(leg: Leg, other: Leg) -> bool:
+    """Whether two bets on one game are on its two sides: on one team and the other, by the
+    moneyline or the spread, or on the over and the under of one total or one player's prop."""
+    # A futures market has a field of outcomes, not two sides.
+    if OUTRIGHTS in (leg.market, other.market) or leg.outcome.name == other.outcome.name:
+        return False
+    ours, theirs = family(leg.market), family(other.market)
+    teams = {MONEYLINE, SPREADS}
+    return {ours, theirs} <= teams or (
+        ours == theirs and leg.outcome.description == other.outcome.description
+    )
+
+
+def _matchup(event: Event) -> str:
+    return f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
 
 
 def _with_unknown_pushes(found: Recommendation) -> Recommendation:
@@ -1148,7 +1215,7 @@ def _king_counted(
     counted = Counter(event_id for event_id, _ in expected)
     priced, unpriced = [], []
     for event in games:
-        name = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
+        name = _matchup(event)
         if players := counted[event.event_id]:
             priced.append(f"{players} in {name}")
         else:

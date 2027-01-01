@@ -392,7 +392,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   nothing, it has the highest expected value with the hedge. A FanDuel promotion is hedged at
   DraftKings, and a DraftKings one at FanDuel. Parlays get no hedge, and nor does a BetMGM
   promotion, because BetMGM's terms count hedging with bonus funds as abuse. No hedge is sent
-  to BetMGM either.
+  to BetMGM either. Where the plays of two BetMGM promotions are on both sides of a game, each
+  says so, and not to place both: the same terms count that as abuse too. A smart bet and the
+  bets in your log are not compared with them.
 - A bonus bet you would win from a promotion counts at 70% of its face value unless the
   promotion sets `bonus_bet_value`. `bets report` measures what your own bonus bets
   returned and were worth at the close ([Bet log](#bet-log)), to replace the 70% once

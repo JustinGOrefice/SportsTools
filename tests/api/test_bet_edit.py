@@ -174,6 +174,43 @@ def test_a_bet_is_corrected_in_the_command_line_s_words_and_its_earlier_row_kept
     assert printed == (0, lines)
 
 
+def test_a_bet_at_betmgm_is_logged_corrected_settled_and_counted_as_at_any_other_book(
+    client: TestClient,
+    settings: Settings,
+    at: Callable[[datetime], None],
+    command_line: Callable[..., tuple[int, list[str]]],
+) -> None:
+    at_betmgm = MONEYLINE | {"book": "betmgm", "odds": 185, "stake": 10}
+    terms = ("--game", "chiefs", "--market", "h2h", "--pick", "cowboys")
+
+    added = client.post(BETS, json=at_betmgm, headers=FROM_APP)
+    printed, _ = command_line("add", "--book", "betmgm", *terms, "--odds", "190", "--stake", "5")
+    page = client.get(BETS).json()
+
+    assert (added.status_code, printed) == (200, 0)
+    assert [each.book for each in read_log(settings.bets_file)[2:]] == ["betmgm", "betmgm"]
+    shown = next(each for each in page["bets"] if each["id"] == 3)
+    assert shown["details"]["book"] == "betmgm"
+
+    # Away and back again, in the web app and on the command line.
+    for book in ("draftkings", "betmgm"):
+        changed = edit(client, 3, book=book)
+        assert changed.status_code == 200
+        assert read_log(settings.bets_file)[2].book == book
+    for book in ("fanduel", "betmgm"):
+        code, _ = command_line("edit", "3", "--book", book)
+        assert code == 0
+        assert read_log(settings.bets_file)[2].book == book
+
+    at(SUNDAY_EVENING)
+    settled_code, _ = command_line("settle", "3", "lost")
+    _, results = command_line("report")
+    _, year = command_line("summary", "--year", "2026")
+    assert settled_code == 0
+    assert any(line.startswith("  BetMGM: 1 bet, $10.00 staked") for line in results)
+    assert any(line.startswith("BetMGM: 1 settled") for line in year)
+
+
 def test_the_form_starts_from_each_bet_s_details_as_the_log_writes_them(
     client: TestClient, settings: Settings
 ) -> None:

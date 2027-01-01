@@ -38,6 +38,23 @@ def one_bet_report(**settings: object) -> SmartBetReport:
     return replace(SmartBetReport(THURSDAY, find_bets([game], THURSDAY), games=1), **settings)
 
 
+def test_each_other_book_with_the_bet_has_a_line_best_price_first() -> None:
+    game = game_with(
+        book("fanduel", moneyline(+104, -124)),
+        book("draftkings", moneyline(+106, -126)),
+        book("betmgm", moneyline(+112, -132)),
+    )
+    report = SmartBetReport(THURSDAY, find_bets([game], THURSDAY), games=1)
+
+    lines = render_text(report).splitlines()
+
+    assert "1. Home Team moneyline +112 at BetMGM" in lines
+    assert [line for line in lines if "has the same bet" in line] == [
+        "     DraftKings has the same bet at +106.",
+        "     FanDuel has the same bet at +104.",
+    ]
+
+
 def test_a_bet_is_shown_with_its_edge_and_its_share_of_a_bankroll() -> None:
     assert render_text(one_bet_report()).splitlines() == [
         "Smart bets for the NFL at Thu Dec 10, 4:00 PM EST",

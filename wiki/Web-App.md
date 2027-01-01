@@ -91,8 +91,8 @@ code the command line runs, so the two cannot disagree:
   `sportstools backtest`, `start-sit` or `waivers`, the notes on these tabs, the alerts and
   the review name the Backtest page and the league's Lineup and Waivers tabs.
 - **Promotions.** What `promos` prints: each active promotion in `promos.toml` with its
-  best play, with and without a hedge. Opening it takes promotions that are over out of
-  the file, as `promos` does. Under each best play is **Log this bet**, and under its hedge
+  best play, and a hedge where one is worked out. Opening it takes promotions that are over
+  out of the file, as `promos` does. Under each best play is **Log this bet**, and under its hedge
   **Log the hedge**. Place the bet yourself in the sportsbook's app first: the button only
   records it in your bet log, and it places no bet and reaches no sportsbook. The form opens
   with the report's odds and stake, for you to change to what the app gave you. With a

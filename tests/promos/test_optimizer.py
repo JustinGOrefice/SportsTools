@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from sportstools.odds.consensus import fair_chances, selection
+from sportstools.odds.consensus import FairChance, fair_chances, selection
 from sportstools.odds.maths import fair_probabilities
 from sportstools.odds.models import OWNER_BOOKS, Event, Market, Outcome
 from sportstools.odds.pa_markets import PaMarkets
@@ -175,6 +175,89 @@ def test_no_hedge_is_sent_to_betmgm() -> None:
     # With no price at the other of the two, there is none.
     alone = event(book("fanduel", moneyline(-400, 310)), book("betmgm", moneyline(-360, 300)))
     assert one(promotion("bonus_bet", amount=25), [alone]).hedged is None
+
+
+LONG_SHOT = {"kind": "bonus_bet", "amount": 25, "name": "Bonus bet"}
+FAVOURITE = {
+    "kind": "bet_and_get",
+    "stake": 10,
+    "bonus": 50,
+    "requires_win": True,
+    "name": "Bet and get",
+}
+
+
+def both_sides(book_key: str, *settings: dict[str, Any], games: list[Event]) -> list[list[str]]:
+    """What each promotion's play is told of another's on the other side of its game."""
+    entries = [promotion(**each, book=book_key) for each in settings]
+    found = recommend(entries, {NFL: games}, NOW)
+    assert all(each.unhedged for each in found)
+    return [[line for line in each.remarks if "on the other side" in line] for each in found]
+
+
+def test_two_betmgm_plays_on_both_sides_of_a_game_say_not_to_place_both() -> None:
+    said = both_sides("betmgm", LONG_SHOT, FAVOURITE, games=[three_books()])
+
+    assert said == [
+        [
+            (
+                f"The play for {other} is on the other side of Away Team at Home Team, and at "
+                "BetMGM too. BetMGM's terms count betting on both sides of an event with bonus "
+                "funds as abuse, so do not place both."
+            )
+        ]
+        for other in ("Bet and get", "Bonus bet")
+    ]
+
+
+def test_plays_that_are_not_both_sides_at_betmgm_say_nothing_of_each_other() -> None:
+    # Two on the same side, two on different games, and the same two plays where hedges go.
+    same = both_sides("betmgm", LONG_SHOT, LONG_SHOT | {"name": "Another"}, games=[three_books()])
+    apart = both_sides(
+        "betmgm",
+        LONG_SHOT,
+        FAVOURITE | {"games": ["Hosts"]},
+        games=[three_books(), replace(three_books(), event_id="game-2", home_team="Hosts")],
+    )
+    elsewhere = both_sides("fanduel", LONG_SHOT, FAVOURITE, games=[three_books()])
+
+    assert same == [[], []]
+    assert elsewhere == [[], []]
+    assert apart == [[], []]
+
+
+@pytest.mark.parametrize(
+    ("one_bet", "other_bet", "opposed"),
+    [
+        (("h2h", "Home Team", None, None), ("h2h", "Away Team", None, None), True),
+        (("h2h", "Home Team", None, None), ("spreads", "Away Team", 3.5, None), True),
+        (("spreads", "Home Team", -3.5, None), ("alternate_spreads", "Away Team", 7.5, None), True),
+        (("h2h", "Home Team", None, None), ("spreads", "Home Team", -3.5, None), False),
+        (("totals", "Over", 44.5, None), ("alternate_totals", "Under", 50.5, None), True),
+        (("h2h", "Home Team", None, None), ("totals", "Under", 44.5, None), False),
+        (
+            ("player_points", "Over", 9.5, "A"),
+            ("player_points_alternate", "Under", 12.5, "A"),
+            True,
+        ),
+        (("player_points", "Over", 9.5, "A"), ("player_points", "Under", 9.5, "B"), False),
+        (("player_points", "Over", 9.5, "A"), ("player_assists", "Under", 9.5, "A"), False),
+        # A title's field has many outcomes, so two of them are not its two sides.
+        (("outrights", "Alpha", None, None), ("outrights", "Bravo", None, None), False),
+    ],
+)
+def test_which_bets_on_a_game_are_its_two_sides(
+    one_bet: tuple[str, str, float | None, str | None],
+    other_bet: tuple[str, str, float | None, str | None],
+    opposed: bool,
+) -> None:
+    first, second = (
+        Leg(event(), "betmgm", key, Outcome(name, 1.9, point, player), UPDATED, FairChance(0.5, 4))
+        for key, name, point, player in (one_bet, other_bet)
+    )
+
+    assert optimizer._against(first, second) is opposed
+    assert optimizer._against(second, first) is opposed
 
 
 def test_odds_limits_are_kept() -> None:
