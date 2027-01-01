@@ -30,8 +30,9 @@ this week already. Once his status no longer lets him on reserve he has to come 
 somebody else has to go. For a player on injured reserve whose return is counted (below), that
 is counted: from the week he may be back he takes a roster spot, and once more such players are
 back than the roster has open spots, the player worth least goes (`back_on_roster`), counting
-each week his points times the chance that he is still on the roster. For anyone else that drop
-is not counted, and the move says so. A player listed Out or Doubtful, which cover this week
+each week his points times the chance that he is still on the roster. So is it for a player
+listed Out or Doubtful, from the next week in full (`returns.off_reserve`). For anyone else that
+drop is not counted, and the move says so. A player listed Out or Doubtful, which cover this week
 alone, is in the lineups again from the next week on while he is on the bench or in a starting
 slot. One with any other of those statuses counts as out for the season, but for one on injured
 reserve whose return is counted.
@@ -39,7 +40,10 @@ reserve whose return is counted.
 The team's own players on injured reserve count from the first week each may play, at the
 chance that he is back by then, as a free agent on it does (below): one on the bench or in a
 starting slot where he is, and one on the reserve list on the bench of each week he may be back
-in, taking a roster spot as above. Anyone else on the reserve list is in no lineup.
+in, taking a roster spot as above. One on the reserve list who is fit, or listed Out or Doubtful,
+is on the bench in full from the next week on, as he would be there, and takes a roster spot
+then (`returns.off_reserve`), as the owner chose on 2027-01-01. Anyone else on the reserve list is
+in no lineup.
 
 A status that covers this week alone makes no room for a target who has played this week
 (`brief`): he can be claimed only after it, when the status is gone. So such a target needs a
@@ -96,7 +100,7 @@ import copy
 import math
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
 
@@ -388,6 +392,9 @@ class WaiverAdvice:
     # That Sleeper locks the team's roster, or soon will, for a player on its reserve list. Said
     # above the moves, and in place of them where there are none.
     lock: str | None = None
+    # Whether the moves count the roster spot each player the lock names takes once he comes off
+    # reserve (`returns.off_reserve`).
+    lock_counted: bool = False
     # In a league that cuts a team each week, the week its last two teams play, when the
     # week looked at is the league's last because of it: the bid then says so.
     last_two: int | None = None
@@ -1803,7 +1810,7 @@ class _Roster:
                 passed_over=passed_over,
                 to_reserve=to_reserve,
                 brief=self.soon,
-                back=self.returns.keys(),
+                back=self.returns,
                 waiting=self._needing_spots(to_reserve) if drop is None else (),
             ),
         )
@@ -1995,16 +2002,16 @@ def _with_reason(moves: Sequence[Target], one_at_a_time: Sequence[Target]) -> tu
 
 
 def _spot_reason(names: Sequence[str]) -> str:
-    """That the players `names` may be back from injured reserve in these weeks and need the
-    roster spot a move fills, which its total counts."""
+    """That the players `names` may come off the reserve list in these weeks and need the roster
+    spot a move fills, which its total counts."""
     if len(names) == 1:
         who, each = names[0], "a roster spot"
     else:
         who, each = f"{', '.join(names[:-1])} and {names[-1]}", "a roster spot each"
     return (
-        f"{who} may be back from injured reserve in these weeks, and would need {each}. With this "
+        f"{who} may come off your reserve list in these weeks, and would need {each}. With this "
         "move taking the room, the player worth least goes then, which the total counts at the "
-        "chance of each return."
+        "chance that each is back."
     )
 
 
@@ -2025,8 +2032,8 @@ def _week_change(week: WeekGain, drop: Candidate | None) -> str | None:
         # needs the roster spot the move fills.
         if drop is None:
             return (
-                f"Week {week.week}: your lineup loses {-week.gain:.1f} points, as a player back "
-                "from injured reserve by then needs the roster spot this move fills."
+                f"Week {week.week}: your lineup loses {-week.gain:.1f} points, as a player coming "
+                "off your reserve list by then needs the roster spot this move fills."
             )
         return f"Week {week.week}: your lineup loses {-week.gain:.1f} points without {drop.name}."
     start = f"Week {week.week}: starts at {week.slot} for a projected {week.points:.1f} points"
@@ -2085,20 +2092,20 @@ class _DropNote:
     to_reserve: Spot = ()
     # The ids of the players whose status lets them on reserve for this week alone.
     brief: Collection[str] = ()
-    # The ids of those among `to_reserve` whose return from injured reserve is counted.
-    back: Collection[str] = ()
+    # The return of each player whose return is counted, those among `to_reserve` among them.
+    back: Mapping[str, Return] = field(default_factory=dict)
     # The names of the team's players on injured reserve who may need the roster spot the move
     # fills once they are back, where nobody is dropped.
     waiting: Sequence[str] = ()
 
 
 def reserve_reasons(
-    to_reserve: Spot, brief: Collection[str] = (), back: Collection[str] = ()
+    to_reserve: Spot, brief: Collection[str] = (), back: Mapping[str, Return] | None = None
 ) -> list[str]:
     """Why nobody has to be dropped for a pickup once `to_reserve` move to open reserve spots,
     and that the room lasts only as long as each of them can stay there. `brief` are the ids of
-    the players whose status covers this week and not the next, and `back` those on injured
-    reserve whose return, and the roster spot it takes, the move counts."""
+    the players whose status covers this week and not the next, and `back` the return of each
+    player whose return, and the roster spot it takes, the move counts."""
     names = [player.name for player in to_reserve]
     if len(names) == 1:
         makes_room = (
@@ -2112,25 +2119,30 @@ def reserve_reasons(
             f"{', '.join(names[:-1])} and {names[-1]} have gone to open reserve spots. "
             "Nobody has to be dropped."
         )
-    return [makes_room, _borrowed(to_reserve, brief, back)]
+    return [makes_room, _borrowed(to_reserve, brief, back or {})]
 
 
-def _borrowed(to_reserve: Spot, brief: Collection[str], back: Collection[str] = ()) -> str:
-    """What comes after the move: `to_reserve` have to come off reserve again. Where each is on
-    injured reserve with his return counted (`back`), the roster spot he takes then is counted
-    too (`back_on_roster`). Otherwise it is not. A suspended player or a holdout is not hurt, so
-    only the reserve lists' own statuses are said to end when he is fit. The Wednesday is named
-    for a player listed Out alone, since Sleeper's help page says of no other status when it
-    goes."""
+def _borrowed(
+    to_reserve: Spot, brief: Collection[str], back: Mapping[str, Return] | None = None
+) -> str:
+    """What comes after the move: `to_reserve` have to come off reserve again. Where each has
+    his return counted (`back`), the roster spot he takes then is counted too
+    (`back_on_roster`): for one on injured reserve at the chance that he is back, and for one
+    listed Out or Doubtful in full from the next week (`returns.off_reserve`). Otherwise it is
+    not. A suspended player or a holdout is not hurt, so only the reserve lists' own statuses
+    are said to end when he is fit. The Wednesday is named for a player listed Out alone, since
+    Sleeper's help page says of no other status when it goes."""
+    back = back or {}
     who = "he" if len(to_reserve) == 1 else "one of them"
-    if all(player.player_id in back for player in to_reserve):
+    counted = [back[player.player_id] for player in to_reserve if player.player_id in back]
+    if len(counted) == len(to_reserve) and all(found.injured for found in counted):
         return (
             f"Once {who} is back from injured reserve he takes a roster spot again, and the "
             "player worth least goes then. The total counts that each week at the chance that "
             "he is back by then."
         )
     statuses = {(player.injury_status or "").casefold() for player in to_reserve}
-    if statuses <= RESERVE_STATUSES:
+    if len(counted) < len(to_reserve) and statuses <= RESERVE_STATUSES:
         return (
             f"Once {who} is fit he has to come off reserve, and somebody else has to go then, "
             "which is not counted."
@@ -2144,6 +2156,14 @@ def _borrowed(to_reserve: Spot, brief: Collection[str], back: Collection[str] = 
         soon = ", often early on the Wednesday after this week's games,"
     else:
         soon = ", often within a week or two," if statuses & SHORT_TERM else ""
+    if len(counted) == len(to_reserve):
+        hurt = any(found.injured for found in counted)
+        return (
+            f"Once {who} no longer qualifies for reserve{soon} he has to come off it and takes a "
+            "roster spot again, or Sleeper locks your roster to adds and claims. The player worth "
+            "least goes then, which the total counts from the next week"
+            f"{', and for one on injured reserve at the chance that he is back' if hurt else ''}."
+        )
     return (
         f"Once {who} no longer qualifies for reserve{soon} he has to come off it and somebody else "
         "has to go, or Sleeper locks your roster to adds and claims. That is not counted."

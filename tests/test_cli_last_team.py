@@ -123,6 +123,27 @@ def test_playoffs_give_the_chance_to_be_the_last_team_left(
     assert "The chance to win the title follows each team" not in out
 
 
+@pytest.mark.parametrize(
+    ("status", "survives", "last"), [("Out", "43%", "43%"), ("IR", "43%", "<1%")]
+)
+def test_a_player_listed_out_plays_again_after_the_next_cut(
+    status: str,
+    survives: str,
+    last: str,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The fourth team without its first quarterback may be cut this week. With him back it is
+    all but sure to be the last, as it is with nobody hurt, and without him it has no chance."""
+    fake = cutting_league(standard_sleeper())
+    fake.routes["/players/nfl"]["541"]["injury_status"] = status
+
+    assert run(fake, settings, "playoffs") == 0
+
+    (row,) = [line for line in section(capsys.readouterr().out) if "Fourth Manager" in line]
+    assert row.split() == ["Fourth", "Manager", "1450.62", survives, last]
+
+
 def test_the_next_cut_s_chance_is_the_matchups_chance_with_the_lineup_as_set(
     tmp_path: Path,
 ) -> None:

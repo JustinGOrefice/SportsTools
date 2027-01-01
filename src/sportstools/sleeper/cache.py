@@ -22,6 +22,11 @@ logger = logging.getLogger(__name__)
 HEAD_BYTES = 4096
 _HEAD = re.compile(rb'\{"key": ("(?:[^"\\]|\\.)*"), "stored_at": ([-+.0-9eE]+), "value": ')
 
+# On Windows a file that another program has open cannot be replaced. Reading the largest entry
+# takes a few milliseconds, so the rename is tried for up to half a second.
+RENAME_TRIES = 25
+RENAME_WAIT = 0.02
+
 
 class Cache(Protocol):
     def get(self, key: str, max_age: float) -> object | None:
@@ -79,12 +84,20 @@ class FileCache:
     """A cache of one JSON file per key, shared between runs.
 
     The cache is optional. A file that cannot be read is a miss, and a value that cannot be
-    written is skipped with a warning, so a broken cache never fails the caller.
+    written is skipped with a warning, so a broken cache never raises here. Sleeper's player
+    list is the one thing its client does not fetch without a cache that can be written.
     """
 
-    def __init__(self, directory: Path, *, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        directory: Path,
+        *,
+        clock: Callable[[], float] = time.time,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self._directory = directory
         self._clock = clock
+        self._sleep = sleep
 
     def get(self, key: str, max_age: float) -> object | None:
         found = self.entry(key, max_age)
@@ -147,7 +160,7 @@ class FileCache:
                 file.write('"value": ')
                 value(file)
                 file.write("}")
-            partial.replace(self._path(key))
+            self._rename(partial, self._path(key))
         except OSError as error:
             logger.warning(
                 "Could not write to the cache in %s (%s)", self._directory, type(error).__name__
@@ -155,6 +168,16 @@ class FileCache:
             if partial is not None:
                 with contextlib.suppress(OSError):
                     partial.unlink(missing_ok=True)
+
+    def _rename(self, partial: Path, target: Path) -> None:
+        for _ in range(RENAME_TRIES - 1):
+            try:
+                partial.replace(target)
+            except PermissionError:
+                self._sleep(RENAME_WAIT)
+            else:
+                return
+        partial.replace(target)
 
     def _path(self, key: str) -> Path:
         return self._directory / f"{hashlib.sha256(key.encode()).hexdigest()[:32]}.json"
