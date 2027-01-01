@@ -325,6 +325,20 @@ def test_smart_bets_counts_an_open_bet_toward_its_games_maximum_stake(
     ) in out
 
 
+def test_smart_bets_counts_an_open_bet_at_a_book_whose_prices_are_not_read(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.bankroll_file.write_text(RULES, encoding="utf-8")
+    write_log(settings.bets_file, [bet(id=1, stake=39, book="fanatics")])
+
+    assert main(["smart-bets"], settings=settings, odds=odds_api.client()) == 0
+
+    assert (
+        "because bets on one game share one maximum stake, and you have $39.00 on this game in "
+        "open bets."
+    ) in capsys.readouterr().out
+
+
 def test_smart_bets_takes_an_open_bet_off_its_games_maximum_once_when_little_bankroll_is_left(
     odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

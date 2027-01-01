@@ -35,11 +35,13 @@ from sportstools.bets.closing import (
     leg_without_close,
     legs_to_match,
     next_due,
+    no_prices_at,
     on_a_line,
     parlay_waiting,
     prop_reads,
     same_game,
     targets,
+    unread_book,
 )
 from sportstools.bets.correction import (
     ONE_LINE,
@@ -101,7 +103,9 @@ from sportstools.betting import with_game
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS, family
 from sportstools.odds.models import (
+    BOOK_NAMES,
     FEATURED_MARKETS,
+    LOG_BOOKS,
     MONEYLINE,
     OWNER_BOOKS,
     SPREADS,
@@ -163,7 +167,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     actions = bets.add_subparsers(dest="action", required=True, metavar="action")
 
     add = actions.add_parser("add", parents=[shared], help="log a bet you have placed")
-    add.add_argument("--book", required=True, choices=OWNER_BOOKS)
+    add.add_argument("--book", required=True, choices=LOG_BOOKS)
     game = add.add_mutually_exclusive_group(required=True)
     game.add_argument(
         "--game",
@@ -366,7 +370,7 @@ def _add_edit(
         "changed: remove the bet and add it again.",
     )
     edit.add_argument("id", type=int, help="the bet's number, from `bets list`")
-    edit.add_argument("--book", choices=OWNER_BOOKS)
+    edit.add_argument("--book", choices=LOG_BOOKS)
     edit.add_argument("--pick", help="the side: a team, over or under")
     edit.add_argument("--player", metavar="NAME", help="for a player prop: the player's full name")
     edit.add_argument("--point", type=float, help="the line: -6.5 for a spread, 44.5 for a total")
@@ -556,6 +560,22 @@ class When:
 
 
 @dataclass(frozen=True)
+class Anyway:
+    """How a bet at a book whose prices are not read is matched to its game all the same. It
+    gets no closing price, but `exposure` and the stake limits of the smart bets count it on
+    its game and its player. Each is a sentence of its own, and `{id}` stands for its number.
+    """
+
+    # Of a bet logged without its game. `{player}` asks for its player as `Fields.match_bet`
+    # does.
+    match_bet: str
+    # Of a parlay with legs still to be matched.
+    match_legs: str
+    # Of a prop matched to its game without its player.
+    name_player: str
+
+
+@dataclass(frozen=True)
 class Fields:
     """What a refusal asks the owner to change, and the line on a bet's closing price
     names, by the names of the fields they typed in.
@@ -592,6 +612,8 @@ class Fields:
     # Of a prop matched to its game without its player: how to name the player, so it can
     # get a closing price. `{id}` is its number.
     name_player: str
+    # The same three for a bet at a book whose prices are not read.
+    anyway: Anyway
     # Where each next step for a bet is taken: a command, or a button or form on the page.
     steps: Steps
 
@@ -639,6 +661,20 @@ OPTIONS = Fields(
         "It will not get a closing price until its player is named: "
         "`sportstools bets player {id} NAME`, with the player's full name."
     ),
+    anyway=Anyway(
+        match_bet=(
+            "Match it to its game all the same, so your stake limits count it there: "
+            "`sportstools bets link {id} --game TEAM{player}`."
+        ),
+        match_legs=(
+            "Match each leg to its game all the same with `sportstools bets leg {id}`, so "
+            "exposure and your stake limits count all its games."
+        ),
+        name_player=(
+            "Name its player all the same, so exposure counts it on the player: "
+            "`sportstools bets player {id} NAME`, with the player's full name."
+        ),
+    ),
     steps=COMMANDS,
 )
 
@@ -674,6 +710,7 @@ LINK = MatchFields(
     match_bet=OPTIONS.match_bet,
     match_legs=OPTIONS.match_legs,
     name_player=OPTIONS.name_player,
+    anyway=OPTIONS.anyway,
     steps=COMMANDS,
     **_MATCHING,
 )
@@ -700,6 +737,7 @@ LEG = MatchFields(
     match_bet=OPTIONS.match_bet,
     match_legs=OPTIONS.match_legs,
     name_player=OPTIONS.name_player,
+    anyway=OPTIONS.anyway,
     steps=COMMANDS,
     **_MATCHING,
 )
@@ -1465,6 +1503,8 @@ def _read_again(bet: Bet, now: datetime, fields: Fields) -> str:
     """Whether and how a closing price cleared by a correction can be read again."""
     if not bet.is_open:
         return "It cannot be read again: the bet has settled."
+    if unread_book(bet):
+        return f"None can be read again: {no_prices_at(bet)}."
     if any(leg.kickoff <= now for leg in bet.legs):
         return "The parlay gets no closing price: a leg's game has kicked off since."
     if complete(bet) and not same_game(bet):
@@ -1473,12 +1513,16 @@ def _read_again(bet: Bet, now: datetime, fields: Fields) -> str:
     return waiting or _closing_hint(bet, None, now, fields)
 
 
+# The books in the log whose prices are not read, where a bet gets no closing price.
+_UNREAD = " or ".join(BOOK_NAMES[book] for book in LOG_BOOKS if book not in OWNER_BOOKS)
+
+
 def close_at_stake(bet: Bet, now: datetime) -> str | None:
     """What correcting the bet would do to the closing price it has, for a page to say
     before it is corrected. None for a bet without one."""
     if not has_close(bet):
         return None
-    line_kept = ""
+    line_kept = elsewhere = ""
     if bet.is_parlay:
         prices = "its legs' closing prices" if _legs_priced(bet) else "its closing price"
         text = f"Changing the book clears {prices}"
@@ -1500,7 +1544,8 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
         again = "cannot be read again as the bet is logged"
     else:
         again = f"can be read again until {game} kicks off"
-    return f"{text}, which {again}.{line_kept}"
+        elsewhere = f" A bet moved to {_UNREAD} gets none: no prices are read there."
+    return f"{text}, which {again}.{elsewhere}{line_kept}"
 
 
 def _earlier_row(path: Path, why: str) -> str:
@@ -1564,15 +1609,46 @@ def _closing_hint(bet: Bet, event: Event | None, now: datetime, fields: Fields) 
     it names is named as `fields` does: the command line's options, or a form's boxes."""
     if _kicked_off(bet, event, now):
         return KICKED_OFF
-    if bet.is_parlay and (same_game(bet) or leg_without_close(bet)):
-        return f"It will not get a closing price. {parlay_waiting(bet, steps=fields.steps)}"
-    if bet.is_parlay and complete(bet):
-        return _legs_close_step(bet, fields.steps)
+    if unread_book(bet):
+        never = f"It will not get a closing price: {no_prices_at(bet)}."
+        return " ".join([never, *_anyway(bet, now, fields)])
     if bet.is_parlay:
-        return fields.match_legs.format(id=bet.id)
+        return _parlay_hint(bet, fields)
     if capturable(bet):
         return _close_step(bet, fields.steps)
     return _no_close_yet(bet, fields)
+
+
+def _parlay_hint(bet: Bet, fields: Fields) -> str:
+    """Whether and how a parlay can be given a closing price, from its legs' own."""
+    if same_game(bet) or leg_without_close(bet):
+        return f"It will not get a closing price. {parlay_waiting(bet, steps=fields.steps)}"
+    if complete(bet):
+        return _legs_close_step(bet, fields.steps)
+    return fields.match_legs.format(id=bet.id)
+
+
+def _anyway(bet: Bet, now: datetime, fields: Fields) -> list[str]:
+    """What is still to be matched of a bet at a book whose prices are not read, and how.
+    Empty when nothing is."""
+    if to_match(bet, now) is not None:
+        if bet.is_parlay:
+            return [fields.anyway.match_legs.format(id=bet.id)]
+        return [fields.anyway.match_bet.format(id=bet.id, player=_player_option(bet))]
+    if player_to_name(bet, now):
+        return [fields.anyway.name_player.format(id=bet.id)]
+    return []
+
+
+def _player_option(bet: Bet) -> str:
+    """What `bets link` needs for a prop logged without its player, after the rest of the
+    command. Empty for any other bet."""
+    return " --player NAME" if bet.player is None and _on_a_player(bet) else ""
+
+
+def _on_a_player(bet: Bet) -> bool:
+    """Whether a bet is on a player: it names one, or its market is a player prop's."""
+    return bet.player is not None or bet.market.startswith("player_")
 
 
 def _legs_close_step(bet: Bet, steps: Steps) -> str:
@@ -1618,10 +1694,9 @@ def _no_close_yet(bet: Bet, fields: Fields) -> str:
     """Why a bet that is not a parlay cannot be given a closing price as it is logged."""
     if bet.player is not None and not MARKET_KEY.fullmatch(bet.market):
         return f"It will not get a closing price: {_prop_key(fields)}."
-    on_a_player = bet.player is not None or bet.market.startswith("player_")
+    on_a_player = _on_a_player(bet)
     if bet.event_id is None and (bet.market in TEAM_MARKETS or on_a_player):
-        player = " --player NAME" if bet.player is None and on_a_player else ""
-        return fields.match_bet.format(id=bet.id, player=player)
+        return fields.match_bet.format(id=bet.id, player=_player_option(bet))
     if bet.event_id is not None and on_a_player and bet.player is None:
         # The bet is matched to its game, so `bets link` refuses it: `bets player` names
         # the player, or the form under the bet on the page.
@@ -2102,6 +2177,8 @@ def player_to_name(bet: Bet, now: datetime) -> bool:
     """Whether naming its player, as `bets player` does, is what an open bet still needs
     before it can get a closing price: a prop matched to its game without its player,
     whose game has not kicked off. A prop not yet matched names its player as it is matched.
+    One at a book whose prices are not read needs it all the same, since `exposure` counts a
+    prop on its player.
     """
     return (
         bet.is_open
@@ -2223,7 +2300,10 @@ def read_closes(  # noqa: PLR0913 - each is one of `bets close`'s options, by na
     bets = read_log(path)
     found = closing_due(bets, now, window)
     if not found.featured and not found.props:
-        text = f"No open bet kicks off in the next {found.minutes} minutes, so no price was read."
+        text = (
+            "No open bet that can get a closing price kicks off in the next "
+            f"{found.minutes} minutes, so no price was read."
+        )
         upcoming = next_up(found, now)
         return text if upcoming is None else f"{text}\n{upcoming}"
     reads = found.reads if props else []
@@ -2402,7 +2482,8 @@ def to_match(bet: Bet, now: datetime) -> ToMatch | None:
     its game has kicked off.
 
     A parlay's legs are asked for until every one is in, closing price or none, since they
-    say which games it counts on.
+    say which games it counts on. So is the game of a bet at a book whose prices are not
+    read, while a bet like it elsewhere could still get one.
     """
     if bet.is_parlay:
         if not legs_to_match(bet):
@@ -2412,7 +2493,7 @@ def to_match(bet: Bet, now: datetime) -> ToMatch | None:
         return None
     if bet.kickoff is not None and bet.kickoff <= now:
         return None
-    on_a_player = bet.player is not None or bet.market.startswith("player_")
+    on_a_player = _on_a_player(bet)
     prop = on_a_player and MARKET_KEY.fullmatch(bet.market) is not None
     if bet.market not in TEAM_MARKETS and not prop:
         return None

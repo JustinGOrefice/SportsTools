@@ -24,7 +24,7 @@ from sportstools.api.reports import BET_FORM
 from sportstools.bets.log import read_log
 from sportstools.cli import main
 from sportstools.config import Settings
-from sportstools.odds.models import BOOK_NAMES, OWNER_BOOKS
+from sportstools.odds.models import BOOK_NAMES, LOG_BOOKS, OWNER_BOOKS
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.sleeper.cache import MemoryCache
 from tests.api.builders import (
@@ -212,6 +212,40 @@ def test_a_prop_logged_without_its_player_is_told_where_to_name_it(
         "It will not get a closing price until its player is named: "
         "`sportstools bets player 1 NAME`, with the player's full name."
     )
+
+
+@pytest.mark.parametrize(
+    ("bet", "asks"),
+    [
+        (
+            {"event": "Cowboys at Chiefs", "market": "h2h", "pick": "cowboys"},
+            "Match it to its game all the same under the bet, in the list below, so your stake "
+            "limits count it there.",
+        ),
+        (
+            {"event": "Two legs", "market": "parlay", "legs": 2, "pick": "Two"},
+            "Match each leg to its game all the same, one at a time under the bet, in the list "
+            "below, so exposure and your stake limits count all its games.",
+        ),
+        (
+            {"game": "chiefs", "market": "player_pass_yds", "pick": "over", "point": 250.5},
+            "Name its player all the same under the bet, in the list below, so exposure counts "
+            "it on the player.",
+        ),
+    ],
+    ids=["a bet", "a parlay", "a prop"],
+)
+def test_a_bet_where_no_prices_are_read_is_told_which_form_matches_it_all_the_same(
+    client: TestClient, bet: dict[str, Any], asks: str
+) -> None:
+    response = add(client, book="fanatics", **bet, odds=150, stake=5)
+
+    assert flat(response.json()["lines"])[-1] == (
+        f"It will not get a closing price: no prices are read at Fanatics. {asks}"
+    )
+    # The form it names is there.
+    (shown,) = client.get(BETS).json()["bets"]
+    assert shown["name_player"] or shown["match"] is not None
 
 
 def test_a_prop_whose_market_is_not_the_provider_s_key_is_told_so_by_the_form_s_box(
@@ -591,13 +625,18 @@ def test_the_boxes_a_refusal_names_are_on_the_add_a_bet_form() -> None:
 FORMS = Path(__file__).parents[2] / "web" / "src" / "forms.tsx"
 
 
-def test_the_forms_offer_the_owners_books_by_the_names_the_engine_has() -> None:
+def test_the_forms_offer_the_books_by_the_names_the_engine_has() -> None:
     form = FORMS.read_text(encoding="utf-8")
-    listed = form.split("export const BOOKS: [Book, string][] = [", 1)[1].split("];", 1)[0]
+    promoted = form.split("export const BOOKS: [Book, string][] = [", 1)[1].split("];", 1)[0]
+    logged = form.split("export const LOG_BOOKS: [LogBook, string][] = [", 1)[1].split("];", 1)[0]
+    pair = r'\["([^"]+)", "([^"]+)"\]'
 
-    offered = re.findall(r'\["([^"]+)", "([^"]+)"\]', listed)
+    offered = re.findall(pair, promoted)
 
     assert offered == [(book, BOOK_NAMES[book]) for book in OWNER_BOOKS]
+    # A bet can be at any of those, and at the books that only the log takes.
+    assert logged.startswith("...BOOKS, ")
+    assert [*offered, *re.findall(pair, logged)] == [(book, BOOK_NAMES[book]) for book in LOG_BOOKS]
 
 
 @pytest.mark.parametrize(
@@ -631,7 +670,7 @@ def test_a_refused_value_is_said_in_words_the_page_can_show(client: TestClient) 
     assert response.json() == {
         "detail": (
             "The bet cannot be saved:\n"
-            "  The book is FanDuel, DraftKings or BetMGM.\n"
+            "  The book is FanDuel, DraftKings, BetMGM or Fanatics.\n"
             "  The odds are a number, such as -110 or +150."
         )
     }

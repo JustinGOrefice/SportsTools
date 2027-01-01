@@ -670,6 +670,8 @@ def test_an_empty_file_has_no_promotions() -> None:
         ({"kind": "bonus_bet", "amount": 5, "stake": 5}, "stake: Extra inputs are not permitted"),
         ({"kind": "free_money", "amount": 5}, "promotion 1 (Test promotion): "),
         ({"kind": "bonus_bet", "amount": 5, "book": "betrivers"}, "book: Input should be"),
+        # The bet log takes Fanatics, and nothing can be worked out there without its prices.
+        ({"kind": "bonus_bet", "amount": 5, "book": "fanatics"}, "book: Input should be"),
         ({"kind": "bonus_bet", "amount": 5, "min_odds": -50}, "min_odds: American odds"),
         ({"kind": "bonus_bet", "amount": 5, "max_odds": 99}, "max_odds: American odds"),
         (

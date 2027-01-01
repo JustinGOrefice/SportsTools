@@ -211,6 +211,48 @@ def test_a_bet_at_betmgm_is_logged_corrected_settled_and_counted_as_at_any_other
     assert any(line.startswith("BetMGM: 1 settled") for line in year)
 
 
+def test_a_bet_at_fanatics_is_logged_corrected_settled_and_counted_with_no_closing_price(
+    client: TestClient,
+    settings: Settings,
+    at: Callable[[datetime], None],
+    command_line: Callable[..., tuple[int, list[str]]],
+) -> None:
+    never = "It will not get a closing price: no prices are read at Fanatics."
+    at_fanatics = MONEYLINE | {"book": "fanatics", "odds": 185, "stake": 10}
+
+    added = client.post(BETS, json=at_fanatics, headers=FROM_APP)
+    page = client.get(BETS).json()
+
+    assert added.status_code == 200
+    assert flat(added.json()["lines"])[-1] == never
+    shown = next(each for each in page["bets"] if each["id"] == 3)
+    assert shown["details"]["book"] == "fanatics"
+
+    # Away and back again, in the web app and on the command line.
+    for book in ("draftkings", "fanatics"):
+        changed = edit(client, 3, book=book)
+        assert changed.status_code == 200
+        assert read_log(settings.bets_file)[2].book == book
+    for book in ("betmgm", "fanatics"):
+        code, _ = command_line("edit", "3", "--book", book)
+        assert code == 0
+        assert read_log(settings.bets_file)[2].book == book
+
+    # The other two are due, and it is not.
+    at(SUNDAY)
+    due = client.get(BETS).json()["closing"]["lines"][0]
+    assert due == "Kicking off in the next 60 minutes: bet #1 and bet #2."
+
+    at(SUNDAY_EVENING)
+    settled_code, _ = command_line("settle", "3", "won")
+    _, results = command_line("report")
+    _, year = command_line("summary", "--year", "2026")
+    assert settled_code == 0
+    assert "  Fanatics: 1 bet, $10.00 staked, profit +$18.50, a return of +185.0%" in results
+    assert "  Left out: 1 bet at Fanatics, where no prices are read." in results
+    assert any(line.startswith("Fanatics: 1 settled") for line in year)
+
+
 def test_the_form_starts_from_each_bet_s_details_as_the_log_writes_them(
     client: TestClient, settings: Settings
 ) -> None:
@@ -406,6 +448,8 @@ KEEPS = (
     "main spread or total."
 )
 PROP_CHANGES = "Changing the book, pick, line or player clears its closing price, which "
+# Said while a price could be read again, of the book where none is.
+UNREAD = " A bet moved to Fanatics gets none: no prices are read there."
 
 
 def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_made(
@@ -447,11 +491,11 @@ def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_ma
 
     assert {number: each["closing"] for number, each in before.items()} == {
         1: None,
-        2: f"{CHANGES}can be read again until the game kicks off.{KEEPS}",
+        2: f"{CHANGES}can be read again until the game kicks off.{UNREAD}{KEEPS}",
         3: f"{CHANGES}cannot be read again: the bet has settled.{KEEPS}",
         4: (
             "Changing the book clears its legs' closing prices, which can be read again until "
-            "a leg's game kicks off."
+            f"a leg's game kicks off.{UNREAD}"
         ),
         5: f"{CHANGES}cannot be read again as the bet is logged.{KEEPS}",
         6: (
@@ -462,7 +506,7 @@ def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_ma
             "Changing the book clears its closing price, which cannot be read again as the bet is "
             "logged."
         ),
-        8: f"{PROP_CHANGES}can be read again until the game kicks off.",
+        8: f"{PROP_CHANGES}can be read again until the game kicks off.{UNREAD}",
     }
     assert {number: each["closing"] for number, each in after.items()} == {
         1: None,
@@ -496,6 +540,19 @@ def test_a_closing_price_cleared_names_the_page_s_button_to_read_it_again(
     write_log(settings.bets_file, [bet(**close)])
     _, printed = command_line("edit", "1", "--pick", "Dallas Cowboys")
     assert printed[2] == closing.replace(EDIT_FORM.steps.close, COMMANDS.close)
+
+
+def test_a_prop_moved_to_fanatics_without_its_player_is_told_to_name_one_all_the_same(
+    client: TestClient, settings: Settings
+) -> None:
+    write_log(settings.bets_file, [bet(**PROP)])
+
+    response = edit(client, 1, book="fanatics", player=None)
+
+    assert (
+        "It will not get a closing price: no prices are read at Fanatics. Name its player all "
+        "the same below, so exposure counts it on the player."
+    ) in flat(response.json()["lines"])
 
 
 @pytest.mark.parametrize(
@@ -635,7 +692,7 @@ def test_a_refusal_names_the_form_s_boxes_where_the_command_line_names_its_optio
     [
         ({"odds": "twenty"}, "The odds are a number, such as -110 or +150."),
         ({"stake": "ten"}, "The stake is a number of dollars, more than 0."),
-        ({"book": "betrivers"}, "The book is FanDuel, DraftKings or BetMGM."),
+        ({"book": "betrivers"}, "The book is FanDuel, DraftKings, BetMGM or Fanatics."),
         ({"pick": "  "}, "The bet needs its pick."),
         # What a correction cannot change: the bet is removed and added again.
         ({"market": "totals"}, "market: Extra inputs are not permitted"),

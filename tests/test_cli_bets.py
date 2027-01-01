@@ -63,6 +63,7 @@ NEXT_EVENT_ID = "00112233445566778899aabbccddeeff"
 
 MONEYLINE = ("--book", "fanduel", "--game", "chiefs", "--market", "h2h", "--pick", "cowboys")
 SPREAD = ("--book", "draftkings", "--game", "kansas", "--market", "spreads", "--pick", "chiefs")
+PASSING_OVER = ("--market", "player_pass_yds", "--pick", "over", "--point", "250.5")
 
 
 class Bets:
@@ -197,6 +198,123 @@ def test_a_bet_in_your_own_words_needs_no_lookup_and_gets_no_closing_price(
     assert (bet.event_id, bet.bonus_bet, bet.notes) == (None, True, "Made up")
     assert bet.placed == datetime(2026, 12, 9, 20, 15, tzinfo=PENNSYLVANIA)
     assert bets.odds_api.requests == []
+
+
+NO_PRICES = "It will not get a closing price: no prices are read at Fanatics."
+
+
+def test_a_bet_at_a_book_whose_prices_are_not_read_is_logged_and_never_read_for(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    at_fanatics = ("--book", "fanatics", *MONEYLINE[2:])
+
+    codes = [bets("add", *at_fanatics, "--odds", "+180", "--stake", "10")]
+    said = capsys.readouterr().out.splitlines()
+    bets.at(SUNDAY)
+    codes.append(bets("close", "--props"))
+
+    assert set(codes) == {0}
+    assert said == [
+        "Logged bet #1: Dallas Cowboys moneyline +180 at Fanatics, $10.00",
+        "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
+        NO_PRICES,
+    ]
+    # Its game is half an hour off, and it is not one a price could be read for.
+    assert capsys.readouterr().out.strip() == (
+        "No open bet that can get a closing price kicks off in the next 60 minutes, so no price "
+        "was read."
+    )
+    (bet,) = read_log(settings.bets_file)
+    assert (bet.book, bet.event_id) == ("fanatics", EVENT_ID)
+    assert bets.odds_api.used == 0
+
+
+@pytest.mark.parametrize(
+    ("logged", "asks", "answers"),
+    [
+        (
+            (*("--event", "Cowboys at Chiefs"), *MONEYLINE[4:]),
+            " Match it to its game all the same, so your stake limits count it there: "
+            "`sportstools bets link 1 --game TEAM`.",
+            [("link", "1", "--game", "chiefs")],
+        ),
+        (
+            (*("--event", "Cowboys at Chiefs"), *PASSING_OVER),
+            " Match it to its game all the same, so your stake limits count it there: "
+            "`sportstools bets link 1 --game TEAM --player NAME`.",
+            [("link", "1", "--game", "chiefs", "--player", "Made-up Passer")],
+        ),
+        (
+            (*("--game", "chiefs"), *PASSING_OVER),
+            " Name its player all the same, so exposure counts it on the player: "
+            "`sportstools bets player 1 NAME`, with the player's full name.",
+            [("player", "1", "Made-up Passer")],
+        ),
+        (
+            (*("--event", "Two legs", "--market", "parlay", "--legs", "2", "--pick", "Two"),),
+            " Match each leg to its game all the same with `sportstools bets leg 1`, so exposure "
+            "and your stake limits count all its games.",
+            [
+                ("leg", "1", "--game", "chiefs", "--market", "h2h", "--pick", "chiefs"),
+                ("leg", "1", "--game", "lions", "--market", "h2h", "--pick", "lions"),
+            ],
+        ),
+        # A first-half line is matched to no game by any command, so nothing is asked for.
+        (("--event", "First half", "--market", "h2h_h1", "--pick", "Cowboys"), "", []),
+    ],
+    ids=["a bet", "a prop on no game", "a prop with no player", "a parlay", "a first half"],
+)
+def test_a_bet_at_a_book_whose_prices_are_not_read_is_still_matched_to_its_game(  # noqa: PLR0913, PLR0917 - three are the case's
+    bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    logged: tuple[str, ...],
+    asks: str,
+    answers: list[tuple[str, ...]],
+) -> None:
+    code = bets("add", "--book", "fanatics", *logged, "--odds", "+150", "--stake", "5")
+    added = capsys.readouterr().out.splitlines()
+    codes = [bets(*answer) for answer in answers]
+    out = capsys.readouterr().out.splitlines()
+
+    assert (code, added[2]) == (0, NO_PRICES + asks)
+    assert codes == [0] * len(answers)
+    # Once what was asked for is given, nothing more is.
+    assert (NO_PRICES in out) == bool(answers)
+    (bet,) = read_log(settings.bets_file)
+    on_a_game = bet.event_id is not None or len(bet.legs) == 2
+    assert on_a_game == bool(answers)
+    assert bets.odds_api.used == 0
+
+
+def test_a_bet_moved_to_a_book_whose_prices_are_not_read_loses_its_closing_price(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_bets.at(SUNDAY)
+    codes = [two_bets("close")]
+    priced = read_log(settings.bets_file)[0]
+    capsys.readouterr()
+
+    codes.append(two_bets("edit", "1", "--book", "fanatics"))
+    said = capsys.readouterr().out.splitlines()
+    moved_there = read_log(settings.bets_file)[0]
+    codes.append(two_bets("edit", "1", "--book", "fanduel"))
+
+    assert set(codes) == {0}
+    assert priced.closing_odds is not None
+    assert said[:3] == [
+        "Corrected bet #1: Dallas Cowboys moneyline +180 at Fanatics, $10.00",
+        "    Book: Fanatics, in place of FanDuel.",
+        (
+            "Its closing price was cleared, since it was read for the bet as it was. None can be "
+            "read again: no prices are read at Fanatics."
+        ),
+    ]
+    assert (moved_there.book, moved_there.closing_odds) == ("fanatics", None)
+    # Back at a book whose prices are read, it can get one again.
+    assert (
+        "Run `sportstools bets close` within an hour of kickoff to read its closing price."
+    ) in capsys.readouterr().out.splitlines()
 
 
 def test_a_prop_on_a_looked_up_game_keeps_your_own_words(
@@ -3254,7 +3372,10 @@ def test_closing_prices_are_not_read_until_a_game_is_about_to_kick_off(
     assert two_bets("close") == 0
 
     assert capsys.readouterr().out.splitlines() == [
-        "No open bet kicks off in the next 60 minutes, so no price was read.",
+        (
+            "No open bet that can get a closing price kicks off in the next 60 minutes, so no "
+            "price was read."
+        ),
         "The next is bet #1, Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST.",
     ]
     # Nothing was asked of the provider beyond the two free lookups that logged the bets.
@@ -3331,7 +3452,8 @@ def test_close_wants_a_window_and_a_settled_bet_is_left_alone(
     assert capsys.readouterr().err.strip() == "error: --within is a number of minutes above zero"
     assert two_bets("close") == 0
     assert capsys.readouterr().out.strip() == (
-        "No open bet kicks off in the next 60 minutes, so no price was read."
+        "No open bet that can get a closing price kicks off in the next 60 minutes, so no price "
+        "was read."
     )
     assert two_bets.odds_api.used == 0
 
@@ -4254,7 +4376,8 @@ def test_close_reads_nothing_for_a_parlay_whose_leg_started_unread(
     assert bets("close") == 0
 
     assert capsys.readouterr().out.strip() == (
-        "No open bet kicks off in the next 60 minutes, so no price was read."
+        "No open bet that can get a closing price kicks off in the next 60 minutes, so no price "
+        "was read."
     )
     assert bets.odds_api.used == 0
 
@@ -5323,6 +5446,27 @@ def test_a_game_moved_later_while_the_watch_was_not_looking_is_read_at_its_new_k
     assert out.count("seen 10 min before kickoff") == 2
     kept = {(bet.kickoff, bet.closing_seen) for bet in read_log(settings.bets_file)}
     assert kept == {(MOVED_LATER, MOVED_LATER - timedelta(minutes=10))}
+
+
+def test_the_watch_follows_a_game_s_move_for_a_bet_it_reads_no_price_for(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    write_log(settings.bets_file, [open_bet(book="fanatics")])
+    bets.at(LOGGED_KICKOFF - timedelta(hours=1))
+    move_game(bets, MOVED_LATER)
+
+    watch_closes(bets, monkeypatch, MOVED_LATER + timedelta(minutes=5), "--props")
+
+    out = capsys.readouterr().out
+    assert f"{WAS}Sun Dec 13, 4:25 PM EST." in out
+    assert "No open bet is waiting for a closing price." in out
+    assert "Next read" not in out
+    (bet,) = read_log(settings.bets_file)
+    assert (bet.kickoff, bet.closing_odds) == (MOVED_LATER, None)
+    assert bets.odds_api.used == 0
 
 
 def test_a_game_that_kicked_off_as_logged_is_left_and_a_day_on_is_not_looked_for(

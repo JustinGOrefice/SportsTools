@@ -23,6 +23,7 @@ from sportstools.bets.closing import (
     parlay_close,
     parlay_waiting,
     targets,
+    unread_book,
 )
 from sportstools.bets.models import Bet, Leg
 from sportstools.bets.steps import COMMANDS, Steps
@@ -30,8 +31,8 @@ from sportstools.odds.consensus import TYPICAL_ESTIMATE_MISS, alternate_line
 from sportstools.odds.models import (
     ALTERNATE_SPREADS,
     BOOK_NAMES,
+    LOG_BOOKS,
     MONEYLINE,
-    OWNER_BOOKS,
     SPREADS,
     TOTALS,
     Usage,
@@ -424,7 +425,7 @@ def _results(bets: Sequence[Bet]) -> list[str]:
         f"  Staked: {money(total.staked)} of your own money. Returned: {money(total.returned)}.",
         f"  Overall: {_return(total)}",
     ]
-    for book in OWNER_BOOKS:
+    for book in LOG_BOOKS:
         part = tally(bet for bet in bets if bet.book == book)
         if part.bets:
             lines.append(
@@ -452,11 +453,22 @@ def no_close(waiting: bool, steps: Steps) -> str:
     )
 
 
+def _unread(bets: Iterable[Bet]) -> list[str]:
+    """The bets with no closing price as no prices are read at their book, counted by book."""
+    left_out = [bet.book for bet in bets if unread_book(bet) and closing_value(bet) is None]
+    return [
+        f"  Left out: {count(left_out.count(book), 'bet')} at {BOOK_NAMES[book]}, where no "
+        "prices are read."
+        for book in LOG_BOOKS
+        if book in left_out
+    ]
+
+
 def _closing(bets: Sequence[Bet], now: datetime | None, steps: Steps) -> list[str]:
     total = closing_tally(bets)
     if not total.bets:
         waiting = any(targets(bet, now) for bet in bets)
-        return ["Closing-line value", no_close(waiting, steps)]
+        return ["Closing-line value", no_close(waiting, steps), *_unread(bets)]
     seen = ""
     if total.timed:
         seen = f", seen {age(total.lead / total.timed)} before kickoff on average"
@@ -494,7 +506,7 @@ def _closing(bets: Sequence[Bet], now: datetime | None, steps: Steps) -> list[st
             f"before it. The boosts paid {total.boost_gain / total.boosted:+.1%} more on "
             "average."
         )
-    return lines
+    return lines + _unread(bets)
 
 
 def _share(figure: Share) -> str:

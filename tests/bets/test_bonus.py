@@ -147,6 +147,19 @@ def test_a_bonus_bet_on_its_game_can_still_be_logged_without_what_a_close_takes(
     assert (total.unmatched, total.no_close) == (3, 0)
 
 
+def test_a_bonus_bet_where_no_prices_are_read_has_no_closing_price_however_it_is_logged() -> None:
+    bets = [
+        bonus("lost", id=1, book="fanatics"),
+        bonus("lost", id=2, book="fanatics", event_id=None),
+        parlay(leg("a" * 32, "Kansas City Chiefs"), id=3, book="fanatics"),
+    ]
+
+    total = bonus_tally(bets)
+
+    # Matching one to its game would not give it a price, so none is counted as unmatched.
+    assert (total.unmatched, total.no_close) == (0, 3)
+
+
 def test_a_parlay_whose_leg_moved_is_counted_as_moved() -> None:
     moved = parlay(
         leg("a" * 32, "Kansas City Chiefs"),

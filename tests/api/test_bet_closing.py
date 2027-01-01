@@ -187,8 +187,8 @@ def test_the_page_says_when_closing_prices_are_due_and_what_reading_them_costs(
 
     assert nothing is None
     assert before["lines"][0] == (
-        "No open bet kicks off in the next 60 minutes. The next is bet #2, Dallas Cowboys at "
-        "Kansas City Chiefs, Sun Dec 13, 1:00 PM EST."
+        "No open bet that can get a closing price kicks off in the next 60 minutes. The next is "
+        "bet #2, Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST."
     )
     assert (before["can_read"], before["main"], before["props"]) == (False, False, False)
     assert due["lines"][0] == "Kicking off in the next 60 minutes: bet #2 and bet #3."
@@ -435,7 +435,13 @@ def test_with_nothing_due_a_read_reads_nothing_and_says_what_is_next(
     response = read(client)
 
     lines = flat(response.json()["lines"])
-    assert lines == ["No open bet kicks off in the next 60 minutes, so no price was read.", NEXT]
+    assert lines == [
+        (
+            "No open bet that can get a closing price kicks off in the next 60 minutes, so no "
+            "price was read."
+        ),
+        NEXT,
+    ]
     printed = command_line("close")
     assert printed == lines
     assert odds_api.used == 0

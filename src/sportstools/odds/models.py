@@ -9,22 +9,43 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Literal, Protocol, runtime_checkable
 
-# The books the owner has accounts at. Bets are only ever recommended at these; any other
-# book is read for its prices alone. The bet log, the promotions file and the Pennsylvania
-# markets list take no other, so a book taken out of here makes a log with a bet at it
-# unreadable. The web app's forms have the same list, as BOOKS in web/src/forms.tsx.
+# The books the owner has accounts at whose prices are read. Bets are only ever recommended
+# at these; any other book is read for its prices alone. The promotions file and the
+# Pennsylvania markets list take no other. The web app's Add a promotion form has the same
+# list, as BOOKS in web/src/forms.tsx.
 OwnerBook = Literal["fanduel", "draftkings", "betmgm"]
 FANDUEL: Final = "fanduel"
 DRAFTKINGS: Final = "draftkings"
 BETMGM: Final = "betmgm"
 OWNER_BOOKS: tuple[OwnerBook, ...] = (FANDUEL, DRAFTKINGS, BETMGM)
+# The books the bet log takes: those, and any other the owner bets at. No prices are read at
+# the others, as the odds provider has Fanatics' on its paid plans alone, so nothing is
+# recommended there and a bet there gets no closing price. A book taken out of here makes a
+# log with a bet at it unreadable. The web app's forms for a bet have it as LOG_BOOKS.
+LogBook = Literal[OwnerBook, "fanatics"]
+FANATICS: Final = "fanatics"
+LOG_BOOKS: tuple[LogBook, ...] = (*OWNER_BOOKS, FANATICS)
 # How the reports name them.
-BOOK_NAMES = {FANDUEL: "FanDuel", DRAFTKINGS: "DraftKings", BETMGM: "BetMGM"}
+BOOK_NAMES: dict[str, str] = {
+    FANDUEL: "FanDuel",
+    DRAFTKINGS: "DraftKings",
+    BETMGM: "BetMGM",
+    FANATICS: "Fanatics",
+}
 
 
 def owner_books(joined: Literal["and", "or"]) -> str:
     """The owner's books in a sentence: "FanDuel, DraftKings and BetMGM", or with "or"."""
-    *names, last = (BOOK_NAMES[book] for book in OWNER_BOOKS)
+    return _in_a_sentence(OWNER_BOOKS, joined)
+
+
+def log_books(joined: Literal["and", "or"]) -> str:
+    """The books the bet log takes, in a sentence, as `owner_books` has the owner's."""
+    return _in_a_sentence(LOG_BOOKS, joined)
+
+
+def _in_a_sentence(books: Sequence[str], joined: str) -> str:
+    *names, last = (BOOK_NAMES[book] for book in books)
     return f"{', '.join(names)} {joined} {last}"
 
 

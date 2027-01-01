@@ -90,6 +90,22 @@ def test_a_spread_or_a_total_without_its_line_is_not_captured(market: str) -> No
     assert capturable(bet(market="h2h", point=None))
 
 
+def test_a_bet_at_a_book_whose_prices_are_not_read_is_never_read_for() -> None:
+    single = bet(book="fanatics")
+    legs = parlay(leg(), lions(), id=2, book="fanatics")
+
+    for placed in (single, legs):
+        assert not capturable(placed)
+        assert targets(placed) == []
+        assert due([placed], NOW) == []
+        assert next_due([placed], NOW) is None
+    assert parlay_waiting(legs, steps=COMMANDS) == (
+        "It will not get a closing price: no prices are read at Fanatics."
+    )
+    # Their games are still followed, since the log keeps when each kicks off.
+    assert [target.leg for target in [*on_games(single), *on_games(legs)]] == [None, 0, 1]
+
+
 def test_a_bet_is_due_when_its_game_kicks_off_inside_the_window() -> None:
     soon, later = bet(), bet(id=2, kickoff=KICKOFF + timedelta(hours=3))
 
