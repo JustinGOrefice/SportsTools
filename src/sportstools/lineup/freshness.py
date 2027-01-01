@@ -50,8 +50,8 @@ class DataAge:
     # When the projections' dataset was built from nflverse's data.
     projections_as_of: datetime | None = None
     status_max_age: timedelta = DEFAULT_STATUS_MAX_AGE
-    # Whether the player list was due to be fetched again and Sleeper could not give it,
-    # so an older copy was used.
+    # Whether the player list was due to be fetched again and a new one could not be had, so an
+    # older copy was used.
     statuses_refresh_failed: bool = False
 
     @property

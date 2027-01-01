@@ -16,9 +16,12 @@ every 30 seconds. `--refresh`
 fetches everything again except the player list. If the player list is due to be fetched
 again and Sleeper cannot give it, or answers with something that is not a player list, a
 copy up to a week old is used instead, and `start-sit` says so. Such an answer is never
-kept. `sportstools refresh` fetches the player list again once the last fetch is a day old.
-`refresh --watch` does so each day at a set time, while the other commands leave the fetch
-to it, as
+kept. The cache is what holds the list to one fetch a day, so while it cannot be written, as
+on a full disk, the list is not fetched, and a list the cache had no room for is not fetched
+again for a day. The copy up to a week old is used then too, and with none the command stops
+and says why. `sportstools refresh` fetches the player list again once the last fetch is a
+day old. `refresh --watch` does so each day at a set time, while the other commands leave
+the fetch to it, as
 [The player list, before the 1 PM games](#the-player-list-before-the-1-pm-games) describes.
 Set `SPORTSTOOLS_CACHE_DIR` to keep the cache somewhere else. The old `SPORTS_TOOLS_*`
 setting names are still accepted during the rename. If only the old `sports-tools` cache or
@@ -423,7 +426,9 @@ committed or posted anywhere.
   starter replaces and why, and anything to check, such as an injury status or a
   projection that rests on only a few games.
 - A player whose game has kicked off is locked where he is. A player on a bye, or listed
-  as out, doubtful, on injured reserve or suspended, is not started. A questionable
+  as out, doubtful, on injured reserve or suspended, is not started. Out and doubtful cover
+  only the next week to be played, so in a later week he counts at his full projection, with
+  a warning to check his status. A questionable
   player stays in the running, with a warning and the player to start if he sits, but his
   projection for the next game is cut by 11%: players listed questionable before kickoff
   scored that much below their projections when they played, in 2013-2019 and in
@@ -447,7 +452,7 @@ committed or posted anywhere.
   every player shown as able to play does play. A player listed as out is still not
   started, but the call says his status is out of date, so check it before kickoff. The
   same warning shows when the list's age is not known, or when an older copy is used
-  because Sleeper could not give it. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
+  because a new one could not be had. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
   change the 24-hour limit. When the projections were built from nflverse's data more
   than an hour before, the report says when too. Rosters and lineups are read again
   within minutes, so their age is not shown.
@@ -476,7 +481,8 @@ Synthetic League (2026): Synthetic Squad
 - It flags an empty starting slot, a starter on a bye or without an NFL team, a starter
   listed as out, doubtful, on injured reserve or suspended, and a starter listed as
   questionable. The first four score nothing as they stand. A questionable starter is
-  only a warning.
+  only a warning, and so is one listed as out or doubtful when `--week` asks for a later week
+  than the next to be played.
 - Under each alert are the bench players who could take the slot: those whose position
   fits it, whose game is still to come and who are not ruled out. It does not rank them.
   `start-sit` says which one to start, because that takes the projections.
@@ -1063,7 +1069,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   off, in either week, and is left out until one has. The projected round total adds the
   two weeks' projected scores. The other week counts at Sleeper's points once its games are over, as set with the points
   so far while they are on, and, before anyone has set a lineup for it, with the lineup
-  `start-sit` would set for each team, with today's injury statuses. When Sleeper pairs
+  `start-sit` would set for each team, with today's injury statuses, of which Out and
+  Doubtful cover only the next week to be played. When Sleeper pairs
   other teams in the round's other week, the chance is for this week alone, and the report
   says so.
 
@@ -1225,8 +1232,9 @@ Synthetic League (2026): Synthetic Squad
   it gives the same chance as `matchups` does for the lineups as set.
 - This week's lineups count as they are set, with the points scored so far. In a later
   week every team, yours included, counts with the lineup `start-sit` would set, and with
-  today's injury statuses. A week of a round that has been played counts at Sleeper's
-  points.
+  today's injury statuses. Out and Doubtful cover only the next week to be played, so a
+  player listed as either counts in full after it, and one on injured reserve does not. A week
+  of a round that has been played counts at Sleeper's points.
 - A round lasts one week or two, by the league's settings. A round over two weeks goes to
   the team that scores more over both, and the report says so.
 - The games for third and fifth place are left out: the title game is the last match a
@@ -1356,7 +1364,8 @@ Synthetic League (2026): Synthetic Squad
   teams left it is that chance.
 - Every team counts as `matchups` counts it this week: as its lineup is set, with the
   points so far. In a later week every team, yours included, counts with the lineup
-  `start-sit` would set from its roster as it is now, with today's injury statuses. The
+  `start-sit` would set from its roster as it is now, with today's injury statuses, of which
+  Out and Doubtful cover only the next week to be played. The
   players a cut team leaves on waivers count for no team. One team is taken to be cut each
   week, as [Guillotine leagues](#guillotine-leagues) describes.
 - The points are each team's points so far, from Sleeper's standings. The teams are listed

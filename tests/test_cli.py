@@ -637,6 +637,35 @@ def test_a_source_that_is_not_one_of_the_choices_is_refused(
 
 
 @pytest.mark.usefixtures("friday")
+@pytest.mark.parametrize("scored", [True, False])
+@pytest.mark.parametrize(("week", "out"), [(15, True), (16, False)])
+def test_start_sit_counts_a_player_listed_out_again_in_a_later_week(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
+    week: int,
+    out: bool,
+    scored: bool,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    sleeper.routes["/players/nfl"]["101"]["injury_status"] = "Out"
+    matchups = f"/league/{LEAGUE_ID}/matchups"
+    sleeper.routes[f"{matchups}/16"] = sleeper.routes[f"{matchups}/15"]
+    # It is week 15 whether or not every game of week 14 has its score.
+    dataset = waiver_dataset() if scored else unscored(waiver_dataset(), 14)
+
+    for command in ("start-sit", "alerts"):
+        argv = [command, "--league", LEAGUE_ID, "--week", str(week)]
+        assert main(argv, settings=settings, client=sleeper.client(), dataset=dataset) == 0
+
+    found = capsys.readouterr().out
+    check = ": check that he is active before kickoff."
+    assert ("in place of Quinn Backer (QB, KC) [Out]" in found) is out
+    assert (f"- Listed Out{check}" in found) is not out
+    assert ("Quinn Backer is listed Out. His game" in found) is out
+    assert (f"Quinn Backer is listed Out{check}" in found) is not out
+
+
+@pytest.mark.usefixtures("friday")
 def test_start_sit_leaves_reserve_and_taxi_players_out(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

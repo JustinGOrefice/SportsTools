@@ -25,7 +25,6 @@ requests:
 |------|----------------|
 | Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
-| nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
 | A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
@@ -582,6 +581,12 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   as out, doubtful, on injured reserve or suspended, is not started. A questionable
   player stays eligible at his projection cut by 11%, with a warning and the player to
   start if he sits.
+- Out and doubtful cover only the next week to be played (#436, 2027-01-01), as the projections
+  and the values already had it. In the lineup of a later week a player listed as either counts
+  at his full projection, with a warning to check his status: in the later weeks of `playoffs`,
+  the other week of a round in `matchups`, and `start-sit`, `matchups` and `alerts` with a later
+  `--week`. Injured reserve, suspended and the like still rule him out of every week. The chances
+  run a little high where he misses more than one game.
 - A starter without a projection, such as a player with no past games, is left where the
   owner has him. A bench player without one only fills a slot that would otherwise be empty.
 
@@ -2427,8 +2432,9 @@ with made-up leagues only. Each choice in it is Claude's:
   1, as the chance to make the playoffs is, unless the team is sure to be cut in the first
   week.
 - A later week counts every team, yours included, with the lineup the start/sit engine would
-  set from its roster as it is now, with today's injury statuses, as the playoffs count a
-  later week. The players a cut team leaves on waivers count for no team.
+  set from its roster as it is now, with today's injury statuses, Out and Doubtful for the next
+  week to be played only, as the playoffs count a later week. The players a cut team leaves on
+  waivers count for no team.
 - The first week is Sleeper's week while its games are still to play, as the chance to survive
   in `matchups` takes it, so after a week with two cuts it is the week the teams left play,
   not the count's next cut. Once its games are over and the count has its cut made, before
@@ -3433,6 +3439,18 @@ an error sent with status 200, is never kept, by the watch or by any other comma
 a week old, is used in its place. Before, such an answer could replace that copy for a day.
 Whether Sleeper ever sends one is not known.
 
+Since 2027-01-01 a cache that cannot be written no longer lets every command fetch the list
+([#434](https://github.com/JustinGOrefice/SportsTools/issues/434)). Before each fetch the client
+writes a note to the cache and reads it back. Where that fails, as on a full disk, it does not
+ask Sleeper, and uses the copy it has, up to a week old, or stops with an error that says why.
+Where there is room for the note but not for the list, the note says that the list was fetched
+and lost, and none is fetched for a day. A fetch that fails holds nothing back. The watch goes by
+the same rule, so it too fetches nothing while the cache cannot be written, and tries again as
+after any failure. Two commands that find the list a day old at the same moment can still both
+fetch it. On Windows a file that another program has open cannot be replaced, so the cache tries
+for up to half a second before it gives the list up. A note dated over a day ahead, from a clock
+that was wrong, holds nothing back.
+
 It was tested with made-up players and a stand-in for Sleeper. Whether Sleeper's list shows
 the game-day inactives by 11:40 has not been checked: comparing the noon alert with the
 news on a Sunday would say.
@@ -3517,6 +3535,16 @@ on a phone and a wrong result is easy to pick:
   among the open bets until the page is left.
 
 It was tested with made-up bets.
+
+Since 2027-01-01 settling an open bet also says when it counts from and the year's summary
+it is in ([#442](https://github.com/JustinGOrefice/SportsTools/issues/442)). A bet settled
+with no `--on` counts from that moment, so one on a December 31 game settled the next
+morning went in the new year's record, and the answer did not say so. The owner chose that
+day to keep that default and say the date, since the log does not know when the book settled
+a bet, over dating it by its game's start. When the game started in an earlier year and no
+date was given, the answer adds the command that moves the bet there. That a parlay goes by
+the last of its games in the log is Claude's choice. The Bets page says the same, command
+included, as its form has no box for the date. It was tested with made-up bets.
 
 What merged from #204 to #226 went to the server together on 2026-12-23, after a backup:
 the bets, alerts, digest, waiver and promotion changes of those days, and `refresh-watch`,
@@ -4047,10 +4075,17 @@ The boosted price was built on 2026-12-11 as a kind of promotion, `boosted_price
 - Its game is found in the free list of the sport's games and read apart, at a credit for
   each market named. A team's name fits every game it has to play, so the game is the
   first of them, as `bets add --game` takes a team's name, and a kickoff window chooses
-  a later one. No other game is read or priced. The promotion has to give the day of its
+  a later one. No other game is read or priced. The promotion had to give the day of its
   game or its own expiry, and a game in play is still its game, so the bet does not pass
   to the team's next game: once its game has kicked off nothing is read, and the report
-  says so. Two boosted prices on one game share one read.
+  says so. Two boosted prices on one game share one read. Since 2027-01-01
+  ([#432](https://github.com/JustinGOrefice/SportsTools/issues/432)) the day is needed, as
+  the owner chose that day. A finished game leaves the list, so with an expiry alone the bet
+  passed to the team's next game once its own was over, until the boost expired. The expiry
+  cannot tell the two games apart, as the team can play again before it. A boosted price in
+  the file without `kickoff_to` is now not valued and nothing is read for it. The report
+  asks for the day, the rest of the file is read as before, and the web app's form does not
+  add one without it.
 - Part of a name can fit two players at one line, or both teams. Their prices are not
   one bet's, so nothing is valued and the report names the bets the name fits. The other kinds'
   reads of a whole sport are as they were, and a market one of them already brings for
@@ -8303,6 +8338,7 @@ and before them #76 (#323), #270 (#277), #290
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
+#370 (#459), whether to go on with nflverse's snap counts,
 #361 (#372), #362 (#374), #363 (#373), #364 (#375), #368 (#380, #383), the push in the promotions
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
 before a drop, and #366 (#409), the playoff weeks that count for a team, all filed on 2026-12-28,
@@ -8310,7 +8346,8 @@ before a drop, and #366 (#409), the playoff weeks that count for a team, all fil
 league, #410 (#416), a one-week injury tag's room on a playoff bye, #390 (#420), a team still
 in told it is out of the title race, and #423 (#452), a bye in the playoff bracket that Sleeper
 does not give, the last four filed on 2026-12-31, and #440 (#453), an earlier game with no score
-that turned off this week's injury statuses, filed on 2027-01-01. Two
+that turned off this week's injury statuses, and #436 (#460), a player listed Out or Doubtful
+counted as out of every later week's lineups, both filed on 2027-01-01. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -8330,7 +8367,6 @@ review's issue, #33, is closed.
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2); what putting them right needs, built and not in use: a usage decay for each position, three other shapes of spread, and the scripts that try them, with a trial run (#356) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
 | [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet: [#419](https://github.com/JustinGOrefice/SportsTools/pull/419) is open, with the return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Review and merge of #419 | Whether a player who is fit but still on the reserve list counts from the next week, and whether one listed Out or Doubtful does there, as he does on the bench, with the figures in Phase 3 |
-| [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | A player whose game has started named as the drop for a pickup who has played himself, the move said to be a claim for the league's clear day and counted from next week on (#422) | Nothing | Whether a player whose game has started can be the drop for a pickup yet to play where the league's `bench_lock` is off, which the issue leaves to settle first and which is not built: that rule is kept as it was |
 | [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and how much of the draft board's miss the other way is its count, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | The steps by the games played, tried with the fit after week 18, about 2027-01-12, and taken only if they bring the league with two quarterback slots closer and miss by more, beyond chance, in neither size of league | Nothing until that fit: the owner chose on 2026-12-31 to change no value before it |
 | [#425](https://github.com/JustinGOrefice/SportsTools/issues/425) | Nothing yet | For a dynasty team with no week left that counts, a player who has played named as the drop for a stash who has played, as #392 does in `targets.py`; `stashes.py` never names one | Whether to build it, as it was filed on 2026-12-31 and not picked up |
@@ -8994,7 +9030,9 @@ web/             React and TypeScript PWA
   thin layers over it.
 - Every outside data source sits behind an adapter, so a provider can be replaced.
 - Tests never call a live service, apart from the few behind the `integration` marker,
-  which run only when asked for.
+  which run only when asked for. Since 2027-01-01 CI runs nflverse's once a week, as the owner
+  chose ([#450](https://github.com/JustinGOrefice/SportsTools/issues/450)). Sleeper's and The
+  Odds API's stay manual.
 - Responses are cached, because odds providers charge by request.
 
 ## Phase 0 findings
@@ -9122,7 +9160,32 @@ its own, and Sleeper's player list carries the NFL id for only a small share of 
 The link comes from DynastyProcess's player id table, which `nflreadpy` reads with
 `load_ff_playerids`. Its repository is licensed GPL-3.0 and states no separate terms for
 the data. That licence puts its conditions on passing a work on, and the table is only
-downloaded and used on the owner's machine: it is never committed or redistributed.
+downloaded and used on the owner's machine, and by CI's weekly run of nflverse's tests, which
+keeps no copy: it is never committed or redistributed.
+
+nflverse's snap counts are "provided by Pro Football Reference", by [nflreadr's page for
+them](https://nflreadr.nflverse.com/reference/load_snap_counts.html), and that is one of
+Sports Reference's sites, which are ruled out as a source themselves ("Ruled out for these
+needs"). On 2027-01-01 the owner chose to go on using the snap counts, on nflverse's licence
+([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)). What was read on
+2026-12-28 follows. It is a reading of the text, not legal advice:
+
+- [Sports Reference's terms](https://www.sports-reference.com/termsofuse.html), last updated
+  2023-05-19, bar using material from its sites for training or prompting artificial
+  intelligence models, including to support "machine learning methods used to predict,
+  classify, label, or score inputs into the models". They also bar automated collection
+  without written permission, and a database that competes with theirs.
+- They welcome "sharing, using, modifying, repackaging, or publishing data found on individual
+  SRL webpages", with credit, "whether for commercial or non-commercial purposes".
+- They are written for people who use the site, and do not say whether they reach someone who
+  gets the data from another publisher.
+- nflverse publishes its data under CC BY 4.0, which covers only rights that nflverse has
+  "authority to license". None of its pages that were read mentions permission from Pro
+  Football Reference. Its `nflverse-pfr` repository was not read.
+
+So whether Sports Reference's terms reach this use stays unanswered, and neither nflverse nor
+Sports Reference was asked. Whether the draft picks in nflverse's player table, which the
+rookie values use, come from the same site was not checked.
 
 ### Odds providers
 
@@ -9629,6 +9692,13 @@ Settled by the owner on 2026-12-31:
 
 | Where a player's chance of leading a King of the Court night comes from ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)) | The night's points, rebounds and assists lines, at a credit a game, and not box scores alone, as Claude recommended |
 | What a share of its pool is worth ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)) | The pool over the people taken to have backed that player: 80,000 entered, each player backed as often as he leads, and players under a 2.5% chance left out, as Claude recommended ("King of the Court" in Phase 5) |
+
+Settled by the owner on 2027-01-01:
+
+| Decision | Choice |
+|----------|--------|
+| Whether to go on using nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Yes, on nflverse's licence, and not ask nflverse or Sports Reference first, or stop using them. "Projection sources" has what the terms say and what stays unanswered |
+| Whether a player listed Out or Doubtful this week counts as out in the lineups of later weeks ([#436](https://github.com/JustinGOrefice/SportsTools/issues/436)) | No, he counts from the next week, as in the projections, the values and the waiver targets, and as Claude recommended, knowing that the chances then run a little high when he misses more than one week. One on injured reserve still counts as out |
 
 Still open:
 
