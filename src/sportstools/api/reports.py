@@ -9,6 +9,8 @@ The pages hold the owner's own promotions, bets and bankroll, and the exposure p
 leagues as well. They are sent to the browser and stored nowhere.
 """
 
+import hashlib
+import json
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -40,7 +42,7 @@ from sportstools.bets.commands import (
     smart_bet_values,
     to_match,
 )
-from sportstools.bets.log import cells, version
+from sportstools.bets.log import cells, known_by, version
 from sportstools.bets.models import TEAM_MARKETS, Bet
 from sportstools.bets.steps import Steps
 from sportstools.bets.summary import YearSummary
@@ -591,8 +593,9 @@ PLAY_FORM = replace(
 class BetIn(Schema):
     """A bet the owner has placed, to log as `sportstools bets add` would.
 
-    Each field is the option of the same name. Give `game` or `event`, not both. A refusal
-    names the Add a bet form's boxes, as `BET_FORM` does, which is where it is read.
+    Each field but `form_id` is the option of the same name. Give `game` or `event`, not
+    both. A refusal names the Add a bet form's boxes, as `BET_FORM` does, which is where it is
+    read.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -639,10 +642,37 @@ class BetIn(Schema):
         Words | None, Field(description="When it was placed, in Eastern time. Now if left out.")
     ] = None
     note: Annotated[str, Field(description="Anything to remember about the bet.")] = ""
+    form_id: Annotated[
+        str | None,
+        Field(
+            pattern=r"^[0-9A-Za-z-]{16,64}$",
+            description=(
+                "A random id for this form as filled in, such as a UUID. The same form sent "
+                "again with the same id is not logged again. Left out, it is."
+            ),
+        ),
+    ] = None
 
     def placed_bet(self) -> Placed:
         """The bet as `bets add` takes it."""
-        return Placed(**self.model_dump())
+        return Placed(**self.model_dump(exclude={"form_id"}))
+
+    def form(self) -> str | None:
+        """What this form is known by when it is sent again: a hash of its id and of all that
+        was filled in, so the same id with anything else is another bet. The id is random, so
+        the hash tells nothing of the bet. None without an id."""
+        if self.form_id is None:
+            return None
+        # Only the fields that were sent, in the order of their names, so that a service updated
+        # before the form came back, which may take a field more, still knows it.
+        sent = json.dumps(self.model_dump(exclude_unset=True), sort_keys=True)
+        return hashlib.sha256(sent.encode("utf-8")).hexdigest()
+
+    def bet_known_by(self, bet: Bet) -> str:
+        """What the bet this form logged is known by when the form is sent again, since its
+        number in the log can become another bet's: a short hash of the bet, which tells
+        nothing of it, as the form's id is mixed in."""
+        return known_by(bet, self.form_id or "")
 
 
 class SettleIn(Schema):

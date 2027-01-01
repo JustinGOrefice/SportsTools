@@ -22,10 +22,10 @@ second lock behind it. Nobody else gets as far as the login page.
 listens without https of its own, takes the device's address and scheme from what the
 proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
 volume holds the bet log and its history, the promotions, the bankroll rules, their backups,
-the store of logins, backtest runs, devices with notifications on, and digests and lineup
-alerts sent, what each backup and watch last did, and the download cache. The image sets
-their paths, and the server's `deploy/.env` holds only your Sleeper username, your Odds API
-key, the password's hash and the key for notifications with its contact address, and
+the store of logins, backtest runs, devices with notifications on, digests and lineup alerts
+sent, and forms that logged a bet, what each backup and watch last did, and the download cache.
+The image sets their paths, and the server's `deploy/.env` holds only your Sleeper username, your
+Odds API key, the password's hash and the key for notifications with its contact address, and
 `deploy/offsite.env` only the bucket's settings.
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
@@ -460,7 +460,8 @@ smart bets list in the same way, with the bet's `sport` in place of the promotio
 `version` `/api/smart-bets` gave it), `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
 (`{"name": "Sunday bonus"}`), `/api/bets` logs a bet placed, with the fields of `bets add`
-as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`
+as JSON and, if you like, a `form_id` of 16 to 64 letters, digits and hyphens, which keeps the
+same request sent again from logging the bet twice, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`
 (`{"game": "chiefs"}`), `/api/bets/{bet_id}/leg` matches a parlay's next leg with those of
 `bets leg`, `/api/bets/{bet_id}/player` names a prop's player (`{"player": "First
 Last"}`), `/api/bets/{bet_id}/settle` settles a bet or changes a settled one's result

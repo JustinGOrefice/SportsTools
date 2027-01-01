@@ -8363,7 +8363,8 @@ does not give, the last four filed on 2026-12-31, and #440 (#453), an earlier ga
 that turned off this week's injury statuses, #436 (#460), a player listed Out or Doubtful
 counted as out of every later week's lineups, and #427 (#428), a fit, Out or Doubtful player on
 the reserve list, the last three filed on 2027-01-01.
-Filed and closed on 2027-01-01 too: #467 (#469), the pins of uv's and rclone's images.
+Filed and closed on 2027-01-01 too: #467 (#469), the pins of uv's and rclone's images; #463
+(#511), a bet logged twice when its form was sent twice.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
@@ -9034,7 +9035,8 @@ src/sportstools/
                  alert, matchup, playoff and exposure work, shared by the CLI and the
                  service
   betting.py     the promotions and smart bets work, shared the same way
-  store.py       SQLite: backtest runs, login sessions, push devices and what was sent
+  store.py       SQLite: backtest runs, login sessions, push devices, what was sent and
+                 the forms that logged a bet
   places.py      where each league tool's notes send the owner next, on the command line
                  or in the web app
   outline.py     a report's indented lines read as an outline, for the web app and the
