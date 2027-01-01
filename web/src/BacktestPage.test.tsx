@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CalibrationChart } from "./BacktestPage";
 import { backtestPage, noBacktestPage } from "./fixtures";
 import { links } from "./router";
-import { headersSent, open, Refusal, serve } from "./testing";
+import { AWAY, headersSent, open, Refusal, serve } from "./testing";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -139,6 +139,33 @@ describe("the backtest page", () => {
       await vi.advanceTimersByTimeAsync(15000);
     });
     expect(asked).toHaveLength(2);
+  });
+
+  it("finds a run still going after its answer was lost, and waits for it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const answers: Record<string, unknown> = {
+      "/api/backtest": noBacktestPage,
+      "POST /api/backtest/run": AWAY,
+    };
+    const asked = serve(answers);
+    open(links.backtest);
+    fireEvent.click(await screen.findByRole("button", { name: "Run the backtest" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^This may have gone through\./);
+
+    answers["/api/backtest"] = { ...noBacktestPage, running: true };
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(
+      await screen.findByRole("button", { name: "Running… this can take a few minutes" }),
+    ).toHaveProperty("disabled", true);
+
+    answers["/api/backtest"] = backtestPage;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(await screen.findByRole("heading", { name: "Backtest of the start/sit calls" })).toBeTruthy();
+    expect(asked.filter((each) => each.startsWith("POST"))).toHaveLength(1);
   });
 
   it("keeps the page when asking again fails", async () => {

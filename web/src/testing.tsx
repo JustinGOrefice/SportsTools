@@ -22,6 +22,9 @@ export class Refusal {
   ) {}
 }
 
+/** What Caddy answers in the service's place while it is away, as while it starts again. */
+export const AWAY = Symbol("away");
+
 /**
  * Answer each address the app asks for from a table, and record what was asked.
  *
@@ -50,6 +53,7 @@ export function serve(answers: Record<string, unknown>): string[] {
     if (body === undefined) {
       return Promise.resolve(new Response(JSON.stringify({ detail: "Not found" }), { status: 404 }));
     }
+    if (body === AWAY) return Promise.resolve(new Response("", { status: 502 }));
     if (body instanceof Refusal) {
       return Promise.resolve(
         new Response(JSON.stringify({ detail: body.detail, ...body.extra }), {

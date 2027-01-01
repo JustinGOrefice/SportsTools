@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { SubmitEvent } from "react";
 
-import { paths, post } from "./api";
+import { ApiError, paths, post } from "./api";
 import { Outline, Prose } from "./components";
 import { failure, Field, figure, moment, SPORTS, words } from "./forms";
 import type { BetChanged, Settled } from "./types";
@@ -18,7 +18,8 @@ type Sending =
   | { status: "idle" }
   | { status: "sending" }
   | { status: "done"; changed: BetChanged }
-  | { status: "error"; message: string };
+  /** `lost` is whether the bet may be in the log all the same, since its answer was lost. */
+  | { status: "error"; message: string; lost: boolean };
 
 const MARKETS: [string, string][] = [
   ["h2h", "Moneyline"],
@@ -87,6 +88,11 @@ const EMPTY: Draft = {
   note: "",
 };
 
+/** Whether the bets on the page can show a bet whose answer was lost. */
+export const READ_BEFORE =
+  "The bets below were read before you sent this. They are read again once the service answers.";
+export const READ_SINCE = "The bets below have been read again since you sent this.";
+
 /** The bet as the service takes it, with each field named as `bets add`'s option is. */
 function betBody(draft: Draft): Record<string, unknown> {
   const other = draft.market === "other";
@@ -115,8 +121,12 @@ function betBody(draft: Draft): Record<string, unknown> {
  * The form that logs a bet you have placed, as `sportstools bets add` does. A game looked
  * up by a team's name is matched to the odds provider's game, which costs no credits, so the
  * bet can get a closing price. `onAdded` reloads the log once it is in.
+ *
+ * The service logs a bet as often as it is sent, so when its answer is lost the form says
+ * whether the bets on the page were read again since, which `reread` tells: only then does a
+ * look at them show whether the bet is in.
  */
-export function AddBet({ onAdded }: { onAdded: () => void }) {
+export function AddBet({ onAdded, reread }: { onAdded: () => void; reread: boolean | null }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [sending, setSending] = useState<Sending>({ status: "idle" });
 
@@ -156,7 +166,8 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
         onAdded();
       },
       (error: unknown) => {
-        setSending({ status: "error", message: failure(error) });
+        const lost = error instanceof ApiError && error.lost;
+        setSending({ status: "error", message: failure(error), lost });
       },
     );
   }
@@ -324,6 +335,9 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
           <p className="error" role="alert">
             <Prose text={sending.message} />
           </p>
+        )}
+        {sending.status === "error" && sending.lost && (
+          <p role="status">{reread === true ? READ_SINCE : READ_BEFORE}</p>
         )}
         {sending.status === "done" && (
           <div role="status">

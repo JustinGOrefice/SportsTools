@@ -8,18 +8,22 @@ export class ApiError extends Error {
   readonly review: ReviewLink | null;
   /** The dynasty leagues whose values and trades go on, when a season is over. */
   readonly kept: KeptLeagues | null;
+  /** Whether a form was sent and its answer lost, so that the service may have done it. */
+  readonly lost: boolean;
 
   constructor(
     status: number,
     message: string,
     review: ReviewLink | null = null,
     kept: KeptLeagues | null = null,
+    lost = false,
   ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.review = review;
     this.kept = kept;
+    this.lost = lost;
   }
 }
 
@@ -35,22 +39,31 @@ function onSameNetwork(host: string): boolean {
 }
 
 /**
+ * What is said first when a form was sent and its answer lost: the service may have done it, and
+ * sending it again could do it twice, such as log a bet twice.
+ */
+const IN_DOUBT = "This may have gone through. Look before you try again.";
+
+/** What to do once the service answers again. After a form it is to look, not to send it again. */
+type Then = "try again" | "look";
+
+/**
  * What to do when a request got no answer. The browser does not say why: no signal, a service
  * that is stopped and a certificate that is refused all look the same. So this goes by the
  * address the app was opened at, and says what to check there, the likeliest first. Only
  * `online` tells more: a browser that says it is offline has no connection.
  */
-export function unreachable(host: string, online: boolean): string {
+export function unreachable(host: string, online: boolean, then: Then = "try again"): string {
   if (LOCAL_HOSTS.includes(host)) {
-    return "The service cannot be reached. Start it with `uv run sportstools serve` and try again.";
+    return `The service cannot be reached. Start it with \`uv run sportstools serve\` and ${then}.`;
   }
   if (!online) {
-    return "The service cannot be reached: this device seems to be offline. Connect it and try again.";
+    return `The service cannot be reached: this device seems to be offline. Connect it and ${then}.`;
   }
   if (onSameNetwork(host)) {
     return "The service cannot be reached. Check that this device is on the same network as the computer the service runs on, and that the service is running there. If both are so, its certificate may have run out.";
   }
-  return "The service cannot be reached. Check this device's connection, then wait a minute and try again. If that does not help, check that this device's certificate is installed and has not run out.";
+  return `The service cannot be reached. Check this device's connection, then wait a minute and ${then}. If that does not help, check that this device's certificate is installed and has not run out.`;
 }
 
 /**
@@ -58,11 +71,29 @@ export function unreachable(host: string, online: boolean): string {
  * does not. The connection and the certificate are good then, as the proxy was reached.
  */
 const FROM_PROXY = [502, 503, 504];
-const NOT_ANSWERING =
-  "The server was reached, but the service on it is not answering. It may be starting again, as after an update: wait a minute and try again.";
+
+/** What to do then. */
+function notAnswering(then: Then): string {
+  return `The server was reached, but the service on it is not answering. It may be starting again, as after an update: wait a minute and ${then}.`;
+}
 
 /** Where the app logs in. A wrong password there is the login page's to show. */
 const LOGIN = "/api/login";
+const LOGOUT = "/api/logout";
+const PUSH_CHECK = "/api/push/devices/check";
+
+/**
+ * What a POST can ask again without harm, with nothing to look at first: logging in or out, and
+ * whether the service has this device, which changes nothing. Any other may have gone through
+ * when its answer is lost.
+ */
+const HARMLESS = [LOGIN, LOGOUT, PUSH_CHECK];
+
+/**
+ * The event a page hears when a form's answer was lost, to read again what it shows, so that a
+ * look at it tells whether the form went through.
+ */
+export const ANSWER_LOST = "sportstools:answer-lost";
 
 /**
  * The event the app hears when the service asks for its password: a request found this
@@ -134,8 +165,21 @@ function isKeptLeagues(value: unknown): value is KeptLeagues {
   );
 }
 
-/** The error the service answered with, in its words, or what to do when it was not the service. */
-async function refusal(response: Response): Promise<ApiError> {
+/**
+ * The error for an answer that was lost, with what to `check`. `sent` is whether the service may
+ * have done what was asked all the same. A browser that is offline now may have been online when
+ * it was sent, so that is in doubt then too.
+ */
+function unanswered(status: number, check: (then: Then) => string, sent: boolean): ApiError {
+  if (!sent) return new ApiError(status, check("try again"));
+  return new ApiError(status, `${IN_DOUBT} ${check("look")}`, null, null, true);
+}
+
+/**
+ * The error the service answered with, in its words, or what to do when it was not the service.
+ * In its own words it refused what was sent, so nothing is in doubt.
+ */
+async function refusal(response: Response, sent: boolean): Promise<ApiError> {
   try {
     const body: unknown = await response.json();
     if (typeof body === "object" && body !== null && "detail" in body) {
@@ -148,38 +192,43 @@ async function refusal(response: Response): Promise<ApiError> {
   } catch {
     // Not JSON: fall through to the status.
   }
-  const message = FROM_PROXY.includes(response.status)
-    ? NOT_ANSWERING
-    : `The service answered with an error (HTTP ${String(response.status)}).`;
+  if (FROM_PROXY.includes(response.status)) return unanswered(response.status, notAnswering, sent);
+  const message = `The service answered with an error (HTTP ${String(response.status)}).`;
   return new ApiError(response.status, message);
 }
 
 /** The error for a request that got no answer, or only a part of one. */
-function notReached(): ApiError {
-  return new ApiError(0, unreachable(window.location.hostname, navigator.onLine));
+function notReached(sent: boolean): ApiError {
+  const check = (then: Then) => unreachable(window.location.hostname, navigator.onLine, then);
+  return unanswered(0, check, sent);
 }
 
-async function ask<T>(to: string, init: RequestInit): Promise<T> {
+/** `sent` is whether the service may have done what was asked when its answer is lost. */
+async function ask<T>(to: string, init: RequestInit, sent = false): Promise<T> {
   let response: Response;
   try {
     response = await fetch(to, init);
   } catch {
-    throw notReached();
+    throw notReached(sent);
   }
   if (!response.ok) {
-    const error = await refusal(response);
+    const error = await refusal(response, sent);
     if (response.status === 401 && to !== LOGIN) loggedOut(error.message);
     throw error;
   }
   let body: string;
   try {
     body = await response.text();
-  } catch (error) {
-    // The service has done what a POST asked by now, so that is not told to try again.
-    if (init.method === "POST") throw error;
-    throw notReached();
+  } catch {
+    throw notReached(sent);
   }
-  return JSON.parse(body) as T;
+  try {
+    return JSON.parse(body) as T;
+  } catch (error) {
+    // An answer can break off without the browser saying so, and then it cannot be read.
+    if (sent) throw notReached(sent);
+    throw error;
+  }
 }
 
 /**
@@ -199,15 +248,26 @@ export function get<T>(path: string, params: Params = {}): Promise<T> {
  * GET would be. The details, such as the password or the bet, go as JSON in `body`. The service
  * refuses a POST without this header, and a page on another site cannot send it, so no other
  * website can set one off through this browser.
+ *
+ * When the answer is lost, the service may have done it all the same. The error then says so
+ * first, and the page is told to read again what it shows.
  */
-export function post<T>(path: string, body?: unknown): Promise<T> {
+export async function post<T>(path: string, body?: unknown): Promise<T> {
   const headers = { Accept: "application/json", "X-SportsTools": "1" };
-  if (body === undefined) return ask<T>(path, { method: "POST", headers });
-  return ask<T>(path, {
-    method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const init =
+    body === undefined
+      ? { method: "POST", headers }
+      : {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        };
+  try {
+    return await ask<T>(path, init, !HARMLESS.includes(path));
+  } catch (error) {
+    if (error instanceof ApiError && error.lost) window.dispatchEvent(new Event(ANSWER_LOST));
+    throw error;
+  }
 }
 
 export const paths = {
@@ -217,10 +277,10 @@ export const paths = {
   settings: "/api/settings",
   notice: "/api/notice",
   login: LOGIN,
-  logout: "/api/logout",
+  logout: LOGOUT,
   pushDevices: "/api/push/devices",
   pushRemove: "/api/push/devices/remove",
-  pushCheck: "/api/push/devices/check",
+  pushCheck: PUSH_CHECK,
   pushTest: "/api/push/test",
   lineup: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/lineup`,
   waivers: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/waivers`,

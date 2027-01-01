@@ -1,9 +1,9 @@
-import { fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import { playLogged, promosRead } from "./fixtures";
 import { links } from "./router";
-import { bodiesSent, headersSent, open, Refusal, serve } from "./testing";
+import { AWAY, bodiesSent, headersSent, open, Refusal, serve } from "./testing";
 import type { Play, PromosPage } from "./types";
 
 const LOG = "POST /api/promos/log";
@@ -107,6 +107,33 @@ describe("logging a recommended bet", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/^This is no longer a bet/);
     expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+145");
     expect(screen.getByRole("button", { name: "Log it" })).toHaveProperty("disabled", false);
+  });
+
+  it("reads the page again when the answer was lost, and then says that the bet is in the log", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const answers: Record<string, unknown> = { "/api/promos": promosRead, [LOG]: AWAY };
+      const asked = serve(answers);
+      await openForm();
+      fireEvent.change(screen.getByLabelText("Odds"), { target: { value: "+145" } });
+
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+
+      expect((await screen.findByRole("alert")).textContent).toMatch(
+        /^This may have gone through\. Look before you try again\. The server was reached/,
+      );
+      expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+145");
+
+      const IN_LOG = "It is in the bet log already, as bet #5.";
+      answers["/api/promos"] = withPlays(({ kind }) => (kind === "play" ? { logged: IN_LOG } : {}));
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+
+      expect(await screen.findByText(IN_LOG)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+      expect(asked).toEqual(["/api/promos", LOG, "/api/promos"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("sends an empty box as nothing, for the service to say what the bet needs", async () => {

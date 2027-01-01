@@ -64,12 +64,15 @@ function NotificationsSection({ start }: { start: Notifications }) {
   const [said, setSaid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Asked when the page opens, and again when it is read again, as after an answer was lost.
   useEffect(() => {
     if (key === null) return;
     let live = true;
     pushState(key).then(
       (found) => {
-        if (live) setState(found);
+        if (!live) return;
+        setState(found);
+        setNotifications(start);
       },
       () => {
         if (live) setState("off");
@@ -78,7 +81,7 @@ function NotificationsSection({ start }: { start: Notifications }) {
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [key, start]);
 
   function act(what: Doing, run: () => Promise<TurnedOn>) {
     setDoing(what);

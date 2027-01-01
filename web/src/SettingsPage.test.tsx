@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "./api";
+import { ANSWER_LOST, ApiError } from "./api";
 import { pushKey, settings, settingsWithPush, settingsWithServices } from "./fixtures";
 import { useInstall } from "./install";
 import { pushState, sendTest, turnOff, turnOn } from "./push";
@@ -221,6 +221,31 @@ describe("notifications on the settings page", () => {
 
     expect((await screen.findByRole("alert")).textContent).toContain("is not one the app sends to");
     expect(screen.getByRole("button", { name: "Turn on notifications on this device" })).toBeTruthy();
+  });
+
+  it("asks again where this device stands after an answer was lost", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const lost = new ApiError(502, "This may have gone through.", null, null, true);
+      await settingsOn("off");
+      vi.mocked(turnOn).mockImplementation(() => {
+        window.dispatchEvent(new Event(ANSWER_LOST));
+        return Promise.reject(lost);
+      });
+      fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications on this device" }));
+      expect((await screen.findByRole("alert")).textContent).toBe(lost.message);
+
+      // The service has it after all.
+      vi.mocked(pushState).mockResolvedValue("on");
+      serve({ "/api/settings": { ...settingsWithPush, notifications: standing(1) } });
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+
+      expect(await screen.findByRole("button", { name: "Turn off" })).toBeTruthy();
+      expect(screen.getByText(/1 device\(s\) have them on/)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Turn on notifications on this device" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says something went wrong when the browser fails without a message", async () => {

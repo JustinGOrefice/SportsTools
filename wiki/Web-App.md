@@ -300,6 +300,16 @@ address the app was opened at, since a browser does not tell an app why nothing 
 - **On a server:** the device's connection, then, after a minute's wait, its certificate.
   [Hosting](Hosting#day-to-day) says more.
 
+When you send a form, such as **Add a bet**, and its answer is lost, the service may have done
+it all the same. The app then says first: "This may have gone through. Look before you try
+again." What to check comes after that. It says so whether nothing came back, a server answered
+in the service's place or the answer broke off on the way. What you typed stays in the form,
+and five seconds later the page starts to read itself again, until the service answers. Add a
+bet matters most, since a bet sent twice is logged twice: under its button the page says
+whether the bets below were read before you sent it or again since. Logging in or out still
+says to try again, as a page does, since doing that twice does no harm. When the service
+refuses a form, it says why in its own words, and nothing is in doubt.
+
 ### On a phone
 
 These steps were tried on 2026-12-11 with an Android phone in Chrome, and with the service
