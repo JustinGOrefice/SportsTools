@@ -10,6 +10,7 @@ arithmetic uses the decimal price.
 """
 
 import json
+import math
 from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Annotated, Literal, Self
@@ -84,6 +85,14 @@ def to_cents(amount: float) -> float:
     """An amount to the cent, as the log writes it, so what a bet is checked and counted at
     is what is read back. An amount under half a cent is nothing, which a stake cannot be."""
     return round(amount, 2)
+
+
+def whole_cents(amount: float) -> float:
+    """An amount rounded down to the cent, for what a limit leaves, so that no stake passes the
+    limit by rounding. Below zero, down is the larger loss."""
+    # The nudge keeps an amount such as 0.29, which is stored a hair under, at 29 cents. It is
+    # a millionth of a cent, far more than the sums of a bet log are out by.
+    return math.floor(amount * 100.0 + 1e-6) / 100.0
 
 
 # An amount of money: a stake or a boost's cap, which are more than nothing.

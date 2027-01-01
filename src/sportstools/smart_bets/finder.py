@@ -27,6 +27,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
+from sportstools.bets.models import to_cents, whole_cents
 from sportstools.odds.consensus import (
     TRUSTED_BOOKS,
     FairChance,
@@ -123,7 +124,7 @@ class Stake:
     amount: float
     # The fraction of the Kelly amount, before any limit.
     wanted: float
-    # The limit that held the stake below `wanted`, if one did.
+    # The limit that held the stake below `wanted` to the cent, if one did.
     held_by: Limit | None = None
 
 
@@ -272,8 +273,11 @@ def size_stakes(
     A bet known to be in the log keeps its place with no stake and takes no room: the limits
     count its money already, and what they leave is for the bets not placed yet.
     """
-    budget_left = limits.budget
-    loss_left = math.inf if limits.loss_room is None else limits.loss_room
+    # Every limit and stake is in whole cents here, so a stake that comes to exactly what a
+    # limit leaves is not held by it.
+    most = whole_cents(limits.max_stake)
+    budget_left = whole_cents(limits.budget)
+    loss_left = math.inf if limits.loss_room is None else whole_cents(limits.loss_room)
     left_by_game: dict[str, float] = {}
     sized = []
     for bet in bets:
@@ -281,11 +285,11 @@ def size_stakes(
             sized.append(bet)
             continue
         game = bet.leg.event.event_id
-        game_left = left_by_game.get(game, max(limits.max_stake - limits.on_game(game), 0.0))
+        game_left = left_by_game.get(game, max(whole_cents(most - limits.on_game(game)), 0.0))
         wanted = kelly_stake(limits.budget, bet.leg.price, bet.leg.probability, fraction=fraction)
-        amount, held_by = wanted, None
+        amount, held_by = whole_cents(wanted), None
         ceilings: tuple[tuple[float, Limit], ...] = (
-            (limits.max_stake, "max_stake"),
+            (most, "max_stake"),
             (game_left, "game"),
             (budget_left, "budget"),
             (loss_left, "loss_limit"),
@@ -293,10 +297,10 @@ def size_stakes(
         for ceiling, limit in ceilings:
             if amount > ceiling:
                 amount, held_by = ceiling, limit
-        amount = _whole_cents(amount)
-        budget_left -= amount
-        loss_left -= amount
-        left_by_game[game] = game_left - amount
+        # Rounded again, as floats in whole cents do not subtract to whole cents exactly.
+        budget_left = to_cents(budget_left - amount)
+        loss_left = to_cents(loss_left - amount)
+        left_by_game[game] = to_cents(game_left - amount)
         sized.append(replace(bet, stake=Stake(amount, wanted, held_by)))
     return sized
 
@@ -341,9 +345,3 @@ def _order(bet: SmartBet) -> tuple[float, datetime, str, str, str, float]:
         outcome.name,
         outcome.point or 0.0,
     )
-
-
-def _whole_cents(amount: float) -> float:
-    """An amount rounded down to the cent, so a stake never passes a limit by rounding."""
-    # The nudge keeps an amount such as 0.29, which is stored a hair under, at 29 cents.
-    return max(math.floor(amount * 100.0 + 1e-6), 0) / 100.0

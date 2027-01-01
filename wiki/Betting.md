@@ -992,6 +992,12 @@ them, because a promotion's terms and a hedge's sums do, and it marks a stake or
 that is over them. If gambling is a problem for you or someone you know, call
 1-800-GAMBLER (1-800-426-2537).
 
+What the rules leave is worked out to the cent. A stake of exactly that is within them, and
+one a cent higher is over. A win logged without its payout counts at its odds, which seldom
+come to whole cents, so the total of your settled bets is rounded down here: a profit to the
+cent below, and a loss to the cent above. It can be a cent away from the total in
+`bets report`. Settling a bet with `--payout` counts what the book really paid.
+
 ### Backups
 
 `sportstools backup` puts the bet log and its history, the promotions and the bankroll rules
