@@ -18,6 +18,7 @@ from sportstools.api.command import (
     is_local,
     with_setting,
 )
+from sportstools.api.connections import Connection
 from sportstools.api.login import (
     LEAST_COST,
     NOT_LOGGED_IN,
@@ -69,6 +70,7 @@ def test_serve_listens_on_this_machine_only(
         "port": 8000,
         "ssl_certfile": None,
         "ssl_keyfile": None,
+        "http": Connection,
     }
     assert capsys.readouterr().out == ""
     assert "Made-up app" in TestClient(app, base_url="http://127.0.0.1:8000").get("/").text
@@ -203,6 +205,7 @@ def test_serve_behind_a_proxy_takes_what_it_forwards_and_asks_for_the_password(
         "port": 8000,
         "ssl_certfile": None,
         "ssl_keyfile": None,
+        "http": Connection,
         "proxy_headers": True,
         "forwarded_allow_ips": "*",
     }

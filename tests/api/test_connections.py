@@ -1,0 +1,208 @@
+"""How many connections the service holds open, tried on a real server on this computer."""
+
+import asyncio
+import http.client
+import socket
+import threading
+import time
+from collections.abc import Callable, Iterator
+
+import pytest
+import uvicorn
+from starlette.types import Receive, Scope, Send
+from uvicorn.server import ServerState
+
+from sportstools.api import connections
+from sportstools.api.connections import Connection
+
+# Long enough for a slow runner. A test that passes waits for none of it.
+PATIENCE = 20
+
+STALLED = {
+    "nothing sent": b"",
+    "part of the headers": b"POST /quick HTTP/1.1\r\nHost: localhost\r\nX-Made-Up: ",
+    "part of the body": b"POST /quick HTTP/1.1\r\nHost: localhost\r\nContent-Length: 10\r\n\r\n12",
+}
+
+
+class App:
+    """Answers at once, but for /slow, which waits until the test lets it go on."""
+
+    def __init__(self) -> None:
+        self.began = threading.Semaphore(0)
+        self.go_on = threading.Event()
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        while (await receive()).get("more_body"):
+            pass
+        if scope["path"] == "/slow":
+            self.began.release()
+            await asyncio.to_thread(self.go_on.wait, PATIENCE)
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"answered"})
+
+
+class Wire(asyncio.Transport):
+    """A connection's far end, which is not told at once that the connection was ended."""
+
+    ended = False
+
+    def abort(self) -> None:
+        self.ended = True
+
+
+@pytest.fixture
+def app() -> App:
+    return App()
+
+
+@pytest.fixture
+def connect(app: App, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[], socket.socket]]:
+    """Opens a connection to a server that holds three at most."""
+    monkeypatch.setattr(connections, "MOST_CONNECTIONS", 3)
+    config = uvicorn.Config(app, port=0, http=Connection, lifespan="off", log_level="critical")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run)
+    thread.start()
+    until = time.monotonic() + PATIENCE
+    while not server.started and time.monotonic() < until:
+        time.sleep(0.01)
+    address = server.servers[0].sockets[0].getsockname()
+    opened: list[socket.socket] = []
+
+    def connect() -> socket.socket:
+        opened.append(socket.create_connection(address, timeout=PATIENCE))
+        return opened[-1]
+
+    yield connect
+    app.go_on.set()
+    for connection in opened:
+        connection.close()
+    server.should_exit = True
+    thread.join()
+
+
+def ask(connection: socket.socket, path: str) -> None:
+    connection.sendall(f"GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n".encode())
+
+
+def answer(connection: socket.socket) -> bytes:
+    response = http.client.HTTPResponse(connection)
+    response.begin()
+    return response.read()
+
+
+def is_open(connection: socket.socket, wait: float = 0.3) -> bool:
+    """Whether the server still holds a connection it has nothing to say on."""
+    connection.settimeout(wait)
+    try:
+        return connection.recv(1) != b""
+    except TimeoutError:
+        return True
+    except ConnectionError:
+        return False
+
+
+@pytest.mark.parametrize("sent", STALLED.values(), ids=STALLED)
+def test_one_over_the_limit_takes_the_place_of_the_one_that_stalled_longest(
+    connect: Callable[[], socket.socket], sent: bytes
+) -> None:
+    stalled = [connect() for _ in range(3)]
+    for connection in stalled:
+        connection.sendall(sent)
+
+    new = connect()
+    ask(new, "/quick")
+    answered = answer(new)
+    left = [is_open(connection) for connection in stalled]
+
+    assert answered == b"answered"
+    assert left == [False, True, True]
+
+
+def test_many_at_once_leave_as_many_as_the_limit(connect: Callable[[], socket.socket]) -> None:
+    stalled = [connect() for _ in range(40)]
+
+    new = connect()
+    ask(new, "/quick")
+    answered = answer(new)
+    left = [is_open(connection, 0.05) for connection in stalled]
+
+    assert answered == b"answered"
+    assert left == [False] * 38 + [True] * 2
+
+
+def test_each_one_that_gives_way_is_another_before_the_first_is_told(
+    app: App, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(connections, "MOST_CONNECTIONS", 3)
+    config = uvicorn.Config(app, lifespan="off", log_level="critical")
+    config.load()
+    state = ServerState()
+    wires = [Wire() for _ in range(5)]
+    loop = asyncio.new_event_loop()
+
+    for wire in wires:
+        Connection(config, state, {}, loop).connection_made(wire)
+    loop.close()
+
+    assert [wire.ended for wire in wires] == [True, True, False, False, False]
+    assert len(state.connections) == 3
+
+
+@pytest.mark.parametrize("sent", STALLED.values(), ids=STALLED)
+def test_a_request_being_answered_keeps_its_place(
+    app: App, connect: Callable[[], socket.socket], sent: bytes
+) -> None:
+    first = connect()
+    ask(first, "/slow")
+    began = app.began.acquire(timeout=PATIENCE)
+    stalled = [connect() for _ in range(2)]
+    for connection in stalled:
+        connection.sendall(sent)
+
+    new = connect()
+    ask(new, "/quick")
+    answered = [answer(new)]
+    left = [is_open(connection) for connection in stalled]
+    app.go_on.set()
+    answered.append(answer(first))
+
+    assert began
+    assert answered == [b"answered", b"answered"]
+    assert left == [False, True]
+
+
+def test_with_every_request_being_answered_the_first_gives_way(
+    app: App, connect: Callable[[], socket.socket]
+) -> None:
+    slow = []
+    for _ in range(3):
+        slow.append(connect())
+        ask(slow[-1], "/slow")
+    began = [app.began.acquire(timeout=PATIENCE) for _ in slow]
+
+    new = connect()
+    ask(new, "/quick")
+    answered = [answer(new)]
+    first_left = is_open(slow[0])
+    app.go_on.set()
+    answered += [answer(connection) for connection in slow[1:]]
+
+    assert began == [True] * 3
+    assert answered == [b"answered"] * 3
+    assert not first_left
+
+
+def test_a_connection_waits_anew_after_each_answer(connect: Callable[[], socket.socket]) -> None:
+    used, *stalled = [connect() for _ in range(3)]
+    ask(used, "/quick")
+    answered = [answer(used)]
+
+    new = connect()
+    ask(new, "/quick")
+    answered.append(answer(new))
+    left = [is_open(connection) for connection in (used, *stalled)]
+
+    assert answered == [b"answered", b"answered"]
+    assert left == [True, False, True]

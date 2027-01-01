@@ -498,7 +498,9 @@ endpoint the same way, so that no log has the address, and
 `/api/push/test` sends it a test. Each needs the header `X-SportsTools: 1`, which another website cannot send
 through your browser. A value a path cannot use answers 422, saying which and why. A request
 whose body is over 256 KB answers 413, before more of it than that is kept, and Caddy
-refuses one over 300 KB itself, with the same status and no words. On a
+refuses one over 300 KB itself, with the same status and no words. The service holds at most
+100 connections open, Caddy's to it included, and for one more closes the one that has waited
+longest for its request. On a
 network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and
 sets the session's cookie, and `/api/logout` ends the session.
 There every other path answers 401 without a session, `/api/login` answers 401 for a wrong
