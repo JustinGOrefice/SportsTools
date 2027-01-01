@@ -1,18 +1,23 @@
-"""Decide which shell commands Claude's review of a pull request may run.
+"""Decide which shell commands Claude's review of a pull request may run, and which web pages
+it may open.
 
-.github/workflows/claude-review.yml runs main's copy of this file before each command, as a
-Claude Code `PreToolUse` hook, with the pull request's number as its argument. It answers in
-one of three ways:
+.github/workflows/claude-review.yml runs main's copy of this file before each command and
+page, as a Claude Code `PreToolUse` hook, with the pull request's number as its argument. It
+answers a command in one of three ways:
 
 - The two commands that write to GitHub, a comment on the pull request and its approval, are
   allowed in one exact form each: this pull request's number, and the text in single quotes,
   which the shell passes on as written.
 - What reads the pull request from GitHub, in the forms the workflow's own rules allow, and
   commands that read or filter text get no answer: Claude Code decides, by those rules and in
-  a mode that refuses whatever they don't allow.
+  a mode that refuses whatever is neither allowed by them nor read-only.
 - Everything else is refused, and Claude is told which forms are allowed.
 
-Should it fail, the workflow's hook refuses the command.
+A page is allowed on the sites listed here, the official documentation of what the project uses,
+and refused on any other. Claude Code opens some sites without being told to, ones where anyone
+can post among them, so a rule in the workflow would not be enough.
+
+Should this script fail, the workflow's hook refuses the command or the page.
 
 It uses only the standard library and nothing newer than Python 3.12, because it runs on the
 Python of GitHub's runner and not on the project's.
@@ -22,6 +27,7 @@ import json
 import re
 import shlex
 import sys
+from typing import Any
 
 # Text in single quotes, with '\'' for an apostrophe.
 LITERAL = r"'[^']*'(?:\\''[^']*')*"
@@ -45,6 +51,38 @@ ERRORS = re.compile(r" 2>(?:&1|/dev/null)$")
 
 # What may start a command, or a part of one after a pipe or `&&`.
 READERS = "cat cut diff echo find grep head ls nl pwd rg sed sort stat tail tr true uniq wc"
+
+# Official documentation only, by the whole address: none where anyone can post, such as GitHub.
+SITES = (
+    "caddyserver.com",
+    "cli.github.com",
+    "code.claude.com",
+    "cryptography.io",
+    "developer.mozilla.org",
+    "docs.astral.sh",
+    "docs.docker.com",
+    "docs.github.com",
+    "docs.polars.io",
+    "docs.pytest.org",
+    "docs.python.org",
+    "fastapi.tiangolo.com",
+    "mypy.readthedocs.io",
+    "nflreadpy.nflverse.com",
+    "oxc.rs",
+    "pydantic.dev",
+    "react.dev",
+    "sqlite.org",
+    "starlette.dev",
+    "testing-library.com",
+    "uvicorn.dev",
+    "vite.dev",
+    "vitest.dev",
+    "www.python-httpx.org",
+    "www.typescriptlang.org",
+)
+# Up to the first slash there is nothing but the site, so that no two readers of the address can
+# take it for different ones.
+PAGE = re.compile(rf"https://(?:{'|'.join(re.escape(site) for site in SITES)})(?:/\S*)?")
 
 
 def writes(number: int) -> re.Pattern[str]:
@@ -110,15 +148,22 @@ def decide(command: str, number: int) -> bool | None:
     return False
 
 
+def judge(event: dict[str, Any], number: int) -> tuple[bool | None, str]:
+    """The answer to a command or a page, and what Claude is told if it is refused."""
+    if event["tool_name"] == "WebFetch":
+        told = f"This review may open pages only on https:// and these sites: {', '.join(SITES)}."
+        return PAGE.fullmatch(event["tool_input"]["url"]) is not None, told
+    return decide(event["tool_input"]["command"], number), refusal(number)
+
+
 def main() -> None:
     """Answer one `PreToolUse` event, read from standard input."""
-    number = int(sys.argv[1])
-    allowed = decide(json.load(sys.stdin)["tool_input"]["command"], number)
+    allowed, told = judge(json.load(sys.stdin), int(sys.argv[1]))
     if allowed is None:
         return
     answer = {"hookEventName": "PreToolUse", "permissionDecision": "allow" if allowed else "deny"}
     if not allowed:
-        answer["permissionDecisionReason"] = refusal(number)
+        answer["permissionDecisionReason"] = told
     sys.stdout.write(json.dumps({"hookSpecificOutput": answer}))
 
 

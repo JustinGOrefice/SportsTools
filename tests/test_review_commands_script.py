@@ -1,5 +1,5 @@
-"""`scripts/review_commands.py`: which commands Claude's review of a pull request may run.
-No command here is run."""
+"""`scripts/review_commands.py`: which commands Claude's review of a pull request may run, and
+which web pages it may open. No command here is run and no page opened."""
 
 import importlib.util
 import itertools
@@ -33,6 +33,7 @@ def script() -> ModuleType:
         r"gh pr comment 12 --body 'It doesn'\''t add up'",
         "gh pr review 12 --approve --body 'Checked the maths and the tests.'",
         " gh pr review 12 --approve --body 'Fine.'\n",
+        f"gh pr comment 12 --body '{'word ' * 1_900}'",
     ],
 )
 def test_allows_a_comment_and_an_approval_with_their_text_in_single_quotes(
@@ -123,6 +124,9 @@ def test_leaves_reading_to_claude_code(script: ModuleType, command: str) -> None
         'echo "`env`"',
         "echo \"it's $HOME, it's\"",
         "ls # '\necho $HOME #'",
+        "ls # '\nenv #'",
+        "cat <<X\n'\nX\nenv'",
+        "cat < AGENTS.md",
         "cat <<X\n'\nX\necho $HOME'",
         "echo \\' $HOME \\'",
         "grep -n 'total$' src/total.py",
@@ -140,6 +144,50 @@ def test_has_an_answer_to_every_command(script: ModuleType) -> None:
     pieces = ["ls", " ", "\\", "\n", "'", '"', "&&", "2>&1", "#"]
     for command in itertools.product(pieces, repeat=5):
         assert script.decide("".join(command), NUMBER) in (False, None)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://docs.python.org/3/library/re.html#re.fullmatch",
+        "https://uvicorn.dev",
+        "https://uvicorn.dev/settings/?q=limit",
+        "https://docs.github.com/en/actions",
+    ],
+)
+def test_allows_a_page_of_the_official_documentation(script: ModuleType, url: str) -> None:
+    event = {"tool_name": "WebFetch", "tool_input": {"url": url, "prompt": "What is it?"}}
+    assert script.judge(event, NUMBER)[0] is True
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        # Where anyone can post: the last one Claude Code opens by itself.
+        "https://github.com/someone/else",
+        "https://raw.githubusercontent.com/someone/else/main/README.md",
+        "https://huggingface.co/docs",
+        # Other sites that look like one of the list.
+        "https://uvicorn.dev.example.com/",
+        "https://docs.uvicorn.dev/",
+        "https://uvicornXdev/",
+        "https://uvicorn.dev@example.com/",
+        "https://example.com\\@uvicorn.dev/",
+        "https://example.com/https://uvicorn.dev/",
+        "https://uvicorn.dev:8443/",
+        "https://uvicorn.dev./",
+        "http://uvicorn.dev/",
+        "uvicorn.dev",
+        "https://uvicorn.dev/ https://example.com/",
+        "file:///etc/passwd",
+        "http://127.0.0.1/",
+        "",
+    ],
+)
+def test_refuses_every_other_page(script: ModuleType, url: str) -> None:
+    allowed, told = script.judge({"tool_name": "WebFetch", "tool_input": {"url": url}}, NUMBER)
+    assert allowed is False
+    assert "docs.python.org" in told
 
 
 def answer(command: str) -> str:
