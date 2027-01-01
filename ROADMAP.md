@@ -1705,11 +1705,12 @@ up in a book's app on a phone can be entered there:
   settings by their names in the file (`promos/entry.py`), writes them as a `[[promotion]]`
   table and reads that text back through the file's own checks, so what is checked is what
   the file will say. Every promotion in `promos.example.toml` reads back the same way.
-- The table goes at the end of the file, which is made if there is none, and every line
-  already there stays as typed. The file is written beside itself and then over itself, as
-  pruning writes it, and only when it then reads as the promotions it held and the new one.
-  A promotion that is over already, or whose name another one has, is not added: the
-  same-game checks find a promotion by its name.
+- The table goes at the end of the file, which is made if there is none. The promotions
+  that are over are taken out, and every other line already there stays as typed. The file
+  is written beside itself and then over itself, as pruning writes it, and only when it then
+  reads as the promotions left and the new one.
+  A promotion that is over already, or that has the name of another still on offer, is not
+  added: the same-game checks find a promotion by its name.
 - Under each promotion, **Remove** takes it out of the file after asking, with the comment
   lines just above it, as pruning takes out one that is over. Using a promotion is the
   owner's to say, since the tool never sees the book's account.
@@ -4263,7 +4264,10 @@ without being asked. Built that day:
   none of its games is left to bet on after that.
 - `promos`, `promos --list` and the web app's Promotions page take each promotion that is
   over out of the file as they read it, with the comment lines just above it, and name
-  what they took out. Every other line stays as it was typed.
+  what they took out. Every other line stays as it was typed. Since 2027-01-01 opening the
+  Promotions page changes nothing in the file, as with every other page: it leaves out the
+  promotions that are over and names them. They are taken out once the page's prices are
+  read, or when a promotion is added there or removed.
 - The file is cut at its `[[promotion]]` lines, and written only when what is left reads
   as exactly the promotions that should be left. It is written beside the file and
   renamed over it, so it is never left half written, and it keeps its permissions. A

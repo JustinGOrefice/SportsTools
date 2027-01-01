@@ -111,10 +111,11 @@ from sportstools.promos.models import (
     BoostedPrice,
     ParlayBoost,
     PromoFileError,
+    load_promotions,
 )
 from sportstools.promos.players import Players
 from sportstools.promos.plays import Play, plays, same_game_play, smart_play
-from sportstools.promos.prune import Pruned, prune_promotions
+from sportstools.promos.prune import prune_promotions
 from sportstools.promos.report import log_values, pair_name, same_game_note
 from sportstools.promos.same_game import SameGameCheck
 from sportstools.push.digest import Digest, week_digest
@@ -553,8 +554,9 @@ class Engine:
         self._reading = threading.Lock()
         self._backtesting = threading.Lock()
         self._logging = threading.Lock()
-        # One change to the promotions file at a time, a read's pruning included, so two
-        # cannot each write the file over the other's change.
+        # One change to the promotions file at a time, so two cannot each write the file over
+        # the other's change. A read waits for its turn too: on Windows a file that is open
+        # cannot be replaced, so the change would fail.
         self._promo_file = threading.Lock()
         # The last backtest run here, when the store could not keep it.
         self._unsaved_run: BacktestRun | None = None
@@ -873,14 +875,23 @@ class Engine:
         """The best use of each active promotion, from the prices already kept.
 
         It reads no prices. Without kept ones it shows the promotions as they were entered.
+        Those whose time has passed are left out and named, and the file stays as it is.
         """
         return self._promos_page(self._promotions())
 
-    def _promos_page(self, pruned: Pruned | str, spent: Spent | None = None) -> reports.PromosPage:
+    def _promos_page(
+        self,
+        entered: Sequence[AnyPromotion] | str,
+        spent: Spent | None = None,
+        *,
+        prune: bool = False,
+    ) -> reports.PromosPage:
+        """The page for the promotions `entered`. With `prune`, those whose time has passed
+        are taken out of the file too."""
         now = self._now()
-        if isinstance(pruned, str):
-            return reports.promos_missing(pruned, now)
-        active, expired = split_promotions(pruned.promotions, now)
+        if isinstance(entered, str):
+            return reports.promos_missing(entered, now)
+        active, expired = split_promotions(entered, now)
         kept = KeptPrices(self._prices)
         # A rules file or a bet log that cannot be read is an error, as on the smart bets,
         # and so is a markets list that cannot be.
@@ -910,9 +921,16 @@ class Engine:
         state = self._price_state(
             kept, cost, needed=bool(active), read=report is not None, per_game=per_game
         )
+        removed: Sequence[AnyPromotion] = ()
+        if prune and expired:
+            # Done last, so that none is taken out unless the page is there to name it.
+            with self._promo_file:
+                pruned = prune_promotions(self.settings.promos_file, now)
+            removed = pruned.removed
+            _, expired = split_promotions(pruned.promotions, now)
         if report is None:
-            return reports.promos_unread(active, expired, now, state, pruned.removed)
-        report = replace(report, removed=pruned.removed, spent=spent)
+            return reports.promos_unread(active, expired, now, state, removed)
+        report = replace(report, expired=expired, removed=removed, spent=spent)
         return reports.promos_page(report, state, self._logged_bets())
 
     def _logged_bets(self) -> list[Bet]:
@@ -924,13 +942,15 @@ class Engine:
         """Read the prices the active promotions need, then answer as `promos` does.
 
         This is the one way the promotions page spends credits. Prices under ten minutes
-        old are reused at no cost, as on the command line.
+        old are reused at no cost, as on the command line. Once they are read, the promotions
+        whose time has passed are taken out of the file and named. A read that fails leaves
+        the file as it is.
         """
-        pruned = self._promotions()
+        entered = self._promotions()
         spent = None
-        if not isinstance(pruned, str):
+        if not isinstance(entered, str):
             now = self._now()
-            active, _ = split_promotions(pruned.promotions, now)
+            active, _ = split_promotions(entered, now)
             if active:
                 offered = self._offered()
                 with self._reading, self._odds(self._prices) as source:
@@ -938,7 +958,7 @@ class Engine:
                     read_promo_prices(active, metered, now, offered)
                     spent = metered.spent
         # The page says what the read just made used, as the command line does.
-        return self._promos_page(pruned, spent)
+        return self._promos_page(entered, spent, prune=True)
 
     def _players(self) -> Players | None:
         """Each player's team, for a parlay boost's same-game props, from Sleeper's player
@@ -952,11 +972,11 @@ class Engine:
         """The check of `price`, in decimal odds, for same-game parlay `number` of
         `promotion`, the promotion it is for, when it was made, and where the bankroll
         stood then."""
-        pruned = self._promotions()
-        if isinstance(pruned, str):
-            raise CannotError(pruned)
+        entered = self._promotions()
+        if isinstance(entered, str):
+            raise CannotError(entered)
         now = self._now()
-        active, _ = split_promotions(pruned.promotions, now)
+        active, _ = split_promotions(entered, now)
         chosen = named(active, promotion)
         rules = rules_standing(self.settings, now)
         offered = self._offered()
@@ -1084,10 +1104,10 @@ class Engine:
         One the page showed is found as well when nothing has changed since but whether
         nflverse's results can be read: see `_pushes_shown`.
         """
-        pruned = self._promotions()
-        if isinstance(pruned, str):
+        entered = self._promotions()
+        if isinstance(entered, str):
             raise CannotError(PROMOTION_GONE)
-        active, _ = split_promotions(pruned.promotions, now)
+        active, _ = split_promotions(entered, now)
         chosen = [each for each in active if each.name == promotion]
         if not chosen:
             raise CannotError(PROMOTION_GONE)
@@ -1130,15 +1150,16 @@ class Engine:
         if pushes.counted:
             yield None
 
-    def _promotions(self) -> Pruned | str:
+    def _promotions(self) -> list[AnyPromotion] | str:
         """The promotions entered, or what to say when there is no file of them yet.
 
-        A promotion whose time has passed is taken out of the file as it is read.
+        The file is only read, so those whose time has passed are among them, for the caller
+        to leave out.
         """
         path = self.settings.promos_file
         try:
             with self._promo_file:
-                return prune_promotions(path, self._now())
+                return load_promotions(path)
         except PromoFileError:
             if path.exists():
                 raise
@@ -1147,7 +1168,8 @@ class Engine:
 
     def add_promotion(self, settings: Mapping[str, object]) -> reports.PromoChangedOut:
         """Add a promotion typed in on the page to the end of the promotions file, which is
-        made if there is none yet, and say what was added, as the page will list it.
+        made if there is none yet, and say what was added, as the page will list it. Those
+        whose time has passed are taken out of the file, and named.
 
         `settings` are named as the file names them. A refusal of one names the Add a
         promotion form's boxes where the file's checks name its settings.
@@ -1162,7 +1184,8 @@ class Engine:
 
     def remove_promotion(self, name: str) -> reports.PromoChangedOut:
         """Take the promotion with this name out of the promotions file, as when it has been
-        used, and say which it was. Every other line of the file stays as it was."""
+        used, and say which it was. Those whose time has passed go with it, and are named.
+        Every other line of the file stays as it was."""
         now = self._now()
         with self._promo_file:
             text = remove_promotion(self.settings.promos_file, name, now)

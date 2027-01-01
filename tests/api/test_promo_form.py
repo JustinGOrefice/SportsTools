@@ -7,7 +7,7 @@ file is in the test's own folder, and nothing here reads a price.
 """
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -549,6 +549,31 @@ def test_a_name_left_empty_is_refused(client: TestClient) -> None:
     response = remove(client, "  ")
 
     assert response.status_code == 422
+
+
+def test_a_promotion_added_or_taken_out_takes_the_ones_that_are_over_with_it(
+    client: TestClient, recorder: Recorder
+) -> None:
+    add(client, BONUS)
+    recorder.now = THURSDAY + timedelta(days=4)
+    opened = client.get(PROMOS).json()
+
+    added = add(client, BOOST)
+    between = client.get(PROMOS).json()
+
+    assert opened["remarks"][-1] == "Expired and left out: Sunday bonus"
+    gone = "Expired and removed from the promotions file: Sunday bonus"
+    assert flat(added.json()["lines"])[-1] == gone
+    assert (between["entered"], between["remarks"]) == (["Chiefs boost"], [])
+    add(client, BOOST | {"name": "Monday boost", "expires": "2026-12-15"})
+    recorder.now = THURSDAY + timedelta(days=6)
+
+    removed = remove(client, "Chiefs boost")
+
+    gone = "Expired and removed from the promotions file: Monday boost"
+    assert flat(removed.json()["lines"])[-1] == gone
+    after = client.get(PROMOS).json()
+    assert after["remarks"] == ["No promotion in the file is active."]
 
 
 @pytest.mark.parametrize(("path", "body"), [(PROMOS, BONUS), (REMOVE, {"name": "Sunday bonus"})])

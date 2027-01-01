@@ -9,7 +9,7 @@ import pytest
 
 from sportstools.promos import prune
 from sportstools.promos.models import PromoFileError, parse_promotions
-from sportstools.promos.prune import prune_promotions, split_blocks
+from sportstools.promos.prune import cut_over, prune_promotions, split_blocks
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
 
@@ -86,6 +86,22 @@ def test_a_file_with_nothing_over_is_not_written(path: Path) -> None:
     assert [promotion.name for promotion in pruned.promotions] == ["New bet"]
     assert pruned.removed == ()
     assert path.read_text(encoding="utf-8") == f"{NEW}\n\n\n"
+
+
+def test_cutting_a_file_s_text_gives_what_is_left_to_write() -> None:
+    left, pruned = cut_over(f"{NEW}\n# Old.\n{OLD}", NOW)
+
+    assert left == NEW
+    assert [promotion.name for promotion in pruned.promotions] == ["New bet"]
+    assert [promotion.name for promotion in pruned.removed] == ["Old bet"]
+
+
+def test_text_with_nothing_over_is_given_back_as_it_was() -> None:
+    left, pruned = cut_over(f"{NEW}\n\n\n", NOW)
+
+    assert left == f"{NEW}\n\n\n"
+    assert [promotion.name for promotion in pruned.promotions] == ["New bet"]
+    assert pruned.removed == ()
 
 
 @pytest.mark.skipif(

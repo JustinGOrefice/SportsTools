@@ -24,11 +24,13 @@ them when it covers more than one, or one other than its kind's own: the NFL, or
 an Early Win or a King of the Court. So a boost for college basketball alone says `sport: basketball_ncaab`.
 
 A promotion is over once its `expires` has passed, or once its `kickoff_to` has, since
-none of its games is left to bet on. `promos`, `promos --list` and the web app's
-Promotions page take it out of the file as they read it, with the comment lines just above
-it, and say which ones they took out. Every other line stays as you typed it. A file they
-cannot cut up safely, such as one with its promotions written as inline tables, is left as
-it is, and a promotion that is over is only left out of the report.
+none of its games is left to bet on. `promos` and `promos --list` take it out of the file
+as they read it, with the comment lines just above it, and say which ones they took out. The
+web app does the same when you read the promotions' prices, add a promotion or remove one.
+Opening its Promotions page changes nothing in the file: a promotion that is over is left
+out of the page, which names it. Every other line stays as you typed it. A file that cannot
+be cut up safely, such as one with its promotions written as inline tables, is left as it
+is, and a promotion that is over is only left out of the report.
 
 With made-up prices:
 
