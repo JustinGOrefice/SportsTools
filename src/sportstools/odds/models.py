@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Literal, Protocol, runtime_checkable
 
-# The books the owner has accounts at whose prices are read. Bets are only ever recommended
-# at these; any other book is read for its prices alone. The promotions file and the
+# The books the owner has accounts at whose prices are read. Bets are only ever found at
+# these; any other book is read for its prices alone. The promotions file and the
 # Pennsylvania markets list take no other. The web app's Add a promotion form has the same
 # list, as BOOKS in web/src/forms.tsx.
 OwnerBook = Literal["fanduel", "draftkings", "betmgm"]
@@ -19,8 +19,9 @@ DRAFTKINGS: Final = "draftkings"
 BETMGM: Final = "betmgm"
 OWNER_BOOKS: tuple[OwnerBook, ...] = (FANDUEL, DRAFTKINGS, BETMGM)
 # The books the bet log takes: those, and any other the owner bets at. No prices are read at
-# the others, as the odds provider has Fanatics' on its paid plans alone, so nothing is
-# recommended there and a bet there gets no closing price. `CONSENSUS_BOOKS` still asks for
+# the others, as the odds provider has Fanatics' on its paid plans alone, so no bet is found
+# there and a bet there gets no closing price. A price that the owner types in can be checked
+# at any of them (`smart_bets/typed_price.py`). `CONSENSUS_BOOKS` still asks for
 # them, for the fair chance alone. A book taken out of here makes a log with a bet at it
 # unreadable. The web app's forms for a bet have it as LOG_BOOKS.
 LogBook = Literal[OwnerBook, "fanatics"]

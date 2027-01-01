@@ -17,7 +17,8 @@ shows the line with one side counts by an estimate, which the bet says.
 A stake is a fraction of the Kelly amount, held to the limits it is given. The limits are
 plain figures here. The bankroll rules that set them belong to the bet log.
 
-Bets are only ever listed at the owner's books. The tool lists and the owner places
+Bets are only ever listed at the owner's books; `typed_price.py` judges a price typed in at
+any book whose bets the log takes. The tool lists and the owner places
 every bet by hand.
 """
 

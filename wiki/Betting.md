@@ -653,6 +653,79 @@ The tool only reports. You place every bet yourself, and prices move, so check t
 at the book first. Bet only what you can afford to lose: 1-800-GAMBLER is free and
 confidential.
 
+## Check a price
+
+`sportstools bets check` says what one price in a sportsbook's app is worth before you bet it.
+You type the bet and its odds, at FanDuel, DraftKings, BetMGM or Fanatics, whose own prices the
+tool does not read. It is judged by the other books' prices:
+
+```bash
+uv run sportstools bets check --book fanatics --game Chiefs --market spreads --point -6.5 --odds +104
+uv run sportstools bets check --book fanatics --game Chiefs --market totals --pick over --point 47.5 --odds -105
+uv run sportstools bets check --book fanduel --game Chiefs --market player_pass_yds \
+  --player "First Last" --pick under --point 249.5 --odds -110
+```
+
+With made-up prices and bankroll rules, the first of these starts:
+
+```
+Worth a stake: Kansas City Chiefs -6.5 +104 at Fanatics
+  Stake: $3.54, which is 25% of the Kelly amount.
+  Fair price: -102, from a 50.5% chance across 5 other books.
+  Estimated edge: 2.9%, or $2.95 for each $100 staked.
+  It is worth a stake at +101 or better.
+  Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST. The oldest of the other books' prices was seen 4 min ago.
+
+If you place it, log it with:
+  uv run sportstools bets add --book fanatics --game 'Kansas City Chiefs' --kickoff 2026-12-13 --market spreads --pick 'Kansas City Chiefs' --point -6.5 --odds +104 --stake 3.54
+```
+
+It logs nothing, and it never connects to a sportsbook: you read the price, and you place the bet.
+
+- **The options** are those of [`bets add`](#bet-log). A moneyline or a spread is on the team
+  named with `--game` unless `--pick` names the other. The game is the team's next one unless
+  `--kickoff` gives its day. Give a line by its number, main or alternate, in `h2h`, `spreads`,
+  `totals` or the player prop's own market. An app's "25+" is over 24.5. The odds and a spread's
+  line need their sign, since 105 typed for -105 would look like a better price than it is.
+- **The first line** is the answer:
+
+  | It says | When |
+  |---------|------|
+  | Worth a stake | The edge is 1% or more, the least that the smart bets list |
+  | Check this first | The edge is 5% or more, which usually means a slip in what you typed, or a price that has moved |
+  | A good price, but no stake | Your bankroll rules, or your open bets on the game, leave nothing for it |
+  | In your log already | You have logged this bet, so it gets no new stake |
+  | Too close to call | The edge is above 0 and under 1% |
+  | Leave it | It pays less than the fair price |
+  | Too few books to judge | Fewer than four other books price the line |
+  | Cannot judge | No fair price can be worked out, with the reason: no other book shows that number, for one, and then which numbers they do show |
+
+- **Fair chance.** It is the consensus the [smart bets](#smart-bets) use, at exactly the number you
+  typed, but without the book you are betting at, so that its price does not vouch for itself. The
+  smart bets count that book too, so the two can show slightly different edges for one bet.
+- **Four other books** have to price the line before there is a stake. With fewer, the fair price
+  and the edge are still shown, and said to be rough.
+- **An under** on a player is often shown by few books, as most show their other lines with the
+  over alone. When too few price the under and more price the over at that number, its chance is
+  what the over's leaves of 100%, and the answer says so.
+- **The stake** is held to your bankroll rules and your open bets on the game, as a smart bet's is.
+  Without rules, `--bankroll` gives it in dollars. The open bets on the game are listed.
+- **The least to take** is the lowest price that would still get a stake, for when the app's price
+  moves as you place the bet. A longer price for the same bet at another of your books is named.
+- **Credits.** A check costs 1 credit, or 2 when the books' alternate lines help: for a spread or a
+  total, when another book's main line is a different number, and for a player prop, when fewer
+  than four other books have your number. Prices read in the last ten minutes cost nothing, such as
+  those of a smart bets list for the same sport. `--cost` says the most that a check can cost now
+  and stops, and `--refresh` reads the prices again. What is missing or wrong in what you typed is
+  said before a credit is spent.
+- **Your Pennsylvania markets list** does not stop a check, since you are reading the price in the
+  app. When a market is not on the list at a book it covers, the answer says so, and to make sure
+  that the app is showing Pennsylvania's markets.
+- **Not checked:** futures, parlays, a draw, a boosted price and a bonus bet. For a promotion, enter
+  it and use [`promos`](#promotions). A prop that books price with one side alone, such as an
+  anytime touchdown, has no fair price, so the answer gives the chance at which yours breaks even
+  beside the chances that theirs imply.
+
 ## Pennsylvania markets list
 
 `pa-markets.toml` lists the markets offered in Pennsylvania at FanDuel, DraftKings and
@@ -753,8 +826,9 @@ repository.
   logged without one needs no reason, and a reason given is kept with the earlier row.
 - **Fanatics.** The log takes a bet at Fanatics, with `--book fanatics`, as well as at
   FanDuel, DraftKings and BetMGM. No prices are read there, since The Odds API has Fanatics'
-  on its paid plans alone. So nothing is recommended at Fanatics, and a bet there costs no
-  credits and gets no closing price, beyond one in a file you import. `bets report` says how
+  on its paid plans alone. So no list has a bet at Fanatics, though you can
+  [check a price](#check-a-price) you see there, and a bet there costs no credits and gets no
+  closing price, beyond one in a file you import. `bets report` says how
   many such bets its closing-line value leaves out. They count everywhere else: in the
   results, the year's summary and the bankroll and, once matched to their games, in
   [`exposure`](Fantasy-Football#exposure) and the stake limits of `smart-bets`. `smart-bets`

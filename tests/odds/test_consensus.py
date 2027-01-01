@@ -11,6 +11,7 @@ from sportstools.odds.consensus import (
     OneSidedEstimate,
     Selection,
     alternate_line,
+    alternates,
     book_chance,
     fair_chances,
     family,
@@ -569,3 +570,16 @@ def test_each_counted_books_chances_cover_its_whole_field() -> None:
 
     total = sum(chance.probability for chance in chances.values())
     assert total == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    ("main", "other"),
+    [
+        ("spreads", "alternate_spreads"),
+        ("totals", "alternate_totals"),
+        ("player_points", "player_points_alternate"),
+    ],
+)
+def test_a_main_market_and_its_other_lines_name_each_other(main: str, other: str) -> None:
+    assert alternates(main) == other
+    assert family(other) == family(main) == main
