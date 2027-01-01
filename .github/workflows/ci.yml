@@ -21,10 +21,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The uv that the image is built with, which Dependabot raises in the Dockerfile. setup-uv
+      # takes the newest when it is given none, so `grep` stops the job if none is found.
+      - name: Read uv's version from the Dockerfile
+        id: uv
+        run: >-
+          sed -n 's|^FROM ghcr.io/astral-sh/uv:\([0-9.]*\).*|version=\1|p' Dockerfile
+          | grep '[0-9]$' >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: ${{ steps.uv.outputs.version }}
           enable-cache: true
       - run: uv sync --locked
+      # The hooks in .pre-commit-config.yaml, for a commit made where they aren't installed.
+      # Those skipped run by themselves: ruff and mypy below, gitleaks in the job `secrets`.
+      - name: File checks
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+        env:
+          SKIP: ruff,mypy,gitleaks
       - name: Lint
         run: uv run ruff check --output-format github
       - name: Format
@@ -65,8 +79,14 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read uv's version from the Dockerfile
+        id: uv
+        run: >-
+          sed -n 's|^FROM ghcr.io/astral-sh/uv:\([0-9.]*\).*|version=\1|p' Dockerfile
+          | grep '[0-9]$' >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: ${{ steps.uv.outputs.version }}
           enable-cache: true
       - run: uv sync --locked
       - name: Type check
@@ -80,15 +100,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read uv's version from the Dockerfile
+        id: uv
+        run: >-
+          sed -n 's|^FROM ghcr.io/astral-sh/uv:\([0-9.]*\).*|version=\1|p' Dockerfile
+          | grep '[0-9]$' >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      # Audit exactly what uv.lock pins, dev tools included.
+        with:
+          version: ${{ steps.uv.outputs.version }}
+      # Audit exactly what uv.lock pins, dev tools and pip-audit itself included.
       - name: Export locked dependencies
         run: >-
           uv export --locked --all-groups --all-extras --no-emit-project
           --format requirements.txt --output-file "$RUNNER_TEMP/requirements.txt"
       - name: Audit locked dependencies
         run: >-
-          uvx pip-audit --no-deps --disable-pip
+          uv run --locked --only-group audit pip-audit --no-deps --disable-pip
           --requirement "$RUNNER_TEMP/requirements.txt"
       # The web app's packages, dev tools included, as web/package-lock.json pins them.
       - name: Audit the web app's locked dependencies
@@ -163,6 +190,10 @@ jobs:
             '{{index .Config.Labels "com.docker.compose.project"}}' sportstools)" = sportstools
           echo "The image runs the Python the rest of the project does"
           [[ "$(docker run --rm sportstools python --version)" = "Python $(cat ../.python-version)."* ]]
+          echo "uv, which only the build uses, is not in it, and neither is its cache"
+          docker run --rm --user 0 sportstools find / -xdev -name uv > "$RUNNER_TEMP/uv.txt"
+          cat "$RUNNER_TEMP/uv.txt"
+          test ! -s "$RUNNER_TEMP/uv.txt"
       - name: Client certificates, the owner's and a stranger's
         run: |
           for who in owner stranger; do
@@ -187,8 +218,10 @@ jobs:
           # The least cost the hash allows, so that the check is quick.
           hash=$(docker run --rm -e PASSWORD sportstools python -c \
             "import os; from sportstools.api.login import LEAST_COST, hash_password as h; print(h(os.environ['PASSWORD'], cost=LEAST_COST))")
-          docker run -d --name sportstools --network sportstools-proxy \
-            -e SLEEPER_USERNAME=made_up_manager -e SPORTSTOOLS_PASSWORD_HASH="$hash" sportstools
+          printf '%s\n' SLEEPER_USERNAME=made_up_manager "SPORTSTOOLS_PASSWORD_HASH=$hash" \
+            >> deploy/.env
+          docker compose -f deploy/compose.yaml up -d sportstools
+          service=sportstools-sportstools-1
           docker run -d --name caddy --network sportstools-proxy -p 8443:443 \
             -e SPORTSTOOLS_HOSTNAME=localhost \
             -v "$RUNNER_TEMP/Caddyfile:/etc/caddy/Caddyfile:ro" \
@@ -197,7 +230,7 @@ jobs:
           owner=(--cert "$RUNNER_TEMP/owner/identity.pem")
           # Caddy's own certificate for localhost is not what is checked here, hence -k.
           curl -fsSk --retry 30 --retry-delay 1 --retry-all-errors "${owner[@]}" "$site/api/notice" \
-            > /dev/null || { docker logs caddy; docker logs sportstools; exit 1; }
+            > /dev/null || { docker logs caddy; docker logs "$service"; exit 1; }
           echo "Without a certificate, or with a stranger's, the handshake is refused"
           # An `if`, not `!`: the shell's -e does not stop at a `!` command that succeeds.
           if curl -sk -o /dev/null "$site/api/notice"; then exit 1; fi
@@ -217,10 +250,31 @@ jobs:
             -H 'Content-Type: application/json' -d "{\"password\": \"$PASSWORD\"}" \
             "$site/api/login" > /dev/null
           curl -fsSk "${owner[@]}" -b "$RUNNER_TEMP/jar" "$site/api/bets" > /dev/null
+          echo "A body over the service's limit gets its words, as Caddy's own limit is higher"
+          post() {
+            head -c "$1" /dev/zero | curl -sk "${owner[@]}" --data-binary @- \
+              -o "$RUNNER_TEMP/posted" -w '%{http_code}' "$2"
+          }
+          test "$(post 280000 "$site/api/login")" = 413
+          grep -q 'larger than the 256 KB the service takes' "$RUNNER_TEMP/posted"
+          echo "A body over Caddy's limit stops there"
+          # In place of the service, something that reads a whole body of any size and sends it
+          # back, so that only Caddy can refuse one.
+          printf 'import %s\n:8000 {\n\trespond {http.request.body}\n}\n' \
+            '/etc/caddy/sportstools/*.caddy' > "$RUNNER_TEMP/Caddyfile-alone"
+          docker run -d --name caddy-alone --add-host sportstools:127.0.0.1 -p 8444:443 \
+            -e SPORTSTOOLS_HOSTNAME=localhost \
+            -v "$RUNNER_TEMP/Caddyfile-alone:/etc/caddy/Caddyfile:ro" \
+            -v "$PWD/deploy/caddy:/etc/caddy/sportstools:ro" caddy:2
+          alone=https://localhost:8444
+          curl -fsSk --retry 30 --retry-delay 1 --retry-all-errors "${owner[@]}" "$alone" \
+            > /dev/null || { docker logs caddy-alone; exit 1; }
+          test "$(post 290000 "$alone")" = 200
+          test "$(post 310000 "$alone")" = 413
           echo "The service runs as its own user, and its health check passes"
-          test "$(docker exec sportstools id -u)" = 10001
+          test "$(docker exec "$service" id -u)" = 10001
           for i in $(seq 1 60); do
-            status=$(docker inspect --format '{{.State.Health.Status}}' sportstools)
+            status=$(docker inspect --format '{{.State.Health.Status}}' "$service")
             [ "$status" = healthy ] && exit 0
             sleep 2
           done
@@ -252,12 +306,21 @@ jobs:
             sleep 2
           done
           cat "$RUNNER_TEMP/copied.txt"
-          grep -qx 'sportstools-[0-9]\{8\}-[0-9]\{4\}\.tar\.gz' "$RUNNER_TEMP/copied.txt" \
-            || { docker compose logs backup-offsite; exit 1; }
+          docker compose logs backup-offsite
+          grep -qx 'sportstools-[0-9]\{8\}-[0-9]\{4\}\.tar\.gz' "$RUNNER_TEMP/copied.txt"
           docker exec bucket tar -xzOf \
             "/srv/made-up-bucket/sportstools/$(cat "$RUNNER_TEMP/copied.txt")" bets.csv \
             > "$RUNNER_TEMP/restored.txt"
           grep -qx 'a made-up bet log' "$RUNNER_TEMP/restored.txt"
+          echo "One from the bucket is restored by the commands in wiki/Hosting.md"
+          docker exec bucket cat \
+            "/srv/made-up-bucket/sportstools/$(cat "$RUNNER_TEMP/copied.txt")" \
+            > "$RUNNER_TEMP/restore.tar.gz"
+          docker compose exec -T backup sh -c 'cat > /tmp/restore.tar.gz' \
+            < "$RUNNER_TEMP/restore.tar.gz"
+          docker compose exec -T backup mv /data/bets.csv /data/bets.csv.before-restore
+          docker compose exec -T backup tar -xzf /tmp/restore.tar.gz -C /data bets.csv
+          docker compose exec -T backup cmp /data/bets.csv /data/bets.csv.before-restore
           echo "The nightly loop runs, without the web service's health check"
           for i in $(seq 1 15); do
             docker compose logs backup > "$RUNNER_TEMP/nightly.txt"
@@ -289,7 +352,6 @@ jobs:
       - name: The lineup alerts' watch runs beside the service, with a key the image made
         working-directory: deploy
         run: |
-          echo "SLEEPER_USERNAME=made_up_manager" >> .env
           docker compose run --rm --no-deps -T alerts-watch sportstools push-key --print >> .env
           grep -q '^SPORTSTOOLS_PUSH_KEY=[A-Za-z0-9_-]\{43\}$' .env
           docker compose up -d alerts-watch
@@ -325,6 +387,19 @@ jobs:
           test "$(docker inspect --format \
             '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
             sportstools-digest-watch-1)" = none
+          echo "nflverse's files, which the projections are built from, are read and kept in the volume"
+          docker compose run --rm --no-deps -T digest-watch python - <<'EOF'
+          from io import BytesIO
+          import polars
+          from nflreadpy.cache import CacheManager
+          from nflreadpy.config import update_config
+          made_up, file = polars.DataFrame({"week": [17]}), BytesIO()
+          made_up.write_parquet(file)
+          assert polars.read_parquet(file.getvalue()).equals(made_up)
+          update_config(cache_mode="filesystem", cache_dir="/data/cache/made-up")
+          CacheManager().set("made-up", made_up)
+          assert CacheManager().get("made-up").equals(made_up)
+          EOF
       # A made-up list in the cache, fetched now, so the watch waits for its next fetch and
       # asks Sleeper for nothing.
       - name: The player list's daily fetch runs beside the service, and waits for its time
@@ -381,3 +456,34 @@ jobs:
             < "$RUNNER_TEMP/lines.py" > "$RUNNER_TEMP/lines.txt"
           test "$(grep -c '^fine|' "$RUNNER_TEMP/lines.txt")" = 5
           if grep -q 'Off-server copy' "$RUNNER_TEMP/lines.txt"; then exit 1; fi
+      # The limits and the settings compose.yaml gives each service, seen in the containers the
+      # steps above left running.
+      - name: Each container has only the rights and the settings its service needs
+        working-directory: deploy
+        run: |
+          for service in $(docker compose config --services); do
+            container=sportstools-$service-1
+            docker exec "$container" cat /proc/1/status > "$RUNNER_TEMP/status.txt"
+            echo "$service:" && grep -E '^(Cap|NoNewPrivs)' "$RUNNER_TEMP/status.txt"
+            # The rights it has or could gain. The copier keeps one, 2, which is DAC_OVERRIDE.
+            rights=0
+            if [ "$service" = backup-offsite ]; then rights=2; fi
+            for kind in CapPrm CapEff CapBnd; do
+              grep -Eq "^$kind:\s0*$rights\$" "$RUNNER_TEMP/status.txt"
+            done
+            grep -Eq '^NoNewPrivs:\s1$' "$RUNNER_TEMP/status.txt"
+            # Not even root can write outside the volumes.
+            if docker exec --user 0 "$container" touch /new 2> "$RUNNER_TEMP/new.txt"; then exit 1; fi
+            grep -q 'Read-only file system' "$RUNNER_TEMP/new.txt"
+            # Only the web service is given the password's hash, which the login above needed.
+            docker exec "$container" printenv > "$RUNNER_TEMP/given.txt"
+            if [ "$service" != sportstools ] && grep -q HASH "$RUNNER_TEMP/given.txt"; then exit 1; fi
+          done
+          echo "A setting in .env reaches the watch that reads it, under its old name too"
+          printf '%s\n' ODDS_API_KEY=made-up-key SPORTS_TOOLS_PROJECTIONS=baseline >> .env
+          docker compose run --rm --no-deps -T close-watch printenv > "$RUNNER_TEMP/given.txt"
+          grep -qx ODDS_API_KEY=made-up-key "$RUNNER_TEMP/given.txt"
+          docker compose run --rm --no-deps -T digest-watch printenv > "$RUNNER_TEMP/given.txt"
+          grep -qx SPORTS_TOOLS_PROJECTIONS=baseline "$RUNNER_TEMP/given.txt"
+          echo "One that is not there is not set, rather than set to nothing"
+          if grep -q '^SPORTSTOOLS_PROJECTIONS' "$RUNNER_TEMP/given.txt"; then exit 1; fi

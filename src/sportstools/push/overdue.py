@@ -71,7 +71,7 @@ PAGE = "/#/settings"
 # reported, as in `service-down-backup`. No other prefix read there matches it: the lineup
 # alerts' tags begin with `lineup-`, the digest's with `digest-`, the waits' with
 # `push-wait-` and those of the devices refused with `push-refused-`, and that the last
-# device was dropped is kept as `push-last-dropped`.
+# device was dropped is kept as `push-last-dropped` or `push-last-unusable`.
 DOWN = "service-down-"
 
 

@@ -33,6 +33,7 @@ from sportstools.bets.log import read_log, write_log
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.nflverse import NflverseError
+from sportstools.promos import prune
 from sportstools.promos.optimizer import NO_DAY
 from sportstools.sleeper.cache import MemoryCache
 from sportstools.smart_bets.pushes import PastGame, PushChances
@@ -224,7 +225,7 @@ def test_opening_the_promotions_page_reads_no_prices(
 ) -> None:
     write_promos(settings)
 
-    first, *_, response = [client.get("/api/promos") for _ in range(3)]
+    response = client.get("/api/promos")
 
     assert response.status_code == 200
     assert odds_api.requests == []
@@ -236,13 +237,7 @@ def test_opening_the_promotions_page_reads_no_prices(
         "Expires Sun Dec 20, 11:59 PM EST",
         "Terms: One bet.",
     ]
-    # The first opening took the expired promotion out of the file and said so. Once it
-    # is gone there is nothing to say about it.
-    assert first.json()["remarks"] == [
-        "Expired and removed from the promotions file: Last week's boost"
-    ]
-    assert "Last week's boost" not in settings.promos_file.read_text(encoding="utf-8")
-    assert page["remarks"] == []
+    assert page["remarks"] == ["Expired and left out: Last week's boost"]
     assert page["notes"] == []
     assert page["prices"] == {
         "read": False,
@@ -251,6 +246,21 @@ def test_opening_the_promotions_page_reads_no_prices(
         "credits": 3,
         "per_game": 0,
     }
+
+
+def test_opening_the_promotions_page_leaves_the_file_as_it_is(
+    client: TestClient, settings: Settings
+) -> None:
+    write_promos(settings)
+    before = sorted(settings.promos_file.parent.iterdir())
+
+    first, second = [client.get("/api/promos").json() for _ in range(2)]
+
+    assert settings.promos_file.read_text(encoding="utf-8") == PROMOS
+    assert sorted(settings.promos_file.parent.iterdir()) == before
+    # The one that is over is still in the file, so each opening says that it is left out.
+    assert first == second
+    assert first["entered"] == ["Sunday bonus bet"]
 
 
 GROWING_BOOST = """
@@ -295,6 +305,7 @@ def test_reading_prices_is_refused_unless_the_web_app_asks(
         assert response.json() == {"detail": NOT_FROM_APP}
         assert client.post(path, headers={"X-SportsTools": "yes"}).status_code == 403
     assert odds_api.requests == []
+    assert settings.promos_file.read_text(encoding="utf-8") == PROMOS
 
 
 def test_the_button_reads_prices_and_the_page_says_what_the_command_line_says(
@@ -309,7 +320,11 @@ def test_the_button_reads_prices_and_the_page_says_what_the_command_line_says(
     page = response.json()
     lines = [page["heading"], *flat(page["promotions"]), *page["remarks"], *page["notes"]]
     assert "Expired and removed from the promotions file: Last week's boost" in lines
-    # The page took the expired promotion out of the file. Put back, the command line
+    assert "Last week's boost" not in settings.promos_file.read_text(encoding="utf-8")
+    # Once it is gone there is nothing to say about it.
+    later = client.get("/api/promos").json()
+    assert later["remarks"] == []
+    # The button took the expired promotion out of the file. Put back, the command line
     # takes it out too, and says so in the same words.
     write_promos(settings)
     # Each run says what its own read used, and the second reused the first one's prices.
@@ -326,6 +341,68 @@ def test_the_button_reads_prices_and_the_page_says_what_the_command_line_says(
         "how long ago it was seen at its book.",
         REUSED,
     ]
+
+
+def test_a_file_that_cannot_be_written_has_the_button_leave_the_expired_one_out(
+    client: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_promos(settings)
+
+    def refuse(*_: object, **__: object) -> None:
+        raise PermissionError
+
+    monkeypatch.setattr(prune.tempfile, "NamedTemporaryFile", refuse)
+    response = client.post("/api/promos/prices", headers=FROM_APP)
+
+    assert response.status_code == 200
+    page = response.json()
+    assert page["prices"]["read"] is True
+    assert page["entered"] == ["Sunday bonus bet"]
+    assert page["remarks"] == ["Expired and left out: Last week's boost"]
+    assert settings.promos_file.read_text(encoding="utf-8") == PROMOS
+
+
+@pytest.mark.parametrize(
+    ("failures", "status"),
+    [
+        ([httpx.Response(401, json=error_json("OUT_OF_USAGE_CREDITS"))], 429),
+        ([httpx.Response(401, json=error_json("INVALID_KEY"))], 503),
+        ([httpx.ConnectError("made-up failure")] * 4, 502),
+    ],
+)
+def test_a_read_that_fails_leaves_the_expired_promotion_in_the_file(
+    client: TestClient,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    failures: list[httpx.Response | Exception],
+    status: int,
+) -> None:
+    write_promos(settings)
+    odds_api.failures += failures
+
+    response = client.post("/api/promos/prices", headers=FROM_APP)
+
+    assert response.status_code == status
+    assert settings.promos_file.read_text(encoding="utf-8") == PROMOS
+    # The page still names it, and the next read that succeeds takes it out.
+    opened = client.get("/api/promos").json()
+    assert opened["remarks"] == ["Expired and left out: Last week's boost"]
+    read = client.post("/api/promos/prices", headers=FROM_APP).json()
+    assert read["remarks"] == ["Expired and removed from the promotions file: Last week's boost"]
+
+
+def test_a_rules_file_that_cannot_be_read_leaves_the_expired_promotion_in_the_file(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    """The prices are read, but there is no page to name the promotion on."""
+    write_promos(settings)
+    settings.bankroll_file.write_text("budget = ", encoding="utf-8")
+
+    response = client.post("/api/promos/prices", headers=FROM_APP)
+
+    assert response.status_code == 409
+    assert len(odds_api.requests) == 1
+    assert settings.promos_file.read_text(encoding="utf-8") == PROMOS
 
 
 def test_the_page_keeps_showing_the_prices_read_and_says_how_old_they_are(
@@ -465,6 +542,8 @@ def test_a_boosted_price_on_a_market_the_sport_is_read_for_adds_nothing_to_the_c
     page = client.post("/api/promos/prices", headers=FROM_APP).json()
     assert [request.partition("?")[0] for request in odds_api.requests] == [ODDS_PATH]
     lines = [page["heading"], *flat(page["promotions"]), *page["remarks"], *page["notes"]]
+    # The read took the expired promotion out of the file. Put back, both name it.
+    write_promos(settings, PROMOS + moneyline)
     # Each run says what its own read used, and the second reused the first one's prices.
     assert without_spent(lines) == without_spent(command_line("promos"))
     assert "Dallas Cowboys moneyline +120 at DraftKings" in lines

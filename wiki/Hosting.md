@@ -29,10 +29,11 @@ Odds API key, the password's hash and the key for notifications with its contact
 `deploy/offsite.env` only the bucket's settings.
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
-a request without a certificate, or with one from another CA, is refused, and a backup
-reaches a stand-in for the bucket. So is a request that gives another site's name in the
-handshake and this one's after it. Caddy refuses those by itself where a site asks for client
-certificates, as long as NoNews's Caddyfile does not set `strict_sni_host insecure_off`.
+a request without a certificate, or with one from another CA, is refused, as is one larger
+than the service or Caddy takes, and a backup reaches a stand-in for the bucket. A request that
+gives another site's name in the handshake and this one's after it is refused too. Caddy refuses
+those by itself where a site asks for client certificates, as long as NoNews's Caddyfile does not
+set `strict_sni_host insecure_off`.
 
 ## First setup
 
@@ -272,12 +273,19 @@ certificates, as long as NoNews's Caddyfile does not set `strict_sni_host insecu
   root's, and `mv` swaps it in at once, so nothing reads it half written. The check says
   what it cannot read in the copy; edit it again and send it in again until it reads, and
   only then `mv`. `promos --list` also takes a promotion whose time has passed out of the
-  copy, as the app does when it reads the file. The backup made at the start is the undo,
-  as under Restoring a backup. The copy in `~` holds your real bets or promotions, so it is
-  deleted at the end.
+  copy, as the app does when you read the promotions' prices, add a promotion or remove
+  one. The backup made at the start is the undo, as under Restoring a backup. The copy in
+  `~` holds your real bets or promotions, so it is deleted at the end.
 - **Memory:** the service's container is held to 768 MB, twice the most it was measured
   to use, and each other container has its own limit, with the reason beside it in
   `deploy/compose.yaml`.
+- **What a container may do:** it can write only to its volumes, so a file that a command in
+  one is to keep goes under `/data`. It has none of the rights Docker leaves root in a
+  container, and can gain none. Two are given something back. `backup` has a `/tmp` of 16 MB, kept
+  in memory until it stops, for a backup brought from the bucket. `backup-offsite` has root's
+  right to read another user's files, as the backups are. Only the web service is given all of
+  `.env`. Each watch is given the settings it reads, by name in `deploy/compose.yaml`, and so
+  never the password's hash.
 
 ## When a backup or a watch needs a look
 
@@ -293,7 +301,7 @@ says what is wrong and which log shows why:
 | `backup` | The newest archive in the volume is over 28 hours old. It makes one in each UTC day, after 03:00, so one you make by hand just after midnight UTC is followed by one up to about 27 hours later. With an `--hour` later than 3, it has as many hours more |
 | `backup-offsite` | The last copy that went through was over 3 hours ago, or none has gone through for 3 hours. It copies every hour. With no bucket in `offsite.env` the line says that it is not set up, and is not marked. Once copies have gone through, the last one's time stays and is marked instead, since the file may have been lost |
 | `alerts-watch`, `digest-watch` | It runs, but the push service of every device with notifications on refuses what it is sent, so nothing reaches you |
-| The same two | It runs, but no device has notifications on, as the last one was dropped once its push service said that they had ended there |
+| The same two | It runs, but no device has notifications on, as the last one was dropped once its push service said that they had ended there, or since the address or a key kept for it could not be used |
 
 A lineup check or a digest that failed counts as a problem until one goes well or the week
 has none left to make. A price that `close-watch` lost to a short outage does until The Odds
@@ -329,9 +337,10 @@ push services answered the watches.
 
 **When the last device was dropped,** both are marked too, and say when. A push service
 answers HTTP 404 or 410 once a device's notifications have ended there, and the service then
-sends that device nothing more. The part on notifications says when as well. A device dropped
-while another still has them on marks nothing, nor does turning them off in the app. To get
-them again:
+sends that device nothing more. It does the same with a device whose address or a key, as the
+store holds it, cannot be used, as in a damaged store, and both lines then give that as the
+reason. The part on notifications says when as well. A device dropped while another still has
+them on marks nothing, nor does turning them off in the app. To get them again:
 
 1. On each device, open the Settings page. Under **Notifications**, press **Turn on
    notifications on this device**. The page shows them as off on a device that was dropped,
@@ -339,10 +348,10 @@ them again:
 2. Press **Send a test**. It says whether the notification went through, and why not.
 3. Open the page again: the mark is gone once one device is on.
 
-A push service does not say why they ended. So a phone on which you blocked them, in the
-browser's settings or the phone's own, is marked as well, since that ends them too. If you
-meant that, turn them on and then off again in the app, on any device: turning them off there
-says that you know, and the mark goes.
+A push service does not say why a device's notifications ended. So a phone on which you
+blocked them, in the browser's settings or the phone's own, is marked as well, since that ends
+them too. If you meant that, turn them on and then off again in the app, on any device: turning
+them off there says that you know, and the mark goes.
 
 **What to do about any other mark,** in `SportsTools/deploy`, with the service that the line
 names:
@@ -463,9 +472,11 @@ smart bets list in the same way, with the bet's `sport` in place of the promotio
 (`{"sport": "basketball_nba", "version": "...", "odds": 104, "stake": 7.5}`, with the
 `version` `/api/smart-bets` gave it), `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
-(`{"name": "Sunday bonus"}`), `/api/bets` logs a bet placed, with the fields of `bets add`
+(`{"name": "Sunday bonus"}`), and both take the promotions that are over out of the file,
+as `/api/promos/prices` does, `/api/bets` logs a bet placed, with the fields of `bets add`
 as JSON and, if you like, a `form_id` of 16 to 64 letters, digits and hyphens, which keeps the
-same request sent again from logging the bet twice, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`
+same request sent again from logging the bet twice, `/api/bets/{bet_id}/link` matches a bet to
+its game with those of `bets link`
 (`{"game": "chiefs"}`), `/api/bets/{bet_id}/leg` matches a parlay's next leg with those of
 `bets leg`, `/api/bets/{bet_id}/player` names a prop's player (`{"player": "First
 Last"}`), `/api/bets/{bet_id}/settle` settles a bet or changes a settled one's result
@@ -485,7 +496,9 @@ it), `/api/push/devices/remove` stops sending to one (`{"endpoint": "..."}`),
 `/api/push/devices/check` says whether the service has one (`{"on": true}`), given its
 endpoint the same way, so that no log has the address, and
 `/api/push/test` sends it a test. Each needs the header `X-SportsTools: 1`, which another website cannot send
-through your browser. A value a path cannot use answers 422, saying which and why. On a
+through your browser. A value a path cannot use answers 422, saying which and why. A request
+whose body is over 256 KB answers 413, before more of it than that is kept, and Caddy
+refuses one over 300 KB itself, with the same status and no words. On a
 network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and
 sets the session's cookie, and `/api/logout` ends the session.
 There every other path answers 401 without a session, `/api/login` answers 401 for a wrong

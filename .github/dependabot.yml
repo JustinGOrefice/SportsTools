@@ -61,8 +61,8 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
-  # uv in the Dockerfile, its tag and its digest together. Its version is pinned
-  # nowhere else (CI installs the newest), so nothing has to move with it.
+  # uv in the Dockerfile, its tag and its digest together. CI reads its version from
+  # there, so its pull request is tested on the new one and nothing has to move with it.
   - package-ecosystem: docker
     directory: /
     schedule:
