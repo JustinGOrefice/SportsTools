@@ -273,9 +273,9 @@ set `strict_sni_host insecure_off`.
   root's, and `mv` swaps it in at once, so nothing reads it half written. The check says
   what it cannot read in the copy; edit it again and send it in again until it reads, and
   only then `mv`. `promos --list` also takes a promotion whose time has passed out of the
-  copy, as the app does when it reads the file. The backup made at the start is the undo,
-  as under Restoring a backup. The copy in `~` holds your real bets or promotions, so it is
-  deleted at the end.
+  copy, as the app does when you read the promotions' prices, add a promotion or remove
+  one. The backup made at the start is the undo, as under Restoring a backup. The copy in
+  `~` holds your real bets or promotions, so it is deleted at the end.
 - **Memory:** the service's container is held to 768 MB, twice the most it was measured
   to use, and each other container has its own limit, with the reason beside it in
   `deploy/compose.yaml`.
@@ -472,9 +472,11 @@ smart bets list in the same way, with the bet's `sport` in place of the promotio
 (`{"sport": "basketball_nba", "version": "...", "odds": 104, "stake": 7.5}`, with the
 `version` `/api/smart-bets` gave it), `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
-(`{"name": "Sunday bonus"}`), `/api/bets` logs a bet placed, with the fields of `bets add`
+(`{"name": "Sunday bonus"}`), and both take the promotions that are over out of the file,
+as `/api/promos/prices` does, `/api/bets` logs a bet placed, with the fields of `bets add`
 as JSON and, if you like, a `form_id` of 16 to 64 letters, digits and hyphens, which keeps the
-same request sent again from logging the bet twice, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`
+same request sent again from logging the bet twice, `/api/bets/{bet_id}/link` matches a bet to
+its game with those of `bets link`
 (`{"game": "chiefs"}`), `/api/bets/{bet_id}/leg` matches a parlay's next leg with those of
 `bets leg`, `/api/bets/{bet_id}/player` names a prop's player (`{"player": "First
 Last"}`), `/api/bets/{bet_id}/settle` settles a bet or changes a settled one's result

@@ -472,7 +472,8 @@ def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> Non
 
     @app.get("/api/promos")
     def promos() -> reports.PromosPage:
-        """The best use of each promotion, from prices already read. It reads none."""
+        """The best use of each promotion, from prices already read. It reads none, and
+        leaves the promotions file as it is."""
         return engine.promos()
 
     @app.post(PROMO_PATH, dependencies=acted)
@@ -489,18 +490,21 @@ def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> Non
     ) -> reports.PromoChangedOut:
         """Add a promotion to the end of the promotions file, and say what was added.
 
-        The file is made if there is none yet. Every line already in it stays as it was.
+        The file is made if there is none yet. The promotions in it whose time has passed
+        are taken out, and every other line already in it stays as it was.
         """
         return engine.add_promotion(settings)
 
     @app.post("/api/promos/remove", dependencies=acted)
     def remove_promotion(removed: reports.PromoRemoveIn) -> reports.PromoChangedOut:
-        """Take a promotion out of the promotions file, as when it has been used."""
+        """Take a promotion out of the promotions file, as when it has been used, with those
+        whose time has passed."""
         return engine.remove_promotion(removed.name)
 
     @app.post("/api/promos/prices", dependencies=acted)
     def read_promo_prices() -> reports.PromosPage:
-        """Read the prices the promotions need, which can cost credits of The Odds API."""
+        """Read the prices the promotions need, which can cost credits of The Odds API. Once
+        they are read, the promotions whose time has passed are taken out of the file."""
         return engine.read_promo_prices()
 
     @app.get("/api/promos/same-game")

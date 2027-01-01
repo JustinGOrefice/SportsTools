@@ -3,9 +3,10 @@
 The file is typed in by hand, so it is changed as little as it can be, as `prune.py`
 changes it. A promotion added goes at the end, as a `[[promotion]]` table of its own with
 its settings in the order `promos.example.toml` gives them. One taken out goes with the
-comment lines just above it. Every other line stays as it was, and the file is written
-only when what it would then hold reads as exactly the promotions it should, never half
-written.
+comment lines just above it. Either also takes out the promotions whose time has passed,
+in the same write, and says which. Every other line stays as it was, and the file is
+written only when what it would then hold reads as exactly the promotions it should,
+never half written.
 
 A promotion is given by its settings, named as the file names them. It is written out as
 TOML first and read back from that text, so what is checked is what the file will say.
@@ -30,8 +31,8 @@ from sportstools.promos.models import (
     read_promotions_file,
     validate_promotion,
 )
-from sportstools.promos.prune import parsed, take_out, write_file
-from sportstools.promos.report import listing, when
+from sportstools.promos.prune import cut_over, parsed, take_out, write_file
+from sportstools.promos.report import expiry_remarks, listing, when
 
 # The settings whose value is a moment: a day alone, or a day and a time, in Eastern time
 # unless it says otherwise.
@@ -86,38 +87,42 @@ def add_promotion(path: Path, settings: Mapping[str, object], now: datetime) -> 
     `settings` are the promotion's, named as the file names them. A value left out, or
     None, is left out of the file, so the file's default holds. A file that is not there
     yet is made. A promotion that is over already, or whose name another promotion in the
-    file has, is not added.
+    file has, is not added. The ones in the file that are over are taken out first, so a
+    promotion a book offers again can be added under the name it had.
     """
     block, promotion = entry(settings)
     if over := _over(promotion, now):
         raise PromoFileError(f"{promotion.name} {over}, so it was not added")
-    text = _text(path)
-    promotions = parse_promotions(text)
-    if any(_same_name(each.name, promotion.name) for each in promotions):
+    text, pruned = cut_over(_text(path), now)
+    if any(_same_name(each.name, promotion.name) for each in pruned.promotions):
         raise PromoFileError(
             f"the promotions file has a promotion named {promotion.name!r} already. Give this "
             "one another name"
         )
     added = f"{text.rstrip()}\n\n{block}" if text.strip() else block
-    if parsed(added) != [*promotions, promotion]:
+    if parsed(added) != [*pruned.promotions, promotion]:
         raise PromoFileError(
             "the promotion could not be added at the end of the promotions file as the file is "
             "laid out. Add it in the file"
         )
     _write(path, added)
-    return "\n".join(["Added to the promotions file:", *listing([promotion], now)])
+    said = ["Added to the promotions file:", *listing([promotion], now)]
+    return "\n".join(said + expiry_remarks(pruned.removed))
 
 
 def remove_promotion(path: Path, name: str, now: datetime) -> str:
     """Take the promotion with this name out of the promotions file, and say which it was.
 
-    The name is matched without regard to case, as the report's checks match it.
+    The name is matched without regard to case, as the report's checks match it. One that
+    is over can share its name with one that is not, and then the page lists only the
+    other, so that is the one meant. Those that are over are taken out with it.
     """
     text = read_promotions_file(path)
     promotions = parse_promotions(text)
     found = [index for index, each in enumerate(promotions) if _same_name(each.name, name)]
     if not found:
         raise PromoFileError(f"no promotion in the promotions file is named {name!r}")
+    found = [index for index in found if promotions[index].active(now)] or found
     if len(found) > 1:
         raise PromoFileError(
             f"{len(found)} promotions in the promotions file are named {name!r}, so which to "
@@ -129,9 +134,11 @@ def remove_promotion(path: Path, name: str, now: datetime) -> str:
             f"{name} could not be told apart from the rest of the promotions file, which is "
             "not laid out as one [[promotion]] table to each promotion. Take it out in the file"
         )
+    left, pruned = cut_over(left, now)
     _write(path, left)
     (index,) = found
-    return "\n".join(["Removed from the promotions file:", *listing([promotions[index]], now)])
+    said = ["Removed from the promotions file:", *listing([promotions[index]], now)]
+    return "\n".join(said + expiry_remarks(pruned.removed))
 
 
 def entry(settings: Mapping[str, object]) -> tuple[str, AnyPromotion]:

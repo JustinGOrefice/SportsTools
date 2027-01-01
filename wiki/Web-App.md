@@ -91,10 +91,11 @@ code the command line runs, so the two cannot disagree:
   `sportstools backtest`, `start-sit` or `waivers`, the notes on these tabs, the alerts and
   the review name the Backtest page and the league's Lineup and Waivers tabs.
 - **Promotions.** What `promos` prints: each active promotion in `promos.toml` with its
-  best play, with and without a hedge. Opening it takes promotions that are over out of
-  the file, as `promos` does. Under each best play is **Log this bet**, and under its hedge
-  **Log the hedge**. Place the bet yourself in the sportsbook's app first: the button only
-  records it in your bet log, and it places no bet and reaches no sportsbook. The form opens
+  best play, with and without a hedge. Promotions that are over are left out and named.
+  Opening the page leaves them in the file; reading prices, adding a promotion or removing
+  one takes them out, as `promos` does. Under each best play is **Log this bet**, and under
+  its hedge **Log the hedge**. Place the bet yourself in the sportsbook's app first: the
+  button only records it in your bet log, and it places no bet and reaches no sportsbook. The form opens
   with the report's odds and stake, for you to change to what the app gave you. With a
   profit boost, give the odds as they are before the boost, which is kept beside them with
   its cap. The bet is logged on its game, so it can get a closing price, and noted with its
@@ -138,9 +139,10 @@ code the command line runs, so the two cannot disagree:
 
   **Add a promotion** adds one to `promos.toml`, with a box for each setting its kind
   takes, and makes the file when there is none yet. It goes at the end of the file as a
-  `[[promotion]]` table, as you would type it, and every line already there stays as it
-  was. A promotion that is over already, or whose name another one has, is not added, and
-  a value that cannot be used is named by its box, such as "Fill in Amount, in dollars."
+  `[[promotion]]` table, as you would type it. Promotions that are over are taken out, and
+  every other line already there stays as it was. A promotion that is over already, or that
+  has the name of another still on offer, is not added, and a value that cannot be used is
+  named by its box, such as "Fill in Amount, in dollars."
   Under each promotion, **Remove** takes it out of the file once you have used it, with
   the comment lines just above it, after asking. Neither reads prices.
 - **Smart bets.** What `smart-bets` prints with its defaults, with the stakes held to your
@@ -280,9 +282,9 @@ when you add, match, name the player of, settle, correct or remove a bet or read
 prices on the Bets page, or log a bet on the Promotions or Smart bets page, as the `bets`
 commands would, keeping the row of a bet as it was in the log's history when you match it to its
 game, name its player, correct it, change its result or remove it, and the promotions file
-only when you add a promotion or remove one on the Promotions page. It cannot change a
-lineup, make a waiver claim or place a bet: those stay with Sleeper and you. The pages
-load nothing from outside the service: no fonts, scripts or logos. Besides the answers it
+only when you add a promotion, remove one or read prices on the Promotions page. It
+cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
+you. The pages load nothing from outside the service: no fonts, scripts or logos. Besides the answers it
 caches in your user cache directory, as the command line does, the bet log with its
 history and the promotions file, the only things it writes are the backtest runs it keeps,
 the devices that turn notifications on, which **Add a bet** forms logged a bet and, on a

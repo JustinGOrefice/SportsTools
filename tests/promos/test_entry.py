@@ -266,6 +266,44 @@ def test_a_name_another_promotion_has_is_not_added(path: Path) -> None:
     assert path.read_text(encoding="utf-8") == TYPED
 
 
+OVER = BONUS_TABLE + "expires = 2026-12-06\n"
+
+
+def test_adding_a_promotion_takes_out_those_that_are_over_and_names_them(path: Path) -> None:
+    old = OVER.replace("Sunday bonus", "Old bonus")
+    path.write_text(f"{TYPED}# Last week's.\n{old}", encoding="utf-8")
+
+    said = add_promotion(path, BONUS, NOW)
+
+    assert path.read_text(encoding="utf-8") == TYPED.rstrip() + "\n\n" + BONUS_TABLE
+    assert said.splitlines() == [
+        "Added to the promotions file:",
+        "Sunday bonus: FanDuel bonus bet of $25.00",
+        "  No expiry",
+        "Expired and removed from the promotions file: Old bonus",
+    ]
+
+
+def test_a_promotion_offered_again_is_added_under_the_name_of_one_that_is_over(
+    path: Path,
+) -> None:
+    path.write_text(OVER, encoding="utf-8")
+
+    add_promotion(path, BONUS, NOW)
+
+    assert path.read_text(encoding="utf-8") == BONUS_TABLE
+
+
+def test_a_promotion_refused_leaves_those_that_are_over_in_the_file(path: Path) -> None:
+    typed = TYPED + OVER
+    path.write_text(typed, encoding="utf-8")
+
+    with pytest.raises(PromoFileError, match="has a promotion named 'Boost' already"):
+        add_promotion(path, BONUS | {"name": "Boost"}, NOW)
+
+    assert path.read_text(encoding="utf-8") == typed
+
+
 def test_a_file_that_cannot_take_a_table_at_its_end_is_left_alone(path: Path) -> None:
     typed = 'promotion = [{ name = "Inline", book = "fanduel", kind = "bonus_bet", amount = 5 }]\n'
     path.write_text(typed, encoding="utf-8")
@@ -340,6 +378,51 @@ def test_a_promotion_taken_out_goes_with_its_comments_and_the_rest_stays(path: P
         "Removed from the promotions file:",
         "Sunday bonus: FanDuel bonus bet of $25.00",
         "  No expiry",
+    ]
+
+
+def test_taking_a_promotion_out_takes_out_those_that_are_over_too(path: Path) -> None:
+    old = OVER.replace("Sunday bonus", "Old bonus")
+    path.write_text(f"{TYPED}# Last week's.\n{old}\n{BONUS_TABLE}", encoding="utf-8")
+
+    said = remove_promotion(path, "Sunday bonus", NOW)
+
+    assert path.read_text(encoding="utf-8") == TYPED.rstrip() + "\n"
+    assert said.splitlines() == [
+        "Removed from the promotions file:",
+        "Sunday bonus: FanDuel bonus bet of $25.00",
+        "  No expiry",
+        "Expired and removed from the promotions file: Old bonus",
+    ]
+
+
+def test_of_two_with_a_name_the_one_that_is_not_over_is_meant(path: Path) -> None:
+    path.write_text(f"{TYPED}{OVER}\n{BONUS_TABLE}", encoding="utf-8")
+
+    said = remove_promotion(path, "Sunday bonus", NOW)
+
+    assert path.read_text(encoding="utf-8") == TYPED.rstrip() + "\n"
+    assert said.splitlines() == [
+        "Removed from the promotions file:",
+        "Sunday bonus: FanDuel bonus bet of $25.00",
+        "  No expiry",
+        "Expired and removed from the promotions file: Sunday bonus",
+    ]
+
+
+def test_a_promotion_that_ended_while_the_page_was_open_is_taken_out_by_its_name(
+    path: Path,
+) -> None:
+    path.write_text(TYPED + OVER, encoding="utf-8")
+
+    said = remove_promotion(path, "Sunday bonus", NOW)
+
+    assert path.read_text(encoding="utf-8") == TYPED.rstrip() + "\n"
+    assert said.splitlines() == [
+        "Removed from the promotions file:",
+        "Sunday bonus: FanDuel bonus bet of $25.00",
+        "  Expires Sun Dec 6, 11:59 PM EST",
+        "  Expired: it is left out of the recommendations.",
     ]
 
 
