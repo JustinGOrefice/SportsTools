@@ -77,7 +77,7 @@ from sportstools.promos.models import (
     ParlayInsurance,
     ProfitBoost,
 )
-from sportstools.promos.players import Players, name_key
+from sportstools.promos.players import Players, one_spelling
 from sportstools.promos.same_game import (
     MEASURED_SPORTS,
     MOST_LEGS,
@@ -1086,7 +1086,7 @@ def _king(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passed on who
         for sport in sports
         for event in events.get(sport, ())
     )
-    games = [_one_spelling(event, promotion.book) for event in games]
+    games = [one_spelling(event, promotion.book) for event in games]
     expected = expected_figures(games, method)
     if not expected:
         nothing = KING_ALL_STARTED if started and not games else KING_NO_LINES
@@ -1126,47 +1126,6 @@ def _king(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passed on who
         remarks=(play, *_king_counted(games, expected, started)),
         no_hedge=KING_NO_HEDGE,
         contenders=tuple(contenders),
-    )
-
-
-def _one_spelling(event: Event, first: str) -> Event:
-    """The game with each player's name written one way at every book: as the book `first` has
-    it, or else as the first book that prices him.
-
-    Books write a name differently, with a stop after "Jr" or without. A player would otherwise
-    be in the running against himself, and his bet valued without the other books' prices. Two
-    spellings at one book are taken for two players, such as a father and son, and left alone.
-    """
-    names: dict[str, str] = {}
-    apart: set[str] = set()
-    for book in sorted(event.books, key=lambda each: each.book != first):
-        written = {
-            outcome.description
-            for market in book.markets
-            for outcome in market.outcomes
-            if outcome.description is not None
-        }
-        apart |= {key for key, count in Counter(map(name_key, written)).items() if count > 1}
-        for name in written:
-            names.setdefault(name_key(name), name)
-
-    def respelled(outcome: Outcome) -> Outcome:
-        if outcome.description is None or name_key(outcome.description) in apart:
-            return outcome
-        return replace(outcome, description=names[name_key(outcome.description)])
-
-    return replace(
-        event,
-        books=tuple(
-            replace(
-                book,
-                markets=tuple(
-                    replace(market, outcomes=tuple(respelled(each) for each in market.outcomes))
-                    for market in book.markets
-                ),
-            )
-            for book in event.books
-        ),
     )
 
 

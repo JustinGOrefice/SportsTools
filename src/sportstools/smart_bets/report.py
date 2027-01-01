@@ -34,6 +34,7 @@ from sportstools.smart_bets.finder import (
     Stake,
     StakeLimits,
 )
+from sportstools.smart_bets.rules import StakePlan
 
 NOTES = (
     "The edges are small estimates. Most posted prices lose money on average, and a list "
@@ -181,10 +182,7 @@ def _limits(report: SmartBetReport) -> str | None:
     if not report.bets:
         return None
     if report.withheld is not None:
-        return (
-            f"Your bankroll rules allow no new stake now, because {report.withheld}. The "
-            "prices are listed without stakes."
-        )
+        return f"{no_stake_now(report.withheld)} The prices are listed without stakes."
     if limits is None:
         return None
     total = sum(bet.stake.amount for bet in report.bets if bet.stake)
@@ -195,9 +193,14 @@ def _limits(report: SmartBetReport) -> str | None:
         )
     return (
         f"Stakes are {percent(report.kelly_fraction)} of the Kelly amount on a "
-        f"{_pot(report)} of {money(limits.budget)}, with at most {money(limits.max_stake)} "
-        f"on one game{in_all}. Together they come to {money(total)}."
+        f"{_pot(report.from_rules)} of {money(limits.budget)}, with at most "
+        f"{money(limits.max_stake)} on one game{in_all}. Together they come to {money(total)}."
     )
+
+
+def no_stake_now(why: str) -> str:
+    """That the bankroll rules allow no stake, and why."""
+    return f"Your bankroll rules allow no new stake now, because {why}."
 
 
 def _props(report: SmartBetReport) -> str | None:
@@ -316,22 +319,34 @@ def _part_counted(report: SmartBetReport) -> str | None:
     )
 
 
-def _pot(report: SmartBetReport) -> str:
+def _pot(from_rules: bool) -> str:
     """What the stakes are a share of: the bankroll the rules leave now, or a budget given."""
-    return "bankroll" if report.from_rules else "budget"
+    return "bankroll" if from_rules else "budget"
 
 
-def _stake(bet: SmartBet, stake: Stake, report: SmartBetReport) -> str:
-    share = f"{percent(report.kelly_fraction)} of the Kelly amount"
+def stake_line(bet: SmartBet, plan: StakePlan, fraction: float = DEFAULT_KELLY_FRACTION) -> str:
+    """What to put on a bet, and what held it there: in dollars, as a share of a bankroll
+    when there are no limits, or nothing, with the reason."""
+    if bet.logged is not None:
+        return "Stake: nothing more, because this bet is in your log already."
+    if bet.stake is not None:
+        return _stake(bet, bet.stake, plan, fraction)
+    if plan.withheld is not None:
+        return "Stake: nothing, under your bankroll rules."
+    return _share(bet, fraction)
+
+
+def _stake(bet: SmartBet, stake: Stake, plan: StakePlan, fraction: float) -> str:
+    share = f"{percent(fraction)} of the Kelly amount"
     if stake.held_by is None:
         return f"Stake: {money(stake.amount)}, which is {share}."
     amount = money(stake.amount) if stake.amount > 0.0 else "nothing"
-    on_game = report.limits.on_game(bet.leg.event.event_id) if report.limits else 0.0
+    on_game = plan.limits.on_game(bet.leg.event.event_id) if plan.limits else 0.0
     already = f", and you have {money(on_game)} on this game in open bets" if on_game else ""
     reason = {
         "max_stake": "held to your maximum stake",
         "game": f"because bets on one game share one maximum stake{already}",
-        "budget": f"which is what is left of your {_pot(report)}",
+        "budget": f"which is what is left of your {_pot(plan.from_rules)}",
         "loss_limit": "which is what is left before your loss limit",
     }[stake.held_by]
     return f"Stake: {amount}, {reason}. {share} would be {money(stake.wanted)}."
@@ -342,6 +357,10 @@ def _share(bet: SmartBet, fraction: float) -> str:
         f"Stake: {percent(bet.kelly * fraction)} of your bankroll, which is "
         f"{percent(fraction)} of the Kelly share of {percent(bet.kelly)}."
     )
+
+
+def edge_line(bet: SmartBet) -> str:
+    return f"Estimated edge: {bet.edge:.1%}, or {money(bet.edge * 100.0)} for each $100 staked."
 
 
 def _bet(number: int, bet: SmartBet, report: SmartBetReport) -> str:
@@ -362,23 +381,15 @@ def _bet(number: int, bet: SmartBet, report: SmartBetReport) -> str:
     if chance.estimated:
         lines.append(f"     {estimated(chance)}")
     if bet.can_push:
-        lines.append(f"     {_push(bet)}")
-    lines.append(
-        f"     Estimated edge: {bet.edge:.1%}, or {money(bet.edge * 100.0)} for each $100 staked."
-    )
+        lines.append(f"     {push_line(bet)}")
+    lines.append(f"     {edge_line(bet)}")
     if bet.suspect:
         lines.append(
             "     Check before betting: an edge this large usually means a price has moved "
             "or the line is different."
         )
-    if bet.logged is not None:
-        lines.append("     Stake: nothing more, because this bet is in your log already.")
-    elif bet.stake is not None:
-        lines.append(f"     {_stake(bet, bet.stake, report)}")
-    elif report.withheld is not None:
-        lines.append("     Stake: nothing, under your bankroll rules.")
-    else:
-        lines.append(f"     {_share(bet, report.kelly_fraction)}")
+    plan = StakePlan(report.limits, report.withheld, report.from_rules)
+    lines.append(f"     {stake_line(bet, plan, report.kelly_fraction)}")
     lines += [
         f"     {BOOK_NAMES.get(leg.book, leg.book)} has the same bet at {american(leg.price)}."
         for leg in bet.others
@@ -401,7 +412,7 @@ def estimated(chance: FairChance) -> str:
     )
 
 
-def _push(bet: SmartBet) -> str:
+def push_line(bet: SmartBet) -> str:
     """What a whole-number line's chance of a push is, and what it does to the bet."""
     lands = landing(bet.leg)
     found = bet.push

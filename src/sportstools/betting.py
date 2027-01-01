@@ -558,15 +558,7 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
     if limits is not None:
         bets = size_stakes(bets, limits, choices.kelly)
     games = sum(1 for event in events if event.books and not event.started(now))
-    # An open bet with no game id could be on any game still to come in the sport. So could
-    # a parlay's leg not matched yet, whatever kickoff the parlay was logged with.
-    uncounted = [
-        bet
-        for bet in plan.unmatched
-        if bet.sport == choices.sport
-        and (bet.is_parlay or bet.kickoff is None or bet.kickoff > now)
-    ]
-    part_counted = tuple(bet.id for bet in plan.part_matched if bet.sport == choices.sport)
+    uncounted, part_counted = _not_counted(plan, choices.sport, now)
     return SmartBetReport(
         now,
         bets,
@@ -586,10 +578,23 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
         props=tuple(props),
         prop_games=len(prop_reads),
         push_error=None if pushes is None else pushes.error,
-        part_counted=part_counted,
+        part_counted=tuple(bet.id for bet in part_counted),
         uncounted_parlays=tuple(bet.id for bet in uncounted if bet.is_parlay),
         log_error=log_error,
     )
+
+
+def _not_counted(plan: StakePlan, sport: str, now: datetime) -> tuple[list[Bet], list[Bet]]:
+    """The open bets that could be on a game of the sport and that its maximum stake does not
+    count: those on no game at the odds provider, and the parlays with a leg on none."""
+    # An open bet with no game id could be on any game still to come in the sport. So could
+    # a parlay's leg not matched yet, whatever kickoff the parlay was logged with.
+    uncounted = [
+        bet
+        for bet in plan.unmatched
+        if bet.sport == sport and (bet.is_parlay or bet.kickoff is None or bet.kickoff > now)
+    ]
+    return uncounted, [bet for bet in plan.part_matched if bet.sport == sport]
 
 
 def stake_plan(
