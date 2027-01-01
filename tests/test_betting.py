@@ -15,6 +15,7 @@ from sportstools.betting import (
     promo_markets,
     promo_report,
     read_cost,
+    read_promo_prices,
     smart_bet_report,
     smart_prop_reads,
     smart_read_cost,
@@ -453,6 +454,41 @@ def test_an_early_win_reads_only_the_sports_it_is_valued_in() -> None:
     assert promo_markets([both], EVERYTHING) == {"basketball_nba": ["h2h"]}
     # And nothing one game at a time.
     assert game_reads([nba, football], SCHEDULE, NOW, EVERYTHING) == []
+
+
+def test_a_king_of_the_court_reads_its_night_a_game_at_a_time() -> None:
+    nba = "basketball_nba"
+    market = "player_points_rebounds_assists"
+    offered = PaMarkets(frozenset({("fanduel", nba, market)}))
+    tonight = NOW + timedelta(hours=3)
+    priced = event(event_id="game-1", sport=nba, kickoff=tonight)
+    source = Prices(
+        priced,
+        priced,
+        event(event_id="game-2", sport=nba, kickoff=NOW - timedelta(hours=1)),
+        event(event_id="game-3", sport=nba, kickoff=tonight + timedelta(days=1)),
+    )
+    king = promotion(
+        "king_of_the_court",
+        stake=5,
+        pool=1_000_000,
+        kickoff_from=NOW - timedelta(hours=10),
+        kickoff_to=NOW + timedelta(hours=10),
+    )
+
+    # A credit for the one game of the night still to start, and nothing for every game at once.
+    assert promo_markets([king], offered) == {}
+    assert read_cost([king], source, NOW, offered).total == 1
+
+    prices = read_promo_prices([king], source, NOW, offered)
+
+    assert source.reads == [("game-1", (market,))]
+    # The game under way is kept, without prices, so that the report can say it is not counted.
+    assert [game.event_id for game in prices[nba]] == ["game-1", "game-2"]
+    # Another promotion on the same games keeps none that it does not read.
+    boost = prop_boost(sport=nba, markets=[market])
+    kept = read_promo_prices([boost], source, NOW, offered)[nba]
+    assert "game-2" not in [game.event_id for game in kept]
 
 
 # Each game's moneyline, spread and total, at both books, in the NFL and college games.
