@@ -8399,7 +8399,8 @@ Filed and closed on 2027-01-01 too: #467 (#469), the pins of uv's and rclone's i
 (#511), a bet logged twice when its form was sent twice; #464 (#492), a stake of exactly what the
 bankroll rules leave; #465 (#513), a quote mark left open in the bet log; #466 (#508), what the
 app says of a bet logged once its form is gone; #468 (#514), open bets on a game where there are
-no bankroll rules; #491 (#510), what the server's containers may do.
+no bankroll rules; #491 (#510), what the server's containers may do; #486, #490 and #504 (#512),
+the versions of what CI and the hooks fetch, and Dependabot's auto-merge.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
