@@ -15,6 +15,9 @@ from uvicorn.server import ServerState
 from sportstools.api import connections
 from sportstools.api.connections import Connection
 
+# More than the two computers' own buffers take, so that the rest stays with the server.
+LARGE = 30_000_000
+
 # Long enough for a slow runner. A test that passes waits for none of it.
 PATIENCE = 20
 
@@ -26,7 +29,8 @@ STALLED = {
 
 
 class App:
-    """Answers at once, but for /slow, which waits until the test lets it go on."""
+    """Answers at once, but for /slow, which waits until the test lets it go on. /large says when
+    it has handed its answer over."""
 
     def __init__(self) -> None:
         self.began = threading.Semaphore(0)
@@ -39,6 +43,10 @@ class App:
             self.began.release()
             await asyncio.to_thread(self.go_on.wait, PATIENCE)
         await send({"type": "http.response.start", "status": 200, "headers": []})
+        if scope["path"] == "/large":
+            await send({"type": "http.response.body", "body": bytes(LARGE)})
+            self.began.release()
+            return
         await send({"type": "http.response.body", "body": b"answered"})
 
 
@@ -49,6 +57,9 @@ class Wire(asyncio.Transport):
 
     def abort(self) -> None:
         self.ended = True
+
+    def get_write_buffer_size(self) -> int:
+        return 0
 
 
 def wait_until(met: Callable[[], bool]) -> None:
@@ -179,6 +190,39 @@ def test_a_request_being_answered_keeps_its_place(
     assert began
     assert answered == [b"answered", b"answered"]
     assert left == [False, True]
+
+
+def test_an_answer_still_on_its_way_arrives_whole(
+    app: App, connect: Callable[[], socket.socket]
+) -> None:
+    slow = connect()
+    ask(slow, "/large")
+    handed_over = app.began.acquire(timeout=PATIENCE)
+    for _ in range(3):
+        connect()
+
+    # Windows takes all of it at once, so there this can't fail.
+    arrived = answer(slow)
+
+    assert handed_over
+    assert len(arrived) == LARGE
+
+
+def test_answers_nobody_reads_do_not_push_out_one_just_opened(
+    app: App, connect: Callable[[], socket.socket]
+) -> None:
+    unread = [connect() for _ in range(2)]
+    for connection in unread:
+        ask(connection, "/large")
+    handed_over = [app.began.acquire(timeout=PATIENCE) for _ in unread]
+    opened = connect()
+
+    connect()
+    ask(opened, "/quick")
+    answered = answer(opened)
+
+    assert handed_over == [True, True]
+    assert answered == b"answered"
 
 
 def test_with_every_request_being_answered_the_first_gives_way(

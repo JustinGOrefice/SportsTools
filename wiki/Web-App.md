@@ -333,8 +333,10 @@ says to shorten it, or, for one over 300 KB on a server, only that the service a
 an error (HTTP 413).
 
 It also holds at most 100 connections open, far more than your devices use. When another
-comes, the one that has waited longest for its request to arrive is closed, so connections that
-stall do not keep the app from answering.
+comes, an old one is closed: the one that has waited longest for its request to arrive or, when
+most are being answered, the one that has been longest without an answer. So connections that
+stall do not keep the app from answering. Over https a connection counts once it is set up, and
+one that never gets that far is dropped after a minute.
 
 ## Installing it
 

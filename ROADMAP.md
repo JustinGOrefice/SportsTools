@@ -3849,9 +3849,9 @@ and the player list's fetch under the new limits, first due on 2027-01-02.
 
 One list of the owner's sportsbooks (#521) and BetMGM (#522) followed the same day at about 3:30 PM,
 after the same backup, run on a copy and checks. They brought no new setting, secret, volume or
-dependency and no change to the store's schema. Once a bet at BetMGM is logged, the server can't go
-back to a version from before #522: that one refuses the whole log, also after the bet is removed
-or corrected, since the history keeps its row.
+dependency and no change to the store's schema. Once a bet at BetMGM is logged, a version
+from before #522 refuses the whole log. After that bet is removed it reads the log again, but it
+can't add or remove a bet, since the history keeps the row.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
