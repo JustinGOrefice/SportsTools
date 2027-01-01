@@ -13,12 +13,13 @@ issues" below has the detail. A pull request that finishes, adds or unblocks an 
 changes this list too.
 
 **Ready to build.** #365 was found on 2026-12-28 by a sweep of this file, the code and past pull
-requests, and #390 and #392 on 2026-12-31 while building others:
+requests, and #390, #392 and #410 on 2026-12-31 while building others:
 
 | Item | What to do |
 |------|------------|
 | Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit, or listed Out or Doubtful, but still on the reserve list counts is for the owner, with the figures |
 | The best pickup missing on Sunday night and Monday ([#392](https://github.com/JustinGOrefice/SportsTools/issues/392)) | Let `waivers` drop a player whose game has started for a pickup who has played himself, since that claim waits for the league's clear day. On a full roster whose players have all played it lists no move now |
+| A pickup given room by a tag that is gone before he counts ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)) | In `waivers`, on a team's bye in its league's playoffs, let a player listed Out or Doubtful make room on reserve only when his tag covers the first week that counts, as the owner chose on 2026-12-31 |
 | A team still in told it is out of the title race ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)) | In `playoffs`, call a team out only once it has lost on the way to the title or is not in the bracket, where the bracket names neither the teams of a later round nor where they come from. The weeks that count in `waivers`, `values` and `trade` do so already (#366). Not known to have happened in a real league |
 
 **Needs the owner first**
@@ -1268,8 +1269,9 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
   dynasty league the pickups for later seasons stay, as the owner had said before. They are listed
   as between seasons, `find_stashes`, from the later values `values` shows. That they have no bid,
   that a player whose game has started is not the drop for one and that the reserve spot of a
-  player listed Out or Doubtful makes no room for one are Claude's choices. Where the games that
-  have started are the only reason that there is no such move, the report says so.
+  player listed Out or Doubtful makes no room for one are Claude's choices. Where the one player
+  cheap enough to drop has started his game, and there is no move for that reason, the report says
+  so.
 - `_team_weeks` in `weekly.py` finds the weeks for any team of a league. It reads this week's
   matchups and the winners' bracket, the matchups of a round that is over where the bracket does
   not say who won it yet, and before the playoffs the bracket alone, only once the wins say that
@@ -1280,23 +1282,25 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
   missing, keep both teams in, and so does any round not over yet, however far behind a team is.
   Claude's choice.
 - Where it cannot be told every week counts, but this one when Sleeper lists no game for the team
-  in it: with no bracket, one that names no team yet, results still missing from the standings, or
-  a team that may have a bye Sleeper has yet to name.
+  in it: with no bracket, one that names no team yet, or results still missing from the standings.
+  A team that may have a bye Sleeper has yet to name counts every round after the first.
 - In a league that re-seeds, a team still in is followed by the seeds where they can be read. Where
   they cannot, as with divisions, and in any bracket whose later rounds name neither their teams
   nor where those come from, a team still in counts every round from the first that names it, so
   both weeks of a bye over two are left out. Only a team that lost a match on the way to the title,
-  or that is in none and cannot have a bye, is out. This does not rest on the chance at the title,
-  by which `playoffs` can call such a team out while it is still in
+  or that is in none and cannot have a bye, is out. One that Sleeper gave a game in the first
+  round's weeks cannot have one, whichever later week is picked. This does not rest on the chance
+  at the title, by which `playoffs` can call such a team out while it is still in
   ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)).
 - A bracket of a league that re-seeds may name no team on a bye before its first round is over. It
   still shows who makes the playoffs when the teams it leaves out are the best of the standings.
 - The start/sit calls, the alerts, the matchups, the digest and the playoffs page are as they were.
   So are the draft board and the reviews' worth today, which count every week up to the league's
   last: that these two do is Claude's choice.
-- For the owner, and left as it was: on your team's bye in the league's playoffs a move may still
-  use the reserve spot of a player listed Out or Doubtful (#367), though his tag covers none of
-  the weeks the pickup counts in.
+- On your team's bye in the league's playoffs a move may still use the reserve spot of a player
+  listed Out or Doubtful (#367), though his tag covers none of the weeks the pickup counts in. The
+  owner chose that day to have that fixed
+  ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)).
 - A bid for a move that adds nothing this season is $1. Where the lineup had no points to set it
   against, it was half of the budget left, or all of it in the league's last week.
 
@@ -7996,8 +8000,8 @@ short notification, filed on 2026-12-31, and before it #76 (#323), #270 (#277), 
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
 #361 (#372), #362 (#374), #363 (#373), #364 (#375), #368 (#380, #383), the push in the promotions
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
-before a drop, and #366, the playoff weeks that count for a team, all filed on 2026-12-28, #377
-(#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished league,
+before a drop, and #366 (#409), the playoff weeks that count for a team, all filed on 2026-12-28,
+#377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished league,
 filed on 2026-12-31. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
@@ -8021,6 +8025,7 @@ review's issue, #33, is closed.
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
 | [#390](https://github.com/JustinGOrefice/SportsTools/issues/390) | Nothing yet | Where the bracket names neither the teams of a later round nor where they come from, a team called out of the title race only when it is known to be | Nothing |
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | Nothing yet | A player whose game has started named as the drop for a pickup who has played himself, with the move said to be a claim for the league's clear day | Nothing |
+| [#410](https://github.com/JustinGOrefice/SportsTools/issues/410) | Nothing yet | On a team's bye in its league's playoffs, room on reserve by an Out or Doubtful tag only when the tag covers the first week that counts | Nothing |
 
 ## Other features worth building
 

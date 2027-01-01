@@ -179,23 +179,43 @@ def test_a_bye_week_counts_nothing_and_the_weeks_after_it_count() -> None:
 UNREAD_SEEDS = {"playoff_seed_type": RESEEDED, "divisions": 2}
 
 
-@pytest.mark.parametrize("seeding", [{}, UNREAD_SEEDS], ids=["drawn", "seeds not read"])
-def test_both_weeks_of_a_bye_in_a_round_over_two_count_nothing(seeding: dict[str, int]) -> None:
-    # Rounds in weeks 12 and 13, 14 and 15, and 16 and 17, after 11 weeks of games.
-    records = {team: record(11 - team, team) for team in range(1, 9)}
-    fake = six(
+def two_weeks_a_round(bracket: Bracket = SIX, **options: Any) -> FakeSleeper:
+    """Rounds in weeks 12 and 13, 14 and 15, and 16 and 17, after 11 weeks of games."""
+    return six(
+        bracket,
         pairs={12: FIRST_ROUND, 13: FIRST_ROUND},
-        records=records,
+        records={team: record(11 - team, team) for team in range(1, 9)},
         playoff_week_start=12,
         playoff_round_type=TWO_WEEK_ROUNDS,
-        **seeding,
+        **options,
     )
+
+
+@pytest.mark.parametrize(
+    ("bracket", "seeding"),
+    [(SIX, {}), (SIX, UNREAD_SEEDS), (unsourced(SIX), {}), (unsourced(SIX), UNREAD_SEEDS)],
+    ids=["drawn", "seeds not read", "drawn, no bye named", "seeds not read, no bye named"],
+)
+def test_both_weeks_of_a_bye_in_a_round_over_two_count_nothing(
+    bracket: Bracket, seeding: dict[str, int]
+) -> None:
+    fake = two_weeks_a_round(bracket, **seeding)
 
     first = counted(fake, week=12, now=FRIDAY - 3 * WEEK)
     second = counted(fake, week=13, now=FRIDAY - 2 * WEEK)
 
     assert (first.idle, second.idle) == ((12, 13), (13,))
     assert (first.out, second.out) == (None, None)
+
+
+def test_a_first_round_with_a_side_still_open_does_not_say_who_has_a_bye() -> None:
+    # Team 6 is not in its match yet, so a team in none may be the one that is missing.
+    bracket = [match | {"t2": None} if match["m"] == 1 else match for match in unsourced(SIX)]
+
+    found = counted(two_weeks_a_round(bracket), week=12, now=FRIDAY - 3 * WEEK)
+
+    # Sleeper lists no game for it in week 12.
+    assert found == TeamWeeks(idle=(12,))
 
 
 def test_a_team_that_lost_a_semifinal_plays_for_third_place() -> None:
@@ -379,6 +399,20 @@ def test_a_team_that_may_have_a_bye_nobody_has_named_is_not_out() -> None:
     assert found == expected
 
 
+@pytest.mark.parametrize("current", [15, 16], ids=["round on", "round over"])
+def test_a_team_that_missed_the_playoffs_is_out_whichever_later_week_is_asked_for(
+    current: int,
+) -> None:
+    # Teams 7 and 8 play each other in the first round's week, so neither has a bye.
+    fake = reseeding(unnamed_byes(), divisions=2)
+    now = FRIDAY + (current - 15) * WEEK
+
+    found = [each(fake, (1, 3, 7, 8), week=week, now=now, current=current) for week in (16, 17)]
+
+    expected = by_team({EVERY_WEEK: (1, 3), NO_PLACE: (7, 8)})
+    assert found == [expected, expected]
+
+
 def unfilled() -> Bracket:
     """The bracket as Sleeper lays it out before it names anybody."""
     return [{"r": match["r"], "m": match["m"], "p": match.get("p")} for match in SIX]
@@ -408,13 +442,13 @@ def test_without_the_week_s_games_to_read_every_week_the_bracket_leaves_open_cou
     assert after == {1: EVERY_WEEK, 3: EVERY_WEEK, 7: EVERY_WEEK}
 
 
-def test_a_bracket_that_re_seeding_cannot_pair_says_nothing() -> None:
+def test_a_bracket_that_re_seeding_cannot_pair_still_says_who_is_not_in_it() -> None:
     # A third match in the second round, which four teams cannot fill.
     fake = reseeding([*SIX, {"r": 2, "m": 8}])
 
     found = each(fake, (1, 3, 7))
 
-    assert found == {1: BYE, 3: EVERY_WEEK, 7: EVERY_WEEK}
+    assert found == {1: BYE, 3: EVERY_WEEK, 7: NO_PLACE}
 
 
 def test_with_results_still_to_come_in_only_a_week_with_no_game_counts_nothing() -> None:
