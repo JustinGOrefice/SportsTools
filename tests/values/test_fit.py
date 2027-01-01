@@ -149,7 +149,7 @@ def test_the_age_curves_command_reports_a_failed_download(
 
 @pytest.mark.parametrize(
     ("today", "last"),
-    [(date(2026, 1, 31), 2024), (date(2026, 2, 1), 2025), (date(2026, 12, 17), 2025)],
+    [(date(2027, 1, 11), 2025), (date(2027, 1, 12), 2026), (date(2026, 12, 17), 2025)],
 )
 def test_the_last_finished_season_is_the_one_whose_regular_season_is_over(
     today: date, last: int
@@ -171,9 +171,9 @@ def test_the_age_curves_command_refuses_a_season_still_being_played(
 def test_the_age_curves_command_goes_by_the_day_in_eastern_time(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # 9 PM Eastern on 31 January, which is February on a clock in UTC.
+    # 9 PM Eastern on 11 January, which is the 12th on a clock in UTC.
     FakeNflverse(monkeypatch)
-    monkeypatch.setattr(cli, "current_time", lambda: datetime(2026, 2, 1, 2, tzinfo=UTC))
+    monkeypatch.setattr(cli, "current_time", lambda: datetime(2026, 1, 12, 2, tzinfo=UTC))
 
     code = main(["age-curves", "--last", "2025"], settings=settings(tmp_path))
 
