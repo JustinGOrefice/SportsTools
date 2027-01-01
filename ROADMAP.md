@@ -3286,6 +3286,9 @@ in building it:
   the promotion.
 - A bet in the log already for the same promotion is refused with its number, so a double
   press logs it once, and the page says so in place of the button.
+  Since 2026-12-31 a side or a player typed in another case is the same bet too
+  ([#394](https://github.com/JustinGOrefice/SportsTools/issues/394)): a parlay typed in by
+  hand was offered again once its last leg was matched, if a prop's side was "over" for "Over".
 - A parlay with a leg no closing price is read for, such as who wins the first half, says it
   gets none. Its other legs are then not read, since those reads would cost credits for
   nothing.

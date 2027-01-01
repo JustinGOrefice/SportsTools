@@ -1014,15 +1014,22 @@ def _side_taken(bet: Bet) -> tuple[object, ...]:
     with the book it is at and its note.
 
     A game keeps its id when it moves to another time, which can change the order of a
-    parlay's legs, so they count in any order. A line is the same bet in the main market and
-    in the alternate one, which it moves between as the book moves its main line.
+    parlay's legs, so they count in any order.
     """
-    picks = bet.legs if bet.is_parlay else (bet,)
-    sides = [
-        (pick.event_id, family(pick.market), pick.selection, pick.player, pick.point)
-        for pick in picks
-    ]
+    sides = [_on(pick) for pick in (bet.legs if bet.is_parlay else (bet,))]
     return (bet.book, bet.is_parlay, bet.notes, *sorted(sides, key=repr))
+
+
+def _on(pick: Bet | Leg) -> tuple[object, ...]:
+    """What a single bet or a leg is on: its game, its market, its side, its player and its
+    line.
+
+    A prop's side and its player are kept as the owner typed them, so they count in any case.
+    A line is the same bet in the main market and in the alternate one, which it moves between
+    as the book moves its main line.
+    """
+    player = (pick.player or "").casefold()
+    return (pick.event_id, family(pick.market), pick.selection.casefold(), player, pick.point)
 
 
 @changes_log
@@ -2349,16 +2356,10 @@ def _check_repeated(bet: Bet, new: Leg) -> None:
     """Refuse a leg the parlay has already, as when a form is sent again after its answer was
     lost. No parlay has one twice, and a leg cannot be taken out again.
 
-    It is the same leg on the same side, line and player of a game, in any case they were
-    typed in, and in the main market or the alternate one, which a line moves between.
+    It is the same leg on the same side, line and player of a game, as `_on` compares them.
     """
-
-    def taken(leg: Leg) -> tuple[object, ...]:
-        player = (leg.player or "").casefold()
-        return (leg.event_id, family(leg.market), leg.selection.casefold(), player, leg.point)
-
     for number, leg in enumerate(bet.legs, 1):
-        if taken(leg) == taken(new):
+        if _on(leg) == _on(new):
             raise BetLogError(
                 f"bet #{bet.id} has that leg already, as leg {number}: {leg_side(leg)}, "
                 f"{leg.event}. No leg was added."
