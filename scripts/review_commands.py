@@ -1,0 +1,118 @@
+"""Decide which shell commands Claude's review of a pull request may run.
+
+.github/workflows/claude-review.yml runs main's copy of this file before each command, as a
+Claude Code `PreToolUse` hook, with the pull request's number as its argument. It answers in
+one of three ways:
+
+- The two commands that write to GitHub, a comment on the pull request and its approval, are
+  allowed in one exact form each: this pull request's number, and the text in single quotes,
+  which the shell passes on as written.
+- What reads the pull request from GitHub, in the forms the workflow's own rules allow, and
+  commands that read or filter text get no answer: Claude Code decides, by those rules and in
+  a mode that refuses whatever they don't allow.
+- Everything else is refused, and Claude is told which forms are allowed.
+
+It uses only the standard library and nothing newer than Python 3.12, because it runs on the
+Python of GitHub's runner and not on the project's.
+"""
+
+import json
+import re
+import shlex
+import sys
+
+# Text in single quotes, with '\'' for an apostrophe.
+LITERAL = r"'[^']*'(?:\\''[^']*')*"
+
+# Claude Code itself refuses a command with such a line, whatever this script answers.
+HEADING = re.compile(r"\n\s*#")
+
+# A command up to its next quoted text, character or operator. What the shell would replace
+# ($ and backticks), a comment and a here-document match nothing outside single quotes.
+PIECE = re.compile(
+    r"""(?P<text> '[^']*' | "(?:[^"\\$`]|\\.)*" | \\. | >& | [^'"\\$`#<|&;\n] )
+      | (?P<next> [|&;\n] )""",
+    re.VERBOSE | re.DOTALL,
+)
+
+# Where a command's errors go: into what it prints, or nowhere.
+ERRORS = re.compile(r" 2>(?:&1|/dev/null)$")
+
+# What may start a command, or a part of one after a pipe or `&&`.
+READERS = "cat cut diff echo find grep head ls nl pwd rg sed sort stat tail tr true uniq wc"
+
+
+def writes(number: int) -> re.Pattern[str]:
+    """The two commands that may write to GitHub, for this pull request only."""
+    return re.compile(rf"gh pr (?:comment {number}|review {number} --approve) --body {LITERAL}")
+
+
+def reads(number: int) -> tuple[str, ...]:
+    """What may be read from GitHub: the change, and its title, text and author."""
+    return (
+        f"gh pr diff {number}",
+        f"gh pr diff {number} --name-only",
+        f"gh pr view {number} --json title --json body --json author",
+    )
+
+
+def refusal(number: int) -> str:
+    """What Claude is told when a command is refused."""
+    gh = [
+        *reads(number),
+        f"gh pr comment {number} --body '<text>'",
+        f"gh pr review {number} --approve --body '<text>'",
+    ]
+    return (
+        f"This review may not run that. From gh, only these, exactly: {'; '.join(gh)}. "
+        "The text goes in single quotes, with '\\'' for an apostrophe and no line that starts "
+        "with #, and nothing follows it. Otherwise only commands that read files in the working directory: "
+        f"{READERS}. No $, backtick, # or < outside single quotes."
+    )
+
+
+def parts(command: str) -> list[str] | None:
+    """`command` split at each pipe, `&&`, `;` or new line, or None if it can't be told what
+    the shell would run."""
+    found = [""]
+    at = 0
+    while at < len(command):
+        piece = PIECE.match(command, at)
+        if piece is None:
+            return None
+        if piece["next"]:
+            found.append("")
+        else:
+            found[-1] += piece["text"]
+        at = piece.end()
+    return [ERRORS.sub("", part.strip()) for part in found if part.strip()]
+
+
+def decide(command: str, number: int) -> bool | None:
+    """True to allow the command, False to refuse it, None to leave it to Claude Code."""
+    if HEADING.search(command):
+        return False
+    if writes(number).fullmatch(command.strip()):
+        return True
+    split = parts(command)
+    if split is None:
+        return False
+    if all(part in reads(number) or shlex.split(part)[0] in READERS.split() for part in split):
+        return None
+    return False
+
+
+def main() -> None:
+    """Answer one `PreToolUse` event, read from standard input."""
+    number = int(sys.argv[1])
+    allowed = decide(json.load(sys.stdin)["tool_input"]["command"], number)
+    if allowed is None:
+        return
+    answer = {"hookEventName": "PreToolUse", "permissionDecision": "allow" if allowed else "deny"}
+    if not allowed:
+        answer["permissionDecisionReason"] = refusal(number)
+    sys.stdout.write(json.dumps({"hookSpecificOutput": answer}))
+
+
+if __name__ == "__main__":
+    main()
