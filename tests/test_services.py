@@ -859,6 +859,28 @@ def test_the_watches_that_send_are_flagged_once_the_last_device_was_dropped(
     assert not closes.flagged
 
 
+def test_a_last_device_that_could_not_be_sent_to_is_given_that_reason(
+    refused: Settings,
+) -> None:
+    kept = store(refused)
+    kept.turn_off_device(LAPTOP.endpoint)
+    kept.drop_device(PHONE.endpoint, DROPPED_AT, unusable=True)
+
+    _, alerts, digest = service_lines(refused, NOW)
+
+    said = (
+        "runs, but no device gets its notifications: the last one that had them on was dropped "
+        "at Thu Dec 24, 7:15 PM EST, as the address or a key kept for it could not be used. On "
+        "each device, under Notifications on this page, turn them on again, then press Send a "
+        "test, which says whether it went through. This line changes only once the page is "
+        "opened again."
+    )
+    assert alerts.text == f"The lineup alerts' watch {said}"
+    assert digest.text == f"The weekly digest's watch {said}"
+    both = [(line.flagged, line.running, line.reaches_none) for line in (alerts, digest)]
+    assert both == [(True, True, True)] * 2
+
+
 def test_a_device_on_or_turned_off_in_the_app_ends_that_the_last_was_dropped(
     refused: Settings,
 ) -> None:

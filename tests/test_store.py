@@ -437,6 +437,36 @@ def test_when_the_last_device_was_dropped_is_kept(two_devices: Store) -> None:
     assert again == none_left
 
 
+def test_why_the_last_device_was_dropped_is_kept(two_devices: Store) -> None:
+    two_devices.drop_device(FIRST.endpoint, NOW, unusable=True)
+    one_left = two_devices.reach()
+    two_devices.drop_device(SECOND.endpoint, LATER, unusable=True)
+    none_left = two_devices.reach()
+    two_devices.save_device(FIRST, LATER)
+    two_devices.turn_off_device(FIRST.endpoint)
+    turned_off = two_devices.reach()
+    two_devices.save_device(FIRST, LATER)
+    two_devices.drop_device(FIRST.endpoint, LATER)
+    ended = two_devices.reach()
+
+    assert one_left == Reach(devices=1)
+    assert none_left == Reach(dropped_at=LATER, unusable=True)
+    # Turning one on, or off in the app, ends it, and the next keeps its own reason.
+    assert turned_off == Reach()
+    assert ended == Reach(dropped_at=LATER)
+
+
+def test_the_later_of_two_reasons_an_older_version_left_holds(two_devices: Store) -> None:
+    two_devices.turn_off_device(SECOND.endpoint)
+    two_devices.drop_device(FIRST.endpoint, NOW, unusable=True)
+    # An older version, as after a rollback, leaves the tag it does not know beside its own.
+    two_devices.save_sent(DROPPED, LATER)
+
+    reach = two_devices.reach()
+
+    assert reach == Reach(dropped_at=LATER)
+
+
 def test_a_device_turned_on_ends_that_the_last_was_dropped(two_devices: Store) -> None:
     for device in (FIRST, SECOND):
         two_devices.drop_device(device.endpoint, NOW)

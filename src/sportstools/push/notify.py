@@ -23,6 +23,12 @@ When the device taken out here was the last with notifications on, the store kee
 (`Store.drop_device`), for the page to say the same: the owner did not turn it off in the
 app, and may not know. A push service does not say why a subscription ended, so one that ended
 since the owner blocked the notifications in the browser or the phone counts too.
+
+A device whose address or a key, as the store holds it, cannot be used is taken out the same
+way, as Claude chose, and not kept and passed over. No later send could reach it, and nothing
+in the app could take it out, so each send would say so for good and the page would count it
+as on. Taken out, it shows as off on the device itself, where turning notifications on again
+puts it right. What a send says, and the page, give that as the reason.
 """
 
 import json
@@ -118,10 +124,13 @@ class Sent:
     # 403 or 413), as sending it again would get the same answer, so the watches do not.
     # Left out of the repr, as above.
     refused: tuple[str, ...] = field(default=(), repr=False)
-    # The endpoints of the devices that had turned notifications off, whether or not they
-    # could be taken out of the store, so the watches send them nothing more at the same
-    # try. Left out of the repr, as above.
+    # The endpoints of the devices that had turned notifications off, or that cannot be sent
+    # to, whether or not they could be taken out of the store, so the watches send them
+    # nothing more at the same try. Left out of the repr, as above.
     gone: tuple[str, ...] = field(default=(), repr=False)
+    # Of those, the devices whose address or a key cannot be used, so what is said of one
+    # does not give its push service's word as the reason. Left out of the repr, as above.
+    unusable: tuple[str, ...] = field(default=(), repr=False)
 
 
 def _devices(count: int) -> str:
@@ -130,23 +139,30 @@ def _devices(count: int) -> str:
 
 @dataclass
 class _Gone:
-    """The devices whose subscription had ended: how many were taken out of the store, and
-    how many could not be, with why."""
+    """The devices whose subscription had ended, or, apart from them, those whose address or a
+    key was `unusable`: how many were taken out of the store, and how many could not be, with
+    why."""
 
+    unusable: bool = False
     removed: int = 0
     left: int = 0
     why: str = ""
 
     def text(self) -> list[str]:
+        what = (
+            "had an address or a key that could not be used"
+            if self.unusable
+            else "had turned notifications off"
+        )
         lines: list[str] = []
         if self.removed:
             lines.append(
-                f"{_devices(self.removed)} had turned notifications off, so "
+                f"{_devices(self.removed)} {what}, so "
                 f"{'it is' if self.removed == 1 else 'they are'} no longer sent to."
             )
         if self.left:
             lines.append(
-                f"{_devices(self.left)} had turned notifications off, but "
+                f"{_devices(self.left)} {what}, but "
                 f"{'it' if self.left == 1 else 'they'} cannot be taken out now ({self.why}), "
                 f"so the next notification tries to take {'it' if self.left == 1 else 'them'} "
                 "out again."
@@ -154,8 +170,8 @@ class _Gone:
         return lines
 
 
-def _sent_text(total: int, sent: int, failures: Sequence[str], gone: _Gone) -> str:
-    """What sending to `total` devices came to, in a sentence or three."""
+def _sent_text(total: int, sent: int, failures: Sequence[str], gone: Sequence[_Gone]) -> str:
+    """What sending to `total` devices came to, in a few sentences."""
     reasons = "; ".join(failures)
     if not failures:
         lines = [f"Sent to {_devices(sent)}." if sent else "Not sent to any device."]
@@ -163,7 +179,7 @@ def _sent_text(total: int, sent: int, failures: Sequence[str], gone: _Gone) -> s
         lines = [f"Not sent: {reasons}."]
     else:
         lines = [f"Sent to {sent} of {_devices(total)}. Not sent to {len(failures)}: {reasons}."]
-    return " ".join([*lines, *gone.text()])
+    return " ".join([*lines, *(line for devices in gone for line in devices.text())])
 
 
 def open_http() -> httpx.Client:
@@ -225,12 +241,13 @@ class Notifier:
             return Sent(NO_DEVICES)
         message = notification.payload()
         reached: list[str] = []
-        gone = _Gone()
+        gone, unusable = _Gone(), _Gone(unusable=True)
         failures: list[str] = []
         failed: list[str] = []
         busy: list[tuple[str, timedelta | None]] = []
         refused: list[str] = []
         ended: list[str] = []
+        malformed: list[str] = []
         with self._http() as http:
             for device in devices:
                 delivery = send(
@@ -246,15 +263,10 @@ class Notifier:
                     reached.append(device.endpoint)
                 elif delivery.outcome is Outcome.GONE:
                     ended.append(device.endpoint)
-                    try:
-                        self._store.drop_device(device.endpoint, self._now())
-                    except StoreError as error:
-                        # Not raised: the devices before it may have got the notification,
-                        # and a caller told it went nowhere would send it again.
-                        gone.left += 1
-                        gone.why = str(error).rstrip(".")
-                    else:
-                        gone.removed += 1
+                    self._drop(self._store, device.endpoint, gone)
+                elif delivery.outcome is Outcome.UNUSABLE:
+                    malformed.append(device.endpoint)
+                    self._drop(self._store, device.endpoint, unusable)
                 elif delivery.outcome is Outcome.REFUSED:
                     failures.append(delivery.reason)
                     refused.append(device.endpoint)
@@ -265,7 +277,8 @@ class Notifier:
                         busy.append((device.endpoint, delivery.wait))
         self._keep_refusals(self._store, refused, reached)
         sent = len(reached)
-        text = _sent_text(len(devices) + len(held_back), sent, [*failures, *held_back], gone)
+        total = len(devices) + len(held_back)
+        text = _sent_text(total, sent, [*failures, *held_back], [gone, unusable])
         return Sent(
             text,
             # A refusal for good is not one that may pass.
@@ -275,8 +288,21 @@ class Notifier:
             failed=tuple(failed),
             busy=tuple(busy),
             refused=tuple(refused),
-            gone=tuple(ended),
+            gone=(*ended, *malformed),
+            unusable=tuple(malformed),
         )
+
+    def _drop(self, store: Store, endpoint: str, gone: _Gone) -> None:
+        """Take a device out of the store, and count it in `gone`, which says why."""
+        try:
+            store.drop_device(endpoint, self._now(), unusable=gone.unusable)
+        except StoreError as error:
+            # Not raised: the devices before it may have got the notification, and a caller
+            # told it went nowhere would send it again.
+            gone.left += 1
+            gone.why = str(error).rstrip(".")
+        else:
+            gone.removed += 1
 
     def _keep_refusals(self, store: Store, refused: Sequence[str], reached: Sequence[str]) -> None:
         """Keep which of the devices' push services refused a notification, and which took it

@@ -530,6 +530,37 @@ def test_a_device_gone_while_the_store_cannot_be_written_gets_each_alert_sent_on
     ]
 
 
+def test_the_other_devices_get_theirs_beside_one_that_cannot_be_sent_to(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    # One of the three has an address that cannot be used, as in a damaged store.
+    laptop = replace(PHONE, endpoint="https://fcm.googleapis.com/fcm/send/made\tup")
+    for minute, device in enumerate([PHONE, laptop, TABLET]):
+        store.save_device(device, KICKOFF - timedelta(days=1) + timedelta(minutes=minute))
+
+    first = watch(sleeper, settings, monkeypatch, until=KICKOFF - timedelta(minutes=50))
+    out = capsys.readouterr().out
+    again = watch(sleeper, settings, monkeypatch, start=KICKOFF - timedelta(minutes=30))
+
+    assert (first, again) == (0, 0)
+    assert (
+        f"{CHECKED}Sent to 2 devices. 1 device had an address or a key that could not be used, "
+        "so it is no longer sent to.\n"
+    ) in out
+    # One each, over the two runs together.
+    assert [str(request.url) for request in push_service.requests] == [
+        PHONE.endpoint,
+        TABLET.endpoint,
+    ]
+    assert store.devices() == [PHONE, TABLET]
+
+
 def test_a_watch_started_again_before_the_kickoff_does_not_send_the_round_again(
     sleeper: FakeSleeper,
     settings: Settings,

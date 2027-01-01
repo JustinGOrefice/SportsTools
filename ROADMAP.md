@@ -2806,7 +2806,8 @@ by web push, now that the server runs all the time:
   notifications on again.
 - The Settings page turns them on and off on each device and sends a test, through three
   POSTs under the login. The devices are kept in the SQLite store, whose schema moved to
-  version 3, and a device whose push service says it is gone is dropped.
+  version 3, and a device whose push service says it is gone is dropped, as is one whose
+  address or a key, as the store holds it, cannot be used.
 - On the server, `alerts-watch` runs it from the same image and volume, held to 384 MB,
   over twice the most a check of the owner's leagues was measured to use (138 MB).
 
@@ -3845,19 +3846,21 @@ The rest is Claude's choice:
   the key was replaced has the service take out the address it had with the old key first, since no
   button could once its browser had dropped it, and it would go on counting as a device refused.
 - **When the last device is said to be dropped:** once a send, a test from the app included, was
-  answered 404 or 410, and taking that device out left none with notifications on. One dropped while
-  another is still on marks nothing, by the same rule as a refusal: every device must be out of
-  reach. It lasts until a device is turned on, or turned off in the app, as the owner then knows. A
+  answered 404 or 410, or found that the address or a key kept for the device could not be used,
+  and taking that device out left none with notifications on. The line says which. One dropped
+  while another is still on marks nothing, by the same rule as a refusal: every device must be out
+  of reach. It lasts until a device is turned on, or turned off in the app, as the owner then knows. A
   push service does not say why a subscription ended, so a phone whose owner blocked notifications
   in the browser's settings or its own is marked too, and the wiki says how to take that away. The
   part on notifications says when the last was dropped as well, and "No device has them on" in place
   of "yet", which was not true once one had.
-- **How that is kept:** in `push_sent` too, as the one tag `push-last-dropped`, in the same write
-  that takes the device out. The store has one way to take out a device turned off in the app and
-  another for one that a send found to have ended (`turn_off_device` and `drop_device`), and only
-  the second keeps it. An older image, as after a rollback, knows nothing of the tag. A device
-  turned on and then off again there leaves no trace in the store, so once the newer image is back
-  the page still says that the last was dropped, until a device is turned on or off in it.
+- **How that is kept:** in `push_sent` too, as the one tag `push-last-dropped`, or
+  `push-last-unusable` for an address or a key that could not be used, in the same write that takes
+  the device out. The store has one way to take out a device turned off in the app and another for
+  one that a send found to have ended or could not send to (`turn_off_device` and `drop_device`),
+  and only the second keeps it. An older image, as after a rollback, may know nothing of the tag.
+  A device turned on and then off again there leaves no trace in the store, so once the newer image
+  is back the page still says that the last was dropped, until a device is turned on or off in it.
 - **The buttons work on the phone that was dropped,** whose browser may still hold the subscription
   that ended. The page went by the browser alone, so it could show the phone as on, and turning
   notifications on gave the service the same ended subscription again. Now the page asks the service
