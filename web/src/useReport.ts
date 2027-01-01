@@ -14,6 +14,11 @@ export type Report<T> =
 interface Held<T> {
   path: string;
   report: Report<T>;
+  /**
+   * How new the report is, as Date.now gives it: when it was asked for, or when it came if the
+   * service had something to do first. Null for one that failed.
+   */
+  at: number | null;
 }
 
 interface Failed {
@@ -21,20 +26,23 @@ interface Failed {
   message: string;
 }
 
-/** A form's answer lost on a page, and whether the page has been read again since. */
+/** When a form's answer was last lost on a page. */
 interface Lost {
   path: string;
-  reread: boolean;
+  at: number;
 }
 
 const NONE: Params = {};
 
-/**
- * How long after a form's answer was lost the page is read again, and how often until a read
- * goes through. The service may still be at work on the form when its answer is lost, as when a
- * bet's game is looked up, so a read at once could miss what it then saves.
- */
+/** How often a page is read again once a form's answer was lost on it. */
 const LOST_SECONDS = 5;
+
+/**
+ * How long after the loss the page goes on being read: the minute the app says to wait before
+ * you look. The service may still be at work on the form when its answer is lost, as when a
+ * bet's game is looked up, so an earlier read can miss what it then saves.
+ */
+export const LOST_MS = 60_000;
 
 function failure(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
@@ -61,9 +69,11 @@ function errorReport<T>(error: unknown): Report<T> {
  * is in. `missed` says why the last read of a report on screen failed, until one goes through.
  * With `keep`, a `reload` that fails leaves the report on screen too, and `missed` says why.
  *
- * When the answer to a form on the page is lost, the report is read again until a read goes
- * through, so that a look at the page tells whether the form did. `reread` is whether one has
- * since, and null when no answer was lost.
+ * When the answer to a form on the page is lost, the report is read again every few seconds,
+ * until one asked for a minute or more after the loss is in, so that a look at the page tells
+ * whether the form went through. `readAt` is how new the report on screen is: when it was asked
+ * for, or when it came after a `reload` or an `act`. It is null without one. `acted` is how many
+ * times `act` has gone through, or may have, its answer being lost.
  */
 export function useReport<T>(
   path: string,
@@ -79,32 +89,41 @@ export function useReport<T>(
   acting: boolean;
   actionError: string | null;
   act: (to: string) => void;
-  reread: boolean | null;
+  acted: number;
+  readAt: number | null;
 } {
   const key = address(path, params);
   const [held, setHeld] = useState<Held<T> | null>(null);
   const [reloading, setReloading] = useState(false);
   const [acting, setActing] = useState(false);
+  const [acted, setActed] = useState(0);
   const [failed, setFailed] = useState<Failed | null>(null);
   const [miss, setMiss] = useState<Failed | null>(null);
   const [lost, setLost] = useState<Lost | null>(null);
 
   const show = useCallback(
-    (report: Report<T>) => {
-      // An answer for another path is the last page's, and is dropped.
-      setHeld((now) => (now?.path === key ? { path: key, report } : now));
+    (report: Report<T>, at: number | null) => {
+      setHeld((now) => {
+        // An answer for another path is the last page's, and is dropped.
+        if (now?.path !== key) return now;
+        // So is one older than the report on screen, such as a read that began before a bet was
+        // logged and ended after the log was read again.
+        if (at !== null && now.at !== null && at < now.at) return now;
+        return { path: key, report, at };
+      });
     },
     [key],
   );
 
   useEffect(() => {
     let current = true;
+    const at = Date.now();
     get<T>(key).then(
       (data) => {
-        if (current) setHeld({ path: key, report: { status: "ready", data } });
+        if (current) setHeld({ path: key, report: { status: "ready", data }, at });
       },
       (error: unknown) => {
-        if (current) setHeld({ path: key, report: errorReport(error) });
+        if (current) setHeld({ path: key, report: errorReport(error), at: null });
       },
     );
     return () => {
@@ -117,12 +136,12 @@ export function useReport<T>(
     get<T>(key, { refresh: true })
       .then(
         (data) => {
-          show({ status: "ready", data });
+          show({ status: "ready", data }, Date.now());
           setMiss(null);
         },
         (error: unknown) => {
           if (keep) setMiss({ path: key, message: failure(error) });
-          else show(errorReport(error));
+          else show(errorReport(error), null);
         },
       )
       .finally(() => {
@@ -130,20 +149,19 @@ export function useReport<T>(
       });
   }, [key, show, keep]);
 
-  const look = useCallback(
-    () =>
-      get<T>(key).then(
-        (data) => {
-          show({ status: "ready", data });
-          setMiss(null);
-        },
-        (error: unknown) => {
-          // The report on screen is still the newest there is.
-          setMiss({ path: key, message: failure(error) });
-        },
-      ),
-    [key, show],
-  );
+  const look = useCallback(() => {
+    const at = Date.now();
+    return get<T>(key).then(
+      (data) => {
+        show({ status: "ready", data }, at);
+        setMiss(null);
+      },
+      (error: unknown) => {
+        // The report on screen is still the newest there is.
+        setMiss({ path: key, message: failure(error) });
+      },
+    );
+  }, [key, show]);
 
   const again = useCallback(() => {
     void look();
@@ -156,11 +174,13 @@ export function useReport<T>(
       post<T>(to)
         .then(
           (data) => {
-            show({ status: "ready", data });
+            show({ status: "ready", data }, Date.now());
             setMiss(null);
+            setActed((now) => now + 1);
           },
           (error: unknown) => {
             setFailed({ path: key, message: failure(error) });
+            if (error instanceof ApiError && error.lostAt !== null) setActed((now) => now + 1);
           },
         )
         .finally(() => {
@@ -171,8 +191,10 @@ export function useReport<T>(
   );
 
   useEffect(() => {
-    const heard = () => {
-      setLost({ path: key, reread: false });
+    const heard = (event: Event) => {
+      if (event instanceof CustomEvent && typeof event.detail === "number") {
+        setLost({ path: key, at: event.detail });
+      }
     };
     window.addEventListener(ANSWER_LOST, heard);
     return () => {
@@ -180,30 +202,40 @@ export function useReport<T>(
     };
   }, [key]);
 
-  const readAgain = useCallback(
-    () =>
-      get<T>(key).then(
-        (data) => {
-          show({ status: "ready", data });
-          setMiss(null);
-          // A form sent while this was read, and lost too, is read for again.
-          setLost((now) => (now === lost ? { path: key, reread: true } : now));
-        },
-        () => {
-          // The form has said what to check. The next read is a few seconds away.
-        },
-      ),
-    [key, show, lost],
-  );
-  const lostHere = lost?.path === key ? lost : null;
-  useFollow(lostHere?.reread === false ? LOST_SECONDS : null, readAgain);
+  const readAgain = useCallback(() => {
+    const at = Date.now();
+    return get<T>(key).then(
+      (data) => {
+        show({ status: "ready", data }, at);
+        setMiss(null);
+      },
+      () => {
+        // The form has said what to check. The next read is a few seconds away.
+      },
+    );
+  }, [key, show]);
+  const readAt = held?.path === key ? held.at : null;
+  // A page that shows an error has no form on it, and nothing to look at.
+  const inDoubt = lost?.path === key && readAt !== null && readAt < lost.at + LOST_MS;
+  useFollow(inDoubt ? LOST_SECONDS : null, readAgain);
 
   // A report for another path is the last page's: this one is still loading.
   const report: Report<T> = held?.path === key ? held.report : { status: "loading" };
   const actionError = failed?.path === key ? failed.message : null;
   const missed = miss?.path === key ? miss.message : null;
-  const reread = lostHere?.reread ?? null;
-  return { report, reloading, reload, again, look, missed, acting, actionError, act, reread };
+  return {
+    report,
+    reloading,
+    reload,
+    again,
+    look,
+    missed,
+    acting,
+    actionError,
+    act,
+    acted,
+    readAt,
+  };
 }
 
 /**

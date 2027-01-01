@@ -1,9 +1,9 @@
-import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { promosRead, promosUnread, sameGameLogged, sameGameShort, sameGameWorth } from "./fixtures";
 import { links } from "./router";
-import { bodiesSent, headersSent, open, Refusal, serve } from "./testing";
+import { AWAY, bodiesSent, headersSent, open, Refusal, serve } from "./testing";
 
 /** The box for the price the app offers for the first same-game parlay listed. */
 const PRICE_BOX = "Price the app offers for 1. Kansas City Chiefs -6.5 + Under 47.5";
@@ -270,5 +270,89 @@ describe("the promotions page", () => {
       "There is no promotions file at promos.toml.",
     );
     expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("a checked price, when the page is read again", () => {
+  const CHECK =
+    "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5";
+  const LOG = "POST /api/promos/same-game/log";
+  const IN_LOG = "This bet is in your log, as bet #4.";
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The page a minute on, whose heading has the time, with what it says of the parlay. */
+  function aMinuteLater(logged: string | null) {
+    return {
+      ...promosRead,
+      heading: "Promotions at Thu Dec 17, 7:01 AM EST",
+      same_game: promosRead.same_game.map((pair) => ({ ...pair, logged })),
+    };
+  }
+
+  /** Check a price, and open the form that logs it. */
+  async function check(answers: Record<string, unknown>) {
+    answers["/api/promos"] = promosRead;
+    answers[CHECK] = sameGameWorth;
+    const asked = serve(answers);
+    open(links.promos);
+    fireEvent.change(await screen.findByLabelText(PRICE_BOX), { target: { value: "+300" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+    fireEvent.click(await screen.findByRole("button", { name: LOG_BUTTON }));
+    return asked;
+  }
+
+  it("keeps the form, its message and what was typed when logging it was lost", async () => {
+    const answers: Record<string, unknown> = { [LOG]: AWAY };
+    await check(answers);
+    fireEvent.change(screen.getByLabelText("Odds"), { target: { value: "+290" } });
+    fireEvent.change(screen.getByLabelText("Stake"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^This may have gone through\./);
+
+    answers["/api/promos"] = aMinuteLater(null);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+
+    expect(screen.getByRole("heading", { name: "Promotions at Thu Dec 17, 7:01 AM EST" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(/^This may have gone through\./);
+    expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+290");
+    expect(screen.getByLabelText("Stake")).toHaveProperty("value", "5");
+    expect(screen.getByLabelText(PRICE_BOX)).toHaveProperty("value", "+300");
+  });
+
+  it("says that the parlay is in the log once the page does, though the check came before", async () => {
+    const answers: Record<string, unknown> = { [LOG]: AWAY };
+    const asked = await check(answers);
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    await screen.findByRole("alert");
+
+    answers["/api/promos"] = aMinuteLater(IN_LOG);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+
+    expect(screen.getByText(IN_LOG)).toBeTruthy();
+    expect(screen.getByText("Worth taking at this price.")).toBeTruthy();
+    expect(screen.queryByText("If you place it, log it with:")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+    expect(asked.filter((each) => each === LOG)).toHaveLength(1);
+  });
+
+  it.each([
+    ["were read", promosRead],
+    ["may have been read, the answer being lost", AWAY],
+  ])("clears the check once new prices %s, as it was made against the last ones", async (_, answer) => {
+    await check({ "POST /api/promos/prices": answer });
+
+    fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+
+    expect(screen.getByRole("button", { name: "Read prices again" })).toHaveProperty("disabled", false);
+    expect(screen.queryByText("Worth taking at this price.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+    expect(screen.getByLabelText(PRICE_BOX)).toHaveProperty("value", "");
   });
 });

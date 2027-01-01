@@ -1,10 +1,10 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { READ_BEFORE, READ_SINCE } from "./BetForms";
+import { READ_BEFORE, READ_LATER, READ_SINCE } from "./BetForms";
 import { betDetails, betsPage, item, noBetsPage } from "./fixtures";
 import { links } from "./router";
-import { AWAY, bodiesSent, headersSent, open, Refusal, serve } from "./testing";
+import { AWAY, bodiesSent, headersSent, held, open, Refusal, serve } from "./testing";
 import type { BetChanged, BetItem, BetsPage } from "./types";
 
 const logged: BetChanged = {
@@ -343,10 +343,60 @@ describe("a bet whose answer was lost", () => {
     expect(screen.getByLabelText("Team")).toHaveProperty("value", "chiefs");
     expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+180");
     expect(screen.getByLabelText("Stake")).toHaveProperty("value", "10");
-
-    // Once it has been read, it is not read again, and the bet was only sent once.
-    await wait(60);
     expect(asked).toEqual(["/api/bets", "POST /api/bets", "/api/bets", "/api/bets"]);
+  });
+
+  it("goes on reading for the minute it says to wait, so a bet saved late shows, and then stops", async () => {
+    const answers: Record<string, unknown> = {};
+    const asked = await sendAndLose(answers);
+    await wait(56);
+    expect(screen.queryByText(NEW)).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
+
+    // The service needed most of a minute to look up the game.
+    answers["/api/bets"] = withNew();
+    await wait(5);
+
+    expect(screen.getByText(NEW)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
+    const before = asked.length;
+    await wait(60);
+    expect(asked).toHaveLength(before);
+    expect(asked.filter((each) => each.startsWith("POST"))).toHaveLength(1);
+  });
+
+  it("goes on until the service is back, and then needs one read a minute after", async () => {
+    const answers: Record<string, unknown> = {};
+    const asked = await sendAndLose(answers);
+    answers["/api/bets"] = AWAY;
+    await wait(120);
+    expect(screen.getByRole("status").textContent).toBe(READ_BEFORE);
+
+    answers["/api/bets"] = withNew();
+    await wait(5);
+
+    expect(screen.getByText(NEW)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
+    const before = asked.length;
+    await wait(60);
+    expect(asked).toHaveLength(before);
+  });
+
+  it("reads on after a read made as the app is opened again, which can be too early", async () => {
+    const answers: Record<string, unknown> = {};
+    const asked = await sendAndLose(answers);
+    await wait(1);
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await wait(0.1);
+    expect(asked).toEqual(["/api/bets", "POST /api/bets", "/api/bets"]);
+    expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
+
+    answers["/api/bets"] = withNew();
+    await wait(5);
+
+    expect(screen.getByText(NEW)).toBeTruthy();
   });
 
   it("gives the service time to finish before it reads the bets again", async () => {
@@ -360,9 +410,9 @@ describe("a bet whose answer was lost", () => {
   });
 
   it("starts over when it is sent again and lost again", async () => {
-    const asked = await sendAndLose({});
-    await wait(5);
-    expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
+    await sendAndLose({});
+    await wait(61);
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
 
     fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
     await screen.findByRole("alert");
@@ -370,12 +420,63 @@ describe("a bet whose answer was lost", () => {
     expect(screen.getByRole("status").textContent).toBe(READ_BEFORE);
     await wait(5);
     expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
-    expect(asked.filter((each) => each === "/api/bets")).toHaveLength(3);
+    await wait(56);
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
+  });
+
+  it("does not take a read begun before the second loss as one made since", async () => {
+    const answers: Record<string, unknown> = {};
+    await sendAndLose(answers);
+    const slow = held();
+    answers["/api/bets"] = slow.answer;
+    await wait(5);
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+    await screen.findByRole("alert");
+
+    slow.give(betsPage);
+    await wait(0.1);
+    expect(screen.getByRole("status").textContent).toBe(READ_BEFORE);
+
+    answers["/api/bets"] = withNew();
+    await wait(5);
+    expect(screen.getByText(NEW)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(READ_SINCE);
+  });
+
+  it("goes by its own loss when another form's answer is lost later", async () => {
+    await sendAndLose({ "POST /api/bets/3/settle": AWAY });
+    await wait(61);
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
+
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+    await waitFor(() => {
+      expect(screen.getAllByRole("alert")).toHaveLength(2);
+    });
+
+    expect(screen.getByRole("status").textContent).toBe(READ_LATER);
+  });
+
+  it("keeps a bet logged meanwhile in the list when an older read ends after it", async () => {
+    const answers: Record<string, unknown> = { "POST /api/bets/3/settle": AWAY, "POST /api/bets": logged };
+    await openLog(answers);
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+    await screen.findByRole("alert");
+    const slow = held();
+    answers["/api/bets"] = slow.answer;
+    await wait(6);
+
+    answers["/api/bets"] = withNew();
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+    expect(await screen.findByText(NEW)).toBeTruthy();
+    slow.give(betsPage);
+    await wait(0.1);
+
+    expect(screen.getByText(NEW)).toBeTruthy();
   });
 
   it("says nothing of the bets below when the service refuses the bet", async () => {
     const answers: Record<string, unknown> = {};
-    const asked = await sendAndLose(answers);
+    await sendAndLose(answers);
     await wait(5);
     answers["POST /api/bets"] = new Refusal(422, "Fill in Odds.");
 
@@ -385,8 +486,6 @@ describe("a bet whose answer was lost", () => {
       expect(screen.getByRole("alert").textContent).toBe("Fill in Odds.");
     });
     expect(screen.queryByRole("status")).toBeNull();
-    await wait(60);
-    expect(asked).toEqual(["/api/bets", "POST /api/bets", "/api/bets", "POST /api/bets"]);
   });
 
   it("shows a bet settled all the same as settled, and does not ask to settle it again", async () => {

@@ -25,6 +25,27 @@ export class Refusal {
 /** What Caddy answers in the service's place while it is away, as while it starts again. */
 export const AWAY = Symbol("away");
 
+/** An answer for the table that does not come until `give` says what it is. */
+export function held(): { answer: Promise<unknown>; give: (body: unknown) => void } {
+  let give: (body: unknown) => void = () => undefined;
+  const answer = new Promise<unknown>((resolve) => {
+    give = resolve;
+  });
+  return { answer, give };
+}
+
+function respond(body: unknown): Response {
+  if (body === undefined) {
+    return new Response(JSON.stringify({ detail: "Not found" }), { status: 404 });
+  }
+  if (body === AWAY) return new Response("", { status: 502 });
+  if (body instanceof Refusal) {
+    const { status, detail, extra } = body;
+    return new Response(JSON.stringify({ detail, ...extra }), { status });
+  }
+  return new Response(JSON.stringify(body));
+}
+
 /**
  * Answer each address the app asks for from a table, and record what was asked.
  *
@@ -50,18 +71,7 @@ export function serve(answers: Record<string, unknown>): string[] {
     sent.push(init?.headers);
     bodies.push(init?.body);
     const body = answers[key];
-    if (body === undefined) {
-      return Promise.resolve(new Response(JSON.stringify({ detail: "Not found" }), { status: 404 }));
-    }
-    if (body === AWAY) return Promise.resolve(new Response("", { status: 502 }));
-    if (body instanceof Refusal) {
-      return Promise.resolve(
-        new Response(JSON.stringify({ detail: body.detail, ...body.extra }), {
-          status: body.status,
-        }),
-      );
-    }
-    return Promise.resolve(new Response(JSON.stringify(body)));
+    return body instanceof Promise ? body.then(respond) : Promise.resolve(respond(body));
   });
   return asked;
 }

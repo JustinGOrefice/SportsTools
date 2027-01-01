@@ -6,7 +6,7 @@ import { pushKey, settings, settingsWithPush, settingsWithServices } from "./fix
 import { useInstall } from "./install";
 import { pushState, sendTest, turnOff, turnOn } from "./push";
 import { BLOCKED, NOT_ALLOWED, ON, SettingsPage, UNSUPPORTED } from "./SettingsPage";
-import { serve } from "./testing";
+import { held, serve } from "./testing";
 import type { Notifications, NotificationsChanged } from "./types";
 
 // The browser's part is played here. install.test.ts and push.test.ts cover the real thing.
@@ -121,6 +121,17 @@ async function settingsOn(state: Awaited<ReturnType<typeof pushState>>) {
   await screen.findByText(/No device has them on\./);
 }
 
+/** Press the button that turns them on, and lose the answer. */
+async function loseTurnOn() {
+  const lost = new ApiError(502, "This may have gone through.", null, null, Date.now());
+  vi.mocked(turnOn).mockImplementation(() => {
+    window.dispatchEvent(new CustomEvent(ANSWER_LOST, { detail: lost.lostAt }));
+    return Promise.reject(lost);
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications on this device" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(lost.message);
+}
+
 describe("notifications on the settings page", () => {
   it("gives the service's reason when it has no key, and no button", async () => {
     browser({ canInstall: false, installed: true });
@@ -226,14 +237,8 @@ describe("notifications on the settings page", () => {
   it("asks again where this device stands after an answer was lost", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      const lost = new ApiError(502, "This may have gone through.", null, null, true);
       await settingsOn("off");
-      vi.mocked(turnOn).mockImplementation(() => {
-        window.dispatchEvent(new Event(ANSWER_LOST));
-        return Promise.reject(lost);
-      });
-      fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications on this device" }));
-      expect((await screen.findByRole("alert")).textContent).toBe(lost.message);
+      await loseTurnOn();
 
       // The service has it after all.
       vi.mocked(pushState).mockResolvedValue("on");
@@ -243,6 +248,32 @@ describe("notifications on the settings page", () => {
       expect(await screen.findByRole("button", { name: "Turn off" })).toBeTruthy();
       expect(screen.getByText(/1 device\(s\) have them on/)).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Turn on notifications on this device" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps what a button said when settings asked for before that come in after it", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await settingsOn("off");
+      await loseTurnOn();
+      const slow = held();
+      serve({ "/api/settings": slow.answer });
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+
+      // While the settings are read again, a second try goes through.
+      vi.mocked(turnOn).mockResolvedValue({
+        state: "on",
+        changed: answer(ON, 1),
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Turn on notifications on this device" }));
+      expect(await screen.findByText(/1 device\(s\) have them on/)).toBeTruthy();
+      slow.give({ ...settingsWithPush, notifications: standing(0) });
+      await act(() => vi.advanceTimersByTimeAsync(100));
+
+      expect(screen.getByText(/1 device\(s\) have them on/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

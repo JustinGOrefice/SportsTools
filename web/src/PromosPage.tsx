@@ -29,7 +29,7 @@ import { useReport } from "./useReport";
  * taking has the same form to log it, once placed, unless it is in the log already.
  */
 export function PromosPage() {
-  const { report, acting, actionError, act, again } = useReport<Promos>(paths.promos);
+  const { report, acting, actionError, act, acted, readAt, again } = useReport<Promos>(paths.promos);
   // What taking a promotion out said, shown once its card has gone.
   const [removed, setRemoved] = useState<PromoChanged | null>(null);
   return (
@@ -83,9 +83,14 @@ export function PromosPage() {
                     {page.same_game
                       .filter((pair) => pair.section === index)
                       .map((pair) => (
-                        // A new read can list other pairs under the same numbers, so a check
-                        // made against the last list is cleared with it.
-                        <PriceCheck key={`${page.heading} ${String(pair.number)} ${pair.pair}`} pair={pair} />
+                        // New prices can change what a price is worth, so a check made against
+                        // the last ones is cleared with them. Reading the page again, as after
+                        // an answer was lost, keeps the check and what was typed.
+                        <PriceCheck
+                          key={`${String(acted)} ${pair.promotion} ${String(pair.number)} ${pair.pair}`}
+                          pair={pair}
+                          readAt={readAt ?? 0}
+                        />
                       ))}
                     {name !== undefined && (
                       <RemovePromotion
@@ -112,14 +117,15 @@ export function PromosPage() {
 type Checked =
   | { status: "idle" }
   | { status: "checking" }
-  | { status: "done"; check: SameGameCheck }
+  /** `at` is when it was asked for, as Date.now gives it. */
+  | { status: "done"; check: SameGameCheck; at: number }
   | { status: "error"; message: string };
 
 /**
  * A form to type the price the app offers for one same-game parlay, what it is worth, and the
- * button that logs it once placed.
+ * button that logs it once placed. `readAt` is when the page that lists it was asked for.
  */
-function PriceCheck({ pair }: { pair: SameGamePair }) {
+function PriceCheck({ pair, readAt }: { pair: SameGamePair; readAt: number }) {
   const [price, setPrice] = useState("");
   const [checked, setChecked] = useState<Checked>({ status: "idle" });
   const id = `same-game-${String(pair.section)}-${String(pair.number)}`;
@@ -129,6 +135,7 @@ function PriceCheck({ pair }: { pair: SameGamePair }) {
     const typed = price.trim();
     if (typed === "") return;
     setChecked({ status: "checking" });
+    const at = Date.now();
     get<SameGameCheck>(paths.promoSameGame, {
       promotion: pair.promotion,
       number: pair.number,
@@ -136,7 +143,7 @@ function PriceCheck({ pair }: { pair: SameGamePair }) {
       pair: pair.pair,
     }).then(
       (check) => {
-        setChecked({ status: "done", check });
+        setChecked({ status: "done", check, at });
       },
       (error: unknown) => {
         const message = error instanceof Error ? error.message : "Something went wrong.";
@@ -147,8 +154,11 @@ function PriceCheck({ pair }: { pair: SameGamePair }) {
 
   const checking = checked.status === "checking";
   const check = checked.status === "done" ? checked.check : null;
-  // A check says whether the parlay is in the log now. Until there is one, the page does.
-  const logged = check === null ? pair.logged : check.logged;
+  // Whether the parlay is in the log is for the later of the two to say: the check, or a page
+  // read again since.
+  const logged =
+    checked.status === "done" && checked.at >= readAt ? checked.check.logged : pair.logged;
+  const log = logged === null && check !== null ? check.log : null;
   return (
     <div className="price-check">
       <form onSubmit={submit}>
@@ -178,25 +188,25 @@ function PriceCheck({ pair }: { pair: SameGamePair }) {
       {check !== null && (
         <div role="status">
           <Outline items={check.lines} />
-          {check.log !== null && (
+          {log !== null && (
             <>
               <p>
-                <Prose text={check.log.text} />
+                <Prose text={log.text} />
               </p>
               <pre>
-                <code>{check.log.command}</code>
+                <code>{log.command}</code>
               </pre>
             </>
           )}
         </div>
       )}
       {logged !== null && <Lines lines={[logged]} soft />}
-      {check !== null && check.log !== null && (
+      {log !== null && (
         <LogForm
           id={`${id}-log`}
           opens="Log this bet"
           bet={pair.pair}
-          report={check.log}
+          report={log}
           send={(odds, stake) =>
             post<BetChanged>(paths.promoSameGameLog, {
               promotion: pair.promotion,

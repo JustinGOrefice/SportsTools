@@ -8,22 +8,25 @@ export class ApiError extends Error {
   readonly review: ReviewLink | null;
   /** The dynasty leagues whose values and trades go on, when a season is over. */
   readonly kept: KeptLeagues | null;
-  /** Whether a form was sent and its answer lost, so that the service may have done it. */
-  readonly lost: boolean;
+  /**
+   * When a form was sent and its answer lost, so that the service may have done it: the time
+   * the loss was found, as Date.now gives it. Null for any other error.
+   */
+  readonly lostAt: number | null;
 
   constructor(
     status: number,
     message: string,
     review: ReviewLink | null = null,
     kept: KeptLeagues | null = null,
-    lost = false,
+    lostAt: number | null = null,
   ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.review = review;
     this.kept = kept;
-    this.lost = lost;
+    this.lostAt = lostAt;
   }
 }
 
@@ -91,7 +94,7 @@ const HARMLESS = [LOGIN, LOGOUT, PUSH_CHECK];
 
 /**
  * The event a page hears when a form's answer was lost, to read again what it shows, so that a
- * look at it tells whether the form went through.
+ * look at it tells whether the form went through. Its detail is when, as `lostAt` of the error.
  */
 export const ANSWER_LOST = "sportstools:answer-lost";
 
@@ -172,7 +175,7 @@ function isKeptLeagues(value: unknown): value is KeptLeagues {
  */
 function unanswered(status: number, check: (then: Then) => string, sent: boolean): ApiError {
   if (!sent) return new ApiError(status, check("try again"));
-  return new ApiError(status, `${IN_DOUBT} ${check("look")}`, null, null, true);
+  return new ApiError(status, `${IN_DOUBT} ${check("look")}`, null, null, Date.now());
 }
 
 /**
@@ -265,7 +268,9 @@ export async function post<T>(path: string, body?: unknown): Promise<T> {
   try {
     return await ask<T>(path, init, !HARMLESS.includes(path));
   } catch (error) {
-    if (error instanceof ApiError && error.lost) window.dispatchEvent(new Event(ANSWER_LOST));
+    if (error instanceof ApiError && error.lostAt !== null) {
+      window.dispatchEvent(new CustomEvent<number>(ANSWER_LOST, { detail: error.lostAt }));
+    }
     throw error;
   }
 }

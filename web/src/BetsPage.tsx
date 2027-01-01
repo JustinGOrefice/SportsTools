@@ -178,7 +178,7 @@ function BetList({
 }
 
 function LogTab() {
-  const { report, again, reread } = useReport<Bets>(paths.bets);
+  const { report, again, readAt } = useReport<Bets>(paths.bets);
   // What the latest change made to each bet here said, by its number, kept in view until the
   // page is left. Only the latest shows, since a later change can make what an earlier one
   // said untrue. Reading closing prices here does too, of an open bet told how to get one.
@@ -200,7 +200,7 @@ function LogTab() {
             </p>
           )}
           <AddBet
-            reread={reread}
+            readAt={readAt}
             onAdded={() => {
               setRemoved(null);
               setRefused(null);

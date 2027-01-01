@@ -201,15 +201,19 @@ describe("a form whose answer was lost", () => {
   const nothing = () => Promise.reject(new TypeError("Failed to fetch"));
   const proxy = (status: number, body: unknown) => () => Promise.resolve(answer(body, status));
 
+  const NOW = Date.parse("2026-12-17T12:00:00Z");
+
   let listening = new AbortController();
-  let heard = 0;
+  // When each answer was lost, as the pages are told.
+  let heard: unknown[] = [];
   beforeEach(() => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
     listening = new AbortController();
-    heard = 0;
+    heard = [];
     window.addEventListener(
       ANSWER_LOST,
-      () => {
-        heard += 1;
+      (event) => {
+        heard.push(event instanceof CustomEvent ? event.detail : null);
       },
       { signal: listening.signal },
     );
@@ -253,8 +257,8 @@ describe("a form whose answer was lost", () => {
     const error = await post(paths.bets, {}).catch((caught: unknown) => caught);
 
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ status: 0, lost: true, message: `${FIRST} ${check}` });
-    expect(heard).toBe(1);
+    expect(error).toMatchObject({ status: 0, lostAt: NOW, message: `${FIRST} ${check}` });
+    expect(heard).toEqual([NOW]);
   });
 
   it.each([
@@ -267,8 +271,8 @@ describe("a form whose answer was lost", () => {
 
     const error = await post(paths.bets, {}).catch((caught: unknown) => caught);
 
-    expect(error).toMatchObject({ status, lost: true, message: `${FIRST} ${AWAY}` });
-    expect(heard).toBe(1);
+    expect(error).toMatchObject({ status, lostAt: NOW, message: `${FIRST} ${AWAY}` });
+    expect(heard).toEqual([NOW]);
   });
 
   it.each([
@@ -280,8 +284,39 @@ describe("a form whose answer was lost", () => {
 
     const error = await post(paths.bets, {}).catch((caught: unknown) => caught);
 
-    expect(error).toMatchObject({ status: 0, lost: true, message: `${FIRST} ${ON_SERVER}` });
-    expect(heard).toBe(1);
+    expect(error).toMatchObject({ status: 0, lostAt: NOW, message: `${FIRST} ${ON_SERVER}` });
+    expect(heard).toEqual([NOW]);
+  });
+
+  it.each([
+    ["adding a bet", paths.bets],
+    ["matching a bet", paths.link(3)],
+    ["matching a leg", paths.leg(3)],
+    ["naming a player", paths.player(3)],
+    ["settling a bet", paths.settle(3)],
+    ["correcting a bet", paths.edit(3)],
+    ["removing a bet", paths.remove(3)],
+    ["reading closing prices", paths.close],
+    ["adding a promotion", paths.promos],
+    ["removing a promotion", paths.promoRemove],
+    ["reading the promotions' prices", paths.promoPrices],
+    ["logging a promotion's bet", paths.promoLog],
+    ["logging a same-game parlay", paths.promoSameGameLog],
+    ["reading the smart bets' prices", paths.smartBetPrices],
+    ["reading another sport's prices", address(paths.smartBetPrices, { sport: "basketball_nba" })],
+    ["logging a smart bet", paths.smartBetLog],
+    ["running the backtest", paths.backtestRun],
+    ["turning notifications on", paths.pushDevices],
+    ["turning notifications off", paths.pushRemove],
+    ["sending a test", paths.pushTest],
+  ])("says to look first after %s", async (_, path) => {
+    openedAt("leagues.example");
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(nothing);
+
+    await expect(post(path)).rejects.toMatchObject({ lostAt: NOW, message: `${FIRST} ${ON_SERVER}` });
+    fetch.mockImplementation(proxy(502, ""));
+    await expect(post(path)).rejects.toMatchObject({ lostAt: NOW, message: `${FIRST} ${AWAY}` });
+    expect(heard).toEqual([NOW, NOW]);
   });
 
   it.each([
@@ -296,16 +331,16 @@ describe("a form whose answer was lost", () => {
     for (const lost of [nothing, () => Promise.resolve(cutOff())]) {
       fetch.mockImplementation(lost);
       const message = unreachable("leagues.example", true);
-      await expect(ask()).rejects.toMatchObject({ status: 0, lost: false, message });
+      await expect(ask()).rejects.toMatchObject({ status: 0, lostAt: null, message });
       expect(message).toContain("wait a minute and try again");
     }
     fetch.mockImplementation(proxy(502, ""));
     await expect(ask()).rejects.toMatchObject({
       status: 502,
-      lost: false,
+      lostAt: null,
       message: AWAY.replace("and look", "and try again"),
     });
-    expect(heard).toBe(0);
+    expect(heard).toEqual([]);
   });
 
   it.each([409, 502, 503])("leaves a refusal in the service's own words as it is, with %i", async (status) => {
@@ -314,8 +349,8 @@ describe("a form whose answer was lost", () => {
 
     const error = await post(paths.bets, {}).catch((caught: unknown) => caught);
 
-    expect(error).toMatchObject({ status, lost: false, message: "Made-up refusal." });
-    expect(heard).toBe(0);
+    expect(error).toMatchObject({ status, lostAt: null, message: "Made-up refusal." });
+    expect(heard).toEqual([]);
   });
 });
 
