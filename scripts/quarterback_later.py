@@ -571,21 +571,26 @@ def yearly_step(
     return then / now, by_then / by_now, played / teams
 
 
-def by_games(history: History, last: int) -> dict[str, AgeCurve]:
-    """The age curves with each player's step counted by the games he played, so that a few games
-    in relief weigh no more than they are, and the spread fitted again around them."""
+def by_games(history: History, last: int, *, growth_only: bool = False) -> dict[str, AgeCurve]:
+    """The age curves with each player's growth counted by the games he played, so that a few games
+    in relief weigh no more than they are, and the spread fitted again around them.
+
+    The tool's availability counts a player by the points a game he scored then. Times its growth
+    it gives the points that were kept, so beside a higher growth it says more than that. Unless
+    `growth_only`, it gives way to the share of the games those who played on played, each alike,
+    which is the lower of the two."""
     lines = [line for line in history.past.lines if line.season <= last]
     found = fit(lines)
     again = {}
     for position, curve in curves(found).items():
         older = found.older.get(position)
         steps = {}
-        for age, (survival, _, _) in curve.steps.items():
+        for age, (survival, _, as_fitted) in curve.steps.items():
             # Each age takes in the ages either side, and the row of every older age all of them.
             pooled = older is not None and age == older.age
             ages = (age, 99) if pooled else (age - 1, age + 1)
-            _, growth, availability = yearly_step(history, last, position, ages)
-            steps[age] = (survival, growth, availability)
+            _, growth, share = yearly_step(history, last, position, ages)
+            steps[age] = (survival, growth, as_fitted if growth_only else share)
         again[position] = replace(curve, steps=steps)
     spreads = fit_spreads(lines, again)
     return {at: replace(curve, spreads=spreads.get(at, ())) for at, curve in again.items()}
@@ -644,7 +649,8 @@ def corrections(history: History, last: int, starters: Mapping[str, int]) -> lis
         replace(with_factor(cases, as_is, end), name="One factor, by end"),
         replace(with_factor(cases, as_is, end, (0, AGEING)), name=f"Two, from {AGEING} on apart"),
         replace(with_spread(history, as_is, last, starters), name="Wider spread"),
-        quarterbacks("Steps by games played", by_games(history, last)),
+        quarterbacks("Growth by games played", by_games(history, last, growth_only=True)),
+        quarterbacks("Growth and games by games", by_games(history, last)),
         quarterbacks("Curve on one level", on_one_level(history, last)),
     ]
 
@@ -967,11 +973,12 @@ def report_picks(history: History, models: Sequence[Model], starters: Mapping[st
 
 
 def report_elsewhere(history: History, tried_on: History, starters: Mapping[str, int]) -> None:
-    """What the two changes to the curves would do if every position had them."""
+    """What the changes to the curves would do if every position had them."""
     now = fitted(history, FIT_LAST)
     models = (
         Model("As it is", now),
-        Model("Steps by games played", by_games(history, FIT_LAST)),
+        Model("Growth by games played", by_games(history, FIT_LAST, growth_only=True)),
+        Model("Growth and games by games", by_games(history, FIT_LAST)),
         Model("Curve on one level", on_one_level(history, FIT_LAST)),
     )
     tried = [held_out(tried_on, model, starters) for model in models]

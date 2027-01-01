@@ -29,7 +29,7 @@ pull requests, and #390 and #392 on 2026-12-31 while building others:
 | Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
 | nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
-| Quarterbacks' later values ([#403](https://github.com/JustinGOrefice/SportsTools/issues/403)) | Whether to leave them as they are, or to try counting each yearly step of the age curves by the games played, at every position, when the curves are fitted again from February 2027. That is the recommendation, and to take it only if it is no worse on the seasons held out. On those they are not clearly low now, and no correction came closer ("Player values") |
+| Quarterbacks' later values ([#403](https://github.com/JustinGOrefice/SportsTools/issues/403)) | Whether to leave them as they are, or to try counting each yearly step of the age curves by the games played, both the growth and the games, at every position, when the curves are fitted again from February 2027. That is the recommendation, and to take it only if it is no worse on the seasons held out. On those they are not clearly low now, and no correction came closer ("Player values") |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
 | A league's own page, the start/sit page and the weekly digest's short notification with its page ([#388](https://github.com/JustinGOrefice/SportsTools/issues/388)) on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
@@ -7727,15 +7727,18 @@ are 90%, with players and seasons drawn again.
   | All of them times 1.82, or 1.96 with 8 teams | 229 | 126 (+11 to +71) | 254 | 132 (+10 to +75) |
   | A factor of its own from 29 on | 162 | 92 (-2 to +17) | 193 | 101 (-3 to +28) |
   | A wider spread | 165 | 98 (+1 to +27) | 192 | 110 (+5 to +40) |
-  | Each yearly step by the games played | 173 | 96 (-2 to +26) | 181 | 97 (-4 to +22) |
+  | Steps by the games played, the growth alone | 201 | 106 (0 to +44) | 210 | 106 (-3 to +38) |
+  | Steps by the games played, growth and games | 173 | 96 (-2 to +26) | 181 | 97 (-4 to +22) |
   | The rise in scoring taken out of the curve | 98 | 82 (-13 to +5) | 102 | 89 (-8 to +6) |
 
   The first pair of factors puts the starters of 2000 to 2014 right in total over each season's own
-  replacement player, and the second pair over the week's. From the usage model's rate the steps by
-  the games played said 133 with 12 teams and 139 with 8, where 124 and 139 were added, and missed by
-  as much as now. They would go for every position: with 12 teams backs from 178 to 202 where 182 was
-  added, receivers from 145 to 164 where 168 was, and the first rookie pick from 275 to 286. Fitting
-  each season ahead from now said too much. That was scratch code that is not kept.
+  replacement player, and the second pair over the week's. In the games a player is expected to play,
+  the tool gives more weight to those who scored more. With the growth alone by games that says more
+  points than were kept, so the row after it also counts every player's games alike. From the usage
+  model's rate that one said 133 with 12 teams and 139 with 8, where 124 and 139 were added, and
+  missed by as much as now. It would go for every position: with 12 teams backs from 178 to 202 where
+  182 was added, receivers from 145 to 164 where 168 was, and the first rookie pick from 275 to 286.
+  Fitting each season ahead from now said too much. That was scratch code that is not kept.
 - **The draft board misses the other way because it is counted another way.** Its check below
   charges a player for the games he misses, and the values' does not. In the games played the 90 it
   said with 12 teams came to 82, and the 106 with 8 to 90. The rest is that it is checked on

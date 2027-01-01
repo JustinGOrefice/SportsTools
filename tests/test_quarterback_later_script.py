@@ -223,9 +223,20 @@ def test_steps_by_games_are_the_tool_s_when_everyone_plays_as_many(script: Modul
     history = careers(script, ageing(), games=(12,))
     now = script.fitted(history, 2015)
     again = script.by_games(history, 2015)
-    for age, (survival, growth, _) in now["QB"].steps.items():
-        assert again["QB"].steps[age][:2] == pytest.approx((survival, growth))
+    for age, step in now["QB"].steps.items():
+        assert again["QB"].steps[age] == pytest.approx(step)
     assert again["QB"].spreads == pytest.approx(now["QB"].spreads)
+
+
+def test_the_tool_s_availability_is_kept_when_growth_alone_goes_by_games(
+    script: ModuleType, history: Any
+) -> None:
+    now = script.fitted(history, 2015)["QB"].steps
+    alone = script.by_games(history, 2015, growth_only=True)["QB"].steps
+    both = script.by_games(history, 2015)["QB"].steps
+    assert [step[2] for step in alone.values()] == [step[2] for step in now.values()]
+    assert [step[1] for step in alone.values()] == [step[1] for step in both.values()]
+    assert all(both[age][2] != step[2] for age, step in now.items())
 
 
 def test_a_rise_in_what_everyone_scores_is_no_growth_on_one_level(script: ModuleType) -> None:
@@ -415,7 +426,7 @@ def test_every_correction_is_set_beside_doing_nothing(
 ) -> None:
     script.main(["--corrections", "--cache-dir", str(tmp_path)])
     shown = capsys.readouterr().out
-    for name in ("As it is", "One factor, by fixed", "Wider spread", "Steps by games played"):
+    for name in ("As it is", "One factor, by fixed", "Wider spread", "Growth by games played"):
         rows = [line for line in shown.splitlines() if line.startswith(f"  {name} ")]
         # By each count, then the picks, and for some the other positions.
         assert len(rows) >= 3
