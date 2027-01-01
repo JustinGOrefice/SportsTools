@@ -112,6 +112,38 @@ def test_a_questionable_starter_is_only_a_warning() -> None:
     assert not alert.certain
 
 
+@pytest.mark.parametrize("status", ["Out", "Doubtful"])
+def test_out_and_doubtful_are_only_a_warning_for_a_later_week(status: str) -> None:
+    lineup = team_lineup(
+        [
+            ("RB", player("Hurt", "RB", 9.0, injury_status=status)),
+            ("WR", player("Gone", "WR", 9.0, injury_status="IR")),
+        ],
+        bench=[
+            player("Back", "RB", 5.0, injury_status=status),
+            player("Long", "RB", 5.0, injury_status="IR"),
+        ],
+    )
+    # One game of week 14 has no score in the schedule, and week 15 is the next to be played.
+    games = [
+        Game(2026, 14, "KC", "DAL", played=False),
+        *SCHEDULE.games,
+        Game(2026, 16, "KC", "DAL"),
+    ]
+    this_week = GameWeek(Schedule(games), 2026, 15, BEFORE, current=15)
+
+    now, _ = find_alerts(lineup, this_week)
+    hurt, gone = find_alerts(lineup, replace(this_week, week=16))
+
+    assert (now.problem, now.options) == (Problem.OUT, ())
+    assert not hurt.certain
+    assert hurt.message == f"Hurt is listed {status}: check that he is active before kickoff."
+    # A bench player with the same status can be started then too, and one on injured reserve
+    # cannot.
+    assert [option.name for option in hurt.options] == ["Back"]
+    assert gone.problem is Problem.OUT
+
+
 def test_a_starter_whose_game_has_kicked_off_is_not_checked() -> None:
     lineup = team_lineup(
         [

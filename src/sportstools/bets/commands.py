@@ -862,6 +862,14 @@ def _over_the_rules(bet: Bet, bets: Sequence[Bet], settings: Settings, now: date
 
 
 @dataclass(frozen=True)
+class Logged:
+    """A bet just added to the log, and what is said of it."""
+
+    bet: Bet
+    text: str
+
+
+@dataclass(frozen=True)
 class Placed:
     """A bet to log, as `bets add` takes it, from the command line or the web app.
 
@@ -911,7 +919,7 @@ def _add(
         sport=args.sport,
         note=args.note,
     )
-    return log_placed(placed, path, settings, now, odds, fields=OPTIONS)
+    return log_placed(placed, path, settings, now, odds, fields=OPTIONS).text
 
 
 def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
@@ -922,7 +930,7 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
     odds: OpenOdds,
     *,
     fields: Fields,
-) -> str:
+) -> Logged:
     """Log a bet the owner has placed, and say what was logged, as `bets add` does.
 
     With `game`, the game is looked up at the odds provider, which is free, so the bet
@@ -966,7 +974,6 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
         },
         settings,
         now,
-        event,
         fields=fields,
     )
 
@@ -1152,17 +1159,15 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
     values: Mapping[str, object],
     settings: Settings,
     now: datetime,
-    event: Event | None = None,
     *,
     fields: Fields,
     once: str | None = None,
-) -> str:
+) -> Logged:
     """Add a bet to the log, numbered after the last one, and say what was logged.
 
-    `values` are the bet's fields but its number. `event` is its game, when it was looked
-    up. Its odds are held to the limit past which odds typed in are taken to be a typo. A
-    stake over the bankroll rules is logged all the same, with a line saying so. The line on
-    its closing price names a field as `fields` does.
+    `values` are the bet's fields but its number. Its odds are held to the limit past which
+    odds typed in are taken to be a typo. A stake over the bankroll rules is logged all the
+    same, with a line saying so. The line on its closing price names a field as `fields` does.
 
     With `once`, a bet in the log already (`logged_already`) is not added again, as when a
     button is pressed twice, and is refused in those words. `{id}` stands for the number of
@@ -1175,12 +1180,57 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
         if there is not None:
             raise BetLogError(once.format(id=there.id, bet=pick(there)))
     bet = _new_bet({"id": next_id(bets, history_ids(path)), **values}, odds_entered=True)
-    warning = _over_the_rules(bet, bets, settings, now)
+    text = _said_of(bet, bets, settings, now, fields)
     write_log(path, [*bets, bet])
+    return Logged(bet, text)
+
+
+def _said_of(
+    bet: Bet, before: Sequence[Bet], settings: Settings, now: datetime, fields: Fields
+) -> str:
+    """What is said of a bet logged at `now`, after the bets in the log `before` it."""
     game = bet.event if bet.kickoff is None else f"{bet.event}, {when(bet.kickoff, now.tzinfo)}"
-    closing = _closing_hint(bet, event, now, fields)
+    # A parlay looked up by a team is on that one game, so its kickoff counts here, which is
+    # not so for one in your own words (`_kicked_off`).
+    started = bet.event_id is not None and bet.kickoff is not None and bet.kickoff <= now
+    closing = KICKED_OFF if started else _closing_hint(bet, None, now, fields)
     lines = [f"Logged bet #{bet.id}: {pick(bet)}", f"    {game}", closing]
+    warning = _over_the_rules(bet, before, settings, now)
     return "\n".join([*lines, warning] if warning else lines)
+
+
+def said_when_logged(  # noqa: PLR0913 - `fields` names the caller's fields in the closing line
+    path: Path,
+    bet_id: int,
+    settings: Settings,
+    logged: datetime,
+    *,
+    fields: Fields,
+    same: Callable[[Bet], bool],
+) -> str | None:
+    """What was said of a bet when it was logged, at `logged`, for a form that is sent again.
+    None when the log no longer has the bet, as once it was removed.
+
+    `same` says whether a row is the bet as it was logged. A bet changed since is known by a
+    row the log's history keeps of it. With no such row its number is another bet's, as after
+    the log was restored from a backup, or a row was deleted by hand.
+
+    It is worked out again from the log, so that no bet is kept anywhere else. A bet corrected
+    since is given as it is now. One settled since is told of its closing price as it was then,
+    while it was open. Its stake is held to the bankroll rules, and to the bets logged before
+    it, as they are now, so the line on a stake over the rules can come or go.
+    """
+    bets = read_log(path, missing_ok=True)
+    bet = next((bet for bet in bets if bet.id == bet_id), None)
+    if bet is None:
+        return None
+    if not same(bet) and not any(
+        row.id == bet_id and same(row) for row in earlier_rows(read_history(path))
+    ):
+        return None
+    still_open = bet.model_copy(update={"result": "open", "payout": None, "settled": None})
+    before = [other for other in bets if other.id < bet_id]
+    return _said_of(still_open, before, settings, logged, fields)
 
 
 def _edit(args: argparse.Namespace, path: Path, settings: Settings, now: datetime) -> str:
@@ -1642,9 +1692,12 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
 
     `on` is when it settled, as typed. Left out, it is now for an open bet, and for a bet
     settled already when it settled before, so a result changed later counts in the same
-    year as the one it replaces. `payout` left out is worked out from the odds, except for
-    a settled bet left with the result it has, which keeps what it was paid, such as a dead
-    heat's, as the page sends it: changing only when it settled changes only that.
+    year as the one it replaces. The answer for an open bet says when it counts from, and
+    how to move it when `on` was left out and its game started in an earlier year.
+
+    `payout` left out is worked out from the odds, except for a settled bet left with the
+    result it has, which keeps what it was paid, such as a dead heat's, as the page sends
+    it: changing only when it settled changes only that.
 
     A settled bet is settled again to change its result, its settle date or its payout,
     which needs `reason`, and an open bet is refused one. The settled bet's row as it was
@@ -1685,7 +1738,13 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
     changed = _new_bet(values)
     if bet.is_open:
         write_log(path, replace(bets, changed))
-        return f"Settled bet #{changed.id} as {result}: {pick(changed)}\n    It {_ended(changed)}."
+        return "\n".join(
+            [
+                f"Settled bet #{changed.id} as {result}: {pick(changed)}",
+                f"    It {_ended(changed)}.",
+                *_counted(changed, now, dated=bool(on)),
+            ]
+        )
     if version(changed) == version(bet):
         return f"Bet #{bet.id} has settled as {bet.result} already: {pick(bet)}"
     what = _what_changes(bet, changed)
@@ -1737,6 +1796,37 @@ def _what_changes(bet: Bet, changed: Bet) -> str:
 def _is(what: str) -> str:
     """The verb for what `_what_changes` names: "are" for two things, else "is"."""
     return "are" if " and " in what else "is"
+
+
+def _counted(bet: Bet, now: datetime, *, dated: bool) -> list[str]:
+    """When a bet just settled counts from, and the year's summary it is in, as lines of the
+    answer, as the owner chose on 2027-01-01.
+
+    The log does not know when the book settled the bet. So when the date was left out and
+    the bet's game started in an earlier year, such as one played on December 31 and settled
+    the morning after, a second line says how to move it. `dated` is whether `--on` gave the
+    date, which is then taken as meant.
+
+    A parlay goes by the last of the games the log has for it, since it cannot settle as won
+    before that one ends.
+    """
+    year = year_of(bet)
+    lines = [f"    It counts from {when(bet.counted_on, now.tzinfo, now)}, in {year}'s summary."]
+    kickoffs = [leg.kickoff for leg in bet.legs]
+    if bet.kickoff is not None:
+        kickoffs.append(bet.kickoff)
+    if dated or not kickoffs:
+        return lines
+    day = _day(max(kickoffs))
+    if day.year < year:
+        # A parlay can have legs not matched to a game yet, so only the log's are spoken for.
+        started = "The last of its games in the log" if bet.is_parlay else "Its game"
+        lines.append(
+            f"    {started} started in {day.year}. If the book settled the bet that year too, "
+            f"move it there with `sportstools bets settle {bet.id} {bet.result} --on "
+            f'{day.isoformat()} --reason "settled in {day.year}"`.'
+        )
+    return lines
 
 
 def _moved(bet: Bet, changed: Bet, now: datetime) -> list[str]:

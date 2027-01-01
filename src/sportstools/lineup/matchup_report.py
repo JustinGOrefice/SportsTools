@@ -502,7 +502,8 @@ def _round_cautions(other: OtherWeek | None, unpaired: int | None) -> list[str]:
     if other.counted is Counted.ADVISED:
         lines.append(
             f"Nobody has set a lineup for week {other.week} yet, so each team counts as the "
-            "start/sit engine would set it, with the injury statuses of today. Either may "
+            "start/sit engine would set it, with the injury statuses of today, of which Out and "
+            "Doubtful cover only the next week to be played. The lineups and the statuses may "
             "change."
         )
     return lines

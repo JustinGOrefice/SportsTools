@@ -38,7 +38,7 @@ export function PromosPage() {
   );
   // What taking a promotion out said, shown once its card has gone.
   const [removed, setRemoved] = useState<PromoChanged | null>(null);
-  const { lost, onLost } = useLostBets(again);
+  const { lost, onLost, onListed } = useLostBets(again);
   return (
     <main>
       <Loaded report={report} loading="Loading.">
@@ -63,9 +63,9 @@ export function PromosPage() {
               lost={lost}
               listed={(key) =>
                 page.plays.find((play) => play.version === key) ??
-                keyed(page.same_game).find((each) => each.key === key)?.pair
+                page.same_game.find((pair) => pairKey(pair) === key)
               }
-              onLost={onLost}
+              onListed={onListed}
             />
             <AddPromotion
               onAdded={() => {
@@ -109,15 +109,15 @@ export function PromosPage() {
                 const name = page.entered[index];
                 return (
                   <>
-                    {keyed(page.same_game)
-                      .filter(({ pair }) => pair.section === index)
-                      .map(({ key, pair }) => (
+                    {page.same_game
+                      .filter((pair) => pair.section === index)
+                      .map((pair) => (
                         <PriceCheck
-                          key={key}
+                          key={pairKey(pair)}
                           pair={pair}
                           readAt={readAt ?? 0}
                           again={again}
-                          onLost={onLost(key, pair.pair)}
+                          onLost={onLost(pairKey(pair), pair.pair)}
                         />
                       ))}
                     {name !== undefined && (
@@ -143,17 +143,12 @@ export function PromosPage() {
 }
 
 /**
- * The same-game parlays, each with its key on the page. New prices can list one under another
- * number, so it goes by its promotion and its name, and by its place among any that share both, as
- * when two teams meet twice.
+ * A same-game parlay's key on the page. New prices or a game that begins can list one under another
+ * number, so it goes by its promotion and its name, and by its games, as two can share a name when
+ * two teams meet twice. No promotion lists two that are the same in all three.
  */
-function keyed(pairs: SameGamePair[]): { key: string; pair: SameGamePair }[] {
-  const names = pairs.map((pair) => `${pair.promotion}: ${pair.pair}`);
-  return pairs.map((pair, at) => {
-    const name = names[at] ?? "";
-    const before = names.slice(0, at).filter((each) => each === name).length;
-    return { key: `${name} ${String(before)}`, pair };
-  });
+function pairKey(pair: SameGamePair): string {
+  return [pair.promotion, pair.pair, ...pair.games].join("\n");
 }
 
 type Checked =
@@ -204,6 +199,7 @@ function PriceCheck({
       number: pair.number,
       price: typed,
       pair: pair.pair,
+      games: pair.games,
     }).then(
       (check) => {
         setChecked({ status: "done", check, at });
@@ -283,6 +279,7 @@ function PriceCheck({
               promotion: pair.promotion,
               number: pair.number,
               pair: pair.pair,
+              games: pair.games,
               odds,
               stake,
             })

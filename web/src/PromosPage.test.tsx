@@ -91,7 +91,7 @@ describe("the promotions page", () => {
 
   it("checks the price typed for a same-game parlay, reading no prices, and shows how to log it", async () => {
     const check =
-      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5";
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5&games=first-game";
     const asked = serve({ "/api/promos": promosRead, [check]: sameGameWorth });
     open(links.promos);
 
@@ -112,7 +112,7 @@ describe("the promotions page", () => {
 
   it("logs a price worth taking from the same form as a play, once, and says what was logged", async () => {
     const check =
-      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5";
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5&games=first-game";
     const asked = serve({
       "/api/promos": promosRead,
       [check]: sameGameWorth,
@@ -147,6 +147,7 @@ describe("the promotions page", () => {
       promotion: "Two-leg boost",
       number: 1,
       pair: "Kansas City Chiefs -6.5 + Under 47.5",
+      games: ["first-game"],
       odds: 290,
       stake: 5,
     });
@@ -156,7 +157,7 @@ describe("the promotions page", () => {
     const logged = "This bet is in your log, as bet #4.";
     serve({
       "/api/promos": { ...promosRead, same_game: promosRead.same_game.map((pair) => ({ ...pair, logged })) },
-      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5":
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5&games=first-game":
         { ...sameGameWorth, log: null, logged },
     });
     open(links.promos);
@@ -176,7 +177,7 @@ describe("the promotions page", () => {
     const logged = "This bet is in your log, as bet #4.";
     serve({
       "/api/promos": { ...promosRead, same_game: promosRead.same_game.map((pair) => ({ ...pair, logged })) },
-      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5":
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5&games=first-game":
         sameGameWorth,
     });
     open(links.promos);
@@ -191,7 +192,7 @@ describe("the promotions page", () => {
   it("says why in the service's words when a bet cannot be logged, and keeps the form", async () => {
     serve({
       "/api/promos": promosRead,
-      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5":
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5&games=first-game":
         sameGameWorth,
       "POST /api/promos/same-game/log": new Refusal(
         409,
@@ -212,7 +213,7 @@ describe("the promotions page", () => {
   it("shows no command for a price that is not worth taking", async () => {
     serve({
       "/api/promos": promosRead,
-      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B150&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5":
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B150&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5&games=first-game":
         sameGameShort,
     });
     open(links.promos);
@@ -228,7 +229,7 @@ describe("the promotions page", () => {
   it("says why in the service's words when a price cannot be checked", async () => {
     serve({
       "/api/promos": promosRead,
-      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B50&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5":
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B50&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5&games=first-game":
         new Refusal(422, "'+50' is not American odds, such as +250 or -120."),
     });
     open(links.promos);
@@ -307,7 +308,7 @@ describe("the promotions page", () => {
 
 describe("a checked price, when the page is read again", () => {
   const CHECK =
-    "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5";
+    "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5&games=first-game";
   const LOG = "POST /api/promos/same-game/log";
   const IN_LOG = "This bet is in your log, as bet #4.";
 
@@ -494,6 +495,7 @@ describe("a checked price, when the page is read again", () => {
       promotion: "Two-leg boost",
       number: 1,
       pair: "Dallas Cowboys +6.5 + Over 47.5",
+      games: ["other-game"],
       version: "other",
       logged: null,
     };
@@ -654,20 +656,68 @@ describe("a checked price, when the page is read again", () => {
     expect(asked).toEqual(["/api/promos", CHECK, LOG, CHECK, "/api/promos"]);
   });
 
+  it("says what was logged when the page cannot be read again, though a later form is lost", async () => {
+    const first = held();
+    const second = held();
+    const answers: Record<string, unknown> = { [LOG]: first.answer };
+    await check(answers);
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+    answers[LOG] = second.answer;
+    fireEvent.click(await screen.findByRole("button", { name: LOG_BUTTON }));
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+
+    answers["/api/promos"] = AWAY;
+    first.give(sameGameLogged);
+    await wait(0.1);
+    const late = () =>
+      screen.queryAllByRole("status").filter((each) => /^Logged bet #4/.test(each.textContent));
+    expect(late()).toHaveLength(1);
+    second.give(AWAY);
+    await wait(0.1);
+
+    // The second form says that its own answer was lost. The bet is known to be logged all the same.
+    expect(screen.getByRole("alert").textContent).toMatch(LOST);
+    expect(late()).toHaveLength(1);
+    // Closing it takes back what it said, and not that the bet was logged.
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(late()).toHaveLength(1);
+    answers["/api/promos"] = { ...newPrices(), same_game: [] };
+    await wait(5);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(late()).toHaveLength(1);
+
+    answers["/api/promos"] = newPrices({ logged: IN_LOG });
+    await wait(5);
+    expect(screen.getByText(IN_LOG)).toBeTruthy();
+    expect(late()).toHaveLength(0);
+  });
+
   describe("with two parlays of one name, as when two teams meet twice", () => {
-    /** The page with both, and whether each is in the log. */
-    function both(first: string | null, second: string | null): PromosPage {
+    /** The two as the page lists them, and whether each is in the log. */
+    function pairs(first: string | null, second: string | null): [SameGamePair, SameGamePair] {
       const [pair] = promosRead.same_game;
       if (pair === undefined) throw new Error("the page lists no parlay");
-      const other = { ...pair, number: 2, version: "two", logged: second };
-      return { ...promosRead, same_game: [{ ...pair, logged: first }, other] };
+      const other = { ...pair, number: 2, games: ["second-game"], version: "two", logged: second };
+      return [{ ...pair, logged: first }, other];
+    }
+
+    /** The page with both. */
+    function both(first: string | null, second: string | null): PromosPage {
+      return { ...promosRead, same_game: pairs(first, second) };
+    }
+
+    /** The address that checks the price of the one on this game. */
+    function checkOf(number: number, game: string) {
+      return CHECK.replace("number=1", `number=${String(number)}`).replace("first-game", game);
     }
 
     /** Check the second's price, send its form and lose the answer. */
     async function loseSecond(page: PromosPage) {
       const answers: Record<string, unknown> = {
         "/api/promos": page,
-        [CHECK.replace("number=1", "number=2")]: { ...sameGameWorth, version: "two" },
+        [checkOf(2, "second-game")]: { ...sameGameWorth, version: "two" },
         [LOG]: AWAY,
       };
       serve(answers);
@@ -710,6 +760,101 @@ describe("a checked price, when the page is read again", () => {
       await wait(5);
       expect(screen.getByText(SECOND)).toBeTruthy();
       expect(kept()).toHaveLength(0);
+    });
+
+    /** Check the price of the one on this game, and open its form with odds and a stake typed. */
+    async function openOn(number: number, game: string, version: string) {
+      const answers: Record<string, unknown> = {
+        "/api/promos": both(null, null),
+        [checkOf(number, game)]: { ...sameGameWorth, version },
+        [LOG]: sameGameLogged,
+      };
+      const asked = serve(answers);
+      open(links.promos);
+      const box = await screen.findByLabelText(boxOf(number));
+      fireEvent.change(box, { target: { value: "+300" } });
+      fireEvent.submit(box);
+      fireEvent.click(await screen.findByRole("button", { name: LOG_BUTTON }));
+      fireEvent.change(screen.getByLabelText("Odds"), { target: { value: "+290" } });
+      fireEvent.change(screen.getByLabelText("Stake"), { target: { value: "5" } });
+      return { answers, asked };
+    }
+
+    const boxOf = (number: number) => `Price the app offers for ${String(number)}. ${PAIR}`;
+
+    /** Have the page read prices that list these parlays. */
+    async function read(answers: Record<string, unknown>, same_game: SameGamePair[]) {
+      answers[PRICES] = { ...promosRead, same_game, heading: "Read since" };
+      fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+      await screen.findByRole("heading", { name: "Read since" });
+    }
+
+    it("keeps an open form with its own game when new prices rank them the other way", async () => {
+      const { answers, asked } = await openOn(1, "first-game", "5a6b7c8d9e0f1a2b");
+      const [first, second] = pairs(null, null);
+
+      await read(answers, [{ ...second, number: 1 }, { ...first, number: 2 }]);
+
+      expect(screen.getByLabelText(boxOf(1))).toHaveProperty("value", "");
+      expect(screen.getByLabelText(boxOf(2))).toHaveProperty("value", "+300");
+      const button = screen.getByRole("button", { name: "Log it" });
+      expect(button.closest(".price-check")?.textContent).toContain(`2. ${PAIR}`);
+      fireEvent.click(button);
+      await screen.findByText(/^Logged bet #4/);
+      expect(JSON.parse(bodiesSent()[asked.indexOf(LOG)] as string)).toEqual({
+        promotion: "Two-leg boost",
+        number: 2,
+        pair: PAIR,
+        games: ["first-game"],
+        odds: 290,
+        stake: 5,
+      });
+    });
+
+    it("closes the form of a game that begins, and leaves the other's parlay as it was", async () => {
+      const { answers } = await openOn(1, "first-game", "5a6b7c8d9e0f1a2b");
+      answers[LOG] = AWAY;
+      await loseLog();
+      const [, second] = pairs(null, null);
+
+      await read(answers, [{ ...second, number: 1 }]);
+
+      expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+      expect(screen.queryByText(CHANGED)).toBeNull();
+      expect(screen.getByLabelText(boxOf(1))).toHaveProperty("value", "");
+      // What was said of the first's bet is at the top, and the page no longer lists that one.
+      expect(screen.getByRole("alert").textContent).toMatch(/This page no longer lists the bet, so look/);
+      // Nor is it known to be in the log because the other is.
+      await read(answers, [{ ...second, number: 1, logged: IN_LOG }]);
+      expect(await screen.findByText(IN_LOG)).toBeTruthy();
+      expect(screen.getByRole("alert")).toBeTruthy();
+    });
+
+    it("keeps the other's form open when the first game begins", async () => {
+      const { answers, asked } = await openOn(2, "second-game", "two");
+      const [, second] = pairs(null, null);
+
+      await read(answers, [{ ...second, number: 1 }]);
+
+      expect(screen.getByLabelText(boxOf(1))).toHaveProperty("value", "+300");
+      expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+290");
+      expect(screen.getByLabelText("Stake")).toHaveProperty("value", "5");
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      await screen.findByText(/^Logged bet #4/);
+      expect(JSON.parse(bodiesSent()[asked.indexOf(LOG)] as string)).toMatchObject({
+        number: 1,
+        games: ["second-game"],
+      });
+    });
+
+    it("closes the form of an SGP+ when its other leg is on another game", async () => {
+      const { answers } = await openOn(1, "first-game", "5a6b7c8d9e0f1a2b");
+      const [first] = pairs(null, null);
+
+      await read(answers, [{ ...first, games: ["first-game", "third-game"] }]);
+
+      expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+      expect(screen.getByLabelText(boxOf(1))).toHaveProperty("value", "");
     });
   });
 });

@@ -25,7 +25,7 @@ export function SmartBetsPage({ sport }: { sport?: string }) {
   );
   // The version of the last bet logged here, under which a read after it that failed is said.
   const [last, setLast] = useState<string | null>(null);
-  const { lost, onLost } = useLostBets();
+  const { lost, onLost, onListed } = useLostBets();
   return (
     <main>
       <Loaded
@@ -51,7 +51,7 @@ export function SmartBetsPage({ sport }: { sport?: string }) {
             <LostLines
               lost={lost}
               listed={(key) => page.to_log.find((bet) => bet.version === key)}
-              onLost={onLost}
+              onListed={onListed}
             />
             <Lines lines={page.summary} />
             <Outline

@@ -239,7 +239,7 @@ def test_a_game_two_promotions_need_is_read_once_for_both() -> None:
         player="Runner",
         pick="Over",
         point=59.5,
-        expires=NOW + timedelta(days=7),
+        kickoff_to=NOW + timedelta(days=7),
     )
 
     reads = game_reads([boost, boosted], SCHEDULE, NOW, EVERYTHING)

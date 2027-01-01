@@ -343,6 +343,12 @@ def test_no_limit_is_passed_and_no_room_the_rules_leave_is_withheld() -> None:
     [
         (RULES, [settled("lost", stake=100)], LOSS_LIMIT_REACHED),
         (RULES, [settled("lost", stake=60), bet(stake=40)], OPEN_BETS_AT_LIMIT),
+        # As floats these come to a hair under $30, which would leave room for no cent.
+        (
+            BankrollRules(budget=500, max_stake=25, loss_limit=30),
+            [settled("lost", stake=stake) for stake in (5.1, 10.95, 13.95)],
+            LOSS_LIMIT_REACHED,
+        ),
         # Lost before this week began, so the week's loss limit is untouched.
         (SMALL, [settled("lost", stake=50, kickoff=LAST_MONTH, settled=LAST_MONTH)], NO_BUDGET),
     ],
