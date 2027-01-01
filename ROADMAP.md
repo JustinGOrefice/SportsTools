@@ -8038,7 +8038,10 @@ owner, checked on 2026-12-31. "What's next" at the top has the short list. Merge
 deployed: Phase 4 records what went to the server.
 
 Closed since the table was last refreshed on 2026-12-25: #388 (#389), the weekly digest's
-short notification, filed on 2026-12-31, and before it #76 (#323), #270 (#277), #290
+short notification, #402 (#408), a sport on the Smart bets page and logging from it, #404 (#406),
+what the app says when it cannot reach the service, #405 (#407), updates to the server's container
+images, #415 (#421), `smart-bets` and a bet already in the log, and #417 (#423), money on a game
+counted twice, all filed on 2026-12-31, and before them #76 (#323), #270 (#277), #290
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
