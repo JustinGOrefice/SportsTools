@@ -13,13 +13,12 @@ issues" below has the detail. A pull request that finishes, adds or unblocks an 
 changes this list too.
 
 **Ready to build.** #365 was found on 2026-12-28 by a sweep of this file, the code and past pull
-requests, and #390, #392 and #410 on 2026-12-31 while building others:
+requests, and #390 and #392 on 2026-12-31 while building others:
 
 | Item | What to do |
 |------|------------|
 | Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit, or listed Out or Doubtful, but still on the reserve list counts is for the owner, with the figures |
 | The best pickup missing on Sunday night and Monday ([#392](https://github.com/JustinGOrefice/SportsTools/issues/392)) | Let `waivers` drop a player whose game has started for a pickup who has played himself, since that claim waits for the league's clear day. On a full roster whose players have all played it lists no move now |
-| A pickup given room by a tag that is gone before he counts ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)) | In `waivers`, on a team's bye in its league's playoffs, let a player listed Out or Doubtful make room on reserve only when his tag covers the first week that counts, as the owner chose on 2026-12-31 |
 | A team still in told it is out of the title race ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)) | In `playoffs`, call a team out only once it has lost on the way to the title or is not in the bracket, where the bracket names neither the teams of a later round nor where they come from. The weeks that count in `waivers`, `values` and `trade` do so already (#366). Not known to have happened in a real league |
 
 **Needs the owner first**
@@ -1300,10 +1299,16 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
 - The start/sit calls, the alerts, the matchups, the digest and the playoffs page are as they were.
   So are the draft board and the reviews' worth today, which count every week up to the league's
   last: that these two do is Claude's choice.
-- On your team's bye in the league's playoffs a move may still use the reserve spot of a player
+- On your team's bye in the league's playoffs a move could still use the reserve spot of a player
   listed Out or Doubtful (#367), though his tag covers none of the weeks the pickup counts in. The
   owner chose that day to have that fixed
-  ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)).
+  ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)). For room on reserve his tag now
+  has to cover the first week the pickup can play in that counts, so the weeks that count nothing
+  are passed over (`idle` in `waivers/tags.py`). That holds in the week before the bye as well, once
+  its games are over and the standings have the results, before which the bye is not known. Without
+  it the move names a drop, or is not listed. The line on a roster that locks goes by this week, as
+  at any other time, since a claim made during the bye can run while the tag holds. Both are
+  Claude's choices.
 - A bid for a move that adds nothing this season is $1. Where the lineup had no points to set it
   against, it was half of the budget left, or all of it in the league's last week.
 
@@ -8093,7 +8098,7 @@ filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
 before a drop, and #366 (#409), the playoff weeks that count for a team, all filed on 2026-12-28,
 #377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished league,
-filed on 2026-12-31. Two
+and #410 (#416), a one-week injury tag's room on a playoff bye, both filed on 2026-12-31. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -8117,7 +8122,6 @@ review's issue, #33, is closed.
 | [#390](https://github.com/JustinGOrefice/SportsTools/issues/390) | Nothing yet | Where the bracket names neither the teams of a later round nor where they come from, a team called out of the title race only when it is known to be | Nothing |
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | Nothing yet | A player whose game has started named as the drop for a pickup who has played himself, with the move said to be a claim for the league's clear day | Nothing |
 | [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and why the draft board misses the other way, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | Nothing until the owner chooses | Whether to leave quarterbacks' later values as they are, or to try steps by the games played with the fit from February 2027 |
-| [#410](https://github.com/JustinGOrefice/SportsTools/issues/410) | Nothing yet | On a team's bye in its league's playoffs, room on reserve by an Out or Doubtful tag only when the tag covers the first week that counts | Nothing |
 
 ## Other features worth building
 
@@ -9403,6 +9407,7 @@ Settled by the owner on 2026-12-31:
 | Whether suspended, holdout and NA players do too ([#367](https://github.com/JustinGOrefice/SportsTools/issues/367)) | Yes, by the same rule, as Claude proposed. How long their spots last was not measured. When a one-week tag counts, who moves first and what a locked bench or roster does are Claude's choices, for them all (Phase 3) |
 | Which games of the playoffs count ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | First, second and third place alone, in every league, since those are paid and "otherwise they dont matter". A bye, a game for a lower place and one in the bracket of the teams that missed the playoffs count nothing. A dynasty league's pickups for later seasons stay |
 | How a playoff week still ahead counts ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | In full while the team can still play for a place that counts, as Claude recommended, and not at the chance that it is still playing then |
+| Whether a player listed Out or Doubtful makes room on a playoff bye ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)) | No, unless his tag still holds in the first week after it that counts, as Claude proposed |
 | Whether that holds in `waivers` alone ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | No, in `values` and `trade` as well, where Claude had recommended `waivers` alone |
 | Whether a regular-season game counts once a team can no longer make the playoffs ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | No, as Claude recommended: "stop counting them once we're out", which is only once it is out on wins, never because it looks unlikely. How that is told, and what a team that is out is shown, are Claude's choices (Phase 3) |
 | Whether a backup or a watch that is overdue also sends a notification ([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)) | Yes, to the phone. Which watch sends it, when, and what counts as overdue are Claude's choices ("Whether the backups and the watches still run" in Phase 4) |

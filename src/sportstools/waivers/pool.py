@@ -177,8 +177,8 @@ def reserve_spots(  # noqa: PLR0913 - the optional arguments are named
     order to use them, once its open roster spots are used.
 
     A player on the bench or in a starting slot can be moved when Sleeper lists him with one of
-    the league's `reserve_statuses`. `lapsed` are the players whose one-week status is an earlier
-    week's, as `tags.lapsed` finds them, and none of them is moved. `started` are the players
+    the league's `reserve_statuses`. `lapsed` are the players whose one-week status does not cover
+    the week a pickup is for, as `tags.lapsed` finds them, and none is moved. `started` are those
     whose games this week have kicked off: one of them in a starting slot is not moved, as he is
     locked in it, and nor is one on the bench where the league's `bench_lock` is on. Each player
     moved frees a spot, but a team over its limit frees its first only once enough are moved to

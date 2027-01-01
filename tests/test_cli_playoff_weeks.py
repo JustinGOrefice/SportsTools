@@ -726,6 +726,143 @@ def bye_line() -> str:
     return line
 
 
+def listed_with(fake: FakeSleeper, player_id: str, status: str) -> FakeSleeper:
+    """The league with a player of yours listed with an injury status."""
+    fake.routes["/players/nfl"][player_id]["injury_status"] = status
+    return fake
+
+
+def borrowed(advice: WaiverAdvice) -> list[str]:
+    """Who the moves listed send to reserve."""
+    return [player.name for target in advice.targets for player in target.to_reserve]
+
+
+# One open reserve spot beside Hurt Runner's, and who may take it.
+RESERVE = {"reserve_slots": 2, "reserve_allow_out": 1, "reserve_allow_doubtful": 1}
+
+
+@pytest.mark.parametrize("status", ["Out", "Doubtful"])
+def test_on_a_bye_a_tag_for_this_week_makes_no_room_for_a_pickup(status: str) -> None:
+    """The pickup counts from week 16, when the tag is gone (#410). Seed 3 plays this week."""
+    playing = {"bracket": swapped(SIX, 1, 3), "pairs": {15: [(1, 6), (4, 5), (7, 8)]}}
+    full = RESERVE | {"reserve_slots": 1}
+
+    bye, without, plays = (
+        advice_for(listed_with(six(**options), "109", status))
+        for options in (RESERVE, full, RESERVE | playing)
+    )
+
+    assert (bye.idle, plays.idle) == ((15,), ())
+    # The list is the one for a team with no reserve spot open, and names a drop.
+    assert (borrowed(bye), borrowed(plays)) == ([], ["Last Man"])
+    assert bye.targets == without.targets
+    assert all(target.drop is not None for target in bye.targets)
+    assert bye.targets
+
+
+def test_on_a_bye_a_status_that_lasts_still_makes_room_for_a_pickup() -> None:
+    advice = advice_for(listed_with(six(**RESERVE), "109", "IR"))
+
+    assert advice.idle == (15,)
+    assert borrowed(advice) == ["Last Man"]
+
+
+def test_on_a_bye_a_tag_kept_through_his_own_team_s_bye_still_makes_room() -> None:
+    """His team has no game in week 16, so the tag covers the first week that counts."""
+    fake = listed_with(six(**RESERVE), "109", "Out")
+    dataset = playoff_dataset()
+    resting = [
+        found
+        for found in dataset.schedule.games
+        if not (found.week == 16 and "DAL" in {found.home, found.away})
+    ]
+
+    found = []
+    for games in (dataset.schedule.games, resting):
+        context, entry = week_of(fake, dataset=replace(dataset, schedule=Schedule(games)))
+        advice = team_waivers(context, entry, {})
+        assert advice is not None
+        found.append(borrowed(advice))
+
+    assert found == [[], ["Last Man"]]
+
+
+def dallas_off_in_15(*, thursday: str = "") -> Dataset:
+    """The playoffs' data without Dallas's game in week 15, and with the game at `thursday` in
+    week 14 played on the Thursday night."""
+    dataset = playoff_dataset()
+    games = [
+        replace(found, kickoff=found.kickoff - timedelta(days=2, hours=17))
+        if found.week == 14 and found.home == thursday and found.kickoff is not None
+        else found
+        for found in dataset.schedule.games
+        if not (found.week == 15 and "DAL" in {found.home, found.away})
+    ]
+    return replace(dataset, schedule=Schedule(games))
+
+
+@pytest.mark.parametrize(
+    ("now", "thursday", "given"),
+    [
+        # Wire Wonder's points in week 14 are still to come.
+        (FRIDAY - WEEK, "", ["Wire Wonder"]),
+        # He has played, so he counts from week 16, and Deep Reserve has not.
+        (FRIDAY - WEEK, "DET", ["Deep Reserve"]),
+        # Week 14's games are over, and Sleeper has not moved on.
+        (MONDAY - WEEK + timedelta(days=1), "", []),
+    ],
+    ids=["nobody has played", "one pickup has played", "the week's games are over"],
+)
+def test_a_tag_that_lasts_through_the_bye_alone_makes_no_room_for_a_pickup_after_it(
+    now: datetime, thursday: str, given: list[str]
+) -> None:
+    """Last Man's team has its bye in week 15, as yours does, so he keeps his tag through it, and
+    it is gone by week 16."""
+    fake = listed_with(six(week=14, **RESERVE), "109", "Out")
+    context, entry = week_of(fake, week=14, now=now, dataset=dallas_off_in_15(thursday=thursday))
+
+    advice = team_waivers(context, entry, {})
+
+    assert advice is not None
+    moved = [target for target in advice.targets if target.to_reserve]
+    assert advice.idle == (15,)
+    assert [target.player.name for target in moved] == given
+    assert set(borrowed(advice)) <= {"Last Man"}
+    # He keeps the tag past the Wednesday after week 14, so that day is not named.
+    assert not [line for target in moved for line in target.reasons if "Wednesday" in line]
+
+
+def test_before_the_bye_the_tag_that_lasts_through_it_uses_the_spot_first() -> None:
+    """Aaron Able comes first by name, and his tag goes on the Wednesday after week 14."""
+    fake = listed_with(listed_with(six(week=14, **RESERVE), "109", "Out"), "106", "Out")
+    fake.routes["/players/nfl"]["106"] |= {"full_name": "Aaron Able", "team": "MIA"}
+    context, entry = week_of(fake, week=14, now=FRIDAY - WEEK, dataset=dallas_off_in_15())
+
+    advice = team_waivers(context, entry, {})
+
+    assert advice is not None
+    assert advice.idle == (15,)
+    assert borrowed(advice) == ["Last Man"]
+
+
+@pytest.mark.parametrize("played", [False, True], ids=["nobody has played", "a pickup has"])
+def test_on_a_bye_the_line_on_a_roster_that_locks_goes_by_this_week(played: bool) -> None:
+    """A claim this week runs while Hurt Runner may still be on reserve, unless the pickup has
+    played, as in any other week."""
+    fake = listed_with(six(**RESERVE), "107", "Out")
+    fake.routes["/players/nfl"]["107"]["team"] = "MIA"
+    dataset = on_thursday("DET") if played else playoff_dataset()
+    context, entry = week_of(fake, dataset=dataset)
+    assert entry.lineup is not None
+
+    advice = team_waivers(context, entry, {})
+
+    locks = roster_will_lock(entry.lineup.reserve, played=True)
+    assert advice is not None
+    assert "Wire Wonder" in {target.player.name for target in advice.targets}
+    assert (advice.idle, advice.lock) == ((15,), locks if played else None)
+
+
 def missed(**options: Any) -> FakeSleeper:
     """The league of six playoff teams, with yours in its bracket's last place but two, so that
     it missed them, and team 8 its first seed."""

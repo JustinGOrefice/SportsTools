@@ -466,6 +466,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     open_spots: int = 0,
     reserve_spots: Sequence[Spot] = (),
     brief: Collection[str] = (),
+    soon: Collection[str] | None = None,
     trending: Mapping[str, int] | None = None,
     budget_left: int | None = None,
     rival_budget: int | None = None,
@@ -487,7 +488,9 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     count, for the team's players and the free agents alike. `open_spots` is how many roster
     spots are open, and `reserve_spots` those a move to reserve opens once they are used, as
     `pool.reserve_spots` gives them. `brief` are the ids of the players among them whose status
-    is gone before a target who has played this week plays again, as `tags.lapsed` finds them.
+    is gone before the first week that counts for a target who has played this week, as
+    `tags.lapsed` finds them, and `soon` those whose status goes on the Wednesday after this week's
+    games, which are the same unless given.
     `trending` gives Sleeper's add counts by player id. `rival_budget` is the most budget any
     other team that can bid has left, one with players and a manager, and `last_run` says
     whether the week looked at is the league's last, as `suggested_bid` takes them. `later`
@@ -525,6 +528,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
         this_week=this_week,
         weights=weights,
         brief=leaving,
+        soon=leaving if soon is None else soon,
         idle=idle,
     )
     trending = trending or {}
@@ -943,6 +947,7 @@ class _Roster:
         this_week: int | None = None,
         weights: Mapping[int, float] | None = None,
         brief: Collection[str] = (),
+        soon: Collection[str] = (),
         idle: Collection[int] = (),
     ) -> None:
         self.lineup = lineup
@@ -960,9 +965,10 @@ class _Roster:
         # How each player on injured reserve is shown, before his weeks are counted at the
         # chance he is back.
         self.listed = weeks[0].outlooks
-        # The players whose status lets them on reserve for this week alone, and, where there
-        # are any, those who have played this week, for whom such a spot makes no room.
-        self.brief = frozenset(brief)
+        # The players whose status lets them on reserve only until a pickup who has played this
+        # week counts, and, where there are any, those who have played, for whom such a spot makes
+        # no room. `soon` are the players whose status lets them there for this week alone.
+        self.brief, self.soon = frozenset(brief), frozenset(soon)
         self.played = frozenset(
             player_id
             for player_id, outlook in self.listed.items()
@@ -1395,7 +1401,7 @@ class _Roster:
         return found
 
     def _is_brief(self, spot: Spot) -> bool:
-        """Whether a roster spot is there only while a status that covers this week lasts."""
+        """Whether a roster spot is gone by the time a pickup who has played this week counts."""
         return any(player.player_id in self.brief for player in spot)
 
     def _judge(
@@ -1496,7 +1502,7 @@ class _Roster:
                 counts_later=self.counts_later,
                 passed_over=passed_over,
                 to_reserve=to_reserve,
-                brief=self.brief,
+                brief=self.soon,
             ),
         )
         # What absent teammates leave him is counted in the first week given alone.
