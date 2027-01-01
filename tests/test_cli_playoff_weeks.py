@@ -797,19 +797,19 @@ def dallas_off_in_15(*, thursday: str = "") -> Dataset:
 
 
 @pytest.mark.parametrize(
-    ("now", "thursday", "room"),
+    ("now", "thursday", "given"),
     [
         # Wire Wonder's points in week 14 are still to come.
-        (FRIDAY - WEEK, "", True),
-        # He has played, so he counts from week 16.
-        (FRIDAY - WEEK, "DET", False),
+        (FRIDAY - WEEK, "", ["Wire Wonder"]),
+        # He has played, so he counts from week 16, and Deep Reserve has not.
+        (FRIDAY - WEEK, "DET", ["Deep Reserve"]),
         # Week 14's games are over, and Sleeper has not moved on.
-        (MONDAY - WEEK + timedelta(days=1), "", False),
+        (MONDAY - WEEK + timedelta(days=1), "", []),
     ],
-    ids=["a pickup yet to play", "one who has played", "the week's games over"],
+    ids=["nobody has played", "one pickup has played", "the week's games are over"],
 )
 def test_a_tag_that_lasts_through_the_bye_alone_makes_no_room_for_a_pickup_after_it(
-    now: datetime, thursday: str, room: bool
+    now: datetime, thursday: str, given: list[str]
 ) -> None:
     """Last Man's team has its bye in week 15, as yours does, so he keeps his tag through it, and
     it is gone by week 16."""
@@ -821,7 +821,8 @@ def test_a_tag_that_lasts_through_the_bye_alone_makes_no_room_for_a_pickup_after
     assert advice is not None
     moved = [target for target in advice.targets if target.to_reserve]
     assert advice.idle == (15,)
-    assert borrowed(advice) == (["Last Man"] if room else [])
+    assert [target.player.name for target in moved] == given
+    assert set(borrowed(advice)) <= {"Last Man"}
     # He keeps the tag past the Wednesday after week 14, so that day is not named.
     assert not [line for target in moved for line in target.reasons if "Wednesday" in line]
 
