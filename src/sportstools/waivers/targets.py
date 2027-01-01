@@ -1402,19 +1402,17 @@ class _Roster:
         if self.limit is None:
             return []
         moved = self.moved | {player.player_id for player in to_reserve}
-        waiting = [
-            player
-            for player in (*self.lineup.reserve, *self.lineup.bench)
-            if player.player_id in self.returns
-            and (player.player_id in moved or player in self.lineup.reserve)
-        ]
+        listed = [player for player in self.lineup.reserve if player.player_id in self.returns]
+        # Each player who takes a spot once back, wherever a move sent him from, as
+        # `back_on_roster` counts them.
+        waiting = {player.player_id for player in listed} | moved.intersection(self.returns)
         held = sum(item.player is not None for item in self.lineup.starters) + len(
             self.lineup.bench
         )
         spare = self.limit - (held + 1 - len(moved))
         if len(waiting) <= spare:
             return []
-        return [player.name for player in waiting if player.player_id not in moved]
+        return [player.name for player in listed if player.player_id not in moved]
 
     def _out(self, player_id: str) -> bool:
         """Whether a player is ruled out by injury, with no chance to come back in these

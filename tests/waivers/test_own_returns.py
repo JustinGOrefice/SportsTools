@@ -8,7 +8,13 @@ import pytest
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
 from sportstools.waivers.returns import Return, kept
-from sportstools.waivers.targets import WeekGain, back_on_roster, find_targets
+from sportstools.waivers.targets import (
+    WeekGain,
+    _spot_reason,
+    _week_change,
+    back_on_roster,
+    find_targets,
+)
 from tests.lineup.builders import BEFORE, player, team_lineup
 from tests.waivers.test_targets import weeks
 
@@ -169,3 +175,75 @@ def test_a_move_to_reserve_of_a_player_whose_return_is_not_known_says_it_is_not_
         "Once he is fit he has to come off reserve, and somebody else has to go then, which is "
         "not counted."
     ) in advice.targets[0].reasons
+
+
+SPOT_REASON = (
+    "Star may be back from injured reserve in these weeks, and would need a roster spot. With "
+    "this move taking the room, the player worth least goes then, which the total counts at "
+    "the chance of each return."
+)
+
+
+@pytest.mark.parametrize(("limit", "said"), [(2, True), (3, False)])
+def test_a_pickup_into_the_last_spot_a_player_back_from_the_reserve_list_needs_says_so(
+    limit: int, *, said: bool
+) -> None:
+    first, wire, hurt = player("First", "WR", 10.0), player("Wire", "WR", 8.0), star()
+    each = [first, hurt, wire]
+    # An empty WR slot for Wire to fill, and Star on the reserve list.
+    lineup = on_reserve(team_lineup([("WR", first), ("WR", None)]), hurt)
+
+    advice = find_targets(
+        lineup,
+        ["Wire"],
+        weeks(each, each, each),
+        BEFORE,
+        open_spots=limit - 1,
+        returns={"Star": BACK},
+        roster_limit=limit,
+    )
+
+    target = advice.targets[0]
+    assert target.drop is None
+    # With a spot left over for Star, nothing is said of it.
+    assert (SPOT_REASON in target.reasons) is said
+
+
+def test_a_starter_moved_to_reserve_counts_toward_the_spots_the_players_back_need() -> None:
+    first, wire, hurt = player("First", "WR", 10.0), player("Wire", "WR", 8.0), star()
+    # Sore, listed IR in a starting slot, moves to reserve for Wire. He and Star, on the reserve
+    # list, both need a spot once back, and the roster has room for one.
+    sore = replace(player("Sore", "WR", 15.0), injury_status="IR")
+    each = [first, sore, hurt, wire]
+    lineup = on_reserve(team_lineup([("WR", first), ("WR", sore)]), hurt)
+
+    advice = find_targets(
+        lineup,
+        ["Wire"],
+        weeks(each, each, each),
+        BEFORE,
+        reserve_spots=((listed(sore),),),
+        returns={"Star": BACK, "Sore": BACK},
+        roster_limit=3,
+    )
+
+    target = advice.targets[0]
+    assert target.to_reserve == (listed(sore),)
+    assert SPOT_REASON in target.reasons
+
+
+def test_two_players_back_from_the_reserve_list_are_named_together() -> None:
+    assert _spot_reason(["Star", "Sore"]) == (
+        "Star and Sore may be back from injured reserve in these weeks, and would need a roster "
+        "spot each. With this move taking the room, the player worth least goes then, which the "
+        "total counts at the chance of each return."
+    )
+
+
+def test_a_week_the_spot_costs_the_lineup_says_why_with_nobody_dropped() -> None:
+    week = WeekGain(week=16, gain=-1.6, slot=None, points=None, leaver=None, variance=0.0)
+
+    assert _week_change(week, None) == (
+        "Week 16: your lineup loses 1.6 points, as a player back from injured reserve by then "
+        "needs the roster spot this move fills."
+    )
