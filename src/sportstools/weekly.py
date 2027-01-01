@@ -190,7 +190,7 @@ from sportstools.waivers.report import (
     roster_locked,
     roster_will_lock,
 )
-from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return
+from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return, off_reserve
 from sportstools.waivers.stashes import find_stashes
 from sportstools.waivers.tags import lapsed
 from sportstools.waivers.targets import (
@@ -271,7 +271,9 @@ class Week:
 
     def game_week(self) -> GameWeek:
         """The week as the lineup alerts check it: its games, without projections."""
-        return GameWeek(self.projector.dataset.schedule, self.season, self.week, self.now)
+        return GameWeek(
+            self.projector.dataset.schedule, self.season, self.week, self.now, self.current
+        )
 
     @property
     def season_notes(self) -> tuple[str, ...]:
@@ -585,8 +587,9 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
         last_run=_last_run(context, league, rosters),
         later=later,
         later_cap=context.later_cap,
-        # The team's own players on injured reserve count from the week each may return too.
-        returns=returning(context, wanted),
+        # The team's own players on injured reserve count from the week each may return too, and
+        # those who come off its reserve list in full from the next week.
+        returns=returning(context, wanted) | (leaving := off_reserve(lineup, ahead)),
         roster_limit=len(league.roster_slots.starting) + league.roster_slots.bench,
         past=past_claims(
             league_transactions(context.client, league, [context.week]), context.players
@@ -598,10 +601,15 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
     # A pickup listed who has played has to wait, so the tags gone by then count for the line.
     played = any(target.player.player_id in started for target in advice.targets)
     moving = [player for target in advice.targets for player in target.to_reserve]
+    lapsing = brief if played else gone
     return replace(
         advice,
         caution=caution,
-        lock=_reserve_lock(league, lineup, brief if played else gone, moving=moving, played=played),
+        lock=_reserve_lock(league, lineup, lapsing, moving=moving, played=played),
+        lock_counted=all(
+            player.player_id in leaving
+            for player in _locking(league, lineup, lapsing, moving=moving)
+        ),
         last_two=_last_two(context, league, rosters),
     )
 
@@ -676,6 +684,20 @@ def _reserve_lock(
         for players in (lineup.reserve, moving)
     )
     return roster_will_lock(staying, going, played=played) if staying or going else None
+
+
+def _locking(
+    league: League,
+    lineup: TeamLineup,
+    lapsed: Collection[str] = (),
+    *,
+    moving: Iterable[LineupPlayer] = (),
+) -> list[LineupPlayer]:
+    """The players `_reserve_lock` names: those on the reserve list who no longer qualify, or else
+    those of `lapsed` on it or `moving` there."""
+    if locking := unqualified(league, lineup):
+        return list(locking)
+    return [player for player in (*lineup.reserve, *moving) if player.player_id in lapsed]
 
 
 def _guillotine_rosters(context: Week, league: League) -> Sequence[Roster] | None:
@@ -1599,14 +1621,16 @@ def team_trade(
         limits=Limits.of(league),
         free_agents=pool,
         # Both teams' players on injured reserve count from the week each may return, as the
-        # free agents do.
+        # free agents do, and those who come off a reserve list in full from the next week.
         returns=returning(
             context,
             [
                 *pool,
                 *(player.player_id for team in (lineup, their_lineup) for player in members(team)),
             ],
-        ),
+        )
+        | off_reserve(lineup, ahead)
+        | off_reserve(their_lineup, ahead),
         weights=(yours or {}, theirs or {}) if survival is not None else None,
         idle=(counted.idle, theirs_counted.idle),
         their_end=_ended_for(context, theirs_counted),
@@ -1704,7 +1728,9 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
         skipped = why_empty(league, lineup, context.week, rosters, earliest=earliest)
     if skipped is not None:
         return TeamAdvice(entry, None, skipped=skipped)
-    outlooks = {outlook.player_id: outlook for outlook in roster_outlooks(context, entry)}
+    outlooks = context.projector.for_lineups(
+        roster_outlooks(context, entry), context.season, context.week
+    )
     return TeamAdvice(entry, advise(lineup, outlooks, context.now, stale_statuses=stale_statuses))
 
 
@@ -1922,12 +1948,11 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
         # Sleeper pairs other teams in the round's other week, so the week stands alone.
         return TeamMatchup(entry, skipped=matchup_report.LOCKED)
     # One run of the projections for both teams, because each run projects every player.
-    outlooks = {
-        outlook.player_id: outlook
-        for outlook in context.projector.outlooks(
-            league, [*places(entry), *their_ids], context.players, context.season, context.week
-        )
-    }
+    projector = context.projector
+    found = projector.outlooks(
+        league, [*places(entry), *their_ids], context.players, context.season, context.week
+    )
+    outlooks = projector.for_lineups(found, context.season, context.week)
     scored = {**theirs.players_points, **mine.players_points}
     now = context.now
     ours = side(
@@ -2194,12 +2219,10 @@ def _best_ball_matchup(
     ids = [*places(entry), *roster.players]
     if plays:
         ids += [player_id for found in others for player_id in found.players]
-    outlooks = {
-        outlook.player_id: outlook
-        for outlook in context.projector.outlooks(
-            league, ids, context.players, context.season, context.week
-        )
-    }
+    projected = context.projector.outlooks(
+        league, ids, context.players, context.season, context.week
+    )
+    outlooks = context.projector.for_lineups(projected, context.season, context.week)
     scored = {
         player_id: points
         for side_of in (*everyone, theirs, mine)
@@ -2435,7 +2458,9 @@ class _LeagueWeeks:
                     self.league, missing, self.context.players, self.context.season, week
                 )
                 outlooks |= {outlook.player_id: outlook for outlook in found}
-            self._outlooks[week] = outlooks
+            self._outlooks[week] = self.context.projector.for_lineups(
+                outlooks.values(), self.context.season, week
+            )
         return self._outlooks[week]
 
 

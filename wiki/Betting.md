@@ -586,15 +586,27 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   limit is reached, the prices are still listed, with no stake and the reason. `--bankroll`
   and `--max-stake` can lower a figure for one run and never raise it. A rules file or a bet
   log that cannot be read stops the command.
+- **With `--bankroll` and no bankroll rules**, your own money on open bets counts toward the
+  maximum stake on their games in the same way, and the list names the open bets it could not
+  count. The budget is the one you give: give what you have now, since the money on open bets
+  is not taken off it. There is no loss limit without rules.
 - **A bet in your log already** gets no new stake, as on the web app's Smart bets page. The
   list says "nothing more, because this bet is in your log already", and what your limits
   leave goes to the bets you have not placed yet. A bet is known by its book, game, side and
   line, and a prop by its player too, so one logged in your own words is known once
-  `bets link` has matched it to its game. Adding a note later changes nothing, but a bet
-  logged with a note, as one for a promotion is, counts as another bet. With `--bankroll` and
-  no bankroll rules, your open bets are not counted, except that the money on a bet listed here
-  counts toward the maximum stake on its game. Without rules, a log that cannot be read does
-  not stop the command, and no bet is then looked for in it.
+  `bets link` has matched it to its game. Adding a note later changes nothing, as long as the
+  log's history can be read (below), but a bet logged with a note, as one for a promotion is,
+  counts as another bet.
+- **A log that cannot be read** does not stop the command when you have no bankroll rules. The
+  list says that it could not be read and why, with the first problem and how many more there
+  are. No bet is then looked for in it, so one you have logged already can be listed with a new
+  stake, and with `--bankroll` no open bet counts toward its game's maximum stake.
+  `bets report` names every problem.
+- **A log's history that cannot be read**, `bets.history.csv`, does not stop the command, with
+  bankroll rules or without. Your open bets still count on their games, but the list cannot
+  tell whether a note was there when the bet was logged, so a bet whose note you added later can
+  be listed as new. When a bet listed may be one of those, the list says so and why. Look in
+  your log before you place it.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
   the line, and the stake comes back. The books' prices leave that out, so for an NFL
   spread or total on a whole number the list says so and works the chance of a push into
@@ -759,9 +771,25 @@ repository.
   -110. Claude had recommended no limit. Claude's choices, not the owner's, are the limit at
   exactly -100,000 and +100,000, from the option's "such as -100,000 or +100,000", and how
   it applies to an import and to the bets in the log already.
+- **A quote mark left open.** In a CSV file, a cell that starts with a quote mark goes on to
+  the next one, over line ends too. So one typed at the start of a note and not closed would
+  take the bets after it into the note. The log, its history and a file to import are refused
+  then, with the line and the column where it opens: "line 3: notes: the quote mark that
+  opens here is not closed. Close it at the end of the cell, or take it out". They are also
+  refused when a quote mark further down closes it, which shows where text follows that one,
+  or where a line of the cell is a row of the file. What a spreadsheet writes is read as it
+  is, such as a note with commas, quote marks or several lines. Only a note of several lines
+  with a row of the file on one of them is refused, as it looks the same, and the app does not
+  log one. A quote mark closed on the line it opens on can take in only other cells of its own
+  bet. That is refused when the bet no longer reads, and is not noticed otherwise.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
-  cash-out needs.
+  cash-out needs. The bet counts from now, or from the time `--on` gives, and the answer says
+  which, with the year's summary it is in. The log does not know when the book settled it, so
+  a bet on a December 31 game settled the next morning goes in the new year. When the game
+  started in an earlier year and `--on` was left out, the answer also gives the command that
+  moves the bet to that year. A parlay goes by the last of its games
+  in the log.
 - **Changing a result.** Settle a bet again to change its result, such as one picked wrong,
   with the reason, which must be given: `bets settle 1 lost --reason "picked the wrong
   result"`. Nothing is lost: the bet's row as it was goes to the log's history (below), with
@@ -995,6 +1023,12 @@ rules and never suggests one beyond them. `sportstools promos` does not set its 
 them, because a promotion's terms and a hedge's sums do, and it marks a stake or a hedge
 that is over them. If gambling is a problem for you or someone you know, call
 1-800-GAMBLER (1-800-426-2537).
+
+What the rules leave is worked out to the cent. A stake of exactly that is within them, and
+one a cent higher is over. A win logged without its payout counts at its odds, which seldom
+come to whole cents, so each such win is rounded down to the cent here. The total of your
+settled bets can then be up to a cent lower for each of them than in `bets report`. Settling
+a bet with `--payout` counts what the book really paid.
 
 ### Backups
 

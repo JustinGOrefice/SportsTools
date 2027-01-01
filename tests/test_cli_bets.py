@@ -3,12 +3,13 @@
 import io
 import json
 import os
+import shlex
 import sys
 import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager, redirect_stderr, redirect_stdout
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -765,12 +766,144 @@ def test_settling_a_bet_records_how_it_ended(
     assert won.splitlines() == [
         "Settled bet #1 as won: Dallas Cowboys moneyline +180 at FanDuel, $10.00",
         "    It won $18.00.",
+        "    It counts from Sun Dec 13, 4:20 PM EST, in 2026's summary.",
     ]
-    assert cashed_out.splitlines()[-1] == "    It lost $7.50."
+    assert cashed_out.splitlines()[-2:] == [
+        "    It lost $7.50.",
+        "    It counts from Sun Dec 13, 2:45 PM EST, in 2026's summary.",
+    ]
     first, second = read_log(settings.bets_file)
     assert (first.result, first.settled) == ("won", two_bets.now)
     assert (second.result, second.payout) == ("cash_out", 12.5)
     assert second.settled == datetime(2026, 12, 13, 14, 45, tzinfo=PENNSYLVANIA)
+
+
+# A made-up game that kicks off on New Year's Eve, and the morning after it.
+NEW_YEARS_EVE = datetime(2026, 12, 31, 20, 15, tzinfo=PENNSYLVANIA)
+NEW_YEARS_DAY = datetime(2027, 1, 1, 9, 0, tzinfo=PENNSYLVANIA)
+
+
+def test_a_bet_settled_the_morning_after_says_its_year_and_the_command_that_moves_it(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Placed at noon on the day of the game, after the start of the day it is moved to.
+    placed = NEW_YEARS_EVE.replace(hour=12, minute=0)
+    write_log(settings.bets_file, [open_bet(stake=50, placed=placed, kickoff=NEW_YEARS_EVE)])
+    bets.at(NEW_YEARS_DAY)
+
+    assert bets("settle", "1", "cash_out", "--payout", "30") == 0
+    said = capsys.readouterr().out.splitlines()
+
+    assert said[1:] == [
+        "    It lost $20.00.",
+        "    It counts from Fri Jan 1, 9:00 AM EST, in 2027's summary.",
+        (
+            "    Its game started in 2026. If the book settled the bet that year too, move it "
+            "there with `sportstools bets settle 1 cash_out --on 2026-12-31 --reason "
+            '"settled in 2026"`.'
+        ),
+    ]
+    # The command works as it is written, and keeps what the bet was paid.
+    command = shlex.split(said[-1].split("`")[1])
+    assert command[:2] == ["sportstools", "bets"]
+    assert bets(*command[2:]) == 0
+    assert capsys.readouterr().out.splitlines()[1:3] == [
+        "    It lost $20.00. Before, it lost $20.00.",
+        (
+            "    It counts from Thu Dec 31 2026, 12:00 AM EST, in place of Fri Jan 1, 9:00 AM "
+            "EST, so in 2026's summary, not 2027's."
+        ),
+    ]
+    (moved_bet,) = read_log(settings.bets_file)
+    assert (moved_bet.result, moved_bet.payout) == ("cash_out", 30)
+    assert moved_bet.settled == datetime(2026, 12, 31, tzinfo=PENNSYLVANIA)
+
+
+def leg_on(kickoff: datetime) -> dict[str, object]:
+    return {
+        "event": "A made-up game",
+        "event_id": f"{kickoff:%Y%m%d}",
+        "kickoff": kickoff,
+        "market": "h2h",
+        "selection": "Made-up Team",
+    }
+
+
+@pytest.mark.parametrize(
+    ("values", "on", "said"),
+    [
+        pytest.param(
+            {"kickoff": NEW_YEARS_EVE},
+            ("--on", "2026-12-31"),
+            ["    It counts from Thu Dec 31 2026, 12:00 AM EST, in 2026's summary."],
+            id="dated in the game's year",
+        ),
+        pytest.param(
+            {"kickoff": NEW_YEARS_EVE},
+            ("--on", "2027-01-01T01:00"),
+            ["    It counts from Fri Jan 1, 1:00 AM EST, in 2027's summary."],
+            id="dated after the game's year, as meant",
+        ),
+        pytest.param(
+            {"kickoff": None, "event_id": None},
+            (),
+            ["    It counts from Fri Jan 1, 9:00 AM EST, in 2027's summary."],
+            id="no start known for its game",
+        ),
+        pytest.param(
+            # 12:30 AM on January 1 in London is still December 31 in Pennsylvania.
+            {"kickoff": datetime(2027, 1, 1, 0, 30, tzinfo=UTC)},
+            (),
+            [
+                "    It counts from Fri Jan 1, 9:00 AM EST, in 2027's summary.",
+                (
+                    "    Its game started in 2026. If the book settled the bet that year too, "
+                    "move it there with `sportstools bets settle 1 lost --on 2026-12-31 "
+                    '--reason "settled in 2026"`.'
+                ),
+            ],
+            id="the game's day is in Eastern time",
+        ),
+        pytest.param(
+            {"legs": [leg_on(SUNDAY), leg_on(NEW_YEARS_EVE)], "kickoff": SUNDAY},
+            (),
+            [
+                "    It counts from Fri Jan 1, 9:00 AM EST, in 2027's summary.",
+                (
+                    "    The last of its games in the log started in 2026. If the book settled "
+                    "the bet that year too, move it there with `sportstools bets settle 1 lost "
+                    '--on 2026-12-31 --reason "settled in 2026"`.'
+                ),
+            ],
+            id="a parlay goes by its last game",
+        ),
+        pytest.param(
+            {
+                "legs": [leg_on(NEW_YEARS_EVE), leg_on(NEW_YEARS_DAY.replace(hour=1))],
+                "kickoff": NEW_YEARS_EVE,
+            },
+            (),
+            ["    It counts from Fri Jan 1, 9:00 AM EST, in 2027's summary."],
+            id="a parlay whose last game is in the new year",
+        ),
+    ],
+)
+def test_settling_says_when_a_bet_counts_and_offers_the_move_only_when_it_may_be_wrong(  # noqa: PLR0913, PLR0917 - three are the case's
+    bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    values: dict[str, Any],
+    on: tuple[str, ...],
+    said: list[str],
+) -> None:
+    parlay = {"market": "parlay", "selection": "Two teams", "point": None, "event_id": None}
+    extra = parlay | {"leg_count": 2} if "legs" in values else {}
+    write_log(settings.bets_file, [open_bet(**extra | values)])
+    bets.at(NEW_YEARS_DAY)
+
+    assert bets("settle", "1", "lost", *on) == 0
+
+    assert capsys.readouterr().out.splitlines()[2:] == said
 
 
 def test_a_boosted_bet_shows_its_boosted_to_win_and_settles_without_a_payout(
@@ -799,7 +932,7 @@ def test_a_boosted_bet_shows_its_boosted_to_win_and_settles_without_a_payout(
 
     bets.at(SUNDAY.replace(hour=16, minute=20))
     assert bets("settle", "1", "won") == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "    It won $23.00."
+    assert capsys.readouterr().out.splitlines()[1] == "    It won $23.00."
     (won,) = read_log(settings.bets_file)
     assert (won.payout, won.returned) == (None, 33)
 
@@ -814,7 +947,7 @@ def test_a_push_breaks_even_and_a_wrong_settlement_changes_nothing(
     two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert two_bets("settle", "2", "push") == 0
-    assert capsys.readouterr().out.splitlines()[-1] == "    It broke even."
+    assert capsys.readouterr().out.splitlines()[1] == "    It broke even."
 
     assert two_bets("settle", "1", "cash_out") == 1
     assert capsys.readouterr().err.strip() == (
@@ -1826,6 +1959,36 @@ def test_a_bet_removed_is_not_brought_back_by_importing_it_again(
         f"log. Left out 1 bet removed from the log before, kept in {history}."
     )
     assert [bet.id for bet in read_log(settings.bets_file)] == [1]
+
+
+@pytest.mark.parametrize("closing", ["", '"the last, and least"'])
+def test_a_quote_mark_left_open_stops_an_import_and_a_change_to_the_log(
+    two_bets: Bets,
+    settings: Settings,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    closing: str,
+) -> None:
+    source = tmp_path / "from-a-spreadsheet.csv"
+    row = "12/9/2026,draftkings,Made-up game,h2h,Home Team,+150,5,"
+    source.write_text(
+        "Placed,Book,Event,Market,Selection,Odds,Stake,Notes\n"
+        f'{row}"left open\n{row}\n{row}{closing}\n',
+        encoding="utf-8",
+    )
+    log = settings.bets_file.read_bytes()
+
+    codes = [two_bets("import", str(source))]
+    untouched = settings.bets_file.read_bytes() == log
+    opened = log.replace(b"\n2,", b'"left open\n2,', 1)
+    settings.bets_file.write_bytes(opened)
+    codes += [two_bets("list"), two_bets("add", *MONEYLINE, "--odds", "+175", "--stake", "10")]
+
+    said = [line for line in capsys.readouterr().err.splitlines() if "quote mark" in line]
+    assert codes == [1, 1, 1]
+    assert untouched
+    assert [line.partition(" the quote")[0] for line in said] == ["  line 2: notes:"] * 3
+    assert settings.bets_file.read_bytes() == opened
 
 
 def corrections(settings: Settings) -> list[tuple[str, str, Bet]]:

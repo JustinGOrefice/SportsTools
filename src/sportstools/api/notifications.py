@@ -52,6 +52,11 @@ ENDED = (
     "Not sent: this device's push service said that its notifications have ended. Turn them on "
     "again, then send a test."
 )
+# And once the address or a key kept for the device turned out not to be one to send with.
+UNUSABLE = (
+    "Not sent: the address or a key kept for this device could not be used. Turn notifications "
+    "on again, then send a test."
+)
 
 # The test, which says what the notifications will look like. A tap opens the settings.
 TEST = Notification(
@@ -78,10 +83,12 @@ def _count(reach: Reach, now: datetime) -> str:
     one ever had them on is not known, so it is not said."""
     if reach.dropped_at is not None:
         dropped = when(reach.dropped_at, now.tzinfo, now)
-        return (
-            f"No device has them on: the last was dropped at {dropped}, as its push service said "
-            "that they had ended there."
+        why = (
+            "the address or a key kept for it could not be used"
+            if reach.unusable
+            else "its push service said that they had ended there"
         )
+        return f"No device has them on: the last was dropped at {dropped}, as {why}."
     if reach.devices == 0:
         return "No device has them on."
     return f"{reach.devices} device{' has' if reach.devices == 1 else 's have'} them on."
@@ -195,6 +202,8 @@ class Devices:
             sent = send_at_once(notifier, TEST, TEST_LIFE, to=[device], clock=self._now)
         except StoreError as error:
             raise _unreadable(error) from error
+        if endpoint in sent.unusable:
+            return self._changed(UNUSABLE, on=False)
         if endpoint in sent.gone:
             return self._changed(ENDED, on=False)
         return self._changed(sent.text, on=True)
