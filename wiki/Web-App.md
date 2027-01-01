@@ -157,14 +157,15 @@ code the command line runs, so the two cannot disagree:
   in your log is not logged again, and the page says which number it has. It gets no new
   stake, so what your bankroll rules leave goes to the bets you have not placed yet. Adding a
   note to a bet logged here changes none of that, unless the log's history cannot be read: the
-  bet is then listed as new, and its form names the one in your log. A bet logged with a note, as one for a
-  promotion is, counts as another bet, and so does a bonus bet or a boosted one: when it is on
-  the same side and line at the same book, the form names it, so that you do not log one bet
-  twice. `smart-bets` gives a bet in your log no new stake either. A bet no longer on the list,
-  as when prices were read again since the page loaded, is not logged either, and the page says
-  how to log it yourself. When your log cannot be read, the page says so above the bets, with
-  the reason, and lists a bet you have logged already as a new one. With bankroll rules, it
-  shows the reason and no bets, since your stakes depend on the log.
+  bet is then listed as new, and the page says above the bets that one can be, and why. A bet
+  logged with a note, as one for a promotion is, counts as another bet, and so does a bonus
+  bet or a boosted one: when it is on the same side and line at the same book, the form names
+  it, so that you do not log one bet twice. `smart-bets` gives a bet in your log no new stake
+  either. A bet no longer on the list, as when prices were read again since the page loaded,
+  is not logged either, and the page says how to log it yourself. When your log cannot be
+  read, the page says so above the bets, with the reason, and lists a bet you have logged
+  already as a new one. With bankroll rules, it shows the reason and no bets, since your
+  stakes depend on the log.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
   three tabs: the log with its return and closing-line value, the bankroll rules and where
   they stand, and the year's record. The log can be narrowed to the open bets. **Add a bet**

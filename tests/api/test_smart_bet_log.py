@@ -692,30 +692,51 @@ def test_a_history_that_cannot_be_read_does_not_hide_the_bets_in_the_log(
     assert after["logged"] == "This bet is in your log, as bet #1."
 
 
-def test_a_bet_with_a_later_note_is_named_by_its_form_when_the_history_cannot_be_read(
-    client: TestClient, settings: Settings
+@pytest.mark.parametrize(
+    "before",
+    [
+        [],
+        # The form names the first bet on the same side alone, which is then not the one listed.
+        [{"notes": "Sunday bonus", "bonus_bet": True}],
+    ],
+)
+def test_the_page_says_that_a_bet_noted_later_can_be_listed_as_new_without_the_history(
+    client: TestClient, settings: Settings, before: list[dict[str, object]]
 ) -> None:
     (form,) = read_page(client, NBA)["to_log"]
     press(client, NBA, form)
-    (kept,) = client.get("/api/bets").json()["bets"]
-    change = {"version": kept["version"], "note": "price moved late"}
-    client.post("/api/bets/1/edit", json=change, headers=FROM_APP)
+    (placed,) = read_log(settings.bets_file)
+    number = len(before) + 1
+    earlier = [placed.model_copy(update=changed) for changed in before]
+    write_log(settings.bets_file, [*earlier, placed.model_copy(update={"id": number})])
+    kept = client.get("/api/bets").json()["bets"]
+    (version,) = [bet["version"] for bet in kept if bet["id"] == number]
+    change = {"version": version, "note": "price moved late"}
+    edited = client.post(f"/api/bets/{number}/edit", json=change, headers=FROM_APP)
+    known = page_of(client, NBA)
     history_path(settings.bets_file).write_text("not a history", encoding="utf-8")
 
     page = page_of(client, NBA)
-    (after,) = page["to_log"]
     again = press(client, NBA, form)
 
-    assert after["logged"] is None
-    assert after["says"][-1] == (
-        "Bet #1 in your log is on the same side and line at the same book, with the note "
-        '"price moved late". If it is this bet, do not log it again.'
+    assert edited.status_code == 200
+    (listed,) = known["to_log"]
+    assert listed["logged"] == f"This bet is in your log, as bet #{number}."
+    assert "history" not in str(known)
+    (listed,) = page["to_log"]
+    assert listed["logged"] is None
+    assert listed["says"][-1].startswith("Bet #1 in your log is on the same side and line ")
+    # The reason does not say where the history is on the server.
+    says = (
+        "Your bet log's history could not be read, so a bet you have logged already, and added "
+        "a note to later, can be listed here as new. The reason: the bet log's history has "
+        "problems: "
     )
-    # So the page has no line on the history, and the refusal to log the bet says why.
-    assert "history" not in str(page)
+    assert [line.startswith(says) for line in page["summary"]].count(True) == 1
+    assert str(settings.bets_file.parent) not in str(page)
     assert again.status_code == 409
     assert again.json()["detail"].startswith("The bet log's history at ")
-    assert len(read_log(settings.bets_file)) == 1
+    assert len(read_log(settings.bets_file)) == number
 
 
 NOT_A_LOG = "not,a,bet,log\n1,2,3,4\n"

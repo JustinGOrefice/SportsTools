@@ -24,6 +24,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from sportstools.api import promo_form, reports
 from sportstools.api.reports import PriceState
@@ -44,6 +45,7 @@ from sportstools.bets.commands import (
     closing_due,
     correct_bet,
     featured_markets,
+    history_missed,
     link_bet,
     log_placed,
     logged_bets,
@@ -54,6 +56,7 @@ from sportstools.bets.commands import (
     settle_bet,
     smart_bet_in,
 )
+from sportstools.bets.history import history_path
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.models import Bet
 from sportstools.bets.report import log_unread, pick
@@ -508,6 +511,11 @@ def _renewed_from(
     return [league for league in dynasty if league.league_id in start]
 
 
+def _without_path(why: str | None, path: Path) -> str | None:
+    """Why a file could not be read, without where it is on the server."""
+    return None if why is None else why.replace(f" at {path}", "")
+
+
 def _smart_choices(sport: str) -> SmartBetChoices:
     """What the Smart bets page looks through for a sport: what the command does with its
     defaults, and no player props. A sport the page does not read is refused."""
@@ -917,14 +925,16 @@ class Engine:
         return reports.promos_page(report, state, self._logged_bets())
 
     def _logged_bets(self) -> LoggedBets:
-        """The bets in the log, to say which of those a page lists are in it, or why it could not
-        be read, which stops no list: the page says so, without where the log is on the
-        server."""
+        """The bets in the log, to say which of those a page lists are in it, or why it or its
+        history could not be read, which stops no list: the page says so, without where the
+        files are on the server."""
         path = self.settings.bets_file
         log = logged_bets(path)
-        if log.error is None:
-            return log
-        return replace(log, error=log.error.replace(f" at {path}", ""))
+        return replace(
+            log,
+            error=_without_path(log.error, path),
+            history_error=_without_path(log.history_error, history_path(path)),
+        )
 
     def read_promo_prices(self) -> reports.PromosPage:
         """Read the prices the active promotions need, then answer as `promos` does.
@@ -1211,6 +1221,7 @@ class Engine:
         )
         if report is None:
             return reports.smart_bets_unread(now, state, sport, sports, markets)
+        report = replace(report, history_error=history_missed(log, report.bets, now))
         return reports.smart_bets_page(report, state, sports, log.known)
 
     def read_smart_bet_prices(self, sport: str = NFL) -> reports.SmartBetsPage:
