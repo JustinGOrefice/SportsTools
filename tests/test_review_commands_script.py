@@ -57,6 +57,7 @@ def test_allows_a_comment_and_an_approval_with_their_text_in_single_quotes(
         'grep -n "it\'s" README.md && ls tests; pwd',
         "find . -name '*.py' 2>/dev/null",
         "ls src\nls tests",
+        "wc -l src/*.py; echo ---; wc --lines README.md",
     ],
 )
 def test_leaves_reading_to_claude_code(script: ModuleType, command: str) -> None:
@@ -117,6 +118,10 @@ def test_leaves_reading_to_claude_code(script: ModuleType, command: str) -> None
         "ls \\\n&& env",
         "ls \\\n  | head",
         "ls \\ && env",
+        # Names of files that Claude Code doesn't check.
+        "wc --files0-from=list",
+        "ls | wc '--f'=list",
+        "echo /etc/*",
         # What the shell would replace, and ways to hide it from a reader of quotes.
         "echo $HOME",
         'echo "$HOME"',

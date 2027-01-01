@@ -110,9 +110,10 @@ def refusal(number: int) -> str:
         f"This review may not run that. From gh, only these, exactly: {'; '.join(gh)}. "
         "The text goes in single quotes, with '\\'' for an apostrophe, and nothing follows it. "
         f"Otherwise only commands that read files in the working directory: {READERS}; with no "
-        "$ in them, and no backtick, # or < outside single quotes. In all of them: no line that "
-        "starts with #, no backslash before a space or a new line, no /proc/, only plain "
-        f"spaces, no invisible characters, and {LONGEST} characters at most."
+        "$ in them, no wc --files0-from, no pattern after echo, and no backtick, # or < outside "
+        "single quotes. In all of them: no line that starts with #, no backslash before a space "
+        "or a new line, no /proc/, only plain spaces, no invisible characters, and "
+        f"{LONGEST} characters at most."
     )
 
 
@@ -133,6 +134,23 @@ def parts(command: str) -> list[str] | None:
     return [ERRORS.sub("", part.strip()) for part in found if part.strip()]
 
 
+def leaves(words: list[str]) -> bool:
+    """Whether a command looks outside the working directory in a way Claude Code lets through:
+    wc with the files to read named in a file, and echo with a pattern for file names."""
+    reader, *rest = words
+    return (reader == "wc" and any(word.startswith("--f") for word in rest)) or (
+        reader == "echo" and any(set(word) & set("*?[") for word in rest)
+    )
+
+
+def reading(part: str, number: int) -> bool:
+    """Whether one part of a command only reads what the review may see."""
+    if part in reads(number):
+        return True
+    words = shlex.split(part)
+    return words[0] in READERS.split() and not leaves(words)
+
+
 def decide(command: str, number: int) -> bool | None:
     """True to allow the command, False to refuse it, None to leave it to Claude Code."""
     if len(command) > LONGEST or UNFIT.search(command):
@@ -141,11 +159,9 @@ def decide(command: str, number: int) -> bool | None:
         return True
     # Claude Code takes some of the patterns that end in $ for something the shell replaces.
     split = None if "$" in command else parts(command)
-    if split is None:
+    if split is None or not all(reading(part, number) for part in split):
         return False
-    if all(part in reads(number) or shlex.split(part)[0] in READERS.split() for part in split):
-        return None
-    return False
+    return None
 
 
 def judge(event: dict[str, Any], number: int) -> tuple[bool | None, str]:
