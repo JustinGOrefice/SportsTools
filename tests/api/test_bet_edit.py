@@ -542,17 +542,56 @@ def test_a_closing_price_cleared_names_the_page_s_button_to_read_it_again(
     assert printed[2] == closing.replace(EDIT_FORM.steps.close, COMMANDS.close)
 
 
-def test_a_prop_moved_to_fanatics_without_its_player_is_told_to_name_one_all_the_same(
-    client: TestClient, settings: Settings
+TWO_LEGS = {"market": "parlay", "point": None, "event_id": None, "leg_count": 2}
+
+
+@pytest.mark.parametrize(
+    ("logged", "asks"),
+    [
+        (
+            {"event_id": None},
+            "Match it to its game all the same below, so exposure and your stake limits count it "
+            "there.",
+        ),
+        (
+            TWO_LEGS,
+            "Match each leg to its game all the same, one at a time below, so exposure and your "
+            "stake limits count all its games.",
+        ),
+        (
+            PROP | {"player": None},
+            "Name its player all the same below, so exposure counts it on the player.",
+        ),
+    ],
+    ids=["a bet", "a parlay", "a prop"],
+)
+def test_a_bet_moved_to_fanatics_is_told_which_form_below_matches_it_all_the_same(
+    client: TestClient, settings: Settings, logged: dict[str, Any], asks: str
 ) -> None:
-    write_log(settings.bets_file, [bet(**PROP)])
+    write_log(settings.bets_file, [bet(**logged)])
 
-    response = edit(client, 1, book="fanatics", player=None)
+    response = edit(client, 1, book="fanatics")
 
-    assert (
-        "It will not get a closing price: no prices are read at Fanatics. Name its player all "
-        "the same below, so exposure counts it on the player."
-    ) in flat(response.json()["lines"])
+    assert (f"It will not get a closing price: no prices are read at Fanatics. {asks}") in flat(
+        response.json()["lines"]
+    )
+
+
+def test_the_page_says_that_an_imported_closing_price_at_fanatics_is_not_read_again_there(
+    client: TestClient, settings: Settings, at: Callable[[datetime], None]
+) -> None:
+    close = {"closing_odds": -115, "closing_point": -6.5, "closing_seen": THURSDAY}
+    write_log(settings.bets_file, [bet(**close, book="fanatics")])
+
+    before = details(client)[1]["closing"]
+    moved = flat(edit(client, 1, book="fanduel").json()["lines"])
+
+    assert before == f"{CHANGES}cannot be read again while the bet is at Fanatics.{KEEPS}"
+    # At FanDuel one can be read.
+    assert moved[2] == (
+        "Its closing price was cleared, since it was read for the bet as it was. Press Read "
+        "closing prices within an hour of kickoff to read its closing price."
+    )
 
 
 @pytest.mark.parametrize(

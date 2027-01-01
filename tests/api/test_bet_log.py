@@ -219,8 +219,13 @@ def test_a_prop_logged_without_its_player_is_told_where_to_name_it(
     [
         (
             {"event": "Cowboys at Chiefs", "market": "h2h", "pick": "cowboys"},
-            "Match it to its game all the same under the bet, in the list below, so your stake "
-            "limits count it there.",
+            "Match it to its game all the same under the bet, in the list below, so exposure and "
+            "your stake limits count it there.",
+        ),
+        (
+            {"event": "Cowboys at Chiefs", "market": "h2h", "pick": "cowboys", "bonus_bet": True},
+            "Match it to its game all the same under the bet, in the list below, so exposure "
+            "counts it there.",
         ),
         (
             {"event": "Two legs", "market": "parlay", "legs": 2, "pick": "Two"},
@@ -233,7 +238,7 @@ def test_a_prop_logged_without_its_player_is_told_where_to_name_it(
             "it on the player.",
         ),
     ],
-    ids=["a bet", "a parlay", "a prop"],
+    ids=["a bet", "a bonus bet", "a parlay", "a prop"],
 )
 def test_a_bet_where_no_prices_are_read_is_told_which_form_matches_it_all_the_same(
     client: TestClient, bet: dict[str, Any], asks: str

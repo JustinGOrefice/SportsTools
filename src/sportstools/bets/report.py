@@ -25,6 +25,7 @@ from sportstools.bets.closing import (
     targets,
     unread_book,
 )
+from sportstools.bets.correction import has_close
 from sportstools.bets.models import Bet, Leg
 from sportstools.bets.steps import COMMANDS, Steps
 from sportstools.odds.consensus import TYPICAL_ESTIMATE_MISS, alternate_line
@@ -440,22 +441,23 @@ def _results(bets: Sequence[Bet]) -> list[str]:
     return lines
 
 
-def no_close(waiting: bool, steps: Steps) -> str:
+def no_close(waiting: bool, steps: Steps, *, unread: bool = False) -> str:
     """What the report says when no bet has a closing price: how to read one, when an open
-    bet can be given one, and otherwise what it takes."""
+    bet can be given one, and otherwise what it takes. With `unread`, every open bet is at a
+    book whose prices are not read, so nothing done to one would give it a price."""
     if waiting:
         return (
             f"  No bet has a closing price yet. {steps.close} within an hour of kickoff to "
             "read them."
         )
-    return (
-        f"  No bet has a closing price, and no open bet can be given one: that takes {steps.needs}."
-    )
+    none = "  No bet has a closing price, and no open bet can be given one"
+    return f"{none}." if unread else f"{none}: that takes {steps.needs}."
 
 
 def _unread(bets: Iterable[Bet]) -> list[str]:
-    """The bets with no closing price as no prices are read at their book, counted by book."""
-    left_out = [bet.book for bet in bets if unread_book(bet) and closing_value(bet) is None]
+    """The bets with no closing price as no prices are read at their book, counted by book.
+    One imported with its closing price has one, so it is not among them."""
+    left_out = [bet.book for bet in bets if unread_book(bet) and not has_close(bet)]
     return [
         f"  Left out: {count(left_out.count(book), 'bet')} at {BOOK_NAMES[book]}, where no "
         "prices are read."
@@ -468,7 +470,9 @@ def _closing(bets: Sequence[Bet], now: datetime | None, steps: Steps) -> list[st
     total = closing_tally(bets)
     if not total.bets:
         waiting = any(targets(bet, now) for bet in bets)
-        return ["Closing-line value", no_close(waiting, steps), *_unread(bets)]
+        still_open = [bet for bet in bets if bet.is_open]
+        unread = bool(still_open) and all(unread_book(bet) for bet in still_open)
+        return ["Closing-line value", no_close(waiting, steps, unread=unread), *_unread(bets)]
     seen = ""
     if total.timed:
         seen = f", seen {age(total.lead / total.timed)} before kickoff on average"

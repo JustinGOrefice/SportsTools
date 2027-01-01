@@ -18,6 +18,7 @@ from sportstools.bets.closing import (
     capturable,
     capture,
     closing_value,
+    counted_by,
     due,
     is_prop,
     lead_time,
@@ -651,6 +652,27 @@ def test_a_parlay_whose_leg_s_line_moved_has_no_closing_price() -> None:
         "The line moved on leg 1, so the closes of its legs are prices for another parlay "
         "and give it no closing price."
     )
+
+
+NBA = "basketball_nba"
+
+
+@pytest.mark.parametrize(
+    ("placed", "counted"),
+    [
+        (bet(), "exposure and your stake limits count"),
+        (bet(bonus_bet=True), "exposure counts"),
+        (bet(sport=NBA), "your stake limits count"),
+        (bet(sport=NBA, bonus_bet=True), None),
+        # One of its legs can be on an NFL game.
+        (parlay(sport=NBA), "exposure and your stake limits count"),
+        (parlay(sport=NBA, bonus_bet=True), "exposure counts"),
+    ],
+)
+def test_a_bet_is_matched_for_what_would_count_it_on_its_game(
+    placed: Bet, counted: str | None
+) -> None:
+    assert counted_by(placed) == counted
 
 
 def test_a_parlay_still_to_be_matched_says_how_many_legs_are_in() -> None:

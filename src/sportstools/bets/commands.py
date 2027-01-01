@@ -31,6 +31,7 @@ from sportstools.bets.closing import (
     capturable,
     capture,
     complete,
+    counted_by,
     due,
     leg_without_close,
     legs_to_match,
@@ -562,8 +563,9 @@ class When:
 @dataclass(frozen=True)
 class Anyway:
     """How a bet at a book whose prices are not read is matched to its game all the same. It
-    gets no closing price, but `exposure` and the stake limits of the smart bets count it on
-    its game and its player. Each is a sentence of its own, and `{id}` stands for its number.
+    gets no closing price, but `exposure` or the stake limits of the smart bets can count it
+    there. Each is a sentence of its own. `{id}` stands for the bet's number, and `{counted}`
+    for what would count it, as `counted_by` says.
     """
 
     # Of a bet logged without its game. `{player}` asks for its player as `Fields.match_bet`
@@ -571,7 +573,7 @@ class Anyway:
     match_bet: str
     # Of a parlay with legs still to be matched.
     match_legs: str
-    # Of a prop matched to its game without its player.
+    # Of an NFL prop matched to its game without its player, which `exposure` counts on him.
     name_player: str
 
 
@@ -631,8 +633,8 @@ class MatchFields(Fields):
     player: str
     # Asks for the count of legs of a parlay logged without one. `{id}` is its number.
     legs: str
-    # The markets a leg can be in, so the parlay can get a closing price, ending with the
-    # one asked for, `{market}`, which is none of them.
+    # The markets a leg can be in, at every book: the ones a closing price can be read in. It
+    # ends with the one asked for, `{market}`, which is none of them.
     leg_market: str
 
 
@@ -663,12 +665,12 @@ OPTIONS = Fields(
     ),
     anyway=Anyway(
         match_bet=(
-            "Match it to its game all the same, so your stake limits count it there: "
+            "Match it to its game all the same, so {counted} it there: "
             "`sportstools bets link {id} --game TEAM{player}`."
         ),
         match_legs=(
             "Match each leg to its game all the same with `sportstools bets leg {id}`, so "
-            "exposure and your stake limits count all its games."
+            "{counted} all its games."
         ),
         name_player=(
             "Name its player all the same, so exposure counts it on the player: "
@@ -685,7 +687,7 @@ _MATCHING = {
     "legs": "say how many legs bet #{id} has with --legs, so it is known when all are in",
     "leg_market": (
         "--market for a leg is h2h, spreads, totals, alternate_spreads, alternate_totals or a "
-        "player prop with --player, so the parlay can get a closing price, and {market} is "
+        "player prop with --player, the markets that can get a closing price, and {market} is "
         "none of them"
     ),
 }
@@ -1455,13 +1457,15 @@ def _close_now(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> list[st
     """What a correction made of the bet's closing price: that it was cleared, for a price
     read for the bet as it was, and whether it can be read again, or that it was kept for a
     main spread's or total's line corrected, or taken out. For an open bet without one, how
-    it can get one, if the correction is what lets it, or stops it."""
+    it can get one, if the correction is what lets it, or stops it, as moving it to or from a
+    book whose prices are not read does."""
     cleared = has_close(bet) and not has_close(changed)
     if not cleared:
         # Only a main spread's or total's price is kept through another line.
         if has_close(changed) and changed.point != bet.point:
             return [_close_kept(changed)]
-        if changed.is_open and capturable(changed) != capturable(bet):
+        before, after = ((capturable(each), unread_book(each)) for each in (bet, changed))
+        if changed.is_open and after != before:
             return [_closing_hint(changed, None, now, fields)]
         return []
     if _legs_priced(bet):
@@ -1539,6 +1543,9 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
         again = "cannot be read again: the bet has settled"
     elif gone:
         again = f"cannot be read again: {game} has kicked off"
+    elif unread_book(bet):
+        # An imported price. At another book one could be read, if the bet is matched.
+        again = f"cannot be read again while the bet is at {BOOK_NAMES[bet.book]}"
     elif not targets(bet):
         # Such as an imported price, for a bet not matched to its game.
         again = "cannot be read again as the bet is logged"
@@ -1610,32 +1617,39 @@ def _closing_hint(bet: Bet, event: Event | None, now: datetime, fields: Fields) 
     if _kicked_off(bet, event, now):
         return KICKED_OFF
     if unread_book(bet):
-        never = f"It will not get a closing price: {no_prices_at(bet)}."
-        return " ".join([never, *_anyway(bet, now, fields)])
+        close = f"It will not get a closing price: {no_prices_at(bet)}."
+        if has_close(bet):
+            # Imported with the bet, which `_read_again` has not cleared.
+            close = f"It keeps the closing price it came with, and {no_prices_at(bet)}."
+        return " ".join([close, *_anyway(bet, now, fields)])
     if bet.is_parlay:
-        return _parlay_hint(bet, fields)
+        return _parlay_hint(bet, now, fields)
     if capturable(bet):
         return _close_step(bet, fields.steps)
     return _no_close_yet(bet, fields)
 
 
-def _parlay_hint(bet: Bet, fields: Fields) -> str:
+def _parlay_hint(bet: Bet, now: datetime, fields: Fields) -> str:
     """Whether and how a parlay can be given a closing price, from its legs' own."""
     if same_game(bet) or leg_without_close(bet):
         return f"It will not get a closing price. {parlay_waiting(bet, steps=fields.steps)}"
-    if complete(bet):
-        return _legs_close_step(bet, fields.steps)
-    return fields.match_legs.format(id=bet.id)
+    if not complete(bet):
+        return fields.match_legs.format(id=bet.id)
+    # A leg's game can have started unread, such as while the bet was logged at Fanatics.
+    missed = None if targets(bet, now) else parlay_waiting(bet, now, steps=fields.steps)
+    return missed or _legs_close_step(bet, fields.steps)
 
 
 def _anyway(bet: Bet, now: datetime, fields: Fields) -> list[str]:
     """What is still to be matched of a bet at a book whose prices are not read, and how.
-    Empty when nothing is."""
-    if to_match(bet, now) is not None:
+    Empty when nothing is, or when nothing would count the bet for it."""
+    counted = counted_by(bet)
+    if counted is not None and to_match(bet, now) is not None:
         if bet.is_parlay:
-            return [fields.anyway.match_legs.format(id=bet.id)]
-        return [fields.anyway.match_bet.format(id=bet.id, player=_player_option(bet))]
-    if player_to_name(bet, now):
+            return [fields.anyway.match_legs.format(id=bet.id, counted=counted)]
+        player = _player_option(bet)
+        return [fields.anyway.match_bet.format(id=bet.id, counted=counted, player=player)]
+    if bet.sport == NFL and player_to_name(bet, now):
         return [fields.anyway.name_player.format(id=bet.id)]
     return []
 
@@ -2177,8 +2191,8 @@ def player_to_name(bet: Bet, now: datetime) -> bool:
     """Whether naming its player, as `bets player` does, is what an open bet still needs
     before it can get a closing price: a prop matched to its game without its player,
     whose game has not kicked off. A prop not yet matched names its player as it is matched.
-    One at a book whose prices are not read needs it all the same, since `exposure` counts a
-    prop on its player.
+    One at a book whose prices are not read can be given it all the same, since `exposure`
+    counts an NFL prop on its player.
     """
     return (
         bet.is_open

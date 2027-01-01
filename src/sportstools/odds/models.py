@@ -20,8 +20,9 @@ BETMGM: Final = "betmgm"
 OWNER_BOOKS: tuple[OwnerBook, ...] = (FANDUEL, DRAFTKINGS, BETMGM)
 # The books the bet log takes: those, and any other the owner bets at. No prices are read at
 # the others, as the odds provider has Fanatics' on its paid plans alone, so nothing is
-# recommended there and a bet there gets no closing price. A book taken out of here makes a
-# log with a bet at it unreadable. The web app's forms for a bet have it as LOG_BOOKS.
+# recommended there and a bet there gets no closing price. `CONSENSUS_BOOKS` still asks for
+# them, for the fair chance alone. A book taken out of here makes a log with a bet at it
+# unreadable. The web app's forms for a bet have it as LOG_BOOKS.
 LogBook = Literal[OwnerBook, "fanatics"]
 FANATICS: Final = "fanatics"
 LOG_BOOKS: tuple[LogBook, ...] = (*OWNER_BOOKS, FANATICS)

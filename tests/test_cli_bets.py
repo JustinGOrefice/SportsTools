@@ -64,6 +64,7 @@ NEXT_EVENT_ID = "00112233445566778899aabbccddeeff"
 MONEYLINE = ("--book", "fanduel", "--game", "chiefs", "--market", "h2h", "--pick", "cowboys")
 SPREAD = ("--book", "draftkings", "--game", "kansas", "--market", "spreads", "--pick", "chiefs")
 PASSING_OVER = ("--market", "player_pass_yds", "--pick", "over", "--point", "250.5")
+POINTS_OVER = ("--market", "player_points", "--pick", "over", "--point", "25.5")
 
 
 class Bets:
@@ -234,14 +235,21 @@ def test_a_bet_at_a_book_whose_prices_are_not_read_is_logged_and_never_read_for(
     [
         (
             (*("--event", "Cowboys at Chiefs"), *MONEYLINE[4:]),
-            " Match it to its game all the same, so your stake limits count it there: "
+            " Match it to its game all the same, so exposure and your stake limits count it "
+            "there: `sportstools bets link 1 --game TEAM`.",
+            [("link", "1", "--game", "chiefs")],
+        ),
+        # The stake limits are on the owner's own money, and a bonus bet has none of it.
+        (
+            (*("--event", "Cowboys at Chiefs"), *MONEYLINE[4:], "--bonus-bet"),
+            " Match it to its game all the same, so exposure counts it there: "
             "`sportstools bets link 1 --game TEAM`.",
             [("link", "1", "--game", "chiefs")],
         ),
         (
             (*("--event", "Cowboys at Chiefs"), *PASSING_OVER),
-            " Match it to its game all the same, so your stake limits count it there: "
-            "`sportstools bets link 1 --game TEAM --player NAME`.",
+            " Match it to its game all the same, so exposure and your stake limits count it "
+            "there: `sportstools bets link 1 --game TEAM --player NAME`.",
             [("link", "1", "--game", "chiefs", "--player", "Made-up Passer")],
         ),
         (
@@ -259,10 +267,17 @@ def test_a_bet_at_a_book_whose_prices_are_not_read_is_logged_and_never_read_for(
                 ("leg", "1", "--game", "lions", "--market", "h2h", "--pick", "lions"),
             ],
         ),
-        # A first-half line is matched to no game by any command, so nothing is asked for.
+        # `bets link` can match a first-half line, and the log asks for it at no book.
         (("--event", "First half", "--market", "h2h_h1", "--pick", "Cowboys"), "", []),
     ],
-    ids=["a bet", "a prop on no game", "a prop with no player", "a parlay", "a first half"],
+    ids=[
+        "a bet",
+        "a bonus bet",
+        "a prop on no game",
+        "a prop with no player",
+        "a parlay",
+        "a first half",
+    ],
 )
 def test_a_bet_at_a_book_whose_prices_are_not_read_is_still_matched_to_its_game(  # noqa: PLR0913, PLR0917 - three are the case's
     bets: Bets,
@@ -285,6 +300,135 @@ def test_a_bet_at_a_book_whose_prices_are_not_read_is_still_matched_to_its_game(
     on_a_game = bet.event_id is not None or len(bet.legs) == 2
     assert on_a_game == bool(answers)
     assert bets.odds_api.used == 0
+
+
+@pytest.mark.parametrize(
+    ("logged", "asks"),
+    [
+        (
+            ("--event", "Lakers at Celtics", "--market", "h2h", "--pick", "Lakers"),
+            " Match it to its game all the same, so your stake limits count it there: "
+            "`sportstools bets link 1 --game TEAM`.",
+        ),
+        # Nothing would count these for being matched, or for naming the player.
+        (
+            ("--event", "Lakers at Celtics", "--market", "h2h", "--pick", "Lakers", "--bonus-bet"),
+            "",
+        ),
+        (("--game", "lakers", *POINTS_OVER), ""),
+    ],
+    ids=["a bet", "a bonus bet", "a prop with no player"],
+)
+def test_a_bet_in_another_sport_is_matched_for_what_would_count_it_there(
+    bets: Bets, capsys: pytest.CaptureFixture[str], logged: tuple[str, ...], asks: str
+) -> None:
+    # Exposure covers the NFL's games alone.
+    bets.odds_api.routes["/sports/basketball_nba/events"] = [
+        event_json(
+            NEXT_EVENT_ID,
+            commence_time="2026-12-11T00:30:00Z",
+            home_team="Boston Celtics",
+            away_team="Los Angeles Lakers",
+        )
+    ]
+    in_the_nba = ("--book", "fanatics", "--sport", "basketball_nba", *logged)
+
+    code = bets("add", *in_the_nba, "--odds", "+150", "--stake", "5")
+
+    assert (code, capsys.readouterr().out.splitlines()[2]) == (0, NO_PRICES + asks)
+
+
+def test_a_leg_in_another_market_is_refused_with_no_promise_of_a_closing_price(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert bets("add", "--book", "fanatics", *PARLAY[2:], "--legs", "2") == 0
+    capsys.readouterr()
+
+    code = bets("leg", "1", "--game", "chiefs", "--market", "h2h_h1", "--pick", "chiefs")
+
+    assert (code, read_log(settings.bets_file)[0].legs) == (1, ())
+    assert capsys.readouterr().err.strip() == (
+        "error: --market for a leg is h2h, spreads, totals, alternate_spreads, alternate_totals "
+        "or a player prop with --player, the markets that can get a closing price, and h2h_h1 is "
+        "none of them"
+    )
+
+
+def test_a_bet_imported_with_a_closing_price_keeps_it_where_no_prices_are_read(
+    bets: Bets, settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mine = tmp_path / "mine.csv"
+    mine.write_text(
+        "placed,book,event,kickoff,market,selection,odds,stake,closing_odds,closing_seen\n"
+        "2026-12-10T16:00,fanatics,Cowboys at Chiefs,2026-12-13T13:00,h2h,Cowboys,180,10,170,"
+        "2026-12-10T15:00\n",
+        encoding="utf-8",
+    )
+    codes = [bets("import", str(mine))]
+    capsys.readouterr()
+
+    codes.append(bets("link", "1", "--game", "chiefs"))
+    linked = capsys.readouterr().out.splitlines()
+    codes.append(bets("report"))
+    report = capsys.readouterr().out
+
+    assert codes == [0, 0, 0]
+    assert (
+        linked[2] == "It keeps the closing price it came with, and no prices are read at Fanatics."
+    )
+    assert read_log(settings.bets_file)[0].closing_odds == 170
+    # It has a closing price, so it is not among the bets without one.
+    assert "1 bet with a closing price" in report
+    assert "Left out: " not in report
+
+
+def test_a_parlay_moved_from_fanatics_once_a_leg_s_game_started_gets_no_closing_price(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    legs = two_legs(SUNDAY + timedelta(minutes=30), SUNDAY + timedelta(hours=4))
+    write_log(settings.bets_file, [open_bet(**legs, book="fanatics")])
+
+    bets.at(SUNDAY)
+    codes = [bets("edit", "1", "--book", "fanduel"), bets("edit", "1", "--book", "fanatics")]
+    before = capsys.readouterr().out.splitlines()
+    bets.at(SUNDAY + timedelta(hours=1))
+    codes.append(bets("edit", "1", "--book", "fanduel"))
+
+    assert codes == [0, 0, 0]
+    assert before[2] == (
+        "Run `sportstools bets close` within an hour of each leg's kickoff to read its closing "
+        "price."
+    )
+    assert capsys.readouterr().out.splitlines()[2] == (
+        "The game of leg 1 started before its closing price was read, so the parlay gets no "
+        "closing price."
+    )
+
+
+def test_a_bet_still_to_be_matched_is_told_what_a_move_to_or_from_fanatics_changes(
+    bets: Bets, capsys: pytest.CaptureFixture[str]
+) -> None:
+    own_words = ("--event", "Cowboys at Chiefs", *MONEYLINE[4:])
+    codes = [bets("add", "--book", "fanduel", *own_words, "--odds", "+180", "--stake", "10")]
+    capsys.readouterr()
+
+    codes.append(bets("edit", "1", "--book", "fanatics"))
+    there = capsys.readouterr().out.splitlines()
+    codes.append(bets("edit", "1", "--book", "draftkings"))
+    back = capsys.readouterr().out.splitlines()
+    # Another book whose prices are read changes nothing of it.
+    codes.append(bets("edit", "1", "--book", "betmgm"))
+
+    assert codes == [0] * 4
+    assert there[2] == (
+        f"{NO_PRICES} Match it to its game all the same, so exposure and your stake limits count "
+        "it there: `sportstools bets link 1 --game TEAM`."
+    )
+    assert back[2] == (
+        "It will not get a closing price until it is matched to its game: `sportstools bets link "
+        "1 --game TEAM`."
+    )
+    assert "closing price" not in capsys.readouterr().out
 
 
 def test_a_bet_moved_to_a_book_whose_prices_are_not_read_loses_its_closing_price(
@@ -4332,7 +4476,7 @@ def test_an_nfl_leg_of_a_parlay_in_another_sport_is_on_its_nfl_game(
         (
             ("--market", "moneyline", "--pick", "chiefs"),
             "--market for a leg is h2h, spreads, totals, alternate_spreads, alternate_totals "
-            "or a player prop with --player, so the parlay can get a closing price, and "
+            "or a player prop with --player, the markets that can get a closing price, and "
             "moneyline is none of them",
         ),
     ],

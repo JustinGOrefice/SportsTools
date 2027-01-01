@@ -44,6 +44,7 @@ from sportstools.odds.models import (
     Event,
     Outcome,
 )
+from sportstools.odds.the_odds_api import NFL
 
 # How long before kickoff a price is still read as the closing price.
 CLOSING_WINDOW = timedelta(minutes=60)
@@ -214,6 +215,20 @@ def unread_book(bet: Bet) -> bool:
 def no_prices_at(bet: Bet) -> str:
     """That no prices are read at the bet's book (`unread_book`), as part of a sentence."""
     return f"no prices are read at {BOOK_NAMES[bet.book]}"
+
+
+def counted_by(bet: Bet) -> str | None:
+    """What counts a bet on its game once it is matched to it, as the start of a clause such
+    as "exposure and your stake limits count". None when nothing does.
+
+    `exposure` covers the week's NFL games, and a parlay in another sport can have a leg on
+    one. The stake limits are on the owner's own money, in every sport, and a bonus bet puts
+    none of it on a game.
+    """
+    exposed = bet.is_parlay or bet.sport == NFL
+    if bet.cash_staked > 0.0:
+        return "exposure and your stake limits count" if exposed else "your stake limits count"
+    return "exposure counts" if exposed else None
 
 
 def matched(pick: Pick) -> bool:
@@ -679,8 +694,7 @@ def parlay_waiting(bet: Bet, now: datetime | None = None, *, steps: Steps) -> st
             return none
         return (
             f"{none} {left} of its {bet.leg_count} legs {'is' if left == 1 else 'are'} still to "
-            f"be matched to a game. {steps.match_rest} so exposure and your stake limits count "
-            "all its games."
+            f"be matched to a game. {steps.match_rest} so {counted_by(bet)} all its games."
         )
     if left:
         return (

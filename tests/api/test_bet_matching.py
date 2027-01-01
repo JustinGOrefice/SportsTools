@@ -518,10 +518,10 @@ LEGS = PARLAY | BEFORE | {"legs": 2}
                 {"game": "chiefs", "market": "anytime_td", "pick": "yes"},
                 ("--game", "chiefs", "--market", "anytime_td", "--pick", "yes"),
                 "A leg is a moneyline, a spread, a total, an alternate spread or total or a "
-                "player prop with its Player, so the parlay can get a closing price, and "
+                "player prop with its Player, the markets that can get a closing price, and "
                 "anytime_td with no Player is none of them",
                 "--market for a leg is h2h, spreads, totals, alternate_spreads, "
-                "alternate_totals or a player prop with --player, so the parlay can get a "
+                "alternate_totals or a player prop with --player, the markets that can get a "
                 "closing price, and anytime_td is none of them",
             ),
             id="a leg in a market with no close",

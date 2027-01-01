@@ -548,12 +548,12 @@ BET_FORM = Fields(
     ),
     anyway=Anyway(
         match_bet=(
-            "Match it to its game all the same under the bet, in the list below, so your stake "
-            "limits count it there."
+            "Match it to its game all the same under the bet, in the list below, so {counted} "
+            "it there."
         ),
         match_legs=(
             "Match each leg to its game all the same, one at a time under the bet, in the list "
-            "below, so exposure and your stake limits count all its games."
+            "below, so {counted} all its games."
         ),
         name_player=(
             "Name its player all the same under the bet, in the list below, so exposure counts "
@@ -597,7 +597,7 @@ LINK_FORM = MatchFields(
     legs="fill in Legs with how many legs bet #{id} has, so it is known when all are in",
     leg_market=(
         "a leg is a moneyline, a spread, a total, an alternate spread or total or a player "
-        "prop with its Player, so the parlay can get a closing price, and {market} with no "
+        "prop with its Player, the markets that can get a closing price, and {market} with no "
         "Player is none of them"
     ),
 )
@@ -861,6 +861,14 @@ EDIT_FORM = replace(
     match_legs=(
         "It can get a closing price once each leg is matched to its game. Match them one at "
         f"a time below. {TWO_ON_ONE_GAME}"
+    ),
+    anyway=replace(
+        LINK_FORM.anyway,
+        match_bet="Match it to its game all the same below, so {counted} it there.",
+        match_legs=(
+            "Match each leg to its game all the same, one at a time below, so {counted} all its "
+            "games."
+        ),
     ),
 )
 

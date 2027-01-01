@@ -26,6 +26,7 @@ from sportstools.bets.closing import (
     same_game,
     unread_book,
 )
+from sportstools.bets.correction import has_close
 from sportstools.bets.models import Bet
 from sportstools.odds.maths import expected_value, implied_probability
 
@@ -112,7 +113,7 @@ def _no_worth(bet: Bet, value: ClosingValue | None) -> str:
     """
     if value is not None:
         return LINE_MOVED if value.price_gain is None else NO_FAIR
-    if unread_book(bet):
+    if unread_book(bet) and not has_close(bet):
         return NO_CLOSE
     if not bet.is_parlay:
         return NO_CLOSE if matched(bet) else UNMATCHED

@@ -457,9 +457,8 @@ def test_the_report_counts_the_bets_where_no_prices_are_read_and_says_they_are_l
     none = render_report([settled("won", **closed())], EVENING)
 
     assert "  Fanatics: 1 bet, $10.00 staked, profit +$10.00, a return of +100.0%\n" in alone
-    # No command would read a price for the open one.
-    assert "Run `sportstools bets close`" not in alone
-    assert left_out in alone
+    # No command would read a price for the open one, and nothing done to it would let one.
+    assert (f"  No bet has a closing price, and no open bet can be given one.\n{left_out}") in alone
     assert left_out in beside
     assert "Left out: " not in none
 
