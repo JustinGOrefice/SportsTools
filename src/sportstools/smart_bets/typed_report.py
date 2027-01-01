@@ -219,17 +219,18 @@ def _why(typed: TypedBet, unjudged: Unjudged) -> str:
     names = ", ".join(unjudged.names)
     match unjudged.why:
         case Why.STARTED:
-            return "The game has kicked off, so the other books' prices on it are in-play prices."
+            said = "The game has kicked off, so the other books' prices on it are in-play prices."
         case Why.NO_MARKET:
-            return "No other book has this market on the game yet."
+            said = "No other book has this market on the game yet."
         case Why.NO_PLAYER:
-            return f"No book read has a price on {typed.player} in this market. It has: {names}."
+            said = f"No book read has a price on {typed.player} in this market. It has: {names}."
         case Why.TWO_PLAYERS:
-            return f"{typed.player} fits more than one player: {names}. Give the full name."
+            said = f"{typed.player} fits more than one player: {names}. Give the full name."
         case Why.NO_LINE:
-            return _no_line(typed, unjudged.points)
+            said = _no_line(typed, unjudged.points)
         case Why.ONE_SIDE:
-            return _one_side(typed, unjudged.implied)
+            said = _one_side(typed, unjudged.implied)
+    return said
 
 
 def _no_line(typed: TypedBet, points: Sequence[float]) -> str:

@@ -217,12 +217,18 @@ def test_a_game_that_is_not_listed_or_has_started_is_refused() -> None:
     assert refusals == [
         "no listed game has a team called Nowhere. Check the name and --sport.",
         "team fits more than one team: Away Team, Home Team. Say which.",
-        "no listed game with a team called home kicks off on 2026-12-14. Check --kickoff, or "
-        "leave it out for the next game.",
-        "Away Team at Home Team has kicked off, and the other books' prices on it are in-play "
-        "prices now, so none can be checked. For a later game, give its day with --kickoff.",
-        "Away Team at Home Team has kicked off, and the other books' prices on it are in-play "
-        "prices now, so none can be checked.",
+        (
+            "no listed game with a team called home kicks off on 2026-12-14. Check --kickoff, or "
+            "leave it out for the next game."
+        ),
+        (
+            "Away Team at Home Team has kicked off, and the other books' prices on it are in-play "
+            "prices now, so none can be checked. For a later game, give its day with --kickoff."
+        ),
+        (
+            "Away Team at Home Team has kicked off, and the other books' prices on it are in-play "
+            "prices now, so none can be checked."
+        ),
         "Nowhere does not pick one side of Away Team at Home Team. Name one of the teams.",
     ]
 

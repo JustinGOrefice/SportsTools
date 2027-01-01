@@ -89,8 +89,10 @@ def test_a_price_worth_a_stake_says_the_stake_the_fair_price_and_the_least_to_ta
         "Fair price: +100, from a 50.0% chance across 4 other books.",
         "Estimated edge: 2.0%, or $2.00 for each $100 staked.",
         "It is worth a stake at +102 or better.",
-        "Away Team at Home Team, Sun Dec 13, 1:00 PM EST. The oldest of the other books' prices "
-        "was seen 12 min ago.",
+        (
+            "Away Team at Home Team, Sun Dec 13, 1:00 PM EST. The oldest of the other books' prices "
+            "was seen 12 min ago."
+        ),
     ]
 
 
@@ -371,8 +373,10 @@ def test_a_longer_price_and_a_market_off_the_list_are_said() -> None:
 
     assert said[-2:] == [
         "DraftKings has the same bet at +108, which pays more.",
-        "Your Pennsylvania markets list (pa-markets.toml) does not have spreads for the NFL at "
-        "FanDuel, so make sure the app is showing Pennsylvania's markets.",
+        (
+            "Your Pennsylvania markets list (pa-markets.toml) does not have spreads for the NFL at "
+            "FanDuel, so make sure the app is showing Pennsylvania's markets."
+        ),
     ]
 
 
@@ -387,10 +391,14 @@ def test_a_log_that_could_not_be_read_is_said() -> None:
     found = check(plan=StakePlan(), log_error="row 2 is wrong", history_error="it is not CSV")
 
     assert notes(found)[:2] == [
-        "Your bet log could not be read, so neither this bet nor the open bets on its game were "
-        "looked for in it. The reason: row 2 is wrong.",
-        "Your bet log's history could not be read, so a bet you have logged already, and added a "
-        "note to later, is judged as new. The reason: it is not CSV.",
+        (
+            "Your bet log could not be read, so neither this bet nor the open bets on its game were "
+            "looked for in it. The reason: row 2 is wrong."
+        ),
+        (
+            "Your bet log's history could not be read, so a bet you have logged already, and added a "
+            "note to later, is judged as new. The reason: it is not CSV."
+        ),
     ]
 
 
