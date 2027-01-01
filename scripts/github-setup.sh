@@ -114,7 +114,7 @@ fi
 
 # GitHub can accept allow_auto_merge without turning it on, so read it back.
 if [[ "$(gh api "repos/$repo" --jq .allow_auto_merge)" != "true" ]]; then
-  echo "  FAIL  auto-merge is still off, so Dependabot updates won't merge themselves"
+  echo "  FAIL  auto-merge is still off, so Dependabot updates won't merge once approved"
   failed=1
   refused=1
 fi

@@ -3,7 +3,7 @@ import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Prose } from "./components";
-import { failure, Field, figure, SPORTS, words } from "./forms";
+import { failure, Field, figure, SPORTS, wasLost, words } from "./forms";
 import type { BetChanged, Match } from "./types";
 
 // The forms under an open bet on the Bets page that get it ready for a closing price. One
@@ -18,7 +18,11 @@ import type { BetChanged, Match } from "./types";
 // src/sportstools/api/reports.py. A label renamed here is renamed there too:
 // tests/api/test_bet_matching.py fails until it is.
 
-type Sending = { status: "idle" } | { status: "sending" } | { status: "error"; message: string };
+type Sending =
+  | { status: "idle" }
+  | { status: "sending" }
+  /** `lostLeg` is the parlay's leg it was for, when its answer was lost: it may be matched. */
+  | { status: "error"; message: string; lostLeg: number | null };
 
 const LEG_MARKETS: [string, string][] = [
   ["h2h", "Moneyline"],
@@ -57,6 +61,11 @@ const EMPTY: Draft = {
   sport: "",
   legs: "",
 };
+
+/** The boxes for a parlay's next leg: empty, in the same market and sport as the last. */
+function nextLeg(last: Draft): Draft {
+  return { ...EMPTY, market: last.market, sport: last.sport };
+}
 
 /** The match as the service takes it, with each field named as the command's option is. */
 function matchBody(match: Match, draft: Draft): Record<string, unknown> {
@@ -97,21 +106,31 @@ function title(match: Match): string {
 /**
  * The form under an open bet that matches it, or a parlay's next leg, to its game, as
  * `sportstools bets link` and `bets leg` do. `match` is what the service says it still needs.
- * `onMatched` gets what the service said.
+ * `onMatched` gets what the service said, and `onLost` is called when its answer was lost.
  */
 export function MatchBet({
   betId,
   match,
   onMatched,
+  onLost,
 }: {
   betId: number;
   match: Match;
   onMatched: (changed: BetChanged) => void;
+  onLost: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [sending, setSending] = useState<Sending>({ status: "idle" });
   const id = `match-${String(betId)}`;
   const leg = match.kind === "leg";
+  const number = match.leg ?? 1;
+
+  // The leg whose answer was lost is matched once the page asks for a later one. Its boxes and
+  // its message are then out of date, and the form starts on the next leg, as after an answer.
+  if (sending.status === "error" && sending.lostLeg !== null && sending.lostLeg < number) {
+    setSending({ status: "idle" });
+    setDraft(nextLeg(draft));
+  }
 
   /** A box for one field, tied to its hint when it has one. */
   function text(name: keyof Draft, extra: { type?: string; hinted?: boolean } = {}) {
@@ -136,13 +155,14 @@ export function MatchBet({
     const path = leg ? paths.leg(betId) : paths.link(betId);
     post<BetChanged>(path, matchBody(match, draft)).then(
       (changed) => {
-        // A parlay's next leg starts empty, in the same market and sport.
         setSending({ status: "idle" });
-        setDraft({ ...EMPTY, market: draft.market, sport: draft.sport });
+        setDraft(nextLeg(draft));
         onMatched(changed);
       },
       (error: unknown) => {
-        setSending({ status: "error", message: failure(error) });
+        const lost = wasLost(error);
+        setSending({ status: "error", message: failure(error), lostLeg: leg && lost ? number : null });
+        if (lost) onLost();
       },
     );
   }
@@ -229,7 +249,7 @@ export function MatchBet({
           </Field>
         )}
         <button type="submit" disabled={busy} aria-busy={busy}>
-          {busy ? "Matching…" : leg ? `Match leg ${String(match.leg ?? 1)}` : `Match bet ${String(betId)}`}
+          {busy ? "Matching…" : leg ? `Match leg ${String(number)}` : `Match bet ${String(betId)}`}
         </button>
         {sending.status === "error" && (
           <p className="error" role="alert">
@@ -243,14 +263,17 @@ export function MatchBet({
 
 /**
  * The form under a prop matched to its game without its player, which names the player, as
- * `sportstools bets player` does. `onNamed` gets what the service said.
+ * `sportstools bets player` does. `onNamed` gets what the service said, and `onLost` is called
+ * when its answer was lost.
  */
 export function NamePlayer({
   betId,
   onNamed,
+  onLost,
 }: {
   betId: number;
   onNamed: (changed: BetChanged) => void;
+  onLost: () => void;
 }) {
   const [player, setPlayer] = useState("");
   const [sending, setSending] = useState<Sending>({ status: "idle" });
@@ -265,7 +288,8 @@ export function NamePlayer({
         onNamed(changed);
       },
       (error: unknown) => {
-        setSending({ status: "error", message: failure(error) });
+        setSending({ status: "error", message: failure(error), lostLeg: null });
+        if (wasLost(error)) onLost();
       },
     );
   }

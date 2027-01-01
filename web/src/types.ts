@@ -634,6 +634,11 @@ export interface SameGamePair {
   number: number;
   /** The pair as the report names it. */
   pair: string;
+  /**
+   * Changes when new prices, other terms of its promotion or a game that moved can change what a
+   * check of it says. A check carries it too.
+   */
+  version: string;
   /** That it is in the log already for this promotion, or null when it is not. */
   logged: string | null;
 }
@@ -691,6 +696,8 @@ export interface PromosPage {
 export interface SameGameCheck {
   lines: Item[];
   worth_taking: boolean;
+  /** The `version` of the parlay as it was checked. */
+  version: string;
   /**
    * When it is worth taking and not in the log yet, the command that logs it once placed, with
    * the price checked, its stake and what the form says above its boxes.

@@ -85,6 +85,14 @@ PLAYERS_PLAN_GRACE = 5 * MINUTE
 # The watch plans each fetch under two days after the last, so a plan further on than this
 # is not one of its own, and is not waited for.
 PLAYERS_PLAN_MAX_GAP = 2 * DAY
+# Where the client notes, in the same cache, when it last asked for the player list, and
+# whether the cache then failed to keep the list. Without it, a cache that keeps nothing would
+# have every command fetch the list again.
+PLAYERS_ASKED_KEY = f"{PLAYERS_PATH}#last-asked"
+# On Windows the note cannot be read at the moment another command writes its own, so it is read
+# this many times before the cache is taken to have none, with a short wait between.
+NOTE_READS = 5
+NOTE_WAIT = 0.02
 
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 MAX_RETRY_AFTER = 60.0
@@ -107,6 +115,19 @@ _TRANSACTIONS = TypeAdapter(list[Transaction])
 
 # JSON text that holds an object begins with "{", after any whitespace.
 _AN_OBJECT = re.compile(r"\s*\{")
+# What a player in the player list's text is read as while the text is checked.
+_A_PLAYER = object()
+
+NOT_A_PLAYER_LIST = "Sleeper's player list was not in the expected format"
+NO_PLAYERS = "Sleeper's player list had no players in it"
+CACHE_KEEPS_NOTHING = (
+    "Sleeper's player list was not fetched, because the cache could not be written and Sleeper "
+    "asks for the list at most once a day"
+)
+LIST_NOT_KEPT = (
+    "Sleeper's player list was fetched under a day ago but could not be kept in the cache, and "
+    "Sleeper asks for it at most once a day"
+)
 
 
 class SleeperError(Exception):
@@ -284,15 +305,20 @@ class SleeperClient:
         """Every NFL player, keyed by player id.
 
         The response is about 5 MB. It is cached for a day, whatever `refresh` says. When
-        it is due again and Sleeper cannot give it, an older copy from the cache is used,
-        and `players_refresh_failed` says so. While `refresh --watch` has a fetch planned
-        (`plan_players_fetch`), the cache's copy is used until then, even when it is over a
-        day old.
+        it is due again and Sleeper cannot give it, or answers with something that is not a
+        player list, an older copy from the cache is used, and `players_refresh_failed` says
+        so. An answer that is not a player list is never kept. While `refresh --watch` has a
+        fetch planned (`plan_players_fetch`), the cache's copy is used until then, even when
+        it is over a day old.
+
+        The cache is what holds the fetches to one a day. So when it cannot be written, the
+        list is not fetched, and when it could not keep the last list, none is fetched for a
+        day. An older copy is used then too, or SleeperError is raised.
         """
         if self._players is None:
             stored_at, data = self._players_entry()
             if not isinstance(data, dict):
-                raise SleeperError("Sleeper's player list was not in the expected format")
+                raise SleeperError(NOT_A_PLAYER_LIST)
             self._players = _parse_players(data)
             self._players_as_of = datetime.fromtimestamp(stored_at, UTC)
         return self._players
@@ -307,7 +333,7 @@ class SleeperClient:
 
     @property
     def players_refresh_failed(self) -> bool:
-        """Whether an older copy of the player list was used, as Sleeper could not give it."""
+        """Whether an older copy of the player list was used, as a new one could not be had."""
         return self._players_refresh_failed
 
     def players_fetched_at(self) -> datetime | None:
@@ -322,19 +348,23 @@ class SleeperClient:
         """Fetch the player list again once the cache's copy is a day old, and keep it there.
 
         The cache keeps it as Sleeper sent it, with the time it was asked for, so the next
-        fetch, a day on, is a day after this one. It is checked to be a JSON object, but not
-        read into players, so it takes a small part of the memory that `players` does. When
-        the cache's copy is under a day old, nothing is fetched. Raises SleeperError when
-        Sleeper cannot give it, and the cache's copy stays as it was.
+        fetch, a day on, is a day after this one. It is checked to hold players, one row at a
+        time, but not kept as players, so it takes a small part of the memory that `players`
+        does. When the cache's copy is under a day old, nothing is fetched. Raises
+        SleeperError when Sleeper cannot give it, or answers with something else, and the
+        cache's copy stays as it was. It raises it too, without asking Sleeper, when the cache
+        cannot be written or could not keep the list fetched in the last day.
         """
         now = self._clock()
         stored_at = self._cache.stored_at(PLAYERS_PATH)
         if stored_at is not None and now - stored_at < PLAYERS_MAX_AGE:
             return Refreshed(datetime.fromtimestamp(stored_at, UTC), fetched=False)
+        self._note_players_asked(now)
         response = _answered(self._respond(PLAYERS_PATH, None), PLAYERS_PATH)
         text = response.text
-        _check_object(text, PLAYERS_PATH, "player list")
+        _check_players_text(text, PLAYERS_PATH)
         self._cache.set_json(PLAYERS_PATH, text, now)
+        self._note_players_lost(now, stored_at)
         return Refreshed(datetime.fromtimestamp(now, UTC), fetched=True)
 
     def plan_players_fetch(self, at: datetime) -> None:
@@ -346,14 +376,13 @@ class SleeperClient:
         self._cache.set(PLAYERS_PLAN_KEY, at.timestamp())
 
     def _players_entry(self) -> tuple[float, object]:
-        path = PLAYERS_PATH
-        held = self._held_players()
-        if held is not None:
-            return held
+        kept = self._held_players() or self._cache.entry(PLAYERS_PATH, PLAYERS_MAX_AGE)
+        if kept is not None:
+            return kept
         try:
-            return self._get_entry(path, max_age=PLAYERS_MAX_AGE, ignore_refresh=True)
+            return self._fetch_players()
         except SleeperError as error:
-            older = self._cache.entry(path, PLAYERS_FALLBACK_MAX_AGE)
+            older = self._cache.entry(PLAYERS_PATH, PLAYERS_FALLBACK_MAX_AGE)
             if older is None:
                 raise
             logger.warning(
@@ -363,6 +392,50 @@ class SleeperClient:
             )
             self._players_refresh_failed = True
             return older
+
+    def _fetch_players(self) -> tuple[float, object]:
+        """The player list from Sleeper, kept in the cache, and when it was asked for."""
+        fetched_at = self._clock()
+        before = self._cache.stored_at(PLAYERS_PATH)
+        self._note_players_asked(fetched_at)
+        data = self._fetch(PLAYERS_PATH, None)
+        # An answer that cannot be used leaves the cache's copy as it was.
+        _check_players(data)
+        self._cache.set(PLAYERS_PATH, data)
+        self._note_players_lost(fetched_at, before)
+        return fetched_at, data
+
+    def _note_players_asked(self, now: float) -> None:
+        """Note that the player list is about to be asked for.
+
+        Raises SleeperError when it should not be: the cache could not keep the list fetched in
+        the last day, or cannot keep this note, and so most likely not the list either. A fetch
+        that then fails leaves a note that holds nothing back, so it can be tried again.
+        """
+        last = self._cache.get(PLAYERS_ASKED_KEY, PLAYERS_FALLBACK_MAX_AGE)
+        if isinstance(last, dict) and last.get("lost") is True:
+            at = last.get("at")
+            # A note over a day ahead is from a clock that was wrong, and holds nothing back.
+            if isinstance(at, int | float) and abs(now - at) < PLAYERS_MAX_AGE:
+                raise SleeperError(LIST_NOT_KEPT)
+        note = {"at": now, "lost": False}
+        self._cache.set(PLAYERS_ASKED_KEY, note)
+        kept = self._cache.get(PLAYERS_ASKED_KEY, PLAYERS_MAX_AGE)
+        for _ in range(NOTE_READS - 1):
+            if kept is not None:
+                break
+            self._sleep(NOTE_WAIT)
+            kept = self._cache.get(PLAYERS_ASKED_KEY, PLAYERS_MAX_AGE)
+        # A note that is neither this one nor the last is another command's, which asks at the
+        # same moment. So the cache can be written.
+        if kept != note and (kept is None or kept == last):
+            raise SleeperError(CACHE_KEEPS_NOTHING)
+
+    def _note_players_lost(self, now: float, before: float | None) -> None:
+        """Note when the cache did not keep the player list just fetched, as on a disk with room
+        for a note but not for the list. `before` is when the copy it had was stored."""
+        if self._cache.stored_at(PLAYERS_PATH) in (None, before):
+            self._cache.set(PLAYERS_ASKED_KEY, {"at": now, "lost": True})
 
     def _held_players(self) -> tuple[float, object] | None:
         """The cache's copy of the player list, over a day old, when `refresh --watch` plans
@@ -399,41 +472,21 @@ class SleeperClient:
     def _league_path(league_id: str) -> str:
         return f"/league/{quote(league_id, safe='')}"
 
-    def _get(
-        self,
-        path: str,
-        *,
-        max_age: float,
-        params: Mapping[str, int] | None = None,
-        ignore_refresh: bool = False,
-    ) -> object:
-        return self._get_entry(path, max_age=max_age, params=params, ignore_refresh=ignore_refresh)[
-            1
-        ]
-
-    def _get_entry(
-        self,
-        path: str,
-        *,
-        max_age: float,
-        params: Mapping[str, int] | None = None,
-        ignore_refresh: bool = False,
-    ) -> tuple[float, object]:
-        """The response and when it was fetched, from the cache if it holds a recent one."""
+    def _get(self, path: str, *, max_age: float, params: Mapping[str, int] | None = None) -> object:
+        """The response, from the cache if it holds a recent one."""
         key = f"{path}?{urlencode(sorted(params.items()))}" if params else path
         # The oldest copy to take. A refresh takes none from before its own fetch: where the cache
         # could not be written, what it holds is still what another run kept.
-        oldest = self._fetched.get(key) if self._refresh and not ignore_refresh else -math.inf
+        oldest = self._fetched.get(key) if self._refresh else -math.inf
         if oldest is not None:
             cached = self._cache.entry(key, max_age)
             if cached is not None and cached[0] >= oldest:
-                return cached
-        fetched_at = self._clock()
+                return cached[1]
         data = self._fetch(path, params)
         if data is not None:
             self._fetched[key] = self._clock()
             self._cache.set(key, data)
-        return fetched_at, data
+        return data
 
     def _fetch(self, path: str, params: Mapping[str, int] | None) -> object:
         return _decode(self._respond(path, params), path)
@@ -479,20 +532,47 @@ def _decode(response: httpx.Response, path: str) -> object:
     return data
 
 
-def _check_object(text: str, path: str, what: str) -> None:
-    """Check that `text` is JSON that holds an object, without keeping what is in it."""
+def _check_players(data: object) -> None:
+    """Check that an answer is a player list: an object with a player in it that can be read.
+
+    An empty object, or one that holds an error, would otherwise pass for a league without
+    players.
+    """
+    if not isinstance(data, dict):
+        raise SleeperError(NOT_A_PLAYER_LIST)
+    if not any(_is_player(row) for row in data.values()):
+        raise SleeperError(NO_PLAYERS)
+
+
+def _check_players_text(text: str, path: str) -> None:
+    """Check JSON text as `_check_players` checks an answer, without keeping what is in it."""
+    holds_players = False
+
+    def read(pairs: list[tuple[str, object]]) -> object:
+        """What an object in the text is read as: `_A_PLAYER`, or nothing."""
+        nonlocal holds_players
+        # An object is read after those in it, so the last one read is the whole list.
+        holds_players = any(value is _A_PLAYER for _, value in pairs)
+        return _A_PLAYER if _is_player(dict(pairs)) else None
+
     try:
-        # Each object read is dropped as soon as it is read, so the check holds little at
+        # Each object read is dropped as soon as it is checked, so the check holds little at
         # once, where reading the player list into values takes many times its size.
-        json.loads(text, object_pairs_hook=_drop)
+        json.loads(text, object_pairs_hook=read)
     except ValueError as error:
         raise SleeperError(f"Sleeper's answer for {path} was not JSON") from error
     if _AN_OBJECT.match(text) is None:
-        raise SleeperError(f"Sleeper's {what} was not in the expected format")
+        raise SleeperError(NOT_A_PLAYER_LIST)
+    if not holds_players:
+        raise SleeperError(NO_PLAYERS)
 
 
-def _drop(pairs: list[tuple[str, object]]) -> None:
-    """What an object in JSON text is read as, to check the text: nothing."""
+def _is_player(row: object) -> bool:
+    try:
+        _PLAYER.validate_python(row)
+    except ValidationError:
+        return False
+    return True
 
 
 def _retry_after(response: httpx.Response) -> float | None:

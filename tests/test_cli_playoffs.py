@@ -628,6 +628,35 @@ def test_two_rounds_whose_final_names_nobody_tell_only_who_is_known_to_be_out(  
     ]
 
 
+@pytest.mark.parametrize(
+    ("teams", "matches"),
+    [
+        (4, [UNSOURCED_FOUR[0] | {"w": 3, "l": 1}, *UNSOURCED_FOUR[1:]]),
+        (6, unsourced(m2={"w": 5, "l": 1})),
+    ],
+    ids=["a final that names nobody", "round 2 names only the teams on a bye"],
+)
+def test_a_team_that_is_out_sees_no_bye_sleeper_s_bracket_does_not_give(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    teams: int,
+    matches: list[dict[str, Any]],
+) -> None:
+    """The bracket stops at the last round whose teams are known (#423)."""
+    six_reseeding(sleeper)
+    league_settings(sleeper, playoff_teams=teams, playoff_seed_type=0)
+    sleeper.routes[BRACKET] = matches
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert f"  {playoffs_report.OUT}\n" in out
+    lines = out.split(f"  {BRACKET_LEAD}\n")[1].split("\n\n")[0].splitlines()
+    assert [line.split(":")[0] for line in lines] == ["    Round 1, in week 15"] * 2
+    assert "without a game" not in "".join(lines)
+
+
 def first_seed(sleeper: FakeSleeper, **settings: Any) -> None:
     """The made-up teams of `six_reseeding` with the user as the first seed, on a bye beside team
     3, and round 2 laid out with no team set, as Sleeper may until round 1 is over."""

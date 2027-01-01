@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ApiError, loggedOut, paths, post } from "./api";
 import { Card, Loaded, Prose } from "./components";
@@ -54,8 +54,11 @@ export const ON = "Notifications are on for this device.";
 
 type Doing = "on" | "off" | "test";
 
-/** Turning the notifications on and off on this device, and a test. */
-function NotificationsSection({ start }: { start: Notifications }) {
+/**
+ * Turning the notifications on and off on this device, and a test. `start` is what the service
+ * said of them when it was asked at `readAt`.
+ */
+function NotificationsSection({ start, readAt }: { start: Notifications; readAt: number }) {
   const [notifications, setNotifications] = useState(start);
   const { key } = notifications;
   // Null until the browser has said where this device stands.
@@ -63,22 +66,29 @@ function NotificationsSection({ start }: { start: Notifications }) {
   const [doing, setDoing] = useState<Doing | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // When a button here last had its answer, or went without one.
+  const actedAt = useRef(0);
 
+  // Asked when the page opens, and again when it is read again, as after an answer was lost. A
+  // button pressed meanwhile knows better than a page asked for before that was over.
   useEffect(() => {
     if (key === null) return;
     let live = true;
+    const holds = () => live && readAt >= actedAt.current;
     pushState(key).then(
       (found) => {
-        if (live) setState(found);
+        if (!holds()) return;
+        setState(found);
+        setNotifications(start);
       },
       () => {
-        if (live) setState("off");
+        if (holds()) setState("off");
       },
     );
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [key, start, readAt]);
 
   function act(what: Doing, run: () => Promise<TurnedOn>) {
     setDoing(what);
@@ -86,6 +96,7 @@ function NotificationsSection({ start }: { start: Notifications }) {
     setError(null);
     run().then(
       ({ state: next, changed }) => {
+        actedAt.current = performance.now();
         setState(next);
         if (changed === null) {
           if (next === "off") setSaid(NOT_ALLOWED);
@@ -96,6 +107,7 @@ function NotificationsSection({ start }: { start: Notifications }) {
         setDoing(null);
       },
       (failed: unknown) => {
+        actedAt.current = performance.now();
         setError(failed instanceof Error ? failed.message : "Something went wrong.");
         // The service does not have this device, so it can be turned on again.
         if (what === "test" && failed instanceof ApiError && failed.status === 409) {
@@ -201,7 +213,7 @@ function ServicesSection({ services }: { services: Service[] }) {
   );
 }
 
-function Details({ settings }: { settings: Settings }) {
+function Details({ settings, readAt }: { settings: Settings; readAt: number }) {
   return (
     <>
       <dl>
@@ -222,7 +234,7 @@ function Details({ settings }: { settings: Settings }) {
         <Prose text={settings.login} />
       </p>
       {settings.login_required && <LogOut />}
-      <NotificationsSection start={settings.notifications} />
+      <NotificationsSection start={settings.notifications} readAt={readAt} />
       <h2>Data</h2>
       {settings.credits.map((credit) => (
         <p key={credit} className="soft">
@@ -289,12 +301,12 @@ function InstallSection() {
 }
 
 export function SettingsPage() {
-  const { report } = useReport<Settings>(paths.settings);
+  const { report, readAt } = useReport<Settings>(paths.settings, undefined, { forms: true });
   return (
     <main>
       <h1>Settings</h1>
       <Loaded report={report} loading="Loading.">
-        {(settings) => <Details settings={settings} />}
+        {(settings) => <Details settings={settings} readAt={readAt ?? 0} />}
       </Loaded>
       <InstallSection />
     </main>
