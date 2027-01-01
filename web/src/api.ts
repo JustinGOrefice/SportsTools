@@ -43,7 +43,7 @@ function onSameNetwork(host: string): boolean {
 
 /**
  * What is said first when a form was sent and its answer lost: the service may have done it, and
- * sending it again could do it twice, such as log a bet twice.
+ * sending it again could do it twice, such as log a bet whose form was changed in between.
  */
 const IN_DOUBT = "This may have gone through. Look before you try again.";
 

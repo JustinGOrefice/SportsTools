@@ -11,6 +11,7 @@ from sportstools.bets.bankroll import (
     BankrollError,
     BankrollRules,
     StakeCap,
+    Standing,
     find_rules,
     load_rules,
     parse_rules,
@@ -163,6 +164,80 @@ def test_a_stake_is_cut_to_the_tightest_rule() -> None:
     # $75 lost and $15 open leave $10 before the limit.
     assert standing(RULES, [*lost, bet(id=4, stake=15)], NOW).cap(20) == StakeCap(10, LOSS_LIMIT)
     assert standing(RULES, [*lost, settled("lost", id=4, stake=25)], NOW).max_stake == 0
+
+
+@pytest.mark.parametrize(
+    ("budget", "binds"), [(500, LOSS_LIMIT), (None, BUDGET)], ids=["loss limit", "budget"]
+)
+def test_exactly_what_is_left_is_within_the_rules_and_a_cent_more_is_not(
+    budget: int | None, binds: str
+) -> None:
+    """Every whole-cent amount on open bets, under limits from $10 to $100 in steps of $5."""
+    wrong = []
+    for limit in range(10, 101, 5):
+        most = budget or limit
+        rules = BankrollRules(budget=most, max_stake=most, loss_limit=limit)
+        for at_risk in range(1, limit * 100):
+            now = Standing(rules, 0.0, at_risk / 100, NOW, 0.0)
+            left = (limit * 100 - at_risk) / 100
+            more = (limit * 100 - at_risk + 1) / 100
+            if (now.cap(left), now.cap(more)) != (StakeCap(left), StakeCap(left, binds)):
+                wrong.append((limit, at_risk))
+
+    assert wrong == []
+
+
+def test_a_part_of_a_cent_won_is_rounded_down_and_one_lost_is_rounded_up() -> None:
+    won = settled("won", odds=-115, stake=10)  # pays $8.69565
+    rules = BankrollRules(budget=100, max_stake=100, loss_limit=100)
+
+    ahead = standing(rules, [won, bet(id=2, stake=4.35)], NOW.replace(hour=20))
+    behind = standing(rules, [won, settled("lost", id=2, stake=25)], NOW.replace(hour=20))
+
+    assert (ahead.settled_profit, ahead.period_loss) == (8.69, 0)
+    assert ahead.available == 104.34
+    # $16.30435 is lost, which leaves $83.69565.
+    assert (behind.settled_profit, behind.period_loss) == (-16.31, 16.31)
+    assert (behind.available, behind.loss_room) == (83.69, 83.69)
+    assert behind.cap(83.69) == StakeCap(83.69)
+    assert behind.cap(83.70) == StakeCap(83.69, BUDGET)
+
+
+@pytest.mark.parametrize("wins", [2, 10])
+def test_each_win_is_rounded_down_as_the_book_may_have_paid_it(wins: int) -> None:
+    rules = BankrollRules(budget=100, max_stake=100, loss_limit=100)
+    lost = settled("lost", id=99, stake=25)
+
+    def left(**paid: float) -> Standing:
+        won = [settled("won", id=n, odds=-115, stake=10, **paid) for n in range(1, wins + 1)]
+        return standing(rules, [*won, lost], NOW.replace(hour=20))
+
+    # Each pays $8.69565 at its odds, and the book paid $8.69.
+    assert left() == left(payout=18.69)
+    assert left().available == round(100 - 25 + 8.69 * wins, 2)
+
+
+def test_a_part_of_a_cent_in_a_rule_allows_nothing_more() -> None:
+    rules = BankrollRules(budget=500.009, max_stake=10.019, loss_limit=100.005)
+
+    assert rules == BankrollRules(budget=500, max_stake=10.01, loss_limit=100)
+    assert standing(rules, [], NOW).cap(10.02) == StakeCap(10.01, MAX_STAKE)
+    with pytest.raises(BankrollError, match="max_stake: Input should be greater than 0"):
+        parse_rules("budget = 500\nmax_stake = 0.009\nloss_limit = 100")
+
+
+def test_a_budget_too_large_to_count_in_cents_is_read() -> None:
+    rules = parse_rules("budget = 1e307\nmax_stake = 25\nloss_limit = 100")
+
+    assert rules.budget == 1e307
+    assert standing(rules, [], NOW).cap(10) == StakeCap(10)
+
+
+def test_a_stake_counts_to_the_cent() -> None:
+    now = standing(BankrollRules(budget=500, max_stake=3.3, loss_limit=100), [], NOW)
+
+    # The floats 1.1 and 2.2 add up to a hair over 3.3.
+    assert now.cap(1.1 + 2.2) == StakeCap(3.3)
 
 
 def test_a_spent_budget_stops_every_stake() -> None:

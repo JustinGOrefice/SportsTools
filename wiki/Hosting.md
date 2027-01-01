@@ -22,10 +22,10 @@ second lock behind it. Nobody else gets as far as the login page.
 listens without https of its own, takes the device's address and scheme from what the
 proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
 volume holds the bet log and its history, the promotions, the bankroll rules, their backups,
-the store of logins, backtest runs, devices with notifications on, and digests and lineup
-alerts sent, what each backup and watch last did, and the download cache. The image sets
-their paths, and the server's `deploy/.env` holds only your Sleeper username, your Odds API
-key, the password's hash and the key for notifications with its contact address, and
+the store of logins, backtest runs, devices with notifications on, digests and lineup alerts
+sent, and forms that logged a bet, what each backup and watch last did, and the download cache.
+The image sets their paths, and the server's `deploy/.env` holds only your Sleeper username, your
+Odds API key, the password's hash and the key for notifications with its contact address, and
 `deploy/offsite.env` only the bucket's settings.
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
@@ -140,11 +140,12 @@ certificates, as long as NoNews's Caddyfile does not set `strict_sni_host insecu
   git pull && docker compose pull --ignore-buildable && docker compose build --pull && docker compose up -d
   ```
 
-  The pull brings the newest release of rclone 1, which copies the backups off the server,
-  and the build starts from the newest images of the Python and Node versions in the
-  `Dockerfile`, security fixes included. Only the last command starts anything again, and it
-  runs only once the ones before it went through, so a download or a build that fails leaves
-  everything running as it was. A change to `deploy/caddy/` also needs
+  The pull brings rclone, which copies the backups off the server, at the release that
+  `deploy/compose.yaml` names. The build starts from the newest images of the Python and Node
+  versions in the `Dockerfile`, security fixes included. A newer rclone or uv comes as a pull
+  request from Dependabot, and reaches the server with the update after you merge it. Only the
+  last command starts anything again, and it runs only once the ones before it went through, so
+  a download or a build that fails leaves everything running as it was. A change to `deploy/caddy/` also needs
   `docker compose restart caddy` in NoNews's `deploy/`.
 - **Old images:** an update leaves the image it replaced on the disk. To clear those built
   for SportsTools, once the new one runs:
@@ -394,8 +395,7 @@ marked until its file is gone, and so are copies you end by taking the bucket ou
 
 ```bash
 docker compose exec backup rm /data/store/services/refresh-watch.json   # a watch's
-docker run --rm -v sportstools_offsite-status:/status \
-  --entrypoint rm rclone/rclone:1 /status/last-copy                     # the copier's
+docker compose run --rm --no-deps --entrypoint rm backup-offsite /status/last-copy   # the copier's
 ```
 
 A server set up before this came needs only the update.
@@ -427,7 +427,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/review/trades` | What each side of your teams' trades got afterwards |
 | `/api/review/waivers` | What the players your teams picked up and dropped did next, and what each league's waiver claims went for |
 | `/api/promos` | The promotions, from the prices last read |
-| `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=` and `pair=`), from the prices last read |
+| `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=`, `pair=` and `games=`, the last once for each game), from the prices last read |
 | `/api/smart-bets` | One sport's smart bets, from the prices last read for it (`?sport=`, by The Odds API's key such as `basketball_nba`, the NFL if left out), with the sports to choose from |
 | `/api/bets` | The bet log's report and every bet, each with its `version`, its details and, once settled, its result |
 | `/api/bets/bankroll` | The bankroll rules and where they stand |
@@ -453,16 +453,19 @@ Twenty more paths answer only a `POST` from the app itself. All but one,
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, the second for the sport in
 its `?sport=`, `/api/promos/same-game/log`
 logs a same-game parlay at the odds and the stake it was placed at, when those odds are
-worth taking, `/api/promos/log` logs a bet the promotions recommend at the odds and the
-stake it was placed at (`{"promotion": "Sunday bonus", "version": "...", "odds": 180,
-"stake": 25}`, all required, with the `version` `/api/promos` gave the bet, answering 409 if
-it is no longer recommended or is in the log already), `/api/smart-bets/log` logs a bet the
+worth taking (with the `pair` and the `games` `/api/promos` gave it, answering 409 if the parlay
+with its number is now another or is in the log already), `/api/promos/log` logs a bet the
+promotions recommend at the odds and the stake it was placed at (`{"promotion": "Sunday
+bonus", "version": "...", "odds": 180, "stake": 25}`, all required, with the `version`
+`/api/promos` gave the bet, answering 409 if it is no longer recommended or is in the log
+already), `/api/smart-bets/log` logs a bet the
 smart bets list in the same way, with the bet's `sport` in place of the promotion
 (`{"sport": "basketball_nba", "version": "...", "odds": 104, "stake": 7.5}`, with the
 `version` `/api/smart-bets` gave it), `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
 (`{"name": "Sunday bonus"}`), `/api/bets` logs a bet placed, with the fields of `bets add`
-as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`
+as JSON and, if you like, a `form_id` of 16 to 64 letters, digits and hyphens, which keeps the
+same request sent again from logging the bet twice, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`
 (`{"game": "chiefs"}`), `/api/bets/{bet_id}/leg` matches a parlay's next leg with those of
 `bets leg`, `/api/bets/{bet_id}/player` names a prop's player (`{"player": "First
 Last"}`), `/api/bets/{bet_id}/settle` settles a bet or changes a settled one's result

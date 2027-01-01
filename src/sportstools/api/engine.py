@@ -16,16 +16,21 @@ results and made-up leagues. It writes the bet log when a bet is added, matched 
 game, given its player, settled, corrected or removed from the app, or its closing prices
 are read there, as the command line would, with the log's history for a bet removed, or for
 one as it was before it was matched, named, corrected or given another result, and the
-promotions file when a promotion is added or taken out there.
+promotions file when a promotion is added or taken out there. Of a form that logged a bet it
+keeps a hash, the bet's number and a hash of the bet, so that the same form sent again logs
+nothing (`api/logged_forms.py`).
 """
 
 import threading
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from sportstools.api import promo_form, reports
+from sportstools.api.logged_forms import LoggedForms
 from sportstools.api.reports import PriceState
 from sportstools.api.schemas import Weeks
 from sportstools.backtest.command import (
@@ -39,10 +44,12 @@ from sportstools.backtest.command import (
 from sportstools.backtest.page import FROM_APP, BacktestRun, latest_run, run_page, save_run
 from sportstools.bets.bankroll import BankrollError, Standing, load_rules, standing
 from sportstools.bets.commands import (
+    LoggedBets,
     add_bet,
     closing_due,
     correct_bet,
     featured_markets,
+    history_missed,
     link_bet,
     log_placed,
     logged_bets,
@@ -50,17 +57,19 @@ from sportstools.bets.commands import (
     name_player,
     read_closes,
     remove_bet,
+    said_when_logged,
     settle_bet,
     smart_bet_in,
 )
+from sportstools.bets.history import history_path
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.models import Bet
-from sportstools.bets.report import pick
+from sportstools.bets.report import log_unread, pick
 from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
     PAGE_SPORTS,
     SmartBetChoices,
-    boosted_listed,
+    boosted_read,
     check_same_game,
     game_reads,
     named,
@@ -134,6 +143,7 @@ from sportstools.sleeper.ratelimit import RateLimiter
 from sportstools.smart_bets.pushes import LazyPushes, PushChances, load_push_chances
 from sportstools.smart_bets.report import sport_name
 from sportstools.smart_bets.rules import StakePlan
+from sportstools.store import LoggedForm, open_store
 from sportstools.trades.analysis import TradeError
 from sportstools.values.report import DEFAULT_TOP, ValuesReport
 from sportstools.waivers.report import WaiverReport
@@ -428,7 +438,8 @@ def _game_cost(
         reads = game_reads(active, kept, now, offered)
     except OddsNotKeptError:
         # A market the sport-wide read brings is not read again, as `game_reads` has it,
-        # and a promotion the list has none of the markets of is not read at all.
+        # and a promotion the list has none of the markets of is not read at all, nor is a
+        # boosted price without the day of its game.
         covered = promo_markets(active, offered)
         boosted = sum(
             credit_cost(
@@ -436,7 +447,7 @@ def _game_cost(
                 CONSENSUS_BOOKS,
             )
             for promotion in active
-            if isinstance(promotion, BoostedPrice) and boosted_listed(promotion, offered)
+            if isinstance(promotion, BoostedPrice) and boosted_read(promotion, offered)
         )
         props: dict[str, set[str]] = {}
         for promotion in active:
@@ -462,6 +473,19 @@ def _game_cost(
 def sentence(message: str) -> str:
     """An error as the command line words it, with the capital a page starts it with."""
     return message[:1].upper() + message[1:]
+
+
+def _may_be_on(bet: Bet, games: Sequence[str]) -> bool:
+    """Whether a parlay in the log can be the one on these games, its own game first.
+
+    A leg on any other game rules it out. So does having the most legs on another of them: when
+    two teams meet twice, two SGP+ of one name are on the same two games the other way round. A
+    bet with no leg matched names no game, and may be.
+    """
+    legs = Counter(leg.event_id for leg in bet.legs)
+    if not legs.keys() <= set(games):
+        return False
+    return len(bet.legs) != bet.leg_count or legs[games[0]] == max(legs.values())
 
 
 def _decimal(price: str) -> float:
@@ -505,6 +529,11 @@ def _renewed_from(
     following = client.leagues(user.user_id, str(season + 1))
     start = {league.previous_league_id for league in following if league.league_id == league_id}
     return [league for league in dynasty if league.league_id in start]
+
+
+def _without_path(why: str | None, path: Path) -> str | None:
+    """Why a file could not be read, without where it is on the server."""
+    return None if why is None else why.replace(f" at {path}", "")
 
 
 def _smart_choices(sport: str) -> SmartBetChoices:
@@ -553,6 +582,8 @@ class Engine:
         self._reading = threading.Lock()
         self._backtesting = threading.Lock()
         self._logging = threading.Lock()
+        # The forms that logged a bet, each found and kept while `_logging` is held.
+        self._forms = LoggedForms(open_store(settings))
         # One change to the promotions file at a time, a read's pruning included, so two
         # cannot each write the file over the other's change.
         self._promo_file = threading.Lock()
@@ -915,10 +946,17 @@ class Engine:
         report = replace(report, removed=pruned.removed, spent=spent)
         return reports.promos_page(report, state, self._logged_bets())
 
-    def _logged_bets(self) -> list[Bet]:
-        """The bets in the log, to say which of those recommended are in it. Empty when it
-        cannot be read, which stops no recommendation: logging a bet then says why."""
-        return logged_bets(self.settings.bets_file)
+    def _logged_bets(self) -> LoggedBets:
+        """The bets in the log, to say which of those a page lists are in it, or why it or its
+        history could not be read, which stops no list: the page says so, without where the
+        files are on the server."""
+        path = self.settings.bets_file
+        log = logged_bets(path)
+        return replace(
+            log,
+            error=_without_path(log.error, path),
+            history_error=_without_path(log.history_error, history_path(path)),
+        )
 
     def read_promo_prices(self) -> reports.PromosPage:
         """Read the prices the active promotions need, then answer as `promos` does.
@@ -947,11 +985,16 @@ class Engine:
             return players_from(client)
 
     def _check_same_game(
-        self, promotion: str, number: int, price: float, pair: str | None
+        self, promotion: str, number: int, price: float, pair: str | None, games: list[str] | None
     ) -> tuple[ParlayBoost, SameGameCheck, datetime, Standing | None]:
         """The check of `price`, in decimal odds, for same-game parlay `number` of
         `promotion`, the promotion it is for, when it was made, and where the bankroll
-        stood then."""
+        stood then.
+
+        It is refused when that parlay is no longer the one the page named: when it has
+        another name than `pair`, or is on other games than `games`, since two can share a
+        name, as when two teams meet twice. Either is None when the page did not give it.
+        """
         pruned = self._promotions()
         if isinstance(pruned, str):
             raise CannotError(pruned)
@@ -978,20 +1021,29 @@ class Engine:
         except OddsNotKeptError:
             raise CannotError(PRICES_NOT_KEPT) from None
         boost, checked = check_same_game(report, number, price)
-        if pair is not None and pair != pair_name(checked.parlay):
+        renamed = pair is not None and pair != pair_name(checked.parlay)
+        if renamed or (games is not None and games != checked.parlay.event_ids):
             raise CannotError(PAIRS_CHANGED)
         return boost, checked, now, rules
 
     def check_same_game(
-        self, promotion: str, number: int, price: str, pair: str | None = None
+        self,
+        promotion: str,
+        number: int,
+        price: str,
+        pair: str | None = None,
+        games: list[str] | None = None,
     ) -> reports.SameGameCheckOut:
         """What `price`, typed in American odds, is worth for same-game parlay `number` of
         `promotion`, as `promos --same-game` says on the command line.
 
         It reads no prices: it checks against the prices the page shows, so a check costs no
-        credits. With `pair`, the parlay must still be the one the page named.
+        credits. With `pair` and `games`, the parlay must still be the one the page named, on
+        the same games.
         """
-        boost, checked, now, rules = self._check_same_game(promotion, number, _decimal(price), pair)
+        boost, checked, now, rules = self._check_same_game(
+            promotion, number, _decimal(price), pair, games
+        )
         return reports.same_game_check(checked, boost, now, self._logged_bets(), rules)
 
     def log_same_game(self, placed: reports.SameGameLogIn) -> reports.BetChangedOut:
@@ -1005,13 +1057,13 @@ class Engine:
         price = _decimal(f"{placed.odds:+g}")
         try:
             boost, checked, now, _ = self._check_same_game(
-                placed.promotion, placed.number, price, placed.pair
+                placed.promotion, placed.number, price, placed.pair, placed.games
             )
         except (CannotError, PromoFileError) as error:
             why = sentence(str(error)).removesuffix(".")
-            raise CannotError(self._logged_in_words(placed) or f"{why}. {IF_PLACED}") from None
+            raise self._parlay_not_logged(placed, f"{why}. {IF_PLACED}") from None
         if not checked.worth_taking:
-            raise CannotError(self._logged_in_words(placed) or NOT_WORTH_LOGGING)
+            raise self._parlay_not_logged(placed, NOT_WORTH_LOGGING)
         bet = {
             "placed": now.replace(microsecond=0),
             **log_values(checked, boost),
@@ -1022,19 +1074,25 @@ class Engine:
         limits = same_game_play(boost, checked)
         return reports.play_logged(text, limits.outside_limits(placed.odds, placed.stake))
 
-    def _logged_in_words(self, placed: reports.SameGameLogIn) -> str | None:
-        """That a same-game parlay that cannot be logged is an open bet in the log already.
-        None when it is not.
+    def _parlay_not_logged(self, placed: reports.SameGameLogIn, why: str) -> CannotError:
+        """The refusal of a same-game parlay that cannot be logged from the page: that it is an
+        open bet in the log already, or else `why`, and that it may be there when the log could
+        not be read.
 
         It may not be listed any more, so it is known by its name on the page and its
         promotion's. Without this, a page left open from before it was logged would say to
-        add it to the log by hand, a second time.
+        add it to the log by hand, a second time. One on other games than its `games` is
+        another of the same name, as when two teams meet twice.
         """
         wanted = (same_game_note(placed.promotion), placed.pair)
-        for bet in self._logged_bets():
-            if bet.is_open and (bet.notes, bet.selection) == wanted:
-                return sentence(PLAY_LOGGED.format(id=bet.id, bet=pick(bet)))
-        return None
+        log = self._logged_bets()
+        for bet in log.bets:
+            here = placed.games is None or _may_be_on(bet, placed.games)
+            if bet.is_open and here and (bet.notes, bet.selection) == wanted:
+                return CannotError(sentence(PLAY_LOGGED.format(id=bet.id, bet=pick(bet))))
+        if log.error is None:
+            return CannotError(why)
+        return CannotError(f"{why} {log_unread(reports.MAY_BE_LOGGED, log.error)}")
 
     def _log_once(self, bet: Mapping[str, object], now: datetime) -> str:
         """Add a bet from the Promotions or the Smart bets page to the log, unless it is there
@@ -1048,7 +1106,7 @@ class Engine:
                 now,
                 fields=reports.PLAY_FORM,
                 once=PLAY_LOGGED,
-            )
+            ).text
 
     def log_play(self, placed: reports.PlayLogIn) -> reports.BetChangedOut:
         """Log a bet the page recommends for a promotion, its play or its hedge, as the owner
@@ -1175,7 +1233,7 @@ class Engine:
         now = self._now()
         # Read before the rules read it again, so a bet said to be in it is always counted there.
         log = self._logged_bets()
-        plan = stake_plan(self.settings, now)
+        plan = stake_plan(self.settings, now, log.bets)
         offered = self._offered()
         sports = page_sports(offered, sport)
         markets = smart_bet_markets(choices, offered)
@@ -1189,6 +1247,7 @@ class Engine:
                 offered,
                 pushes=self._lazy_pushes(now),
                 in_log=lambda bet: smart_bet_in(log, bet, now),
+                log_error=log.error,
             )
         except OddsNotKeptError:
             report = None
@@ -1200,7 +1259,8 @@ class Engine:
         )
         if report is None:
             return reports.smart_bets_unread(now, state, sport, sports, markets)
-        return reports.smart_bets_page(report, state, sports, log)
+        report = replace(report, history_error=history_missed(log, report.bets, now))
+        return reports.smart_bets_page(report, state, sports, log.known)
 
     def read_smart_bet_prices(self, sport: str = NFL) -> reports.SmartBetsPage:
         """Read the prices the smart bets look through for one sport, then answer as
@@ -1335,19 +1395,48 @@ class Engine:
         A bet whose game is named by a team is matched to it at the odds provider, which
         reads the list of games: that is free, so it costs no credits. A refusal names the
         Add a bet form's boxes where the command line would name its options.
+
+        A form can come twice: a browser sends one again by itself when its connection closes
+        without an answer, and the owner can when the answer was lost. One that logged a bet
+        is told again which it logged (`said_when_logged`), and nothing is logged. A refused
+        form logged none, so it is looked at afresh, and so is one whose bet is no longer in the
+        log.
         """
         now = self._now()
-        # One bet is changed at a time, so two presses cannot give two bets one number.
+        form = placed.form()
+        # One bet is changed at a time, so two presses cannot give two bets one number, and a
+        # form that comes again while it is being logged waits until it is.
         with self._logging:
-            text = log_placed(
-                placed.placed_bet(),
-                self.settings.bets_file,
-                self.settings,
-                now,
-                lambda: self._odds(self._prices),
-                fields=reports.BET_FORM,
-            )
+            text = None if form is None else self._said_before(form, placed)
+            if text is None:
+                logged = log_placed(
+                    placed.placed_bet(),
+                    self.settings.bets_file,
+                    self.settings,
+                    now,
+                    lambda: self._odds(self._prices),
+                    fields=reports.BET_FORM,
+                )
+                text = logged.text
+                if form is not None:
+                    bet = logged.bet
+                    self._forms.keep(form, LoggedForm(bet.id, placed.bet_known_by(bet), now))
         return reports.bet_changed(text)
+
+    def _said_before(self, form: str, placed: reports.BetIn) -> str | None:
+        """What was said when this form, known by the hash `form`, logged its bet. None when it
+        logged none, or none that the log still has."""
+        kept = self._forms.find(form)
+        if kept is None:
+            return None
+        return said_when_logged(
+            self.settings.bets_file,
+            kept.bet_id,
+            self.settings,
+            kept.logged.astimezone(PENNSYLVANIA),
+            fields=reports.BET_FORM,
+            same=lambda bet: placed.bet_known_by(bet) == kept.known_by,
+        )
 
     def link_bet(self, bet_id: int, link: reports.LinkIn) -> reports.BetChangedOut:
         """Match a bet logged in the owner's own words to its game, as `sportstools bets

@@ -188,9 +188,9 @@ def test_a_move_to_reserve_of_a_player_whose_return_is_not_known_says_it_is_not_
 
 
 SPOT_REASON = (
-    "Star may be back from injured reserve in these weeks, and would need a roster spot. With "
-    "this move taking the room, the player worth least goes then, which the total counts at "
-    "the chance of each return."
+    "Star may come off your reserve list in these weeks, and would need a roster spot. With this "
+    "move taking the room, the player worth least goes then, which the total counts at the "
+    "chance that each is back."
 )
 
 
@@ -244,9 +244,9 @@ def test_a_starter_moved_to_reserve_counts_toward_the_spots_the_players_back_nee
 
 def test_two_players_back_from_the_reserve_list_are_named_together() -> None:
     assert _spot_reason(["Star", "Sore"]) == (
-        "Star and Sore may be back from injured reserve in these weeks, and would need a roster "
+        "Star and Sore may come off your reserve list in these weeks, and would need a roster "
         "spot each. With this move taking the room, the player worth least goes then, which the "
-        "total counts at the chance of each return."
+        "total counts at the chance that each is back."
     )
 
 
@@ -254,6 +254,6 @@ def test_a_week_the_spot_costs_the_lineup_says_why_with_nobody_dropped() -> None
     week = WeekGain(week=16, gain=-1.6, slot=None, points=None, leaver=None, variance=0.0)
 
     assert _week_change(week, None) == (
-        "Week 16: your lineup loses 1.6 points, as a player back from injured reserve by then "
+        "Week 16: your lineup loses 1.6 points, as a player coming off your reserve list by then "
         "needs the roster spot this move fills."
     )

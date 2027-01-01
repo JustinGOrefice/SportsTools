@@ -11,6 +11,7 @@ import pytest
 from sportstools import cli
 from sportstools.api.reports import same_game_check
 from sportstools.bets.bankroll import BankrollRules, standing
+from sportstools.bets.commands import LoggedBets
 from sportstools.betting import promo_markets
 from sportstools.odds.models import Event, Market
 from sportstools.odds.the_odds_api import NBA, NCAAB, NFL
@@ -763,7 +764,7 @@ def test_the_price_check_and_the_log_have_every_leg_by_its_game() -> None:
     # The command names one sport, so a bet in two is better logged from the page, and the
     # command line and the web app both say so.
     assert how_to_log(bet) == LOG_IT_ON_THE_PAGE
-    page = same_game_check(found, entry, LOCAL_NOW)
+    page = same_game_check(found, entry, LOCAL_NOW, LoggedBets())
     assert page.log is not None
     assert page.log.text == LOG_IT_ON_THE_PAGE
     report = PromoReport(LOCAL_NOW, (found_for(entry, *games),))
