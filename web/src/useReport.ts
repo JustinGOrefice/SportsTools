@@ -138,6 +138,7 @@ export function useReport<T>(
         .then(
           (data) => {
             show({ status: "ready", data });
+            setMiss(null);
           },
           (error: unknown) => {
             setFailed({ path: key, message: failure(error) });

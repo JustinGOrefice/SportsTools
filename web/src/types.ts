@@ -638,8 +638,23 @@ export interface SameGamePair {
   logged: string | null;
 }
 
-/** A bet recommended for a promotion, with what the form that logs it starts from. */
-export interface Play {
+/** A bet a report lists, with what the form that logs it starts from. */
+export interface ToLog {
+  /** The bet in words, without its price. */
+  bet: string;
+  /** Sent back with the bet, so one no longer listed is not logged. */
+  version: string;
+  /** The report's odds and stake, each as the text of its box. The stake is "" when it gives none. */
+  odds: string;
+  stake: string;
+  /** What the form says above its boxes. */
+  says: string[];
+  /** That the bet is in the log already, in place of the form, or null when it is not. */
+  logged: string | null;
+}
+
+/** A bet recommended for a promotion, to log. */
+export interface Play extends ToLog {
   /** Where the promotion it is for is in the page's `promotions`. */
   section: number;
   /** Which of the lines right under that card's first the form goes beneath. */
@@ -647,17 +662,6 @@ export interface Play {
   promotion: string;
   /** The best play, the hedge, or the bet the hedge is for when that is another one. */
   kind: "play" | "first" | "hedge";
-  /** The bet in words, without its price. */
-  bet: string;
-  /** Sent back with the bet, so one no longer recommended is not logged. */
-  version: string;
-  /** The report's odds and stake, each as the text of its box. */
-  odds: string;
-  stake: string;
-  /** What the form says above its boxes. */
-  says: string[];
-  /** That the bet is in the log already, in place of the form, or null when it is not. */
-  logged: string | null;
 }
 
 /** Why a promotion's play has no form to log it, and where to say so. */
@@ -701,10 +705,21 @@ export interface PromoChanged {
   lines: Item[];
 }
 
+/** A sport the Smart bets page can show: what the service is asked for it by, and its name. */
+export interface Sport {
+  key: string;
+  name: string;
+}
+
 export interface SmartBetsPage {
   heading: string;
+  /** The sport the page is about, and those to choose from, itself included. */
+  sport: string;
+  sports: Sport[];
   summary: string[];
   bets: Item[];
+  /** What the form under each of `bets` starts from, in the same order. */
+  to_log: ToLog[];
   notes: string[];
   prices: Prices;
 }
