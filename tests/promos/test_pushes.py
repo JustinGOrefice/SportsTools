@@ -179,7 +179,7 @@ def test_a_boosted_price_counts_the_push_of_its_own_line() -> None:
         market="spreads",
         pick="Home Team",
         point=-3,
-        expires=NOW + timedelta(days=7),
+        kickoff_to=NOW + timedelta(days=7),
     )
 
     without, counted = one(entry, whole_spread(), None), one(entry, whole_spread())
@@ -344,7 +344,7 @@ def test_a_boosted_alternate_spread_goes_by_its_game_s_own_too() -> None:
         market="alternate_spreads",
         pick="Home Team",
         point=-3,
-        expires=NOW + timedelta(days=7),
+        kickoff_to=NOW + timedelta(days=7),
     )
     # The same game with no main spread read, whose most even alternate is the 7.
     lines = (7.0, -110, -110), (-3.0, 320, -430)
@@ -836,7 +836,7 @@ def test_a_boosted_price_says_it_is_used_up_by_a_push() -> None:
         market="spreads",
         pick="Home Team",
         point=-3,
-        expires=NOW + timedelta(days=7),
+        kickoff_to=NOW + timedelta(days=7),
     )
 
     said = "\n".join(lines(entry, whole_spread(), ON_THREE))

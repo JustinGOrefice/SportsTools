@@ -60,7 +60,7 @@ from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
     PAGE_SPORTS,
     SmartBetChoices,
-    boosted_listed,
+    boosted_read,
     check_same_game,
     game_reads,
     named,
@@ -429,7 +429,8 @@ def _game_cost(
         reads = game_reads(active, kept, now, offered)
     except OddsNotKeptError:
         # A market the sport-wide read brings is not read again, as `game_reads` has it,
-        # and a promotion the list has none of the markets of is not read at all.
+        # and a promotion the list has none of the markets of is not read at all, nor is a
+        # boosted price without the day of its game.
         covered = promo_markets(active, offered)
         boosted = sum(
             credit_cost(
@@ -437,7 +438,7 @@ def _game_cost(
                 CONSENSUS_BOOKS,
             )
             for promotion in active
-            if isinstance(promotion, BoostedPrice) and boosted_listed(promotion, offered)
+            if isinstance(promotion, BoostedPrice) and boosted_read(promotion, offered)
         )
         props: dict[str, set[str]] = {}
         for promotion in active:

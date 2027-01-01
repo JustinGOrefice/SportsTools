@@ -231,7 +231,7 @@ def boosted(**settings: Any) -> AnyPromotion:
         "player": "Scorer",
         "pick": "Over",
         "point": 29.5,
-        "expires": NOW + timedelta(days=3),
+        "kickoff_to": NOW + timedelta(days=3),
     }
     return promotion("boosted_price", **(values | settings))
 

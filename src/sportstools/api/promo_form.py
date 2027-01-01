@@ -159,7 +159,7 @@ WHOLE = {
     models.NO_BOOST: "Fill in Boost, in percent and Legs.",
     models.BOOSTED_NO_GAME: "Fill in Team, for the game the boosted price is on.",
     models.BOOSTED_SPORTS: "A boosted price is on one game, so it names one sport.",
-    models.BOOSTED_NO_DAY: "Fill in Day of the game, or Day it expires.",
+    models.BOOSTED_NO_DAY: "Fill in Day of the game.",
     models.KING_NO_NIGHT: "Fill in Day of the games.",
     models.KING_LONG_NIGHT: "Day of the games is one day: King of the Court is for one night.",
     models.KING_SOME_GAMES: (
