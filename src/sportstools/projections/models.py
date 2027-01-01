@@ -98,6 +98,21 @@ class Schedule:
     def has_games(self, season: int, week: int) -> bool:
         return any(game.season == season and game.week == week for game in self.games)
 
+    def next_week(self, season: int, week: int, now: tuple[int, int] | None = None) -> int:
+        """The first week of the season with a game still to be played, or `week` if there is
+        none. `now` is the season and the week it is, where that is known: a week before it has
+        no game to be played, whatever its games say."""
+        return min(
+            (
+                game.week
+                for game in self.games
+                if game.season == season
+                and not game.played
+                and (now is None or (game.season, game.week) >= now)
+            ),
+            default=week,
+        )
+
 
 @dataclass(frozen=True)
 class Placement:
