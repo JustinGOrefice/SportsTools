@@ -274,7 +274,8 @@ def test_statistics_missing_once_a_game_of_week_2_has_been_played_are_reported(
     nflverse.files[SCHEDULE] = frame(rows)
     cache = MemoryCache()
 
-    with pytest.raises(NflverseError, match=f"stats_player_week_{SEASON}.parquet: 404"):
+    # From 0.2.1 nflreadpy says how many times it tried between the two.
+    with pytest.raises(NflverseError, match=rf"stats_player_week_{SEASON}\.parquet.*: 404"):
         load(tmp_path, cache)
 
     assert cache.get(KEY, 60) is None
