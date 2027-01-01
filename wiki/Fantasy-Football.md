@@ -1834,9 +1834,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   bench, in your lineup or on your reserve list. One on the reserve list joins your bench in
   each week he may be back in, and takes a roster spot then: once more of them may be back than
   you have open roster spots, the player whose loss costs your lineups least goes, who can be the
-  one just back, counted each week at the chance that he is still on your roster. So a pickup who fills your last open spot
-  can add less, and a move says so when it does. Anyone else on the reserve list counts in no
-  week.
+  one just back, counted each week at the chance that he is still on your roster. So a pickup who
+  fills your last open spot can add less, and a move says so when it does. Anyone else on the
+  reserve list counts in no week.
 - **A player's worth as cover for an injury** counts. In each week after this one, every
   quarterback, running back, receiver and tight end in the best lineup has a chance of
   missing his game, whatever the reason: 5.5% a week ahead, 8.7% two weeks ahead, rising to
