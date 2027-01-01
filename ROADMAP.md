@@ -24,7 +24,7 @@ into these lists yet.
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
-| BetMGM ([#519](https://github.com/JustinGOrefice/SportsTools/issues/519)) | Its Pennsylvania terms read in a browser, sections 9.2 and 14.1 and the Unfair Advantage Policy, before a bet recommended there is placed ("Sportsbook terms"). Then its markets confirmed in the app, and a few prices compared with the tool's, since The Odds API does not promise Pennsylvania's. Which books follow is for later, as the owner said on 2027-01-01 |
+| BetMGM ([#519](https://github.com/JustinGOrefice/SportsTools/issues/519)) | Its markets confirmed in the app, and a few prices compared with the tool's, since The Odds API does not promise Pennsylvania's. Which books follow is for later, as the owner said on 2027-01-01 |
 | A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
 
 **Waiting for a date or an event**
@@ -275,7 +275,7 @@ issue of its own before any code changes. The next re-read is due in August 2027
 | Sleeper's General Terms of Use and API documentation | Personal, non-commercial use of the API, attribution, endpoints outside the documentation ("Phase 0 findings") | 2026-12-27, by the owner, with alternatives researched the same day; terms last updated 2026-12-22 ("Read again on 2026-12-27") |
 | The Odds API's terms | Personal use on the free plan, caching, redistribution ("Odds providers") | 2026-12-10, and again in Phase 5; terms last updated 2026-08-31 |
 | FanDuel's and DraftKings' Pennsylvania terms and house rules | Automated access, account sharing, hedging, arbitrage and misuse of promotions. Both sites refuse an automated reader, so the owner reads them in a browser ("Sportsbook terms") | 2026-12-10, by the owner |
-| BetMGM's Pennsylvania terms and house rules | The same, with its policy on AI and on tools that advise a player ("Sportsbook terms") | The terms on 2027-01-01, by Claude, dated 2026-10-06. Not yet by the owner, and its house rules are still to be read |
+| BetMGM's Pennsylvania terms and house rules | The same, with its policy on AI and on tools that advise a player ("Sportsbook terms") | The terms on 2027-01-01, by Claude and by the owner, dated 2026-10-06. Its house rules are still to be read |
 | nflverse's data licence and DynastyProcess's id table | CC BY 4.0 attribution for nflverse, the rankings' terms, and the id table's GPL-3.0 ("Projection sources") | 2026-12-10 |
 | CollegeBasketballData's and CollegeFootballData's terms | Use through their own API with the owner's own key, nothing fetched committed | 2026-12-21 |
 | Bet Better's data and SportsDataverse's data-use terms | CC BY 4.0 attribution, and the files SportsDataverse builds from ESPN | 2026-12-21 |
@@ -8458,7 +8458,7 @@ review's issue, #33, is closed.
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | A player whose game has started named as the drop for a pickup who has played himself, the move said to be a claim for the league's clear day and counted from next week on (#422) | Nothing | Whether a player whose game has started can be the drop for a pickup yet to play where the league's `bench_lock` is off, which the issue leaves to settle first and which is not built: that rule is kept as it was |
 | [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and how much of the draft board's miss the other way is its count, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | The steps by the games played, tried with the fit after week 18, about 2027-01-12, and taken only if they bring the league with two quarterback slots closer and miss by more, beyond chance, in neither size of league | Nothing until that fit: the owner chose on 2026-12-31 to change no value before it |
 | [#425](https://github.com/JustinGOrefice/SportsTools/issues/425) | Nothing yet | For a dynasty team with no week left that counts, a player who has played named as the drop for a stash who has played, as #392 does in `targets.py`; `stashes.py` never names one | Whether to build it, as it was filed on 2026-12-31 and not picked up |
-| [#519](https://github.com/JustinGOrefice/SportsTools/issues/519) | The research on Pennsylvania's other online books; one list of the owner's books (#521); BetMGM, for its prices and its promotions, with no hedge | Nothing until the owner has read BetMGM's terms. Then three of the ten books read for a fair chance, which the free plan probably leaves out | BetMGM's terms, its markets in the app and a few of its prices; then which books come next, and which take the three places |
+| [#519](https://github.com/JustinGOrefice/SportsTools/issues/519) | The research on Pennsylvania's other online books; one list of the owner's books (#521); BetMGM, for its prices and its promotions, with no hedge | Three of the ten books read for a fair chance, which the free plan probably leaves out | BetMGM's markets in the app and a few of its prices; then which books come next, and which take the three places |
 
 ## Other features worth building
 
@@ -9342,8 +9342,8 @@ were not reviewed, and they can add conditions of their own.
 
 **BetMGM.** Its [Pennsylvania terms](https://help.pa.betmgm.com/en/general-information/legal-matters/general-terms-and-conditions),
 dated 2026-10-06, were read by Claude through a page reader on 2027-01-01, for
-[#519](https://github.com/JustinGOrefice/SportsTools/issues/519). The owner has not read them
-yet, and should before betting on what the tool recommends there:
+[#519](https://github.com/JustinGOrefice/SportsTools/issues/519). The owner then read them, and
+chose the same day to go on with BetMGM:
 
 - **Hedging.** Section 9.2 counts as bonus abuse "zero risk bets, wagering on both sides of an
   event, or hedge betting in relation to bonus funds", for which BetMGM may void the bets and
@@ -9356,10 +9356,13 @@ yet, and should before betting on what the tool recommends there:
   book.
 - **Tools and AI.** The Unfair Advantage Policy, on the same page, says that "All player actions
   taken on the BetMGM platform must be player-generated without AI assistance", and prohibits
-  "Any tool that makes decisions for, or advises decisions to, a player". It sits beside poker
-  rules and points to a Poker FAQ, so it reads as meant for poker, but it does not say that it
-  is. This tool works out which bets to recommend, and the owner then places them by hand.
-  Whether the policy reaches that is the owner's to settle, by asking BetMGM if need be.
+  "Any tool that makes decisions for, or advises decisions to, a player". It makes no exception
+  for a tool that the player wrote. It sits beside poker rules and points to a Poker FAQ, so it
+  reads as meant for poker, but it does not say that it is. Section 34.3, among the terms for
+  poker and casino games, bars software that gives an unfair advantage over "other players".
+  The policy's penalties go as far as closing the account and keeping its funds. This tool
+  recommends bets, which the owner then places by hand. It uses no AI when it runs, and never
+  connects to BetMGM. Nothing read says whether the policy covers such a tool.
 
 ### Pennsylvania's sports wagering regulations
 
