@@ -1,5 +1,6 @@
 """When a one-week injury tag in Sleeper's player list still covers the week a pickup is for."""
 
+from collections.abc import Collection
 from datetime import UTC, datetime, tzinfo
 
 import pytest
@@ -42,18 +43,19 @@ def tagged(status: str | None = "Out", team: str | None = "KC") -> LineupPlayer:
     return LineupPlayer("1", "Hurt", "WR", team, status)
 
 
-def gone(
+def gone(  # noqa: PLR0913 - the optional arguments are named
     week: int,
     now: datetime,
     fetched: datetime | None,
     player: LineupPlayer | None = None,
     *,
     played: bool = False,
+    idle: Collection[int] = (),
 ) -> bool:
     """Whether the player's tag is not one for `week`, or for the next one once it is over, or for
-    a pickup who has `played` in it."""
+    a pickup who has `played` in it, past the `idle` weeks, which count nothing."""
     games = GameWeek(SCHEDULE, 2026, week, now)
-    found = lapsed([player or tagged()], games, fetched, played=played)
+    found = lapsed([player or tagged()], games, fetched, played=played, idle=idle)
     return found == {"1"}
 
 
@@ -179,6 +181,24 @@ def test_a_tag_does_not_cover_the_week_after_for_a_pickup_who_has_played() -> No
     assert yet_to_play == [False, False]
     assert played == [True, False]
     assert last
+
+
+def test_a_tag_has_to_cover_a_week_that_counts_for_the_team() -> None:
+    """In week 5 it covers week 6 for a player who has a bye then, and week 7 for nobody."""
+    seattle = tagged(team="SEA")
+    weeks: list[tuple[int, ...]] = [(), (5,), (5, 6), (6,), (5, 6, 7)]
+
+    playing = [gone(5, SUNDAY, SUNDAY, idle=idle) for idle in weeks]
+    resting = [gone(5, SUNDAY, SUNDAY, seattle, idle=idle) for idle in weeks]
+    # A pickup who has played, or any on the Tuesday after the games, is for the week after,
+    # and past it where that one counts nothing.
+    played = [gone(5, SUNDAY, SUNDAY, seattle, played=True, idle=idle) for idle in weeks]
+    over = [gone(5, TUESDAY, SUNDAY, seattle, idle=idle) for idle in weeks]
+
+    assert playing == [False, True, True, False, True]
+    assert resting == [False, False, True, False, True]
+    assert played == [False, False, True, True, True]
+    assert over == played
 
 
 def test_once_the_week_is_over_it_is_the_next_one_for_every_pickup() -> None:
