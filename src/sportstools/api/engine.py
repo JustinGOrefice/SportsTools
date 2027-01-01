@@ -64,7 +64,7 @@ from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
     PAGE_SPORTS,
     SmartBetChoices,
-    boosted_listed,
+    boosted_read,
     check_same_game,
     game_reads,
     named,
@@ -433,7 +433,8 @@ def _game_cost(
         reads = game_reads(active, kept, now, offered)
     except OddsNotKeptError:
         # A market the sport-wide read brings is not read again, as `game_reads` has it,
-        # and a promotion the list has none of the markets of is not read at all.
+        # and a promotion the list has none of the markets of is not read at all, nor is a
+        # boosted price without the day of its game.
         covered = promo_markets(active, offered)
         boosted = sum(
             credit_cost(
@@ -441,7 +442,7 @@ def _game_cost(
                 CONSENSUS_BOOKS,
             )
             for promotion in active
-            if isinstance(promotion, BoostedPrice) and boosted_listed(promotion, offered)
+            if isinstance(promotion, BoostedPrice) and boosted_read(promotion, offered)
         )
         props: dict[str, set[str]] = {}
         for promotion in active:
@@ -1623,21 +1624,32 @@ class Engine:
         ]
         lineups = fetch_lineups(client, user, leagues)
         context = replace(
-            self._context(client, user, year, week), ahead=now.ahead, current=now.week
+            self._context(client, user, year, week, current=now.week), ahead=now.ahead
         )
         return context, lineups, Weeks(choices, now.week, listed)
 
-    def _context(self, client: SleeperClient, user: User, season: int, week: int) -> Week:
+    def _context(
+        self,
+        client: SleeperClient,
+        user: User,
+        season: int,
+        week: int,
+        *,
+        current: int | None = None,
+    ) -> Week:
+        """What a request needs to look at a week. `current` is the week it is, where `week` may
+        be a later one that was asked for."""
         return Week(
             client,
             user,
-            self._projector(season),
+            self._projector(season).in_week(season, week if current is None else current),
             client.players(),
             season,
             week,
             self._now(),
             self.settings.status_max_age,
             history=self._past,
+            current=current,
         )
 
     def _after(

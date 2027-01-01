@@ -138,11 +138,12 @@ reaches a stand-in for the bucket.
   git pull && docker compose pull --ignore-buildable && docker compose build --pull && docker compose up -d
   ```
 
-  The pull brings the newest release of rclone 1, which copies the backups off the server,
-  and the build starts from the newest images of the Python and Node versions in the
-  `Dockerfile`, security fixes included. Only the last command starts anything again, and it
-  runs only once the ones before it went through, so a download or a build that fails leaves
-  everything running as it was. A change to `deploy/caddy/` also needs
+  The pull brings rclone, which copies the backups off the server, at the release that
+  `deploy/compose.yaml` names. The build starts from the newest images of the Python and Node
+  versions in the `Dockerfile`, security fixes included. A newer rclone or uv comes as a pull
+  request from Dependabot, and reaches the server with the update after you merge it. Only the
+  last command starts anything again, and it runs only once the ones before it went through, so
+  a download or a build that fails leaves everything running as it was. A change to `deploy/caddy/` also needs
   `docker compose restart caddy` in NoNews's `deploy/`.
 - **Old images:** an update leaves the image it replaced on the disk. To clear those built
   for SportsTools, once the new one runs:
@@ -392,8 +393,7 @@ marked until its file is gone, and so are copies you end by taking the bucket ou
 
 ```bash
 docker compose exec backup rm /data/store/services/refresh-watch.json   # a watch's
-docker run --rm -v sportstools_offsite-status:/status \
-  --entrypoint rm rclone/rclone:1 /status/last-copy                     # the copier's
+docker compose run --rm --no-deps --entrypoint rm backup-offsite /status/last-copy   # the copier's
 ```
 
 A server set up before this came needs only the update.

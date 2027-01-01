@@ -2,7 +2,8 @@
 # a device with one of the owner's client certificates (caddy/sportstools.caddy). Setup and
 # updates are in wiki/Hosting.md. Run from this folder, to start it:
 #   docker compose up -d --build
-# and to update it, with the newest images under the tags named here and in the Dockerfile:
+# and to update it, with rclone's image as pinned here and the newest Python and Node under the
+# tags in the Dockerfile:
 #   git pull && docker compose pull --ignore-buildable \
 #     && docker compose build --pull && docker compose up -d
 # Settings and secrets go in deploy/.env (start from .env.example; git ignores .env), and
@@ -70,8 +71,9 @@ services:
   # it reads the backups without being able to change them. A copy never overwrites one
   # already there, and the bucket's lifecycle rule deletes it after 30 days. When each copy
   # went through is kept on a small volume of its own, which nothing else can write to.
+  # The image is pinned to its digest, since it is given the bucket's keys: see the Dockerfile.
   backup-offsite:
-    image: rclone/rclone:1
+    image: rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
     restart: unless-stopped
     env_file:
       - path: offsite.env

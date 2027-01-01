@@ -32,6 +32,7 @@ from tests.fakes import (
     league_json,
     set_week,
     standard_sleeper,
+    unscored,
 )
 from tests.push.test_webpush import decrypt
 from tests.test_cli_alerts_watch import KICKOFF, PHONE, TABLET, Clock, PushService
@@ -613,6 +614,20 @@ def test_without_a_dataset_the_watch_reads_nflverse_s_last_two_seasons(
     assert found is not None
     assert (found.title, found.body) == (TITLE, SHORT)
     assert asked == [([2025, 2026], settings.cache_dir / "nflverse")]
+
+
+def test_an_earlier_game_with_no_score_changes_no_digest_the_watch_sends(
+    sleeper: FakeSleeper, settings: Settings
+) -> None:
+    def sent(dataset: Dataset) -> notify.Notification | None:
+        leagues = Leagues(settings, "test_manager", None, sleeper.client(), dataset=dataset)
+        games = WeekGames(2026, 15, dataset.schedule)
+        return leagues.digest(games, datetime(2026, 12, 18, 12, tzinfo=UTC))
+
+    found = sent(unscored(later_weeks(), 14))
+
+    assert found is not None
+    assert (found.title, found.body) == (TITLE, SHORT)
 
 
 def test_the_watch_notifies_each_device_when_the_alerts_watch_has_stopped(

@@ -726,6 +726,7 @@ def test_settling_a_bet_says_what_the_command_line_says(
     assert lines == [
         "Settled bet #1 as won: Dallas Cowboys moneyline +180 at FanDuel, $10.00",
         "    It won $18.00.",
+        "    It counts from Sun Dec 13, 4:20 PM EST, in 2026's summary.",
     ]
     first, _ = read_log(settings.bets_file)
     assert (first.result, first.settled) == ("won", SUNDAY_EVENING)
@@ -733,6 +734,28 @@ def test_settling_a_bet_says_what_the_command_line_says(
     assert command_line("settle", "2", "won") == [
         "Settled bet #2 as won: Kansas City Chiefs -6.5 -105 at DraftKings, $20.00",
         "    It won $19.05.",
+        "    It counts from Sun Dec 13, 4:20 PM EST, in 2026's summary.",
+    ]
+
+
+def test_a_bet_settled_after_the_year_its_game_was_in_is_told_how_to_move_it(
+    two_bets: TestClient, recorder: Recorder, command_line: Callable[..., list[str]]
+) -> None:
+    recorder.now = datetime(2027, 1, 1, 9, 0, tzinfo=PENNSYLVANIA)
+
+    lines = flat(settle(two_bets, 1, result="won").json()["lines"])
+
+    # The page has no box for the date, so it names the command that moves the bet.
+    assert lines[2:] == [
+        "    It counts from Fri Jan 1, 9:00 AM EST, in 2027's summary.",
+        (
+            "    Its game started in 2026. If the book settled the bet that year too, move it "
+            "there with `sportstools bets settle 1 won --on 2026-12-13 --reason "
+            '"settled in 2026"`.'
+        ),
+    ]
+    assert command_line("settle", "2", "won")[2:] == [
+        line.replace("settle 1", "settle 2") for line in lines[2:]
     ]
 
 
@@ -747,7 +770,10 @@ def test_a_cash_out_needs_its_payout_and_can_say_when(
 
     response = settle(two_bets, 2, result="cash_out", payout=12.5, on="2026-12-13T14:45")
 
-    assert flat(response.json()["lines"])[-1] == "    It lost $7.50."
+    assert flat(response.json()["lines"])[1:] == [
+        "    It lost $7.50.",
+        "    It counts from Sun Dec 13, 2:45 PM EST, in 2026's summary.",
+    ]
     _, second = read_log(settings.bets_file)
     assert (second.result, second.payout) == ("cash_out", 12.5)
     assert second.settled == datetime(2026, 12, 13, 14, 45, tzinfo=PENNSYLVANIA)
@@ -772,7 +798,7 @@ def test_a_payout_that_cannot_be_one_is_refused_in_plain_words(
 def test_a_push_breaks_even(two_bets: TestClient) -> None:
     response = settle(two_bets, 2, result="push")
 
-    assert flat(response.json()["lines"])[-1] == "    It broke even."
+    assert flat(response.json()["lines"])[1] == "    It broke even."
 
 
 def test_the_page_shows_how_each_settled_bet_ended_for_the_form_that_changes_it(
