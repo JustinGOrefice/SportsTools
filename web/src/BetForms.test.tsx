@@ -139,7 +139,7 @@ describe("adding a bet", () => {
 
   it("logs a bet at each of the books it lists", async () => {
     await openLog({ "POST /api/bets": logged });
-    const book = screen.getByLabelText("Book") as HTMLSelectElement;
+    const book = screen.getByLabelText<HTMLSelectElement>("Book");
     const offered = [...book.options].map((option) => [option.value, option.text]);
     expect(offered).toEqual([
       ["fanduel", "FanDuel"],
