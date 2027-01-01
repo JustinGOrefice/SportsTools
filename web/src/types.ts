@@ -695,6 +695,11 @@ export interface PromosPage {
   plays: Play[];
   /** The plays that cannot be logged from the page, and why. */
   not_logged: NotLogged[];
+  /**
+   * That the bet log could not be read, so none of the bets above is known to be in it, and why.
+   * Null when it was read, and when the page has no bet to look for.
+   */
+  log_unread: string | null;
 }
 
 /** What the price typed is worth for a same-game parlay, in the engine's words. */

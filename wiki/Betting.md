@@ -584,15 +584,27 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   limit is reached, the prices are still listed, with no stake and the reason. `--bankroll`
   and `--max-stake` can lower a figure for one run and never raise it. A rules file or a bet
   log that cannot be read stops the command.
+- **With `--bankroll` and no bankroll rules**, your own money on open bets counts toward the
+  maximum stake on their games in the same way, and the list names the open bets it could not
+  count. The budget is the one you give: give what you have now, since the money on open bets
+  is not taken off it. There is no loss limit without rules.
 - **A bet in your log already** gets no new stake, as on the web app's Smart bets page. The
   list says "nothing more, because this bet is in your log already", and what your limits
   leave goes to the bets you have not placed yet. A bet is known by its book, game, side and
   line, and a prop by its player too, so one logged in your own words is known once
-  `bets link` has matched it to its game. Adding a note later changes nothing, but a bet
-  logged with a note, as one for a promotion is, counts as another bet. With `--bankroll` and
-  no bankroll rules, your open bets are not counted, except that the money on a bet listed here
-  counts toward the maximum stake on its game. Without rules, a log that cannot be read does
-  not stop the command, and no bet is then looked for in it.
+  `bets link` has matched it to its game. Adding a note later changes nothing, as long as the
+  log's history can be read (below), but a bet logged with a note, as one for a promotion is,
+  counts as another bet.
+- **A log that cannot be read** does not stop the command when you have no bankroll rules. The
+  list says that it could not be read and why, with the first problem and how many more there
+  are. No bet is then looked for in it, so one you have logged already can be listed with a new
+  stake, and with `--bankroll` no open bet counts toward its game's maximum stake.
+  `bets report` names every problem.
+- **A log's history that cannot be read**, `bets.history.csv`, does not stop the command, with
+  bankroll rules or without. Your open bets still count on their games, but the list cannot
+  tell whether a note was there when the bet was logged, so a bet whose note you added later can
+  be listed as new. When a bet listed may be one of those, the list says so and why. Look in
+  your log before you place it.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
   the line, and the stake comes back. The books' prices leave that out, so for an NFL
   spread or total on a whole number the list says so and works the chance of a push into

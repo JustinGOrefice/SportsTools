@@ -5709,9 +5709,10 @@ show it:
   figures: a budget, a maximum stake and, when there is a loss limit, the room left
   before it. `smart_bets/rules.py` takes them from the bankroll rules and the bet log
   when the owner has a rules file, and `--bankroll` and `--max-stake` can then only lower
-  them. Without a rules file the command takes the two flags alone. Bets on one game
-  share one maximum stake, and the stakes of a list never pass the budget or the room
-  before the loss limit. When the rules allow no stake, the prices are listed without one.
+  them. Without a rules file the command takes the two flags, and since #468, below, counts
+  the open bets in the log on their games. Bets on one game share one maximum stake, and the
+  stakes of a list never pass the budget or the room before the loss limit. When the rules
+  allow no stake, the prices are listed without one.
 - The output says that the edges are small estimates and names 1-800-GAMBLER.
 
 Since 2026-12-17 ([#80](https://github.com/JustinGOrefice/SportsTools/issues/80)):
@@ -5749,7 +5750,7 @@ limit. A bet logged in the owner's words with `--event` has no id and could be o
 the list names each such bet whose game is still to come in its sport, says that no game's
 maximum stake counts it, and says that `--game` or `bets link` matches a bet to its game.
 Matching the words to a game was the other choice, and it would guess. Without a rules file
-the open bets are not counted, except those on the list itself since #415, below.
+the open bets count in the same way since #468, below.
 
 A parlay has no id of its own unless it was logged with `--game`, so until 2026-12-23 one
 whose legs were all matched, as the Promotions page logs a same-game parlay, counted on no
@@ -5793,10 +5794,23 @@ real ones for a sport other than the NFL.
 
 `smart-bets` gave such a bet a new stake until
 [#415](https://github.com/JustinGOrefice/SportsTools/issues/415). It now looks for its bets in
-the log by the page's own check, player props included. With `--bankroll` and no rules file the
-open bets are not counted, except that the money on a listed one counts on its game: without
-that, the other bets there could take the game past its maximum stake. It is tested with made-up
-prices and bets.
+the log by the page's own check, player props included. It is tested with made-up prices and
+bets.
+
+With `--bankroll` and no rules file, only the money on a bet that was itself on the list counted
+on its game until [#468](https://github.com/JustinGOrefice/SportsTools/issues/468), so a game could
+be taken past its maximum stake by a bet the log had and the list did not. The owner settled on
+2027-01-01 that every open bet counts, by the same path as with the rules, and the list names
+the ones it cannot count. The budget itself stays as it is given: it is what the owner says he
+has now, so the money on open bets is not taken off it, and there is no loss limit. Without rules
+a log that cannot be read was also taken as empty, and nothing said so. Now the list says that it
+was made without the log, why, and what that means for it, and so do the Smart bets page, the
+Promotions page and its check of a same-game parlay's price. Those pages leave out where the log
+is on the server. With rules the command or the page stops with the reason, as before. A log's
+history that cannot be read stops no list, with rules or without: each bet is still known by the
+note it has now and counted on its game, and the next bet logged is refused with the reason. But
+a bet whose note was added later can then be listed as new. `smart-bets` and the Smart bets page
+say so, and why, when a bet they list may be one.
 
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,
@@ -8369,7 +8383,8 @@ the reserve list, the last three filed on 2027-01-01.
 Filed and closed on 2027-01-01 too: #467 (#469), the pins of uv's and rclone's images; #463
 (#511), a bet logged twice when its form was sent twice; #464 (#492), a stake of exactly what the
 bankroll rules leave; #465 (#513), a quote mark left open in the bet log; #466 (#508), what the
-app says of a bet logged once its form is gone.
+app says of a bet logged once its form is gone; #468 (#514), open bets on a game where there are
+no bankroll rules.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.

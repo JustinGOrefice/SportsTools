@@ -1,6 +1,7 @@
 """Adding a bet to the log once, and what is said of its closing price, over made-up bets. The
 commands themselves are tested through the command line, in `test_cli_bets.py`."""
 
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -10,9 +11,11 @@ import pytest
 from sportstools.bets.closing import targets
 from sportstools.bets.commands import (
     OPTIONS,
+    LoggedBets,
     add_bet,
     correct_bet,
     featured_markets,
+    history_missed,
     logged_already,
     logged_bets,
     on_same_side,
@@ -152,17 +155,93 @@ def test_a_smart_bet_is_found_in_the_log_read_to_look_for_it(path: Path) -> None
     assert sorted((known.id, known.stake) for known in placed_twice) == [(1, 12.5), (2, 8)]
 
 
-def test_a_log_or_a_history_that_cannot_be_read_stops_no_list(path: Path) -> None:
+def test_each_bet_is_in_the_log_once_however_many_notes_it_is_looked_for_by(path: Path) -> None:
     missing = logged_bets(path)
     add(path, fields(bet()))
     change_note(path, "price moved late")
-    history_path(path).write_text("not a history", encoding="utf-8")
-    without_history = logged_bets(path)
-    path.write_text("not a log", encoding="utf-8")
-    unreadable = logged_bets(path)
 
-    assert [known.notes for known in without_history] == ["price moved late"]
-    assert (missing, unreadable) == ([], [])
+    log = logged_bets(path)
+
+    # No log yet is an empty one, and nothing is wrong with it.
+    assert (missing.bets, missing.known, missing.error) == ([], [], None)
+    assert log.error is None
+    assert [found.notes for found in log.bets] == ["price moved late"]
+    assert [found.notes for found in log.known] == ["price moved late", ""]
+
+
+def test_a_history_that_cannot_be_read_loses_only_the_notes_the_bets_had(path: Path) -> None:
+    add(path, fields(bet()))
+    change_note(path, "price moved late")
+    history_path(path).write_text("not a history", encoding="utf-8")
+
+    log = logged_bets(path)
+
+    assert log.error is None
+    assert log.history_error == (
+        f"the bet log's history at {history_path(path)} has problems: it has no changed column, "
+        "and 11 more problems"
+    )
+    assert [found.notes for found in log.bets] == ["price moved late"]
+    assert log.known == log.bets
+
+
+@pytest.mark.parametrize(
+    ("placed", "matters"),
+    [
+        ({"notes": "price moved late"}, True),
+        # It is known as it is, so the history has nothing to add.
+        ({}, False),
+        # Neither is the bet listed, whatever its note was.
+        ({"notes": "price moved late", "selection": "Dallas Cowboys"}, False),
+        ({"notes": "Sunday bonus bet", "bonus_bet": True}, False),
+    ],
+    ids=["a note", "no note", "another side", "a bonus bet"],
+)
+def test_a_history_not_read_matters_only_to_a_listed_bet_that_is_in_the_log_but_for_its_note(
+    path: Path, placed: dict[str, Any], matters: bool
+) -> None:
+    add(path, fields(bet(**{"market": "h2h", "point": None} | placed)))
+    read = logged_bets(path)
+    history_path(path).write_text("not a history", encoding="utf-8")
+    not_read = logged_bets(path)
+    listed = smart_bet(+105, 0.52, EVENT_ID, name="Kansas City Chiefs")
+    found = [replace(listed, logged=known.id) for known in smart_bet_in(not_read, listed, NOW)]
+
+    missed = history_missed(not_read, found or [listed], NOW)
+    nothing_listed = history_missed(not_read, [], NOW)
+    history_read = history_missed(read, [listed], NOW)
+
+    assert not_read.history_error is not None
+    assert missed == (not_read.history_error if matters else None)
+    assert (nothing_listed, history_read) == (None, None)
+
+
+NEEDED = "id,placed,book,event,market,selection,odds,stake"
+BAD_ROW = "2026-12-10,fanduel,Cowboys at Chiefs,h2h,Chiefs,-110,0"
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        (b"\xff\xfe", "could not be read (UnicodeDecodeError)"),
+        (NEEDED.replace("id,", "").encode(), "has problems: it has no id column"),
+        (
+            f"{NEEDED}\n1,{BAD_ROW}\n2,{BAD_ROW}".encode(),
+            "has problems: line 2: stake: Input should be greater than 0, and 1 more problem",
+        ),
+        (
+            f"{NEEDED}\n1,{BAD_ROW}\n2,{BAD_ROW}\n3,{BAD_ROW}".encode(),
+            "has problems: line 2: stake: Input should be greater than 0, and 2 more problems",
+        ),
+    ],
+    ids=["not text", "one problem", "two problems", "three problems"],
+)
+def test_a_log_that_cannot_be_read_says_why_in_one_line(path: Path, text: bytes, why: str) -> None:
+    path.write_bytes(text)
+
+    log = logged_bets(path)
+
+    assert log == LoggedBets(error=f"the bet log at {path} {why}")
 
 
 @pytest.mark.parametrize("note", ["hedge for Sunday bonus", "Bet and get"])

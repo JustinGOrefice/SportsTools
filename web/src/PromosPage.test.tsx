@@ -57,6 +57,29 @@ describe("the promotions page", () => {
     expect(screen.getByRole("button", { name: "Read prices again" })).toHaveProperty("disabled", false);
   });
 
+  it("says above the bets that the log could not be read, and nothing when it was", async () => {
+    const unread = "Your bet log could not be read, so no bet on this page is looked for in it.";
+    const answers: Record<string, unknown> = {
+      "/api/promos": { ...promosRead, log_unread: unread },
+      "POST /api/promos/prices": promosRead,
+    };
+    serve(answers);
+    open(links.promos);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(unread);
+    const first = screen.getByRole("heading", { name: /^Sunday boost: FanDuel 50% profit boost/ });
+    expect(alert.compareDocumentPosition(first)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The bets stay on the page, each with its form.
+    expect(screen.getByRole("button", { name: /^Log this bet: Dallas Cowboys/ })).toBeTruthy();
+
+    answers["/api/promos"] = promosRead;
+    fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
   it("lists no price check before prices are read", async () => {
     serve({ "/api/promos": promosUnread });
 

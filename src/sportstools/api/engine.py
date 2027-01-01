@@ -27,6 +27,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from sportstools.api import promo_form, reports
 from sportstools.api.logged_forms import LoggedForms
@@ -43,10 +44,12 @@ from sportstools.backtest.command import (
 from sportstools.backtest.page import FROM_APP, BacktestRun, latest_run, run_page, save_run
 from sportstools.bets.bankroll import BankrollError, Standing, load_rules, standing
 from sportstools.bets.commands import (
+    LoggedBets,
     add_bet,
     closing_due,
     correct_bet,
     featured_markets,
+    history_missed,
     link_bet,
     log_placed,
     logged_bets,
@@ -58,9 +61,10 @@ from sportstools.bets.commands import (
     settle_bet,
     smart_bet_in,
 )
+from sportstools.bets.history import history_path
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.models import Bet
-from sportstools.bets.report import pick
+from sportstools.bets.report import log_unread, pick
 from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
     PAGE_SPORTS,
@@ -527,6 +531,11 @@ def _renewed_from(
     return [league for league in dynasty if league.league_id in start]
 
 
+def _without_path(why: str | None, path: Path) -> str | None:
+    """Why a file could not be read, without where it is on the server."""
+    return None if why is None else why.replace(f" at {path}", "")
+
+
 def _smart_choices(sport: str) -> SmartBetChoices:
     """What the Smart bets page looks through for a sport: what the command does with its
     defaults, and no player props. A sport the page does not read is refused."""
@@ -937,10 +946,17 @@ class Engine:
         report = replace(report, removed=pruned.removed, spent=spent)
         return reports.promos_page(report, state, self._logged_bets())
 
-    def _logged_bets(self) -> list[Bet]:
-        """The bets in the log, to say which of those recommended are in it. Empty when it
-        cannot be read, which stops no recommendation: logging a bet then says why."""
-        return logged_bets(self.settings.bets_file)
+    def _logged_bets(self) -> LoggedBets:
+        """The bets in the log, to say which of those a page lists are in it, or why it or its
+        history could not be read, which stops no list: the page says so, without where the
+        files are on the server."""
+        path = self.settings.bets_file
+        log = logged_bets(path)
+        return replace(
+            log,
+            error=_without_path(log.error, path),
+            history_error=_without_path(log.history_error, history_path(path)),
+        )
 
     def read_promo_prices(self) -> reports.PromosPage:
         """Read the prices the active promotions need, then answer as `promos` does.
@@ -1045,9 +1061,9 @@ class Engine:
             )
         except (CannotError, PromoFileError) as error:
             why = sentence(str(error)).removesuffix(".")
-            raise CannotError(self._logged_in_words(placed) or f"{why}. {IF_PLACED}") from None
+            raise self._parlay_not_logged(placed, f"{why}. {IF_PLACED}") from None
         if not checked.worth_taking:
-            raise CannotError(self._logged_in_words(placed) or NOT_WORTH_LOGGING)
+            raise self._parlay_not_logged(placed, NOT_WORTH_LOGGING)
         bet = {
             "placed": now.replace(microsecond=0),
             **log_values(checked, boost),
@@ -1058,9 +1074,10 @@ class Engine:
         limits = same_game_play(boost, checked)
         return reports.play_logged(text, limits.outside_limits(placed.odds, placed.stake))
 
-    def _logged_in_words(self, placed: reports.SameGameLogIn) -> str | None:
-        """That a same-game parlay that cannot be logged is an open bet in the log already.
-        None when it is not.
+    def _parlay_not_logged(self, placed: reports.SameGameLogIn, why: str) -> CannotError:
+        """The refusal of a same-game parlay that cannot be logged from the page: that it is an
+        open bet in the log already, or else `why`, and that it may be there when the log could
+        not be read.
 
         It may not be listed any more, so it is known by its name on the page and its
         promotion's. Without this, a page left open from before it was logged would say to
@@ -1068,11 +1085,14 @@ class Engine:
         another of the same name, as when two teams meet twice.
         """
         wanted = (same_game_note(placed.promotion), placed.pair)
-        for bet in self._logged_bets():
+        log = self._logged_bets()
+        for bet in log.bets:
             here = placed.games is None or _may_be_on(bet, placed.games)
             if bet.is_open and here and (bet.notes, bet.selection) == wanted:
-                return sentence(PLAY_LOGGED.format(id=bet.id, bet=pick(bet)))
-        return None
+                return CannotError(sentence(PLAY_LOGGED.format(id=bet.id, bet=pick(bet))))
+        if log.error is None:
+            return CannotError(why)
+        return CannotError(f"{why} {log_unread(reports.MAY_BE_LOGGED, log.error)}")
 
     def _log_once(self, bet: Mapping[str, object], now: datetime) -> str:
         """Add a bet from the Promotions or the Smart bets page to the log, unless it is there
@@ -1213,7 +1233,7 @@ class Engine:
         now = self._now()
         # Read before the rules read it again, so a bet said to be in it is always counted there.
         log = self._logged_bets()
-        plan = stake_plan(self.settings, now)
+        plan = stake_plan(self.settings, now, log.bets)
         offered = self._offered()
         sports = page_sports(offered, sport)
         markets = smart_bet_markets(choices, offered)
@@ -1227,6 +1247,7 @@ class Engine:
                 offered,
                 pushes=self._lazy_pushes(now),
                 in_log=lambda bet: smart_bet_in(log, bet, now),
+                log_error=log.error,
             )
         except OddsNotKeptError:
             report = None
@@ -1238,7 +1259,8 @@ class Engine:
         )
         if report is None:
             return reports.smart_bets_unread(now, state, sport, sports, markets)
-        return reports.smart_bets_page(report, state, sports, log)
+        report = replace(report, history_error=history_missed(log, report.bets, now))
+        return reports.smart_bets_page(report, state, sports, log.known)
 
     def read_smart_bet_prices(self, sport: str = NFL) -> reports.SmartBetsPage:
         """Read the prices the smart bets look through for one sport, then answer as

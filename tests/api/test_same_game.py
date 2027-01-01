@@ -753,6 +753,62 @@ def test_a_parlay_in_the_log_that_cannot_be_checked_now_is_not_said_to_need_logg
     assert settled.json()["detail"].endswith(IF_PLACED)
 
 
+MAY_BE_IN_IT = (
+    "Your bet log could not be read, so this parlay may be in it already. The reason: the bet "
+    "log has problems: it has no placed column, and 11 more problems."
+)
+
+
+@pytest.mark.parametrize("price", ["+300", "-110"])
+def test_a_check_made_without_the_log_says_that_the_parlay_may_be_in_it(
+    client: TestClient, settings: Settings, price: str
+) -> None:
+    read_prices(client)
+    before = check(client, price=price, pair=PAIR).json()
+    log(client)
+    settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+
+    page = client.get("/api/promos").json()
+    found = check(client, price=price, pair=PAIR).json()
+
+    assert flat(found["lines"]) == [*flat(before["lines"]), MAY_BE_IN_IT]
+    # It stands apart from the promotion's own card.
+    assert found["lines"][-1] == {"text": MAY_BE_IN_IT, "items": []}
+    assert found["logged"] is None
+    assert [listed["logged"] for listed in page["same_game"]] == [None]
+    assert page["log_unread"].startswith("Your bet log could not be read, so no bet on this page")
+
+
+def test_a_page_with_no_bet_but_a_parlay_says_that_the_log_could_not_be_read(
+    client: TestClient, settings: Settings
+) -> None:
+    settings.promos_file.write_text(BOOST, encoding="utf-8")
+    read = read_prices(client)
+    settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+
+    page = client.get("/api/promos").json()
+
+    assert read["log_unread"] is None
+    assert (page["plays"], [listed["pair"] for listed in page["same_game"]]) == ([], [PAIR])
+    assert page["log_unread"].startswith("Your bet log could not be read, so no bet on this page")
+
+
+def test_a_parlay_not_logged_from_the_page_says_that_it_may_be_in_a_log_not_read(
+    client: TestClient, settings: Settings, recorder: Recorder
+) -> None:
+    read_prices(client)
+    log(client)
+    settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+
+    short = log(client, odds=-110)
+    recorder.now = datetime.fromisoformat(event_json()["commence_time"]) + timedelta(minutes=1)
+    started = log(client)
+
+    assert (short.status_code, started.status_code) == (409, 409)
+    assert short.json()["detail"] == f"{NOT_WORTH_LOGGING} {MAY_BE_IN_IT}"
+    assert started.json()["detail"].endswith(f"{IF_PLACED} {MAY_BE_IN_IT}")
+
+
 def test_a_parlay_logged_with_the_printed_command_is_known_too(
     client: TestClient, settings: Settings, command_line: Any
 ) -> None:

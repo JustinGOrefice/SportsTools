@@ -1043,25 +1043,70 @@ def _with_a_promotion(bet: Bet) -> bool:
     return bet.bonus_bet or bet.boost is not None
 
 
-def logged_bets(path: Path) -> list[Bet]:
-    """The bets in the log at `path`, and again without its note each that had none before
-    (`with_blank_notes`), to say which of those a report lists are in it. Empty when it cannot
-    be read, which stops no list here: the bankroll rules and logging a bet read it again, and
-    say why."""
+@dataclass(frozen=True)
+class LoggedBets:
+    """What one read of the bet log gives a list: its bets, or why it could not be read."""
+
+    # The bets in the log, each once, to count the money on them. Empty when it could not be
+    # read, and when there is no log yet.
+    bets: Sequence[Bet] = ()
+    # The bets to look for a listed one among: the same, and again without its note each that
+    # had none before (`with_blank_notes`).
+    known: Sequence[Bet] = ()
+    # Why the log could not be read, in one line, for the list that goes on without it to say.
+    # None when it was read, and when there is none yet.
+    error: str | None = None
+    # The same for the log's history, when the log itself was read. `known` then has each bet
+    # only by the note it has now.
+    history_error: str | None = None
+
+
+def logged_bets(path: Path) -> LoggedBets:
+    """The bets in the log at `path`, to say which of those a report lists are in it and to
+    count the money on them. A log that cannot be read stops no list here, so each list says
+    that it was made without it (`LoggedBets.error`), unless the bankroll rules, which read
+    the log again, stop it first.
+
+    A history that cannot be read stops no list either. It only tells that a bet had no note
+    before, and every bet is still known by the note it has now and counted on its game. So
+    only a bet whose note was added later can be missed (`history_missed`). The next bet
+    logged, or changed with its earlier row kept, is refused with the reason.
+    """
     try:
         bets = read_log(path, missing_ok=True)
-    except BetLogError:
-        return []
+    except BetLogError as error:
+        return LoggedBets(error=_in_one_line(error))
     try:
-        return with_blank_notes(bets, read_history(path))
-    except BetLogError:
-        return bets
+        return LoggedBets(bets, with_blank_notes(bets, read_history(path)))
+    except BetLogError as error:
+        return LoggedBets(bets, bets, history_error=_in_one_line(error))
 
 
-def smart_bet_in(log: Iterable[Bet], bet: SmartBet, now: datetime) -> list[Bet]:
+def _in_one_line(error: BetLogError) -> str:
+    """What a refusal to read the log says, with its first problem alone and how many more
+    there are: a file saved wrong can have one in every row."""
+    what, *problems = str(error).splitlines()
+    if not problems:
+        return what
+    more = len(problems) - 1
+    others = f", and {more} more {'problem' if more == 1 else 'problems'}" if more else ""
+    return f"{what} {problems[0].strip()}{others}"
+
+
+def smart_bet_in(log: LoggedBets, bet: SmartBet, now: datetime) -> list[Bet]:
     """A bet the smart bets list, as it is in the owner's `log`: more than once when it was
     placed again. Empty when it is not there."""
-    return list(_each_logged(log, smart_bet_values(bet, now)))
+    return list(_each_logged(log.known, smart_bet_values(bet, now)))
+
+
+def history_missed(log: LoggedBets, listed: Iterable[SmartBet], now: datetime) -> str | None:
+    """Why the history of the owner's `log` could not be read, when a smart bet `listed` as new
+    is in the log but for its note: the history would say whether that note was added later.
+    None when it was read, and when no bet listed needs it."""
+    blank = [bet.model_copy(update={"notes": ""}) for bet in log.bets]
+    new = [smart_bet_values(bet, now) for bet in listed if bet.logged is None]
+    missed = any(logged_already(blank, values) is not None for values in new)
+    return log.history_error if missed else None
 
 
 def smart_bet_values(bet: SmartBet, now: datetime) -> dict[str, object]:
