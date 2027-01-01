@@ -3432,6 +3432,18 @@ an error sent with status 200, is never kept, by the watch or by any other comma
 a week old, is used in its place. Before, such an answer could replace that copy for a day.
 Whether Sleeper ever sends one is not known.
 
+Since 2027-01-01 a cache that cannot be written no longer lets every command fetch the list
+([#434](https://github.com/JustinGOrefice/SportsTools/issues/434)). Before each fetch the client
+writes a note to the cache and reads it back. Where that fails, as on a full disk, it does not
+ask Sleeper, and uses the copy it has, up to a week old, or stops with an error that says why.
+Where there is room for the note but not for the list, the note says that the list was fetched
+and lost, and none is fetched for a day. A fetch that fails holds nothing back. The watch goes by
+the same rule, so it too fetches nothing while the cache cannot be written, and tries again as
+after any failure. Two commands that find the list a day old at the same moment can still both
+fetch it. On Windows a file that another program has open cannot be replaced, so the cache tries
+for up to half a second before it gives the list up. A note dated over a day ahead, from a clock
+that was wrong, holds nothing back.
+
 It was tested with made-up players and a stand-in for Sleeper. Whether Sleeper's list shows
 the game-day inactives by 11:40 has not been checked: comparing the noon alert with the
 news on a Sunday would say.
