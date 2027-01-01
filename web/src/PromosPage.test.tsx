@@ -615,32 +615,79 @@ describe("a checked price, when the page is read again", () => {
     expect(screen.queryByText(/This may have gone through/)).toBeNull();
   });
 
-  it("keeps the form and its message with the one sent of two parlays of one name", async () => {
-    const [first] = promosRead.same_game;
-    if (first === undefined) throw new Error("the page lists no parlay");
-    const warned = vi.spyOn(console, "error");
-    const second = CHECK.replace("number=1", "number=2");
-    const answers: Record<string, unknown> = {
-      "/api/promos": { ...promosRead, same_game: [first, { ...first, number: 2, version: "two" }] },
-      [second]: { ...sameGameWorth, version: "two" },
-      [LOG]: AWAY,
-    };
-    serve(answers);
-    open(links.promos);
-    const box = await screen.findByLabelText(`Price the app offers for 2. ${PAIR}`);
-    fireEvent.change(box, { target: { value: "+300" } });
-    const button = screen.getAllByRole("button", { name: "Check price" })[1];
-    if (button === undefined) throw new Error("the second parlay has no form");
-    fireEvent.click(button);
-    fireEvent.click(await screen.findByRole("button", { name: LOG_BUTTON }));
-    await loseLog();
+  it("says that a parlay is in the log when the answer comes after the price was checked again", async () => {
+    const slow = held();
+    const answers: Record<string, unknown> = { [LOG]: slow.answer };
+    const asked = await check(answers);
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+    expect(await screen.findByRole("button", { name: LOG_BUTTON })).toBeTruthy();
 
-    await wait(10);
+    answers["/api/promos"] = aMinuteLater(IN_LOG);
+    slow.give(sameGameLogged);
 
-    expect(screen.getByRole("alert").textContent).toMatch(LOST);
-    const form = screen.getByRole("button", { name: "Log it" }).closest(".price-check");
-    expect(form?.textContent).toContain(`2. ${PAIR}`);
-    expect(warned).not.toHaveBeenCalled();
+    expect(await screen.findByText(IN_LOG)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: LOG_BUTTON })).toBeNull();
+    expect(asked).toEqual(["/api/promos", CHECK, LOG, CHECK, "/api/promos"]);
+  });
+
+  describe("with two parlays of one name, as when two teams meet twice", () => {
+    /** The page with both, and whether each is in the log. */
+    function both(first: string | null, second: string | null): PromosPage {
+      const [pair] = promosRead.same_game;
+      if (pair === undefined) throw new Error("the page lists no parlay");
+      const other = { ...pair, number: 2, version: "two", logged: second };
+      return { ...promosRead, same_game: [{ ...pair, logged: first }, other] };
+    }
+
+    /** Check the second's price, send its form and lose the answer. */
+    async function loseSecond(page: PromosPage) {
+      const answers: Record<string, unknown> = {
+        "/api/promos": page,
+        [CHECK.replace("number=1", "number=2")]: { ...sameGameWorth, version: "two" },
+        [LOG]: AWAY,
+      };
+      serve(answers);
+      open(links.promos);
+      const box = await screen.findByLabelText(`Price the app offers for 2. ${PAIR}`);
+      fireEvent.change(box, { target: { value: "+300" } });
+      checkSecond();
+      fireEvent.click(await screen.findByRole("button", { name: LOG_BUTTON }));
+      await loseLog();
+      return answers;
+    }
+
+    function checkSecond() {
+      const button = screen.getAllByRole("button", { name: "Check price" })[1];
+      if (button === undefined) throw new Error("the second parlay has no form");
+      fireEvent.click(button);
+    }
+
+    it("keeps the form and its message with the one sent", async () => {
+      const warned = vi.spyOn(console, "error");
+      await loseSecond(both(null, null));
+
+      await wait(10);
+
+      expect(screen.getByRole("alert").textContent).toMatch(LOST);
+      const form = screen.getByRole("button", { name: "Log it" }).closest(".price-check");
+      expect(form?.textContent).toContain(`2. ${PAIR}`);
+      expect(warned).not.toHaveBeenCalled();
+    });
+
+    it("keeps what was said of the second though the first is in the log", async () => {
+      const answers = await loseSecond(both(IN_LOG, null));
+
+      checkSecond();
+      expect(await screen.findByRole("button", { name: LOG_BUTTON })).toBeTruthy();
+      expect(kept()).toHaveLength(1);
+
+      const SECOND = "This bet is in your log, as bet #9.";
+      answers["/api/promos"] = both(null, SECOND);
+      await wait(5);
+      expect(screen.getByText(SECOND)).toBeTruthy();
+      expect(kept()).toHaveLength(0);
+    });
   });
 });
 

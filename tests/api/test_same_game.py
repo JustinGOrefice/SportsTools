@@ -40,6 +40,8 @@ from tests.odds.fakes import (
     API_KEY,
     EVENT_ODDS_PATH,
     EVENTS_PATH,
+    KICKOFF,
+    LAST_UPDATE,
     ODDS_PATH,
     FakeOddsApi,
     book_json,
@@ -195,11 +197,13 @@ def test_the_page_lists_each_pair_with_its_promotion(client: TestClient) -> None
 def test_a_pair_and_its_check_say_when_the_prices_they_go_by_are_others(
     client: TestClient, odds_api: FakeOddsApi, recorder: Recorder
 ) -> None:
-    def later(under: float) -> None:
-        """The same game's prices read anew, more than ten minutes on."""
+    def later(under: float, kickoff: str = KICKOFF) -> None:
+        """The same game's prices read anew, more than ten minutes on, and just seen."""
         recorder.now += timedelta(minutes=11)
         odds_api.now += 11 * 60
-        odds_api.routes[ODDS_PATH] = [game(under=under)]
+        seen = recorder.now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        read = json.dumps(game(under=under) | {"commence_time": kickoff})
+        odds_api.routes[ODDS_PATH] = [json.loads(read.replace(LAST_UPDATE, seen))]
         read_prices(client)
 
     def versions() -> tuple[str, str]:
@@ -223,6 +227,12 @@ def test_a_pair_and_its_check_say_when_the_prices_they_go_by_are_others(
     second, checked = versions()
     assert second != first
     assert checked == second
+
+    # The command that logs it gives the kickoff, so a game that moved counts too.
+    later(under=1.97, kickoff="2026-12-12T21:30:00Z")
+    third, checked = versions()
+    assert third != second
+    assert checked == third
 
 
 def test_a_pair_and_its_check_say_when_their_promotion_s_terms_are_others(

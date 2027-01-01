@@ -3,7 +3,7 @@ import type { SubmitEvent } from "react";
 
 import { get, paths, post } from "./api";
 import { Lines, Loaded, Notes, Outline, PricesBar, Prose } from "./components";
-import { LogForm, LogPlay, LostLine, useLostBet } from "./LogPlay";
+import { LogForm, LogPlay, LostLines, useLostBets } from "./LogPlay";
 import type { OnLost } from "./LogPlay";
 import { AddPromotion, RemovePromotion } from "./PromoForm";
 import type {
@@ -37,7 +37,7 @@ export function PromosPage() {
   );
   // What taking a promotion out said, shown once its card has gone.
   const [removed, setRemoved] = useState<PromoChanged | null>(null);
-  const { lost, onLost } = useLostBet();
+  const { lost, onLost } = useLostBets(again);
   return (
     <main>
       <Loaded report={report} loading="Loading.">
@@ -52,18 +52,14 @@ export function PromosPage() {
                 act(paths.promoPrices);
               }}
             />
-            {lost !== null && (
-              <LostLine
-                lost={lost}
-                listed={
-                  page.plays.find((play) => play.version === lost.key) ??
-                  page.same_game.find((pair) => named(pair) === lost.key)
-                }
-                onLogged={() => {
-                  onLost(lost.key, lost.bet)(null);
-                }}
-              />
-            )}
+            <LostLines
+              lost={lost}
+              listed={(key) =>
+                page.plays.find((play) => play.version === key) ??
+                keyed(page.same_game).find((each) => each.key === key)?.pair
+              }
+              onLost={onLost}
+            />
             <AddPromotion
               onAdded={() => {
                 setRemoved(null);
@@ -106,18 +102,15 @@ export function PromosPage() {
                 const name = page.entered[index];
                 return (
                   <>
-                    {page.same_game
-                      .filter((pair) => pair.section === index)
-                      .map((pair, at, pairs) => (
-                        // New prices can list a parlay under another number, so each is keyed by
-                        // its name, and by its place among any that share it, as when two teams
-                        // meet twice.
+                    {keyed(page.same_game)
+                      .filter(({ pair }) => pair.section === index)
+                      .map(({ key, pair }) => (
                         <PriceCheck
-                          key={`${pair.pair} ${String(pairs.slice(0, at).filter((each) => each.pair === pair.pair).length)}`}
+                          key={key}
                           pair={pair}
                           readAt={readAt ?? 0}
                           again={again}
-                          onLost={onLost(named(pair), pair.pair)}
+                          onLost={onLost(key, pair.pair)}
                         />
                       ))}
                     {name !== undefined && (
@@ -142,9 +135,18 @@ export function PromosPage() {
   );
 }
 
-/** A same-game parlay's key on the page: the service knows one by its promotion and its name. */
-function named(pair: SameGamePair): string {
-  return `${pair.promotion}: ${pair.pair}`;
+/**
+ * The same-game parlays, each with its key on the page. New prices can list one under another
+ * number, so it goes by its promotion and its name, and by its place among any that share both, as
+ * when two teams meet twice.
+ */
+function keyed(pairs: SameGamePair[]): { key: string; pair: SameGamePair }[] {
+  const names = pairs.map((pair) => `${pair.promotion}: ${pair.pair}`);
+  return pairs.map((pair, at) => {
+    const name = names[at] ?? "";
+    const before = names.slice(0, at).filter((each) => each === name).length;
+    return { key: `${name} ${String(before)}`, pair };
+  });
 }
 
 type Checked =
@@ -154,9 +156,9 @@ type Checked =
   | { status: "done"; check: SameGameCheck; at: number }
   | { status: "error"; message: string };
 
-/** What takes the place of a check made against other prices or terms than the page now shows. */
+/** What takes the place of a check that no longer holds for the parlay the page now shows. */
 export const CHANGED =
-  "The prices or the promotion have changed since you checked this price. Check it again.";
+  "The prices, the promotion or the game's time changed since you checked this price. Check it again.";
 
 /**
  * A form to type the price the app offers for one same-game parlay, what it is worth, and the
@@ -164,9 +166,10 @@ export const CHANGED =
  * `again` asks for it once more.
  *
  * New prices can change what a price is worth, and so can other terms of the promotion, as when
- * it was taken out and added again. So a check goes once the page shows others than it was made
- * against. What was typed stays, and so does a form that was sent, until the price is checked
- * again: what it said of a lost answer then stays at the top of the page.
+ * the file was changed elsewhere. A game that moved changes the command that logs the bet. So a
+ * check goes once the page shows others than it was made against. What was typed stays, and so
+ * does a form that was sent, until the price is checked again: what it said of a lost answer then
+ * stays at the top of the page.
  */
 function PriceCheck({
   pair,

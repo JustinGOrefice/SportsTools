@@ -635,8 +635,8 @@ export interface SameGamePair {
   /** The pair as the report names it. */
   pair: string;
   /**
-   * Changes when new prices, or other terms of its promotion, can change what a price for it is
-   * worth. A check carries it too.
+   * Changes when new prices, other terms of its promotion or a game that moved can change what a
+   * check of it says. A check carries it too.
    */
   version: string;
   /** That it is in the log already for this promotion, or null when it is not. */

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { playLogged, promosRead } from "./fixtures";
 import { links } from "./router";
-import { AWAY, bodiesSent, headersSent, open, Refusal, serve } from "./testing";
+import { AWAY, bodiesSent, headersSent, held, open, Refusal, serve } from "./testing";
 import type { Play, PromosPage } from "./types";
 
 const LOG = "POST /api/promos/log";
@@ -268,6 +268,72 @@ describe("logging a recommended bet", () => {
       fireEvent.click(screen.getByRole("button", { name: "Log it" }));
       await screen.findByText(/^Logged bet #5/);
       expect(screen.getByRole("alert").textContent).toMatch(KEPT);
+    });
+
+    it("keeps one message for each bet in doubt, until that bet is in the log", async () => {
+      const answers = await lose();
+      fireEvent.click(screen.getByRole("button", { name: HEDGE_BUTTON }));
+      const form = within(screen.getByRole("form", { name: /^Log Kansas City Chiefs moneyline/ }));
+      fireEvent.click(form.getByRole("button", { name: "Log it" }));
+      expect((await form.findByRole("alert")).textContent).toMatch(LOST);
+      const said = () => screen.queryAllByRole("alert").map((each) => each.textContent.slice(0, 50));
+      const PLAY = "Dallas Cowboys moneyline at FanDuel: This may have";
+      const HEDGE = "Kansas City Chiefs moneyline at DraftKings: This m";
+
+      answers["/api/promos"] = { ...promosRead, plays: [] };
+      await wait(5);
+      expect(said().sort()).toEqual([PLAY, HEDGE]);
+
+      // The play is listed no more, and a read finds the hedge in the log.
+      const IN_LOG = "It is in the bet log already, as bet #6.";
+      const [, hedge] = promosRead.plays;
+      answers["/api/promos"] = { ...promosRead, plays: [{ ...hedge, logged: IN_LOG }] };
+      await wait(5);
+      expect(screen.getByText(IN_LOG)).toBeTruthy();
+      expect(said()).toEqual([PLAY]);
+    });
+
+    it("keeps it when a read finds the bet of a form still open in the log", async () => {
+      const answers = await lose();
+      const [, hedge] = promosRead.plays;
+      answers["/api/promos"] = { ...promosRead, plays: [hedge] };
+      await wait(5);
+      // Another answer is lost while the first bet's message is at the top.
+      fireEvent.click(screen.getByRole("button", { name: HEDGE_BUTTON }));
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      await waitFor(() => {
+        expect(screen.getAllByRole("alert")).toHaveLength(2);
+      });
+      expect(screen.getAllByRole("alert")[0]?.textContent).toMatch(KEPT);
+
+      answers["/api/promos"] = { ...promosRead, plays: [{ ...hedge, logged: "In the log, as bet #6." }] };
+      await wait(5);
+
+      expect(screen.getByText("In the log, as bet #6.")).toBeTruthy();
+      expect(screen.getByRole("alert").textContent).toMatch(KEPT);
+    });
+
+    it("reads the page again when a bet is logged once its form is gone", async () => {
+      const slow = held();
+      const answers: Record<string, unknown> = {
+        "/api/promos": promosRead,
+        [LOG]: slow.answer,
+        "POST /api/promos/prices": { ...promosRead, plays: [] },
+      };
+      const asked = serve(answers);
+      await openForm();
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      expect(screen.getByRole("button", { name: "Logging…" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+      await wait(0.1);
+      expect(screen.queryByRole("button", { name: "Logging…" })).toBeNull();
+
+      const IN_LOG = "It is in the bet log already, as bet #5.";
+      answers["/api/promos"] = withPlays(({ kind }) => (kind === "play" ? { logged: IN_LOG } : {}));
+      slow.give(playLogged);
+
+      expect(await screen.findByText(IN_LOG)).toBeTruthy();
+      expect(asked).toEqual(["/api/promos", LOG, "POST /api/promos/prices", "/api/promos"]);
     });
 
     it("keeps nothing of a bet the service refused to log, which is not in doubt", async () => {

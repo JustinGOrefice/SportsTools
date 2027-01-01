@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { notice, smartBetsBasketball, smartBetsRead, smartBetsUnread } from "./fixtures";
 import { links } from "./router";
-import { AWAY, bodiesSent, follow, headersSent, open, Refusal, serve } from "./testing";
+import { AWAY, bodiesSent, follow, headersSent, held, open, Refusal, serve } from "./testing";
 import type { BetChanged, SmartBetsPage } from "./types";
 
 const HELPLINE = "Bet only what you can afford to lose. Free, confidential help: 1-800-GAMBLER.";
@@ -372,6 +372,33 @@ describe("logging a smart bet", () => {
     answers["/api/smart-bets"] = withBetLogged();
     await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(screen.getByText(IN_THE_LOG)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["says what was logged", LOGGED, /^Logged bet 7/, 0],
+    ["says only that it is in the log once the answer is lost", AWAY, IN_THE_LOG, 1],
+  ])("%s when a read has the bet in the log before the form has its answer", async (_, answer, said, lines) => {
+    const slow = held();
+    const answers: Record<string, unknown> = {
+      "/api/smart-bets": smartBetsRead,
+      [LOG]: slow.answer,
+      [READ_NFL]: { ...withBetLogged(), heading: "Read since" },
+    };
+    serve(answers);
+    open(links.smartBets());
+    fireEvent.click(await screen.findByRole("button", { name: OPEN_FORM }));
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+    await screen.findByRole("heading", { name: "Read since" });
+    expect(screen.getByRole("button", { name: "Logging…" })).toBeTruthy();
+
+    answers["/api/smart-bets"] = withBetLogged();
+    slow.give(answer);
+
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(screen.queryAllByText(IN_THE_LOG)).toHaveLength(lines);
+    expect(screen.queryByRole("button", { name: /^Log/ })).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

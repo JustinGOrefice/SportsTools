@@ -154,8 +154,8 @@ class SameGameOut(Schema):
     number: int
     # The parlay as the report names it, such as Kansas City Chiefs -6.5 + Under 47.5.
     pair: str
-    # Changes when new prices, or other terms of its promotion, can change what a price for it
-    # is worth. A check carries it too, so the page can tell one that no longer holds.
+    # Changes when new prices, other terms of its promotion or a game that moved can change what
+    # a check of it says. A check carries it too, so the page can tell one that no longer holds.
     version: str
     # That it is in the log already for this promotion. None when it is not.
     logged: str | None

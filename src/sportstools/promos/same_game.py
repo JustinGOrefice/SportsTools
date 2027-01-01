@@ -1404,14 +1404,16 @@ def at_likely_price(promotion: ParlayBoost, parlay: SameGameParlay) -> SameGameC
 
 def check_version(promotion: ParlayBoost, parlay: SameGameParlay) -> str:
     """A short hash of what a check of the parlay goes by beside the price typed: every figure
-    that the prices make of it, and the promotion as the owner's file has it.
+    that the prices make of it, when its games start, which the command that logs it gives, and
+    the promotion as the owner's file has it.
 
     A page compares a check's with the parlay's as it now lists it, so a check made against
-    other prices, or other terms under the same name, does not stay. New prices that change
-    nothing keep it, and it says nothing of how long ago they were seen.
+    other prices, another day for a game or other terms under the same name does not stay. New
+    prices that change nothing keep it, and it says nothing of how long ago they were seen.
     """
     figures = (parlay.probability, parlay.separate_price, parlay.likely_price, parlay.break_even)
-    held = f"{figures!r} {promotion.model_dump_json()}"
+    kickoffs = [event.kickoff.isoformat() for event in parlay.events]
+    held = f"{figures!r} {kickoffs!r} {promotion.model_dump_json()}"
     return hashlib.sha256(held.encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
 
 
