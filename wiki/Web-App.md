@@ -124,7 +124,10 @@ code the command line runs, so the two cannot disagree:
   bet to the log as that command would, with its legs matched to the game. It checks the odds
   you give again first, so a price not worth taking is not logged. Once the parlay is in your
   log for that promotion, from the form or the command, the page says so and does not log it
-  again, though you can still check its price.
+  again, though you can still check its price. New prices can change what a price is worth, and
+  so can other terms of the promotion, as when you change `promos.toml` by hand. A game that
+  moved to another time changes the command. A check made before that goes, and the page says to
+  check the price again. The price you typed stays in its box.
 
   **Add a promotion** adds one to `promos.toml`, with a box for each setting its kind
   takes, and makes the file when there is none yet. It goes at the end of the file as a
@@ -322,6 +325,22 @@ address the app was opened at, since a browser does not tell an app why nothing 
   service is running there, and that the certificate, which lasts a year, has not run out.
 - **On a server:** the device's connection, then, after a minute's wait, its certificate.
   [Hosting](Hosting#day-to-day) says more.
+
+When you send a form, such as **Add a bet**, and its answer is lost, the service may have done
+it all the same. The app then says first: "This may have gone through. Look before you try
+again." What to check comes after that. It says so whether nothing came back, a server answered
+in the service's place or the answer broke off on the way. What you typed stays in the form, and
+so do the odds and the stake that a form to log a bet opened with. The page reads itself again
+every five seconds for a minute, or until the service answers if that takes longer, as the
+service can still be at work on what you sent. Add a bet matters most, since a bet sent twice is
+logged twice: under its button the page says whether the bets below were read before you sent
+it, since, or a minute or more after. Look for the bet once it says the last. Promotions and
+Smart bets can stop listing a bet whose answer was lost, as when its game begins. The message
+then goes to the top of the page with the bet's name, and says to look for it on the Bets page.
+It stays there until the bet is known to be in the log, or you leave the page or choose another
+sport. It goes there too when you check a same-game parlay's price again, since that closes the
+form under it. Logging in or out still says to try again, as a page does, since doing that twice does
+no harm. When the service refuses a form, it says why in its own words, and nothing is in doubt.
 
 ### On a phone
 

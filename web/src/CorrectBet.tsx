@@ -3,7 +3,7 @@ import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Prose } from "./components";
-import { failure, Field, figure, moment, words } from "./forms";
+import { failure, Field, figure, moment, wasLost, words } from "./forms";
 import type { BetChanged, BetDetails } from "./types";
 
 // The form under every bet on the Bets page, open or settled, that corrects its details, as
@@ -58,7 +58,8 @@ function corrections(details: BetDetails, boxes: Boxes): Record<string, unknown>
  *
  * `onCorrected` gets what the service said. `onRefused` gets what it said when it would not
  * correct the bet, so the page can be read again and say so should the bet have gone from the
- * log. What was typed stays then, and a box not touched shows the bet as it now is.
+ * log, and whether its answer was lost, so that the bet may be corrected all the same. What was
+ * typed stays then, and a box not touched shows the bet as it now is.
  */
 export function CorrectBet({
   betId,
@@ -73,7 +74,7 @@ export function CorrectBet({
   details: BetDetails;
   settled: boolean;
   onCorrected: (changed: BetChanged) => void;
-  onRefused: (message: string) => void;
+  onRefused: (message: string, lost: boolean) => void;
 }) {
   const [correcting, setCorrecting] = useState(false);
   // Only the boxes changed, so the others follow the bet when the page is read again.
@@ -142,7 +143,7 @@ export function CorrectBet({
       (error: unknown) => {
         const message = failure(error);
         setSending({ status: "error", message });
-        onRefused(message);
+        onRefused(message, wasLost(error));
       },
     );
   }

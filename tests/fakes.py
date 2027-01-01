@@ -268,6 +268,15 @@ def with_defences(dataset: Dataset) -> Dataset:
     return Dataset(logs, {**dataset.positions, **dict.fromkeys(teams, "DEF")}, dataset.schedule)
 
 
+def unscored(dataset: Dataset, week: int) -> Dataset:
+    """The dataset with no score for the first game of `week`, as in a schedule read before the
+    game ended, or for a game that was never played."""
+    games = list(dataset.schedule.games)
+    index = next(index for index, found in enumerate(games) if found.week == week)
+    games[index] = replace(games[index], played=False)
+    return replace(dataset, schedule=Schedule(games))
+
+
 # The Sunday night the clocks go back, 8:20 PM Eastern on 1 November 2026, which is Monday in
 # UTC, and the Friday before it, while they are still on daylight saving time.
 AFTER_THE_CHANGE = datetime(2026, 11, 2, 1, 20, tzinfo=UTC)
