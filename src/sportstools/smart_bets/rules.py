@@ -3,11 +3,12 @@
 The owner sets a budget, a maximum stake and a loss limit once. Where those rules stand
 now depends on the bet log: results move the bankroll, and money on open bets is held
 back. This turns that standing into the plain figures the stakes are held to, so the
-list never suggests a stake beyond the rules.
+list never suggests a stake beyond the rules. An owner with no rules can give a budget for
+one run instead, and the open bets count on their games all the same.
 """
 
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
 
 from sportstools.bets.bankroll import BUDGET, Standing
 from sportstools.bets.models import Bet
@@ -54,17 +55,40 @@ def plan_from_rules(
     # The bankroll and the loss limit hold the stakes of the whole list, and so each of them.
     if min(bankroll, most, standing.loss_room) <= 0.0:
         return StakePlan(withheld=why_no_stake(standing), from_rules=True)
+    limits = StakeLimits(bankroll, most, standing.loss_room)
+    return _with_open_bets(limits, standing.open_bets, from_rules=True)
+
+
+def plan_for_budget(budget: float, max_stake: float | None, bets: Iterable[Bet]) -> StakePlan:
+    """The stake limits of a budget given for one run, when there are no bankroll rules.
+
+    The open bets among `bets`, those in the log, count toward the maximum stake on their
+    games as they do with rules. Their money is not taken off the budget, which is what the
+    owner says he has now, and there is no loss limit.
+    """
+    open_bets = [bet for bet in bets if bet.is_open]
+    return _with_open_bets(StakeLimits.for_budget(budget, max_stake), open_bets, from_rules=False)
+
+
+def _with_open_bets(
+    limits: StakeLimits, open_bets: Sequence[Bet], *, from_rules: bool
+) -> StakePlan:
+    """The plan that holds the stakes to `limits`, with the owner's own money on his open bets
+    counted on their games. The bets that no game counts are kept apart, and so are those that
+    not each of their games does."""
     unmatched, part_matched = [], []
-    for bet in standing.open_bets:
+    for bet in open_bets:
         if bet.cash_staked <= 0.0:
             continue
         if not games_of(bet):
             unmatched.append(bet)
         elif bet.is_parlay and len(bet.legs) != bet.leg_count:
             part_matched.append(bet)
-    limits = StakeLimits(bankroll, most, standing.loss_room, money_on_games(standing.open_bets))
     return StakePlan(
-        limits, from_rules=True, unmatched=tuple(unmatched), part_matched=tuple(part_matched)
+        replace(limits, on_games=money_on_games(open_bets)),
+        from_rules=from_rules,
+        unmatched=tuple(unmatched),
+        part_matched=tuple(part_matched),
     )
 
 

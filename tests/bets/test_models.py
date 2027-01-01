@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from pydantic import ValidationError
 
-from sportstools.bets.models import Bet, entered, parse_moment
+from sportstools.bets.models import Bet, entered, parse_moment, whole_cents
 from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import KICKOFF, PLACED, bet, settled
 
@@ -22,6 +22,27 @@ from tests.bets.builders import KICKOFF, PLACED, bet, settled
 )
 def test_a_time_is_read_in_eastern_time_unless_it_names_a_zone(text: str) -> None:
     assert parse_moment(text) == KICKOFF
+
+
+@pytest.mark.parametrize(
+    ("amount", "rounded"),
+    [
+        (8.699, 8.69),
+        (-16.304, -16.31),
+        # Each of these is whole cents that a float holds, or works out to, a hair off.
+        (0.29, 0.29),
+        (10 - 1.12, 8.88),
+        (1.1 + 2.2, 3.3),
+        (-5.1 - 10.95 - 13.95, -30.0),
+        # Too large to count in cents.
+        (1e307, 1e307),
+        (-1e307, -1e307),
+    ],
+)
+def test_an_amount_is_rounded_down_to_the_cent_and_whole_cents_stay(
+    amount: float, rounded: float
+) -> None:
+    assert whole_cents(amount) == rounded
 
 
 @pytest.mark.parametrize("value", ["2026-12-13", "12/13/2026", date(2026, 12, 13)])

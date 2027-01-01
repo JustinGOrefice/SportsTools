@@ -873,10 +873,13 @@ def test_the_form_takes_nothing_but_the_odds_and_the_stake(
     assert not settings.bets_file.exists()
 
 
+NOT_A_LOG = "not,a,bet,log\n1,2,3,4\n"
+
+
 def test_a_log_that_cannot_be_read_stops_no_recommendation_but_takes_no_bet(
     client: TestClient, settings: Settings
 ) -> None:
-    settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+    settings.bets_file.write_text(NOT_A_LOG, encoding="utf-8")
     before = settings.bets_file.read_bytes()
     page = read_page(client)
     play = only_play(page)
@@ -884,8 +887,46 @@ def test_a_log_that_cannot_be_read_stops_no_recommendation_but_takes_no_bet(
     response = press(client, play)
 
     assert play["logged"] is None
+    # The reason does not say where the log is on the server.
+    assert page["log_unread"] == (
+        "Your bet log could not be read, so no bet on this page is looked for in it, and one you "
+        "have logged already is shown as if you had not. The reason: the bet log has problems: "
+        "it has no placed column, and 11 more problems."
+    )
+    assert str(settings.bets_file) not in str(page)
     assert response.status_code == 409
     assert settings.bets_file.read_bytes() == before
+
+
+def test_the_page_says_nothing_of_a_log_it_read_or_had_no_bet_to_look_for_in(
+    client: TestClient, settings: Settings
+) -> None:
+    no_log_yet = read_page(client)
+    press(client, only_play(no_log_yet))
+    read = client.get("/api/promos").json()
+    settings.bets_file.write_text(NOT_A_LOG, encoding="utf-8")
+    many_bets = entry("deposit_match", "amount = 100", "playthrough = 1")
+    settings.promos_file.write_text(many_bets, encoding="utf-8")
+    no_bet = read_page(client)
+
+    assert only_play(read)["logged"] == "This bet is in your log, as bet #1."
+    assert (no_bet["plays"], no_bet["prices"]["read"]) == ([], True)
+    assert [page["log_unread"] for page in (no_log_yet, read, no_bet)] == [None, None, None]
+
+
+def test_with_rules_a_log_that_cannot_be_read_stops_the_page_with_the_reason(
+    client: TestClient, settings: Settings
+) -> None:
+    settings.bankroll_file.write_text(
+        "budget = 500\nmax_stake = 50\nloss_limit = 100\n", encoding="utf-8"
+    )
+    read_page(client)
+    settings.bets_file.write_text(NOT_A_LOG, encoding="utf-8")
+
+    response = client.get("/api/promos")
+
+    assert response.status_code == 409
+    assert response.json()["detail"].startswith("The bet log at ")
 
 
 def test_only_the_web_app_can_log_a_recommended_bet(client: TestClient, settings: Settings) -> None:
