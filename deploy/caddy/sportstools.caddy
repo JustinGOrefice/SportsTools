@@ -16,6 +16,12 @@
 			trust_pool file /etc/caddy/sportstools/client-ca.pem
 		}
 	}
+	# A little above the service's own limit (MOST_BODY in src/sportstools/api/app.py, 262 KB in
+	# Caddy's units), so that a body just over it is refused by the service, in words the app
+	# shows.
+	request_body {
+		max_size 300KB
+	}
 	encode zstd gzip
 	reverse_proxy sportstools:8000
 	header {

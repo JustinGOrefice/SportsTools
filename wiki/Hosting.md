@@ -29,8 +29,8 @@ key, the password's hash and the key for notifications with its contact address,
 `deploy/offsite.env` only the bucket's settings.
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
-a request without a certificate, or with one from another CA, is refused, and a backup
-reaches a stand-in for the bucket.
+a request without a certificate, or with one from another CA, is refused, as is one larger
+than the service or Caddy takes, and a backup reaches a stand-in for the bucket.
 
 ## First setup
 
@@ -480,7 +480,9 @@ it), `/api/push/devices/remove` stops sending to one (`{"endpoint": "..."}`),
 `/api/push/devices/check` says whether the service has one (`{"on": true}`), given its
 endpoint the same way, so that no log has the address, and
 `/api/push/test` sends it a test. Each needs the header `X-SportsTools: 1`, which another website cannot send
-through your browser. A value a path cannot use answers 422, saying which and why. On a
+through your browser. A value a path cannot use answers 422, saying which and why. A request
+whose body is over 256 KB answers 413, before more of it than that is kept, and Caddy
+refuses one over 300 KB itself, with the same status and no words. On a
 network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and
 sets the session's cookie, and `/api/logout` ends the session.
 There every other path answers 401 without a session, `/api/login` answers 401 for a wrong

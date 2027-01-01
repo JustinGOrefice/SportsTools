@@ -209,6 +209,27 @@ jobs:
             -H 'Content-Type: application/json' -d "{\"password\": \"$PASSWORD\"}" \
             "$site/api/login" > /dev/null
           curl -fsSk "${owner[@]}" -b "$RUNNER_TEMP/jar" "$site/api/bets" > /dev/null
+          echo "A body over the service's limit gets its words, as Caddy's own limit is higher"
+          post() {
+            head -c "$1" /dev/zero | curl -sk "${owner[@]}" --data-binary @- \
+              -o "$RUNNER_TEMP/posted" -w '%{http_code}' "$2"
+          }
+          test "$(post 280000 "$site/api/login")" = 413
+          grep -q 'larger than the 256 KB the service takes' "$RUNNER_TEMP/posted"
+          echo "A body over Caddy's limit stops there"
+          # In place of the service, something that reads a whole body of any size and sends it
+          # back, so that only Caddy can refuse one.
+          printf 'import %s\n:8000 {\n\trespond {http.request.body}\n}\n' \
+            '/etc/caddy/sportstools/*.caddy' > "$RUNNER_TEMP/Caddyfile-alone"
+          docker run -d --name caddy-alone --add-host sportstools:127.0.0.1 -p 8444:443 \
+            -e SPORTSTOOLS_HOSTNAME=localhost \
+            -v "$RUNNER_TEMP/Caddyfile-alone:/etc/caddy/Caddyfile:ro" \
+            -v "$PWD/deploy/caddy:/etc/caddy/sportstools:ro" caddy:2
+          alone=https://localhost:8444
+          curl -fsSk --retry 30 --retry-delay 1 --retry-all-errors "${owner[@]}" "$alone" \
+            > /dev/null || { docker logs caddy-alone; exit 1; }
+          test "$(post 290000 "$alone")" = 200
+          test "$(post 310000 "$alone")" = 413
           echo "The service runs as its own user, and its health check passes"
           test "$(docker exec sportstools id -u)" = 10001
           for i in $(seq 1 60); do
