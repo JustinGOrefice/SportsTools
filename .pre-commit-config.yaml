@@ -4,8 +4,9 @@ default_install_hook_types: [pre-commit, pre-push]
 default_stages: [pre-commit]
 
 # Hooks are code that runs on your computer, so each repository is pinned to a commit: a tag
-# can be moved. Dependabot raises the commit and the version in its comment together. By hand:
-# uv run pre-commit autoupdate --freeze
+# can be moved. Dependabot raises the commit and the version in its comment together. By hand,
+# and without gitleaks, which is raised together with ci.yml:
+# uv run pre-commit autoupdate --freeze --repo https://github.com/pre-commit/pre-commit-hooks
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
