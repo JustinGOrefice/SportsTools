@@ -1197,12 +1197,19 @@ def test_waivers_move_a_player_to_reserve_where_the_league_s_setting_lets_him(
     assert (
         f"    1. Add Wire Wonder (WR, DET), move Last Man (WR, DAL) [{status}] to reserve first: "
     ) in on
+    # An Out or Doubtful tag covers one week, so the spot he takes once off reserve is counted
+    # from the next week (#427). How long the others last is not known, so theirs is not.
+    after = (
+        "he has to come off it and takes a roster spot again, or Sleeper locks your roster to adds "
+        "and claims. The player worth least goes then, which the total counts from the next week."
+        if status in {"Out", "Doubtful"}
+        else "he has to come off it and somebody else has to go, or Sleeper locks your roster to "
+        "adds and claims. That is not counted."
+    )
     assert (
         f"         - Last Man is listed {status}, so he can go to an open reserve spot, and nobody "
         "has to be dropped.\n"
-        f"         - Once he no longer qualifies for reserve{often} he has to come off it and "
-        "somebody else has to go, or Sleeper locks your roster to adds and claims. That is not "
-        "counted.\n"
+        f"         - Once he no longer qualifies for reserve{often} {after}\n"
     ) in on
 
 
@@ -1289,8 +1296,8 @@ def test_waivers_say_that_sleeper_locks_a_roster_with_nobody_moved_to_reserve(
 
     assert fit[1] == (
         "  Hurt Runner is on reserve and no longer qualifies for it, so Sleeper locks your roster: "
-        "nobody can be added or claimed until he comes off it. These moves do not count the roster "
-        "room that coming off reserve takes."
+        "nobody can be added or claimed until he comes off it. These moves count the roster spot "
+        "that coming off reserve takes, from the next week on."
     )
     assert fit[3].startswith("    1. Add Wire Wonder (WR, DET), drop ")
     assert not any("to reserve first" in line for line in fit)
@@ -1311,8 +1318,8 @@ def test_waivers_say_that_the_roster_is_locked_on_sunday_night(
 
     assert fit[1] == (
         "  Hurt Runner is on reserve and no longer qualifies for it, so Sleeper locks your roster: "
-        "nobody can be added or claimed until he comes off it. These moves do not count the roster "
-        "room that coming off reserve takes."
+        "nobody can be added or claimed until he comes off it. These moves count the roster spot "
+        "that coming off reserve takes, from the next week on."
     )
     assert fit[3].startswith("    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): ")
     assert not any("to reserve first" in line for line in fit)
