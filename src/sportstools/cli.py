@@ -792,7 +792,7 @@ def week_context(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on
     return Week(
         client,
         user,
-        Projector(dataset, source=source),
+        Projector(dataset, source=source).in_week(chosen.season, chosen.first),
         client.players(),
         chosen.season,
         chosen.week,

@@ -27,11 +27,19 @@ then in the spots that open when one of its players moves to an open reserve spo
 the league's settings let him on reserve, one listed Out, Doubtful, suspended, DNR or NA. The move
 names him. He stays on the team, and moving him costs the lineup nothing, as he is ruled out of
 this week already. Once his status no longer lets him on reserve he has to come off it, and
-somebody else has to go. That drop is not counted, and the move says so. The team's own players
-count as out for the season here with each of those statuses but Out and Doubtful, which cover
-this week alone: a player with either is in the lineups again from the next week on. That holds
-while he is on the bench or in a starting slot. The players on the reserve list are in no
-lineup, so once he is there he is counted in no week.
+somebody else has to go. For a player on injured reserve whose return is counted (below), that
+is counted: from the week he may be back he takes a roster spot, and once more such players are
+back than the roster has open spots, the player worth least goes (`back_on_roster`), counting
+each week his points times the chance that he is still on the roster. For anyone else that drop
+is not counted, and the move says so. A player listed Out or Doubtful, which cover this week
+alone, is in the lineups again from the next week on while he is on the bench or in a starting
+slot. One with any other of those statuses counts as out for the season, but for one on injured
+reserve whose return is counted.
+
+The team's own players on injured reserve count from the first week each may play, at the
+chance that he is back by then, as a free agent on it does (below): one on the bench or in a
+starting slot where he is, and one on the reserve list on the bench of each week he may be back
+in, taking a roster spot as above. Anyone else on the reserve list is in no lineup.
 
 A status that covers this week alone makes no room for a target who has played this week
 (`brief`): he can be claimed only after it, when the status is gone. So such a target needs a
@@ -70,7 +78,8 @@ season is listed as a stash only when the move adds at least `STASH_MARGIN` poin
 season and after it together, and more after this season than it costs in it.
 
 A free agent on injured reserve is valued from the first week he may play, each week at
-his projection times the chance that he has come back by then (`returns.py`). That counts
+his projection times the chance that he has come back by then (`returns.py`), as are the team's
+own players on it. That counts
 less than he adds if he is back, so such a target is not listed on points he may not score.
 In a dynasty league a free agent ruled out by injury can still be a stash for the seasons
 after this one.
@@ -114,7 +123,7 @@ from sportstools.sleeper.models import RosterSlots
 from sportstools.values.worth import healed
 from sportstools.waivers.cover import COVERED_POSITIONS, chances_label, miss_chance
 from sportstools.waivers.pool import RESERVE_STATUSES, Spot
-from sportstools.waivers.returns import Return
+from sportstools.waivers.returns import Return, kept
 
 # The most targets listed for a team.
 MAX_TARGETS = 5
@@ -484,6 +493,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     priority: Priority | None = None,
     weights: Mapping[int, float] | None = None,
     idle: Collection[int] = (),
+    roster_limit: int | None = None,
 ) -> WaiverAdvice:
     """The free agents worth picking up for a team, best first, with a drop for each once the
     roster has no room: moves that fit on the roster together.
@@ -501,19 +511,21 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     gives each player's value in the seasons after this one, by player id, where they count; a
     player it leaves out is worth nothing then.
     `later_cap` is the most seasons after this one those values count, where one is set.
-    `returns` gives, for free agents on injured reserve, when each may play again and the
-    chance that he has by each week. `most` is the most targets to find, at most
-    `MAX_TARGETS`, for a caller that needs fewer. `this_week` is the week whose injury
-    report is known, from which a starter's chance of missing a later game is counted: the
-    first week given unless it says otherwise, as for a trade whose weeks start with the
-    next one. `past` gives the league's claims this season that went through, by position
-    and for every position under None, and `priority` where the team stands in a league's
-    waiver order without a budget: each target carries what it is compared with. `weights`
-    gives what each week counts for, by week, in a league that cuts a team each week: its
-    gain and cover times the weight, their variance times its square. A week it leaves out,
-    and every week without it, counts in full. `idle` names the weeks among `weeks` that count
-    nothing for the team, as in a bye in the league's playoffs: at least one has to be left.
-    `now` must carry a time zone.
+    `returns` gives, for players on injured reserve, free agents and the team's own, when each
+    may play again and the chance that he has by each week. One of the team's own on its reserve
+    list joins its lineups from then on, and takes a roster spot once back: with `roster_limit`,
+    the most players its starting slots and bench hold, the player worth least goes once more of
+    them are back than it has open spots (`back_on_roster`). `most` is the most targets to find,
+    at most `MAX_TARGETS`, for a caller that needs fewer. `this_week` is the week whose injury
+    report is known, from which a starter's chance of missing a later game is counted: the first
+    week given unless it says otherwise, as for a trade whose weeks start with the next one.
+    `past` gives the league's claims this season that went through, by position and for every
+    position under None, and `priority` where the team stands in a league's waiver order without
+    a budget: each target carries what it is compared with. `weights` gives what each week
+    counts for, by week, in a league that cuts a team each week: its gain and cover times the
+    weight, their variance times its square. A week it leaves out, and every week without it,
+    counts in full. `idle` names the weeks among `weeks` that count nothing for the team, as in
+    a bye in the league's playoffs: at least one has to be left. `now` must carry a time zone.
     """
     if all(week.week in idle for week in weeks):
         raise ValueError("at least one week that counts is needed")
@@ -534,6 +546,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
         brief=leaving,
         soon=leaving if soon is None else soon,
         idle=idle,
+        limit=roster_limit,
     )
     trending = trending or {}
     budget = None if budget_left is None else _Budget(budget_left, rival_budget, last_run)
@@ -603,6 +616,136 @@ def counted_weeks(
     first, *later = weeks
     healed_weeks = (first, *(WeekOutlooks(week.week, healed(week.outlooks)) for week in later))
     return tuple(_returning(week, returns) for week in healed_weeks)
+
+
+def _joined(
+    lineup: TeamLineup, week: int, returns: Mapping[str, Return], moved: Collection[str]
+) -> tuple[TeamLineup, dict[str, float]]:
+    """A team in one week with those on its reserve list who may be back by then on its bench,
+    and the chance that each player who takes a roster spot once back is back by then: those,
+    and those of `moved` in `returns`."""
+    reserve = {player.player_id for player in lineup.reserve}
+    back = {
+        player_id: chance
+        for player_id, found in returns.items()
+        if (chance := found.by(week)) > 0 and (player_id in moved or player_id in reserve)
+    }
+    joining = [
+        player
+        for player in lineup.reserve
+        if player.player_id in back and player.player_id not in moved
+    ]
+    return (replace(lineup, bench=(*lineup.bench, *joining)) if joining else lineup), back
+
+
+def holding(lineup: TeamLineup, moved: Collection[str] = ()) -> list[str]:
+    """The ids of a team's players who hold a roster spot: its starters and its bench, but for
+    those in `moved`."""
+    return [
+        player.player_id
+        for player in (
+            *(item.player for item in lineup.starters if item.player is not None),
+            *lineup.bench,
+        )
+        if player.player_id not in moved
+    ]
+
+
+def least_worth(  # noqa: PLR0913 - the weeks' weights and the players moved are named
+    lineup: TeamLineup,
+    weeks: Sequence[WeekOutlooks],
+    returns: Mapping[str, Return],
+    now: datetime,
+    *,
+    weights: Sequence[float],
+    later: Mapping[str, float],
+    projected: Callable[[str], float | None],
+    moved: Collection[str] = (),
+) -> list[str]:
+    """The ids of a team's players who hold a roster spot or take one once back, the one whose
+    loss costs it least first, as a waiver target's drop is chosen: what the best lineup of each
+    of `weeks` loses without him, at its weight in `weights`, with the players who may be back in
+    it (`_joined`), and his value after this season in `later`. A player who may be back counts
+    what he costs once he is: his loss in a week over his chance to be back by then, since the
+    one worth least goes whether or not he has just come back. Among players who cost the same
+    it goes by `projected`, their points over the weeks. A player it gives None for, one the tool
+    cannot judge, is left out."""
+    found = [_joined(lineup, week.week, returns, moved) for week in weeks]
+    full = [
+        _total(best_starters(team, week.outlooks, now))
+        for (team, _), week in zip(found, weeks, strict=True)
+    ]
+    reserve = {player.player_id for player in lineup.reserve}
+    coming = [player_id for player_id in returns if player_id in reserve or player_id in moved]
+    ranked = []
+    for player_id in (*holding(lineup, moved), *coming):
+        if (points := projected(player_id)) is None:
+            continue
+        cost = 0.0
+        for weight, total, (team, back), week in zip(weights, full, found, weeks, strict=True):
+            chance = back.get(player_id, 0.0) if player_id in coming else 1.0
+            if chance <= 0:
+                continue
+            without = _total(best_starters(_dropped(team, player_id), week.outlooks, now))
+            cost += weight * (total - without) / chance
+        ranked.append((_clean(cost) + later.get(player_id, 0.0), points, player_id))
+    ranked.sort()
+    return [player_id for _, _, player_id in ranked]
+
+
+def _dropped(lineup: TeamLineup, player_id: str) -> TeamLineup:
+    """The team without one of its starters or bench players."""
+    return replace(
+        lineup,
+        starters=tuple(
+            LineupSlot(item.slot, None)
+            if item.player is not None and item.player.player_id == player_id
+            else item
+            for item in lineup.starters
+        ),
+        bench=tuple(player for player in lineup.bench if player.player_id != player_id),
+    )
+
+
+def back_on_roster(  # noqa: PLR0913 - the roster's limit and the players moved are named
+    lineup: TeamLineup,
+    outlooks: Mapping[str, PlayerOutlook],
+    week: int,
+    returns: Mapping[str, Return],
+    *,
+    limit: int | None,
+    order: Callable[[], Sequence[str]],
+    moved: Collection[str] = (),
+) -> tuple[TeamLineup, dict[str, PlayerOutlook]]:
+    """A team in one week with its players on injured reserve who may be back by then on its
+    bench, and the roster spot each takes once he is.
+
+    Those on its reserve list who may be back (`returns`) join the bench, at the outlook the
+    week gives them, which counts his projection times the chance that he is back
+    (`counted_weeks`). `moved` are the players who hold no roster spot that week: those a
+    move sends to reserve, who take one once back where they are in `returns`, and a pickup who
+    joins the roster only after it. Once more of these players are back than the roster of
+    `limit` players has open spots, the player worth least goes to make room, the first that
+    `order` gives, as `least_worth` ranks them, and then the next, one of those just back among
+    them. He then counts, in this week, his points times the chance that he is still on the
+    roster, or for one just back that he stays once back (`returns.kept`). A player `order`
+    leaves out never goes. Without a `limit`, nobody goes.
+    """
+    found, back = _joined(lineup, week, returns, moved)
+    outlooks = dict(outlooks)
+    holders = holding(lineup, moved)
+    if limit is None or len(back) <= max(limit - len(holders), 0):
+        return found, outlooks
+    for player_id, chance in kept(holders, back, limit, order()).items():
+        outlook = outlooks.get(player_id)
+        if chance >= 1.0 - _EPSILON or outlook is None or outlook.points is None:
+            continue
+        outlooks[player_id] = replace(
+            outlook,
+            points=outlook.points * chance,
+            covering_points=outlook.covering_points * chance,
+        )
+    return found, outlooks
 
 
 @dataclass(frozen=True)
@@ -961,8 +1104,19 @@ class _Roster:
         brief: Collection[str] = (),
         soon: Collection[str] = (),
         idle: Collection[int] = (),
+        limit: int | None = None,
     ) -> None:
         self.lineup = lineup
+        # The most players the roster holds, its starting slots and bench together, for the roster
+        # spot a player on injured reserve takes once he is back. None where it is not known.
+        self.limit = limit
+        # The players the moves made on this roster send to reserve, who hold no roster spot.
+        self.moved: frozenset[str] = frozenset()
+        # Each player's points over the weeks, where he is projected (`_worth_now`), by player
+        # id, and the order in which a team's players go to make room for a player back from
+        # injured reserve, by who holds a roster spot and who has moved to reserve.
+        self._worths: dict[str, float | None] = {}
+        self._orders: dict[tuple[tuple[str, ...], frozenset[str]], list[str]] = {}
         self.now = now
         # What each week counts for, by week: in full where none is given.
         self.weights = weights or {}
@@ -989,7 +1143,8 @@ class _Roster:
             if classify(outlook, now) is Status.STARTED
         )
         self.played = self.started if self.brief else frozenset()
-        # The free agents on injured reserve with a chance to come back in the weeks that count.
+        # The players on injured reserve, free agents and the team's own, with a chance to come
+        # back in the weeks that count.
         self.returns = {
             player_id: found
             for player_id, found in (returns or {}).items()
@@ -1118,19 +1273,72 @@ class _Roster:
         return miss_chance(self.weeks[index].week - self.this_week, position or "")
 
     def _lineups(
-        self, index: int, lineup: TeamLineup, *, cover: bool = True, pairs: bool = True
+        self,
+        index: int,
+        lineup: TeamLineup,
+        *,
+        cover: bool = True,
+        pairs: bool = True,
+        moved: Collection[str] = (),
     ) -> Absences:
         """The best lineup in the week at `index`, and, where its players have a chance of
         missing the game and `cover` is asked for, the best lineups without them: each
-        starter alone, and with `pairs` two at once."""
-        ahead = self.weeks[index].week - self.this_week if cover else 0
-        return lineups_without(lineup, self.weeks[index].outlooks, self.now, ahead, pairs=pairs)
+        starter alone, and with `pairs` two at once. The players on injured reserve who may
+        be back that week are in it, with the roster spot each takes (`back_on_roster`):
+        those on the reserve list, and those the moves made, and `moved`, send there."""
+        week = self.weeks[index]
+        ahead = week.week - self.this_week if cover else 0
+        leaving = frozenset(self.moved | set(moved))
+        team, outlooks = back_on_roster(
+            lineup,
+            week.outlooks,
+            week.week,
+            self.returns,
+            limit=self.limit,
+            order=partial(self._least_worth, lineup, leaving),
+            moved=leaving,
+        )
+        return lineups_without(team, outlooks, self.now, ahead, pairs=pairs)
 
-    def made(self, move: _Move) -> _Roster:
-        """The roster once a move is made: the pickup on the bench, and the drop gone. A claim
-        for the league's clear day changes the team only from next week on."""
+    def _least_worth(self, lineup: TeamLineup, moved: frozenset[str]) -> list[str]:
+        """The team's players who hold a roster spot, the one whose loss costs least first,
+        for who goes to make room for a player back from injured reserve (`least_worth`)."""
+        key = (tuple(holding(lineup)), moved)
+        if key not in self._orders:
+            self._orders[key] = least_worth(
+                lineup,
+                self.weeks,
+                self.returns,
+                self.now,
+                weights=self.counted,
+                later=self.later,
+                projected=self._worth_now,
+                moved=moved,
+            )
+        return self._orders[key]
+
+    def _worth_now(self, player_id: str) -> float | None:
+        """A player's points over the weeks, each week at its weight, among players whose loss
+        costs the same, for who goes first to make room for a player back from injured reserve.
+        None for one with no projection in any week, who never goes."""
+        if player_id not in self._worths:
+            self._worths[player_id] = (
+                sum(
+                    weight * points
+                    for weight, points in zip(self.counted, self._points(player_id), strict=True)
+                )
+                if self._projected(player_id)
+                else None
+            )
+        return self._worths[player_id]
+
+    def made(self, move: _Move, to_reserve: Spot = ()) -> _Roster:
+        """The roster once a move is made: the pickup on the bench, the drop gone, and
+        `to_reserve` on reserve. A claim for the league's clear day changes the team only from
+        next week on."""
         after = copy.copy(self)
         after.added = self.added | {move.add}
+        after.moved = self.moved | {player.player_id for player in to_reserve}
         current = self.current if self.waits(move.add) else _swapped(self.current, move)
         after._rebase(_swapped(self.lineup, move), current)
         return after
@@ -1142,9 +1350,16 @@ class _Roster:
         return player_id in self.started
 
     def swap(
-        self, add: str, drop: str | None, *, cover: bool = True, pairs: bool = True
+        self,
+        add: str,
+        drop: str | None,
+        *,
+        cover: bool = True,
+        pairs: bool = True,
+        moved: Spot = (),
     ) -> tuple[WeekGain, ...]:
-        """What picking up `add`, and dropping `drop` for him, does to each week's lineup.
+        """What picking up `add`, and dropping `drop` for him, or moving `moved` to reserve
+        for him, does to each week's lineup.
 
         A pickup whose claim waits for the league's clear day (`waits`) changes nothing this
         week, and nor does his drop, who is on the team until then.
@@ -1155,6 +1370,7 @@ class _Roster:
         """
         move = _Move(add, drop)
         lineup = _swapped(self.lineup, move)
+        leaving = {player.player_id for player in moved}
         waits = self.waits(add)
         found = []
         for index, (week, before) in enumerate(zip(self.weeks, self.base, strict=True)):
@@ -1162,7 +1378,7 @@ class _Roster:
                 found.append(_unchanged(week.week, self.counted[index]))
                 continue
             team = _swapped(self.current, move) if index == self.now_index else lineup
-            absent = self._lineups(index, team, cover=cover, pairs=pairs)
+            absent = self._lineups(index, team, cover=cover, pairs=pairs, moved=leaving)
             gained = _week_gain(
                 week.week, lineup.starters, before, absent.full, move, weight=self.counted[index]
             )
@@ -1181,6 +1397,27 @@ class _Roster:
 
     def _outlook(self, player_id: str) -> PlayerOutlook | None:
         return self.first.outlooks.get(player_id)
+
+    def _needing_spots(self, to_reserve: Spot) -> list[str]:
+        """The names of the team's players on its reserve list who may be back from injured
+        reserve in these weeks and would then need a roster spot, once a pickup with nobody
+        dropped has taken the room, `to_reserve` making it. Those a move sends to reserve need one
+        too, but their move says so already (`reserve_reasons`). Empty where the roster then has a
+        spot for each of them, or its limit is not known."""
+        if self.limit is None:
+            return []
+        moved = self.moved | {player.player_id for player in to_reserve}
+        listed = [player for player in self.lineup.reserve if player.player_id in self.returns]
+        # Each player who takes a spot once back, wherever a move sent him from, as
+        # `back_on_roster` counts them.
+        waiting = {player.player_id for player in listed} | moved.intersection(self.returns)
+        held = sum(item.player is not None for item in self.lineup.starters) + len(
+            self.lineup.bench
+        )
+        spare = self.limit - (held + 1 - len(moved))
+        if len(waiting) <= spare:
+            return []
+        return [player.name for player in listed if player.player_id not in moved]
 
     def _out(self, player_id: str) -> bool:
         """Whether a player is ruled out by injury, with no chance to come back in these
@@ -1341,7 +1578,7 @@ class _Roster:
                 made = len(found)
                 target = replace(target, made=made, reasons=(made_first(made), *target.reasons))
             found.append(target)
-            roster = roster.made(_Move.of(target))
+            roster = roster.made(_Move.of(target), target.to_reserve)
         return tuple(found)
 
     def _leading_set(
@@ -1372,7 +1609,9 @@ class _Roster:
                     if moves:
                         reasons = (made_first(len(moves)), *each.reasons)
                         move = replace(each, made=len(moves), reasons=reasons)
-                    grown.append(((*moves, move), roster.made(_Move.of(move)), True))
+                    grown.append(
+                        ((*moves, move), roster.made(_Move.of(move), move.to_reserve), True)
+                    )
             sets = grown
         one_at_a_time = sets[0][0]
         chosen = sets[0]
@@ -1402,8 +1641,16 @@ class _Roster:
         # What each free agent adds if nobody has to be dropped: the most he can add, this
         # season and, with his later value, after it. His worth as cover is at first only
         # bounded, and worked out for those who could beat the move found.
+        spot = spots[0] if spots else None
+        # The room for one who has played this week. The spots that are none for him come last
+        # (`pool.reserve_spots`), so where the first is one of them there is no other.
+        after_playing = None if spot is not None and self._is_brief(spot) else spot
+
+        def room_for(player_id: str) -> Spot | None:
+            return after_playing if player_id in self.played else spot
+
         alone = [
-            (self.swap(player_id, None, cover=False), player_id)
+            (self.swap(player_id, None, cover=False, moved=room_for(player_id) or ()), player_id)
             for player_id in search.looked_at
             if player_id not in self.added
         ]
@@ -1416,10 +1663,6 @@ class _Roster:
             ),
             key=lambda item: (-item[0], item[1]),
         )
-        spot = spots[0] if spots else None
-        # The room for one who has played this week. The spots that are none for him come last
-        # (`pool.reserve_spots`), so where the first is one of them there is no other.
-        after_playing = None if spot is not None and self._is_brief(spot) else spot
         # Who can be dropped now, and for a claim that waits for the league's clear day, when
         # nobody is locked. Each is worked out only where a move needs it.
         droppable: dict[bool, list[Candidate]] = {}
@@ -1428,16 +1671,16 @@ class _Roster:
             floor = -math.inf if len(found) < count else found[-1].total
             if ceiling < floor:
                 break  # nobody further down the list can add as much as the moves found
-            each = self.swap(player_id, None, pairs=False)
+            room = room_for(player_id)
+            each = self.swap(player_id, None, pairs=False, moved=room or ())
             reach = _gain(each) + self._most_together(player_id, each)
             if reach + self.later.get(player_id, 0.0) < floor:
                 continue
             # Where every week's expected loss is worked out exactly, no pairs are counted,
             # so the move is what it was without them.
-            weeks = each if self.exact else self.swap(player_id, None)
+            weeks = each if self.exact else self.swap(player_id, None, moved=room or ())
             if _gain(weeks) + self.later.get(player_id, 0.0) < floor:
                 continue
-            room = after_playing if player_id in self.played else spot
             drops = None
             if room is None:
                 later = self.waits(player_id)
@@ -1560,6 +1803,8 @@ class _Roster:
                 passed_over=passed_over,
                 to_reserve=to_reserve,
                 brief=self.soon,
+                back=self.returns.keys(),
+                waiting=self._needing_spots(to_reserve) if drop is None else (),
             ),
         )
         # What absent teammates leave him is counted in the first week given alone.
@@ -1749,6 +1994,20 @@ def _with_reason(moves: Sequence[Target], one_at_a_time: Sequence[Target]) -> tu
     )
 
 
+def _spot_reason(names: Sequence[str]) -> str:
+    """That the players `names` may be back from injured reserve in these weeks and need the
+    roster spot a move fills, which its total counts."""
+    if len(names) == 1:
+        who, each = names[0], "a roster spot"
+    else:
+        who, each = f"{', '.join(names[:-1])} and {names[-1]}", "a roster spot each"
+    return (
+        f"{who} may be back from injured reserve in these weeks, and would need {each}. With this "
+        "move taking the room, the player worth least goes then, which the total counts at the "
+        "chance of each return."
+    )
+
+
 def _week_reason(week: WeekGain, drop: Candidate | None) -> str | None:
     found = _week_change(week, drop)
     if found is None:
@@ -1761,9 +2020,15 @@ def _week_change(week: WeekGain, drop: Candidate | None) -> str | None:
     if week.gain == 0:
         return None
     if week.slot is None:
-        # Only a drop who would have started can cost points in a week the target sits.
-        name = drop.name if drop else "the player dropped"
-        return f"Week {week.week}: your lineup loses {-week.gain:.1f} points without {name}."
+        # Only a drop who would have started can cost points in a week the target sits, or,
+        # with nobody dropped, the player worth least once a player back from injured reserve
+        # needs the roster spot the move fills.
+        if drop is None:
+            return (
+                f"Week {week.week}: your lineup loses {-week.gain:.1f} points, as a player back "
+                "from injured reserve by then needs the roster spot this move fills."
+            )
+        return f"Week {week.week}: your lineup loses {-week.gain:.1f} points without {drop.name}."
     start = f"Week {week.week}: starts at {week.slot} for a projected {week.points:.1f} points"
     if week.leaver is None:
         return f"{start}, in a slot that would be empty ({week.gain:+.1f})."
@@ -1820,12 +2085,20 @@ class _DropNote:
     to_reserve: Spot = ()
     # The ids of the players whose status lets them on reserve for this week alone.
     brief: Collection[str] = ()
+    # The ids of those among `to_reserve` whose return from injured reserve is counted.
+    back: Collection[str] = ()
+    # The names of the team's players on injured reserve who may need the roster spot the move
+    # fills once they are back, where nobody is dropped.
+    waiting: Sequence[str] = ()
 
 
-def reserve_reasons(to_reserve: Spot, brief: Collection[str] = ()) -> list[str]:
+def reserve_reasons(
+    to_reserve: Spot, brief: Collection[str] = (), back: Collection[str] = ()
+) -> list[str]:
     """Why nobody has to be dropped for a pickup once `to_reserve` move to open reserve spots,
     and that the room lasts only as long as each of them can stay there. `brief` are the ids of
-    the players whose status covers this week and not the next."""
+    the players whose status covers this week and not the next, and `back` those on injured
+    reserve whose return, and the roster spot it takes, the move counts."""
     names = [player.name for player in to_reserve]
     if len(names) == 1:
         makes_room = (
@@ -1839,15 +2112,23 @@ def reserve_reasons(to_reserve: Spot, brief: Collection[str] = ()) -> list[str]:
             f"{', '.join(names[:-1])} and {names[-1]} have gone to open reserve spots. "
             "Nobody has to be dropped."
         )
-    return [makes_room, _borrowed(to_reserve, brief)]
+    return [makes_room, _borrowed(to_reserve, brief, back)]
 
 
-def _borrowed(to_reserve: Spot, brief: Collection[str]) -> str:
-    """What comes after the move, which it does not count: `to_reserve` have to come off reserve
-    again. A suspended player or a holdout is not hurt, so only the reserve lists' own statuses
-    are said to end when he is fit. The Wednesday is named for a player listed Out alone, since
-    Sleeper's help page says of no other status when it goes."""
+def _borrowed(to_reserve: Spot, brief: Collection[str], back: Collection[str] = ()) -> str:
+    """What comes after the move: `to_reserve` have to come off reserve again. Where each is on
+    injured reserve with his return counted (`back`), the roster spot he takes then is counted
+    too (`back_on_roster`). Otherwise it is not. A suspended player or a holdout is not hurt, so
+    only the reserve lists' own statuses are said to end when he is fit. The Wednesday is named
+    for a player listed Out alone, since Sleeper's help page says of no other status when it
+    goes."""
     who = "he" if len(to_reserve) == 1 else "one of them"
+    if all(player.player_id in back for player in to_reserve):
+        return (
+            f"Once {who} is back from injured reserve he takes a roster spot again, and the "
+            "player worth least goes then. The total counts that each week at the chance that "
+            "he is back by then."
+        )
     statuses = {(player.injury_status or "").casefold() for player in to_reserve}
     if statuses <= RESERVE_STATUSES:
         return (
@@ -1878,7 +2159,7 @@ def _reasons(
 ) -> list[str]:
     reasons = [reason for week in weeks if (reason := _week_reason(week, drop)) is not None]
     if note.to_reserve:
-        reasons += reserve_reasons(note.to_reserve, note.brief)
+        reasons += reserve_reasons(note.to_reserve, note.brief, note.back)
     elif drop is None:
         reasons.append("You have an open roster spot, so nobody has to be dropped.")
     elif _clean(drop_cost) > 0:
@@ -1901,6 +2182,8 @@ def _reasons(
                 "Dropping a player who costs less after this season would leave the move "
                 "without a clear gain in it."
             )
+    if note.waiting:
+        reasons.append(_spot_reason(note.waiting))
     if outlook.injury_status:
         if questionable := outlook.questionable_reason():
             reasons.append(questionable)

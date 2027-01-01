@@ -151,17 +151,19 @@ def test_the_second_week_of_a_round_starts_from_the_first_week_s_final_score(
 
     out = capsys.readouterr().out
     # 2.0 ahead after week 15 and 2.35 behind as week 16 is set: 0.35 behind, with a spread
-    # of about 1.55, is 41%. With the flex filled, 10.6 ahead.
+    # of about 1.55, is 41%. With the flex filled, 9.5 ahead. Tad Ender
+    # fills it, as Flex Option, listed questionable, is cut for week 16 although the schedule
+    # still has no scores for week 15.
     assert headline(out) == [
         (
             "  Chance to win the round of weeks 15 and 16: 41% with your lineup as set, >99% with "
             "the start/sit changes."
         ),
         "  Final score in week 15: 100.00 against 98.00, so you start week 16 2.00 points ahead.",
-        f"  Projected score in week 16: {LATER_AS_SET}.",
+        f"  Projected score in week 16: {AS_SET}.",
         "  Round score so far, from week 15: 100.00 against 98.00. Week 16 is still to play.",
         (
-            "  Projected round total: 155.3 ± 1.0 as set and 166.2 ± 1.4 with the changes, "
+            "  Projected round total: 155.3 ± 1.0 as set and 165.1 ± 1.2 with the changes, "
             "against 155.6 ± 1.2."
         ),
     ]

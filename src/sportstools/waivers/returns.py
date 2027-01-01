@@ -14,8 +14,10 @@ the same chances expected them to have come back for 183 of those games, and the
 182.
 """
 
-from collections.abc import Mapping
+import math
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import product
 
 from sportstools.projections.models import Placement, Schedule
 
@@ -85,3 +87,41 @@ def expected_return(
         last = max(chances.values())
         chances |= {game_week: last for game_week in allowed if game_week > max(chances)}
     return Return(placed.week, allowed[0], chances)
+
+
+def kept(
+    holders: Sequence[str], back: Mapping[str, float], limit: int, order: Sequence[str]
+) -> dict[str, float]:
+    """The chance that a player stays on a roster of `limit` players once those who may be back,
+    by id in `back` with the chance that each is, have come back: for one who holds a spot
+    (`holders`) the chance that he stays, and for one who may be back the chance that he stays
+    once he is. A player left out always stays.
+
+    Each comes back on his own, at his chance. Whenever more are on the roster than it holds, the
+    first of them in `order`, the player worth least first, go, whether or not they have just
+    come back. A team over its limit already frees no spot for them, but nobody goes for the
+    players it holds now. A player `order` leaves out never goes. Every way the returns can fall
+    is counted, which takes long only for many players who may be back: a team rarely has more
+    than three.
+    """
+    ids = list(back)
+    limit = max(limit, len(holders))
+    stays: dict[str, float] = {}
+    present: dict[str, float] = {}
+    for returned in product((False, True), repeat=len(ids)):
+        came = [player_id for player_id, is_back in zip(ids, returned, strict=True) if is_back]
+        chance = math.prod(back[pid] if pid in came else 1.0 - back[pid] for pid in ids)
+        if chance <= 0:
+            continue
+        members = {*holders, *came}
+        going = [player_id for player_id in order if player_id in members]
+        going = going[: max(len(members) - limit, 0)]
+        for player_id in members:
+            present[player_id] = present.get(player_id, 0.0) + chance
+            if player_id not in going:
+                stays[player_id] = stays.get(player_id, 0.0) + chance
+    return {
+        player_id: stays.get(player_id, 0.0) / total
+        for player_id, total in present.items()
+        if stays.get(player_id, 0.0) < total * (1.0 - 1e-9)
+    }
