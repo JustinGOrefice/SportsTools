@@ -33,7 +33,15 @@ from sportstools.services import (
     service_lines,
 )
 from sportstools.sleeper import refresh
-from sportstools.store import DROPPED, FILE_NAME, REFUSED, Store, StoreError, refused_tag
+from sportstools.store import (
+    DROPPED,
+    FILE_NAME,
+    REFUSED,
+    UNUSABLE,
+    Store,
+    StoreError,
+    refused_tag,
+)
 from tests.push.test_notify import LAPTOP, NOTE, PHONE, PushServices, notifier
 from tests.push.test_webpush import decrypt
 
@@ -742,11 +750,12 @@ def test_no_other_tag_is_taken_for_a_service_s() -> None:
     assert taken == []
 
 
-def test_that_the_last_device_was_dropped_is_taken_for_no_other_tag() -> None:
+@pytest.mark.parametrize("dropped", [DROPPED, UNUSABLE])
+def test_that_the_last_device_was_dropped_is_taken_for_no_other_tag(dropped: str) -> None:
     prefixes = [LINEUP, WAITS, "digest-", DOWN, REFUSED]
 
     clashes = [
-        prefix for prefix in prefixes if DROPPED.startswith(prefix) or prefix.startswith(DROPPED)
+        prefix for prefix in prefixes if dropped.startswith(prefix) or prefix.startswith(dropped)
     ]
 
     assert clashes == []

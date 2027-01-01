@@ -149,15 +149,15 @@ class PromoReport:
     # When the report was made, in the time zone its times are shown in.
     generated: datetime
     recommendations: Sequence[Recommendation]
-    # Promotions in the file whose time has passed, when the file could not be rewritten
-    # without them.
+    # Promotions whose time has passed that are still in the file: it was only read, or it
+    # could not be rewritten without them.
     expired: Sequence[AnyPromotion] = ()
     # The provider's credits, as it last reported them.
     usage: Usage | None = None
     # Where the owner's bankroll rules stand. None when there is no rules file, and then
     # no stake is held against any rule.
     standing: Standing | None = None
-    # Promotions whose time had passed, taken out of the file before the report was made.
+    # Promotions whose time had passed, taken out of the file.
     removed: Sequence[AnyPromotion] = ()
     # The credits the report's own read used. None when it did not count them, as on a
     # page made from prices already read.

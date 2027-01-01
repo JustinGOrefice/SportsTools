@@ -1961,6 +1961,36 @@ def test_a_bet_removed_is_not_brought_back_by_importing_it_again(
     assert [bet.id for bet in read_log(settings.bets_file)] == [1]
 
 
+@pytest.mark.parametrize("closing", ["", '"the last, and least"'])
+def test_a_quote_mark_left_open_stops_an_import_and_a_change_to_the_log(
+    two_bets: Bets,
+    settings: Settings,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    closing: str,
+) -> None:
+    source = tmp_path / "from-a-spreadsheet.csv"
+    row = "12/9/2026,draftkings,Made-up game,h2h,Home Team,+150,5,"
+    source.write_text(
+        "Placed,Book,Event,Market,Selection,Odds,Stake,Notes\n"
+        f'{row}"left open\n{row}\n{row}{closing}\n',
+        encoding="utf-8",
+    )
+    log = settings.bets_file.read_bytes()
+
+    codes = [two_bets("import", str(source))]
+    untouched = settings.bets_file.read_bytes() == log
+    opened = log.replace(b"\n2,", b'"left open\n2,', 1)
+    settings.bets_file.write_bytes(opened)
+    codes += [two_bets("list"), two_bets("add", *MONEYLINE, "--odds", "+175", "--stake", "10")]
+
+    said = [line for line in capsys.readouterr().err.splitlines() if "quote mark" in line]
+    assert codes == [1, 1, 1]
+    assert untouched
+    assert [line.partition(" the quote")[0] for line in said] == ["  line 2: notes:"] * 3
+    assert settings.bets_file.read_bytes() == opened
+
+
 def corrections(settings: Settings) -> list[tuple[str, str, Bet]]:
     """Each change the log's history keeps, with its reason and the bet as it was."""
     changes = read_history(settings.bets_file)

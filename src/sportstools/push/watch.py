@@ -80,7 +80,9 @@ to the waits too, as the owner chose on 2026-12-24 (`push/at_once.py`): they sen
 a device while it waits, and keep each wait they are asked for where the watches read
 theirs.
 HTTP 404 and 410 say that the device's notifications have ended, as when it turned them off.
-Any other answer, a 503 or 406 with no Retry-After among them, or none, is tried again.
+Any other answer, a 503 or 406 with no Retry-After among them, or none, is tried again. A
+device whose address or a key, as the store holds it, cannot be used is taken out of the
+store, as one whose notifications have ended is, and the line says so (`push/notify.py`).
 
 The store keeps the alerts that reached a device or are owed to one, the rounds done with
 once something of theirs did, what each device is owed until it has it, and, for each
@@ -1604,7 +1606,7 @@ def _named(endpoints: Collection[str], devices: Sequence[Subscription] | None) -
 
 def _on(devices: Sequence[Subscription], gone: Collection[str]) -> list[Subscription]:
     """The devices in `devices` but those in `gone`, by endpoint, which had turned
-    notifications off."""
+    notifications off or cannot be sent to."""
     return [device for device in devices if device.endpoint not in gone]
 
 

@@ -15,9 +15,10 @@ import csv
 import hashlib
 import io
 import json
+import re
 import tempfile
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,18 +26,23 @@ from typing import TypeVar
 
 from pydantic import ValidationError
 
-from sportstools.bets.models import Bet, BetsError, entered
+from sportstools.bets.models import Bet, BetsError, entered, parse_moment
 from sportstools.promos.models import PENNSYLVANIA
 
 # The columns of the log, in the order they are written.
 COLUMNS = tuple(Bet.model_fields)
 # What an imported file must carry. Every other column has a default.
 REQUIRED = ("placed", "book", "event", "market", "selection", "odds", "stake")
+# Three of them that tell a bet from a line of a note, as words cannot fill them.
+_TELLING = frozenset({"placed", "book", "odds"})
+# A cell in quote marks as it stands in a file, and what follows it up to the next comma or the
+# end of its line: nothing, where the file is written as CSV is.
+_QUOTED = re.compile(r'"(?:[^"]++|"")*+"([^,\n]*)')
 
 _YES_NO = {True: "yes", False: "no"}
 _MONEY = frozenset({"stake", "payout", "boost_cap"})
-# How many hex digits of a bet's hash its version keeps: enough that a change to the bet
-# all but never leaves it the same.
+# How many hex digits of a bet's hash are kept, as its version and by `known_by`: enough that
+# another bet, or a change to this one, all but never gives the same.
 _VERSION_DIGITS = 16
 
 # What tells one bet from another in an import.
@@ -62,6 +68,18 @@ class Imported:
     removed: int = 0
 
 
+@dataclass(frozen=True)
+class _Row:
+    """A row of a CSV file as it stands there: the number of its first line, its lines, more
+    than one when a cell has a line break, and its cells. It is `unclosed` when the file ends
+    inside its last cell, whose quote mark is never closed."""
+
+    line: int
+    lines: list[str]
+    cells: list[str]
+    unclosed: bool
+
+
 def read_rows(  # noqa: UP047 - CodeQL misreads PEP 695 type parameters
     text: str,
     what: str,
@@ -71,38 +89,46 @@ def read_rows(  # noqa: UP047 - CodeQL misreads PEP 695 type parameters
     extra: Sequence[str] = (),
 ) -> tuple[list[T], list[str]]:
     """What each row of the text of a CSV file of bets is read as, in order, and what is
-    wrong with the rows, each problem named by its line.
+    wrong with the rows, each problem named by the line its row starts on.
 
     The columns are the log's, headed as a spreadsheet may head them: `Closing Odds` is
     `closing_odds`. A file to import needs no `id`. `extra` are columns of the file's own
     beside the bet's, which it must have, such as the history's. A header that cannot be
     used is refused at once, naming the file as `what` does, and so is text that is not CSV.
-    Empty rows are left out.
+    Empty rows are left out. A quote mark left open is named by the line it opens on, and no
+    row after it is read, as they may be part of its cell.
 
     `build` reads one row from its filled cells, by column, and how many rows were read
     before it, or raises the checks' error for a row that cannot be used.
     """
-    reader = csv.DictReader(io.StringIO(text.removeprefix("\ufeff")))
+    laid_out = _laid_out(text)
     try:
-        header = [_column(name) for name in reader.fieldnames or ()]
+        first = next(laid_out)
+        header = [_column(name) for name in first.cells]
         problems = _header_problems(header, importing, extra)
+        if problems and len(first.lines) > 1:
+            runs_on = f"line 1: the header runs on to line {len(first.lines)}"
+            problems.insert(0, f"{runs_on}. A quote mark there may not be closed")
         if problems:
             raise BetLogError(report(what, problems))
-        rows = [(f"line {reader.line_num}", raw) for raw in reader]
+        rows = [first, *laid_out]
     except csv.Error as error:
-        # As when a quote mark left open takes the rest of a long file into one cell. The line
-        # number is that of the last row read, so the row with the cell starts after it.
-        problem = f"line {reader.line_num + 1}: {error}. A quote mark there may not be closed"
+        # As when a quote mark left open takes the rest of a long file into one cell.
+        problem = f"{error}. A quote mark there may not be closed"
         raise BetLogError(report(what, [problem])) from None
     read: list[T] = []
-    for where, raw in rows:
-        values = [raw.get(name) or "" for name in reader.fieldnames or ()]
-        if not any(value.strip() for value in values):
+    for row in rows:
+        at = _left_open(header, row)
+        if at is not None:
+            problems.append(_quote_problem(header, row, at))
+            break
+        filled = _filled(header, row.cells)
+        if row is first or not filled:
             continue
-        if None in raw:
+        where = f"line {row.line}"
+        if len(row.cells) > len(header):
             problems.append(f"{where}: it has more cells than the header has columns")
             continue
-        filled = {name: value for name, value in zip(header, values, strict=True) if value.strip()}
         try:
             read.append(build(filled, len(read)))
         except ValidationError as error:
@@ -164,12 +190,27 @@ def read_import(path: Path) -> list[Bet]:
 
 
 def render_rows(columns: Sequence[str], rows: Iterable[Mapping[str, str]]) -> str:
-    """Rows of cells as the text of a CSV file, under a header of `columns`."""
+    """Rows of cells as the text of a CSV file, under a header of `columns`.
+
+    A note with a whole row of the file on a line of its own is refused here. Once written it
+    could not be told from a quote mark left open, and the file would no longer be read.
+    """
     out = io.StringIO()
     writer = csv.DictWriter(out, columns, lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
-    return out.getvalue()
+    text = out.getvalue()
+    # A cell too long to be read back ends the look: what to do with one is #441.
+    with contextlib.suppress(csv.Error):
+        for row in _laid_out(text):
+            at = _left_open(columns, row)
+            if at is not None:
+                raise BetLogError(
+                    f"bet #{row.cells[columns.index('id')]}: a line of its {columns[at]} reads "
+                    "as a bet of its own, so the file could not be read again. Take that line "
+                    "out"
+                )
+    return text
 
 
 def render_csv(bets: Iterable[Bet]) -> str:
@@ -221,6 +262,15 @@ def version(bet: Bet) -> str:
     out = io.StringIO()
     csv.writer(out, lineterminator="\n").writerow(cells(bet).values())
     return hashlib.sha256(out.getvalue().encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
+
+
+def known_by(bet: Bet, salt: str) -> str:
+    """A short hash of what an import knows a bet by (`_identity`), to tell later whether a
+    bet with its number is still the same one. Whatever the tool changes in a bet, the log or
+    its history keeps a row that gives this. To anyone without `salt` it tells nothing of the
+    bet."""
+    told = json.dumps([salt, *_identity(bet)], default=str)
+    return hashlib.sha256(told.encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
 
 
 def merge(
@@ -355,17 +405,17 @@ def replace(bets: Sequence[Bet], changed: Bet) -> list[Bet]:
 
 
 def _identity(bet: Bet) -> _Identity:
-    """What an import knows a bet by, as the log keeps it: a time to the second and a figure
-    to the digits it is written with, so a file with more of either is known again. The time
-    is in UTC, since one in the hour the clocks go back over is otherwise equal to none in
-    another zone."""
+    """What an import knows a bet by, as the log keeps it: a time to the second, a figure to
+    the digits it is written with and a line's end of one kind, so a file with more of any is
+    known again. The time is in UTC, since one in the hour the clocks go back over is otherwise
+    equal to none in another zone."""
     return (
         bet.placed.astimezone(UTC).replace(microsecond=0),
         bet.book,
-        bet.event.casefold(),
-        bet.market,
-        bet.selection.casefold(),
-        (bet.player or "").casefold(),
+        _as_read(bet.event).casefold(),
+        _as_read(bet.market),
+        _as_read(bet.selection).casefold(),
+        _as_read(bet.player or "").casefold(),
         _as_kept(bet.point),
         _as_kept(bet.odds),
         _as_kept(bet.boost),
@@ -374,9 +424,129 @@ def _identity(bet: Bet) -> _Identity:
     )
 
 
+def _as_read(text: str) -> str:
+    """Words as the log reads them back, which takes any line's end as a plain one."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _as_kept(value: float | None) -> float | None:
     """A line, odds or a boost to the digits `_number` writes it with."""
     return None if value is None else float(f"{value:.10g}")
+
+
+def _laid_out(text: str) -> Iterator[_Row]:
+    """The rows of the text of a CSV file, its header and empty lines included.
+
+    The reader is not a strict one, which would also refuse text after the quote mark that
+    closes a cell, as in `"Chiefs, Lions" and Bills` or with a space there. That is read as
+    it was meant, so a quote mark left open is looked for in the rows instead (`_left_open`).
+    """
+    # Line ends are read as a file's are, whatever they were.
+    lines = io.StringIO(text.removeprefix("\ufeff"), newline=None).readlines()
+    # The empty line added at the end is a row without cells, unless the last row takes it in:
+    # then the quote mark of its last cell is still open.
+    reader = csv.reader([*lines, ""])
+    done = 0
+    try:
+        for cells in reader:
+            unclosed = reader.line_num > len(lines)
+            yield _Row(done + 1, lines[done : reader.line_num], cells, unclosed)
+            done = reader.line_num
+    except csv.Error as error:
+        # The cell it stopped in is in the row after the last one read.
+        raise csv.Error(f"line {done + 1}: {error}") from None
+
+
+def _filled(header: Sequence[str], values: Iterable[str]) -> dict[str, str]:
+    """The cells of a row that hold something, by column."""
+    return {name: value for name, value in zip(header, values, strict=False) if value.strip()}
+
+
+def _left_open(header: Sequence[str], row: _Row) -> int | None:
+    """Which cell of a row, counted from 0, opens with a quote mark that is left open, or None.
+
+    It is the last cell of a row the file ends inside. A later quote mark can also happen to
+    close it, lines further down. Most often that one opens a cell of its own, so text follows
+    it, where a comma or the line's end follows one that closes a cell (`_closed_late`). If not,
+    as with the one in 6' 2", the cell holds a row of the file.
+    """
+    if len(row.lines) == 1 and not row.unclosed:
+        return None
+    late = _closed_late("".join(row.lines))
+    above = 0
+    for at, cell in enumerate(row.cells):
+        if at == late or (row.unclosed and at == len(row.cells) - 1):
+            return at
+        below = above + cell.count("\n")
+        if below > above and _holds_a_row(header, row, at, above, below):
+            return at
+        above = below
+    return None
+
+
+def _holds_a_row(header: Sequence[str], row: _Row, at: int, above: int, below: int) -> bool:
+    """Whether one of the lines cell `at` of a row goes on over, after the one it opens on, is
+    itself a row of the file. `above` and `below` are the first line and the last, from 0."""
+    if any(_is_bet(header, _split([line])) for line in row.lines[above + 1 : below]):
+        return True
+    # The last line goes on with the rest of the cell's own row, which says nothing of what is
+    # before it. So that part has to have two columns that tell a bet: one alone, such as a
+    # date, can begin a line of a note.
+    ending = _split(row.lines[below:])
+    own = header[: max(len(ending) - len(row.cells) + at, 0)]
+    return len(_TELLING.intersection(own)) > 1 and _is_bet(header, ending)
+
+
+def _closed_late(text: str) -> int | None:
+    """The first cell of a row's text that is in quote marks over several lines and goes on
+    after the one that closes it, counted from 0, or None."""
+    at = start = 0
+    while True:
+        quoted = _QUOTED.match(text, start)
+        if quoted is None and text.startswith('"', start):
+            return None
+        if quoted is not None and "\n" in quoted[0] and quoted[1].strip():
+            return at
+        comma = text.find(",", start if quoted is None else quoted.end())
+        if comma < 0 or "\n" in text[start if quoted is None else quoted.end() : comma]:
+            return None
+        at, start = at + 1, comma + 1
+
+
+def _split(lines: Iterable[str]) -> list[str]:
+    """The cells of the row that some lines of a file begin with, or none when one of them is
+    too long to read."""
+    try:
+        return next(csv.reader(lines), [])
+    except csv.Error:
+        return []
+
+
+def _is_bet(header: Sequence[str], values: Iterable[str]) -> bool:
+    """Whether a row of these cells has all that a bet needs."""
+    cells = {name: value for name, value in _filled(header, values).items() if name in COLUMNS}
+    # A number alone would do for a time, as the seconds since 1970, and a note can hold a
+    # line of numbers.
+    if not isinstance(parse_moment(cells.get("placed")), datetime):
+        return False
+    try:
+        # An import may have no ids.
+        Bet.model_validate({"id": "1"} | cells)
+    except ValidationError:
+        return False
+    return True
+
+
+def _quote_problem(header: Sequence[str], row: _Row, at: int) -> str:
+    """What to say of the quote mark left open in cell `at` of a row (`_left_open`)."""
+    line = row.line + sum(cell.count("\n") for cell in row.cells[:at])
+    column = f"{header[at]}: " if at < len(header) else ""
+    ends = row.unclosed and at == len(row.cells) - 1
+    until = "" if ends else f" until line {line + row.cells[at].count(chr(10))}"
+    return (
+        f"line {line}: {column}the quote mark that opens here is not closed{until}. "
+        "Close it at the end of the cell, or take it out"
+    )
 
 
 def _column(name: str) -> str:
