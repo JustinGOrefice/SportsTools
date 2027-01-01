@@ -154,19 +154,32 @@ async function refusal(response: Response): Promise<ApiError> {
   return new ApiError(response.status, message);
 }
 
+/** The error for a request that got no answer, or only a part of one. */
+function notReached(): ApiError {
+  return new ApiError(0, unreachable(window.location.hostname, navigator.onLine));
+}
+
 async function ask<T>(to: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(to, init);
   } catch {
-    throw new ApiError(0, unreachable(window.location.hostname, navigator.onLine));
+    throw notReached();
   }
   if (!response.ok) {
     const error = await refusal(response);
     if (response.status === 401 && to !== LOGIN) loggedOut(error.message);
     throw error;
   }
-  return (await response.json()) as T;
+  let body: string;
+  try {
+    body = await response.text();
+  } catch (error) {
+    // The service has done what a POST asked by now, so that is not told to try again.
+    if (init.method === "POST") throw error;
+    throw notReached();
+  }
+  return JSON.parse(body) as T;
 }
 
 /**

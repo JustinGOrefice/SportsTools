@@ -8,13 +8,18 @@
 const CACHE = "sportstools-shell-v2";
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png"];
 
+// Keep the app's files, with the script and styles its page names, so an app opened only once
+// opens without the service too: the page is blank without them. All are kept or none is. The
+// page is asked for anew, as one the browser held may name files the service no longer has.
+async function keepShell() {
+  const page = await fetch("/", { cache: "no-cache" });
+  const named = (await page.text()).match(/\/assets\/[^"]+/g) ?? [];
+  const cache = await caches.open(CACHE);
+  await cache.addAll([...new Set([...SHELL, ...named])]);
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(keepShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {

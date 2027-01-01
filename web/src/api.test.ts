@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { address, ApiError, get, LOGGED_OUT, paths, post, unreachable } from "./api";
 import { kept } from "./fixtures";
@@ -135,6 +135,70 @@ describe("get", () => {
     // The tests' own page is at localhost.
     expect(error).toMatchObject({ status: 0, message: unreachable("localhost", true) });
     expect((error as ApiError).message).toContain("uv run sportstools serve");
+  });
+});
+
+/** An answer whose connection is lost half way through its body. */
+function cutOff(): Response {
+  const half = new TextEncoder().encode('{"week":');
+  return new Response(
+    new ReadableStream({
+      start: (body) => {
+        body.enqueue(half);
+      },
+      pull: (body) => {
+        body.error(new TypeError("Failed to fetch"));
+      },
+    }),
+  );
+}
+
+describe("a request from a phone on the hosted app", () => {
+  let online = true;
+  beforeEach(() => {
+    online = true;
+    vi.stubGlobal("location", { hostname: "leagues.example" });
+    vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("says what to check there when nothing answers", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    const message = unreachable("leagues.example", true);
+
+    await expect(get(paths.settings)).rejects.toMatchObject({ status: 0, message });
+    await expect(post(paths.promoPrices)).rejects.toMatchObject({ status: 0, message });
+    expect(message).toContain("this device's certificate");
+  });
+
+  it("says that the phone is offline when it is", async () => {
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    online = false;
+    const message = unreachable("leagues.example", false);
+
+    await expect(get(paths.settings)).rejects.toMatchObject({ status: 0, message });
+    await expect(post(paths.promoPrices)).rejects.toMatchObject({ status: 0, message });
+    expect(message).toContain("seems to be offline");
+  });
+
+  it("says the same when the connection is lost while an answer arrives", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(cutOff()));
+
+    const error = await get(paths.settings).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 0, message: unreachable("leagues.example", true) });
+  });
+
+  it("does not say to try again a POST the service has done, when its answer is lost", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(cutOff()));
+
+    const error = await post(paths.bets, {}).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toContain("try again");
   });
 });
 

@@ -16,6 +16,8 @@ let shown: ReturnType<typeof vi.fn>;
 let matchAll: ReturnType<typeof vi.fn>;
 let openWindow: ReturnType<typeof vi.fn>;
 let match: ReturnType<typeof vi.fn>;
+let addAll: ReturnType<typeof vi.fn>;
+let skipWaiting: ReturnType<typeof vi.fn>;
 let fetched: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -24,14 +26,17 @@ beforeEach(() => {
   matchAll = vi.fn(() => Promise.resolve([]));
   openWindow = vi.fn(() => Promise.resolve(null));
   match = vi.fn(() => Promise.resolve(undefined));
+  addAll = vi.fn(() => Promise.resolve());
+  skipWaiting = vi.fn(() => Promise.resolve());
   fetched = vi.fn(() => Promise.reject(new TypeError("offline")));
   vi.stubGlobal("self", {
     addEventListener: (name: string, listener: Listener) => listeners.set(name, listener),
     location: { origin: ORIGIN },
     registration: { showNotification: shown },
     clients: { matchAll, openWindow },
+    skipWaiting,
   });
-  vi.stubGlobal("caches", { match });
+  vi.stubGlobal("caches", { match, open: () => Promise.resolve({ addAll }) });
   vi.stubGlobal("fetch", fetched);
   // The file is the app's own, as it is served.
   (0, eval)(`(() => {${source}})()`);
@@ -67,6 +72,45 @@ async function opening(address: string): Promise<unknown> {
   const answered: unknown = await respondWith.mock.calls[0]?.[0];
   return answered;
 }
+
+describe("the files the service worker keeps when it is installed", () => {
+  // The lines the build writes into the page.
+  const PAGE = `<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script type="module" crossorigin src="/assets/index-rI8XYmP6.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-aT8LypeF.css">`;
+
+  it("are the page and all it needs, so an app opened once opens without the service", async () => {
+    fetched.mockResolvedValue(new Response(PAGE));
+
+    await tell("install", {});
+
+    expect(fetched).toHaveBeenCalledWith("/", { cache: "no-cache" });
+    // All in one go, so a page is never kept without its script.
+    expect(addAll.mock.calls).toEqual([
+      [
+        [
+          "/",
+          "/manifest.webmanifest",
+          "/icon.svg",
+          "/icon-192.png",
+          "/assets/index-rI8XYmP6.js",
+          "/assets/index-aT8LypeF.css",
+        ],
+      ],
+    ]);
+    expect(skipWaiting).toHaveBeenCalledOnce();
+  });
+
+  it("are tried again at the next opening when one cannot be had", async () => {
+    fetched.mockResolvedValue(new Response(PAGE));
+    addAll.mockRejectedValue(new TypeError("Request failed"));
+
+    // The browser drops a worker whose install fails, and installs it anew the next time.
+    await expect(tell("install", {})).rejects.toThrow("Request failed");
+
+    expect(skipWaiting).not.toHaveBeenCalled();
+  });
+});
 
 describe("the service worker's notifications", () => {
   it("shows the digest as it was sent, with the page a tap opens", async () => {
