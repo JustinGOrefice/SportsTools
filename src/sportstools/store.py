@@ -6,13 +6,16 @@ notifications on, and which weekly digests and lineup alerts were sent, which de
 were sent a week's lineup alerts with no game, which digests and lineup notifications a
 device's push service could not take, since when one has refused them, when the last device
 was dropped because its push service said that they had ended there, or because nothing could
-be sent to it, and which backups and watches were reported as needing a look, so that a watch
-started again sends none twice and forgets no device it owes one.
+be sent to it, which backups and watches were reported as needing a look, so that a watch
+started again sends none twice and forgets no device it owes one, and which forms logged a
+bet, so that one sent again logs no second bet.
 The backtests are totals built from nflverse's public results. A run with `--league` names
 that league in its scoring line, which is why the file lives outside the repository, like the
 cache, and is never committed. A session is kept as a hash of its token, which cannot be
 turned back into the token, so the file never holds what would let someone in. A device's
 subscription is no use without the service's key, which is kept in `.env` and not here.
+A form is kept as a hash too, with its bet's number in the log and a hash of the bet, and the
+hashes tell nothing of the bet.
 
 The store is optional. A file that cannot be opened or written is a warning and not a
 failure, so a broken store never fails a command.
@@ -23,7 +26,7 @@ import sqlite3
 from collections.abc import Collection, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sportstools.clock import EASTERN
@@ -41,6 +44,12 @@ SCHEMA_VERSION = 4
 
 # How many backtest runs are kept. Older ones are dropped as new ones are saved.
 KEPT_RUNS = 20
+
+# How long a form that logged a bet is kept at least, and how many are. A form is sent again
+# within moments by a browser, or by its owner once the service is back. Those past either
+# are dropped as the next one is saved.
+FORMS_KEPT_FOR = timedelta(days=1)
+KEPT_FORMS = 100
 
 # How long a call waits for another process to be done with the file, in seconds, before it
 # fails: the default of Python's sqlite3.
@@ -117,6 +126,20 @@ _SCHEMA = (
     """,
 )
 
+# A form that logged a bet: a hash of the form, its bet's number in the log, a hash the bet is
+# known by, as the number can become another bet's, and when it was logged, in seconds since
+# 1970 (UTC). The table came after version 4 and is made where it is used, with no version of
+# its own: an older version of the tool, as after a rollback, leaves a table it does not know
+# alone, and would refuse the whole file, logins included, for a version it does not know.
+_LOGGED_FORMS = """
+    CREATE TABLE IF NOT EXISTS logged_forms (
+        form TEXT PRIMARY KEY,
+        bet INTEGER NOT NULL,
+        known_by TEXT NOT NULL,
+        logged INTEGER NOT NULL
+    )
+"""
+
 
 class StoreError(Exception):
     """The store could not be read or written."""
@@ -143,6 +166,16 @@ class Reach:
     dropped_at: datetime | None = None
     # Whether that was because the address or a key kept for it could not be used.
     unusable: bool = False
+
+
+@dataclass(frozen=True)
+class LoggedForm:
+    """What is kept of a form that logged a bet: the bet's number, the hash it is known by
+    (`BetIn.bet_known_by` in `api/reports.py`), and when it was logged."""
+
+    bet_id: int
+    known_by: str
+    logged: datetime
 
 
 class Store:
@@ -379,6 +412,42 @@ class Store:
                 (len(prefix), prefix),
             ).fetchall()
         return {str(tag): datetime.fromtimestamp(int(sent), UTC) for tag, sent in rows}
+
+    def save_logged_form(self, form: str, kept: LoggedForm) -> None:
+        """Keep that a form logged a bet, and drop those logged `FORMS_KEPT_FOR` before it and
+        the oldest past `KEPT_FORMS`. `form` is a hash of the form, as `BetIn.form` gives it."""
+        with self._open() as connection:
+            connection.execute(_LOGGED_FORMS)
+            connection.execute(
+                "DELETE FROM logged_forms WHERE logged <= ?",
+                (_seconds(kept.logged - FORMS_KEPT_FOR),),
+            )
+            connection.execute(
+                "INSERT OR REPLACE INTO logged_forms (form, bet, known_by, logged) "
+                "VALUES (?, ?, ?, ?)",
+                (form, kept.bet_id, kept.known_by, _seconds(kept.logged)),
+            )
+            connection.execute(
+                "DELETE FROM logged_forms WHERE form NOT IN "
+                "(SELECT form FROM logged_forms ORDER BY logged DESC, rowid DESC LIMIT ?)",
+                (KEPT_FORMS,),
+            )
+
+    def find_logged_form(self, form: str) -> LoggedForm | None:
+        """What is kept of the form with this hash. None when it logged no bet, or is no longer
+        kept."""
+        if not self.path.exists():
+            return None
+        with self._open() as connection:
+            connection.execute(_LOGGED_FORMS)
+            row = connection.execute(
+                # A bet's number that is damaged names no bet, so the form is as good as gone.
+                "SELECT bet, known_by, logged FROM logged_forms "
+                "WHERE form = ? AND typeof(bet) = 'integer'",
+                (form,),
+            ).fetchone()
+        logged = None if row is None else _moment(row[2])
+        return None if logged is None else LoggedForm(int(row[0]), str(row[1]), logged)
 
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:

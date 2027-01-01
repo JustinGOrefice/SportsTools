@@ -27,7 +27,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers
+from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import Receive, Scope, Send
 
 from sportstools import __version__
 from sportstools.api import login as logins
@@ -69,6 +72,17 @@ ACTION_HEADER = "X-SportsTools"
 ACTION_VALUE = "1"
 
 NOT_FROM_APP = "This request did not come from the web app, so it was not carried out."
+
+# The most bytes a request's body may have. The longest password or device the service takes
+# makes one of about 6 KB, and a form filled in one of 2 KB or so. Its text boxes, such as a
+# note, have no limit of their own, and this leaves room for tens of pages in them.
+# deploy/caddy/sportstools.caddy has a limit of its own a little above it.
+MOST_BODY = 256 * 1024
+
+TOO_LARGE = (
+    f"This request is larger than the {MOST_BODY // 1024} KB the service takes, so it was not "
+    "carried out. Shorten what you typed."
+)
 
 # What answers without a session when the service asks for a password: logging in and
 # out, and the notice the login page shows under it like every other page.
@@ -217,6 +231,36 @@ def _add_headers(app: FastAPI) -> None:
             # The answers are real league data, so no browser or proxy should keep them.
             response.headers["Cache-Control"] = "no-store"
         return response
+
+
+def _said_length(scope: Scope) -> int:
+    """How many bytes a request says its body has, or 0 if it does not say."""
+    try:
+        return int(Headers(scope=scope).get("content-length", "0"))
+    except ValueError:
+        return 0
+
+
+class BodyLimit(RequestBodyLimitMiddleware):
+    """Starlette's limit on a request's body, which counts the pieces as they are read and
+    stops at the limit. A request that says its body is over it is refused here at once, so
+    that nothing of it is read or carried out."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and _said_length(scope) > self.max_body_size:
+            await _error(413, TOO_LARGE)(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
+def _add_body_limit(app: FastAPI) -> None:
+    """Refuse a body over MOST_BODY, before a route reads it."""
+    app.add_middleware(BodyLimit, max_body_size=MOST_BODY)
+
+    @app.exception_handler(413)
+    def too_large(_request: Request, _error_raised: Exception) -> JSONResponse:
+        # The count went over the limit while a route read the body.
+        return _error(413, TOO_LARGE)
 
 
 # The paths that log a bet the Promotions page recommends, a same-game parlay it lists, and a
@@ -471,12 +515,21 @@ def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> Non
         pair: Annotated[
             str | None, Query(description="The pair the page named, to check it is the same.")
         ] = None,
+        games: Annotated[
+            list[str] | None,
+            Query(
+                description=(
+                    "The pair's `games` as the page has them, once for each, to check they are "
+                    "the same."
+                )
+            ),
+        ] = None,
     ) -> reports.SameGameCheckOut:
         """What the price offered for a same-game parlay is worth, from prices already read.
 
         It reads none, so it costs no credits.
         """
-        return engine.check_same_game(promotion, number, price, pair)
+        return engine.check_same_game(promotion, number, price, pair, games)
 
     @app.post(SAME_GAME_PATH, dependencies=acted)
     def log_same_game(placed: reports.SameGameLogIn) -> reports.BetChangedOut:
@@ -810,9 +863,10 @@ def create_app(
         openapi_url="/api/openapi.json",
     )
     # The last middleware added runs first: the headers go on every answer, the host is
-    # checked next, then the session.
+    # checked next, then the size of the body, then the session.
     if login is not None:
         _add_login(app, login)
+    _add_body_limit(app)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
     _add_headers(app)
     _add_refusal_handler(app)
