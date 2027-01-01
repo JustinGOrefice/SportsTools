@@ -110,6 +110,22 @@ def test_the_day_picks_a_later_game_of_the_team() -> None:
     found = read(typed(kickoff="2026-12-20"), [event(), later])
 
     assert found.event.event_id == "game-2"
+    assert found.other_kickoff is None
+
+
+def test_of_two_games_on_one_day_it_is_the_first_still_to_start() -> None:
+    evening = event(event_id="game-2", kickoff=KICKOFF + timedelta(hours=6))
+    another_team = event(event_id="game-3", home_team="Home City", kickoff=KICKOFF)
+    both = [evening, event(), another_team]
+    day = typed(game="home team", kickoff="2026-12-13")
+
+    before = read(day, both)
+    after = read(day, both, KICKOFF + timedelta(hours=1))
+
+    assert (before.event.event_id, before.other_kickoff) == ("game-1", evening.kickoff)
+    assert (after.event.event_id, after.other_kickoff) == ("game-2", KICKOFF)
+    with pytest.raises(TypedPriceError, match="For the team's game on 2026-12-13, give that day"):
+        read(typed(game="home team"), both, KICKOFF + timedelta(hours=1))
 
 
 @pytest.mark.parametrize(
@@ -181,6 +197,8 @@ def test_a_minus_sign_copied_from_an_app_is_one() -> None:
         (typed("passing yards"), "passing yards is none of them"),
         (typed("parlay"), "this checks one bet on one game"),
         (typed("outrights"), "outrights is none of them"),
+        (typed("player_pass-yds"), "player_pass-yds is none of them"),
+        (typed("player_"), "player_ is none of them"),
         (typed(" "), "None was given"),
         (typed(kickoff="Sunday"), "--kickoff is a day, such as 2026-12-13, not Sunday"),
         (typed(game=" "), "name the game by one of its teams, with --game"),
@@ -201,28 +219,42 @@ def test_what_is_missing_or_wrong_is_said_before_the_games_are_listed(
 def test_a_game_that_is_not_listed_or_has_started_is_refused() -> None:
     wrong_day = typed(kickoff="2026-12-14")
     started = KICKOFF + timedelta(hours=1)
+    one = [event()]
+    two = [*one, event(event_id="game-2", kickoff=KICKOFF + timedelta(days=7))]
     refusals = []
-    for given, now in (
-        (typed(game="Nowhere"), NOW),
-        (typed(game="team"), NOW),
-        (wrong_day, NOW),
-        (typed(), started),
-        (typed(kickoff="2026-12-13"), started),
-        (typed(pick="Nowhere"), NOW),
+    for given, games, now in (
+        (typed(game="Nowhere"), one, NOW),
+        (typed(game="team"), one, NOW),
+        (wrong_day, two, NOW),
+        (typed(), two, started),
+        (typed(), one, started),
+        (typed(kickoff="2026-12-13"), two, started),
+        (typed(pick="Nowhere"), one, NOW),
     ):
         with pytest.raises(BetsError) as refused:
-            read(given, now=now)
+            read(given, games, now)
         refusals.append(str(refused.value))
 
     assert refusals == [
         "no listed game has a team called Nowhere. Check the name and --sport.",
         "team fits more than one team: Away Team, Home Team. Say which.",
-        "no listed game with a team called home kicks off on 2026-12-14. Check --kickoff, or "
-        "leave it out for the next game.",
-        "Away Team at Home Team has kicked off, and the other books' prices on it are in-play "
-        "prices now, so none can be checked. For a later game, give its day with --kickoff.",
-        "Away Team at Home Team has kicked off, and the other books' prices on it are in-play "
-        "prices now, so none can be checked.",
+        (
+            "no listed game with a team called home kicks off on 2026-12-14. Check --kickoff, or "
+            "leave it out for the next game."
+        ),
+        (
+            "Away Team at Home Team has kicked off, and the other books' prices on it are in-play "
+            "prices now, so none can be checked. For the team's game on 2026-12-20, give that day "
+            "with --kickoff."
+        ),
+        (
+            "Away Team at Home Team has kicked off, and the other books' prices on it are in-play "
+            "prices now, so none can be checked."
+        ),
+        (
+            "Away Team at Home Team has kicked off, and the other books' prices on it are in-play "
+            "prices now, so none can be checked."
+        ),
         "Nowhere does not pick one side of Away Team at Home Team. Name one of the teams.",
     ]
 
@@ -469,6 +501,32 @@ def test_the_age_is_that_of_the_oldest_price_counted() -> None:
     assert the_bet(judged(game, bet_on())).leg.updated == old
 
 
+def test_a_books_market_without_the_number_says_nothing_of_the_age() -> None:
+    """Main lines read minutes ago count for nothing when the number is in the other lines."""
+    old = UPDATED - timedelta(minutes=9)
+    main = replace(spread(-110, -110, -6.5), updated=old)
+    others = alternate_spreads((-3.5, -110, -110))
+    games = [
+        event(*each_of(OTHER_BOOKS, main, others)),
+        # A book that shows the number in both counts by its main line.
+        event(*each_of(OTHER_BOOKS, spread(-110, -110), replace(others, updated=old))),
+    ]
+
+    assert [the_bet(judged(game, bet_on())).leg.updated for game in games] == [UPDATED, UPDATED]
+
+
+def test_an_estimate_is_as_old_as_the_full_line_it_leans_on() -> None:
+    old = UPDATED - timedelta(minutes=9)
+    main = replace(points("Star Scorer", 24.5, -110, -110), updated=old)
+    more = points("Star Scorer", 25.5, +105, key="player_points_alternate")
+    game = event(*each_of(OTHER_BOOKS, main, more))
+
+    found = the_bet(judged(game, passer(point=25.5)))
+
+    assert found.leg.chance.estimated == len(OTHER_BOOKS)
+    assert found.leg.updated == old
+
+
 # Where it is logged, and who pays more.
 
 
@@ -581,3 +639,12 @@ def test_an_alternate_total_counts_with_the_main_ones() -> None:
 
     assert found.leg.chance.books == 4
     assert found.leg.chance in everyone.values()
+
+
+def test_another_players_price_at_the_number_is_not_the_same_bet() -> None:
+    game = event(
+        *each_of(OTHER_BOOKS, points("Star Scorer", 24.5, -110, -110)),
+        book("fanduel", points("Second Scorer", 24.5, +150, -190)),
+    )
+
+    assert judged(game, passer()).longer is None

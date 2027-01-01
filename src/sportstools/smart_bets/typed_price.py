@@ -13,6 +13,7 @@ Nothing here reads a price or a file. `betting.check_typed` reads the prices, an
 """
 
 import math
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
@@ -56,8 +57,9 @@ from sportstools.smart_bets.pushes import GamePushes, PushLookup
 # at. The smart bets ask for as many with that one counted. Set by the owner on 2027-01-01.
 ENOUGH_BOOKS = TRUSTED_BOOKS
 
-# What the odds provider's names for the player prop markets start with.
-PROP_PREFIXES = ("player_", "batter_", "pitcher_")
+# The odds provider's names for the player prop markets: what they start with, and the only
+# characters it writes them in.
+_PROP_MARKET = re.compile(r"(player|batter|pitcher)_[a-z0-9_]+")
 
 _OVER, _UNDER = "Over", "Under"
 _TOTAL_PICKS = {"over": _OVER, "under": _UNDER}
@@ -138,6 +140,8 @@ class TypedBet:
     point: float | None = None
     # The player a prop is on, as typed until the books' prices have been read.
     player: str | None = None
+    # When the same teams' other game on the day starts, for a day they play twice.
+    other_kickoff: datetime | None = None
 
     @property
     def price(self) -> float:
@@ -172,16 +176,18 @@ def typed_bet(
     team = typed.game.strip()
     if not team:
         raise TypedPriceError(f"name the game by one of its teams, with {asks.team}")
-    event = _game(team_games(games(typed.sport), team, asks.check), team, day, asks, now)
+    listed = team_games(games(typed.sport), team, asks.check)
+    event = _game(listed, team, day, asks, now)
     if market in {MONEYLINE, SPREADS}:
         pick = side_of(market, pick or team, teams_of(event))
-    return TypedBet(event, typed.book, market, pick, odds, point, player)
+    other = _other_that_day(event, listed)
+    return TypedBet(event, typed.book, market, pick, odds, point, player, other)
 
 
 def _market(typed: Typed, asks: Asks) -> str:
     """The main market of the one typed in. An alternate line is asked for by its number."""
     given = typed.market.strip()
-    if given in TEAM_MARKETS or (given.startswith(PROP_PREFIXES) and given == given.lower()):
+    if given in TEAM_MARKETS or _PROP_MARKET.fullmatch(given):
         return family(given)
     raise TypedPriceError(
         f"this checks one bet on one game, so {asks.market} is h2h (moneyline), spreads, totals "
@@ -286,7 +292,8 @@ def _day(text: str | None, asks: Asks) -> date | None:
 
 
 def _game(games: Sequence[Event], team: str, day: date | None, asks: Asks, now: datetime) -> Event:
-    """The team's next game, or its game on the day given, as `bets add` finds it."""
+    """The team's next game, or its game on the day given, as `bets add` finds it: on a day it
+    plays twice, the first that has not kicked off."""
     if day is not None:
         games = [event for event in games if day_of(event.kickoff) == day]
         if not games:
@@ -294,14 +301,36 @@ def _game(games: Sequence[Event], team: str, day: date | None, asks: Asks, now: 
                 f"no listed game with a team called {team} kicks off on {day.isoformat()}. "
                 f"Check {asks.day}, or leave it out for the next game."
             )
+        games = [event for event in games if not event.started(now)] or games
     game = min(games, key=lambda event: event.kickoff)
     if game.started(now):
-        another = f" For a later game, give its day with {asks.day}." if day is None else ""
+        later = [event.kickoff for event in games if not event.started(now)]
+        another = (
+            f" For the team's game on {day_of(min(later)).isoformat()}, give that day with "
+            f"{asks.day}."
+            if later
+            else ""
+        )
         raise TypedPriceError(
             f"{game_text(game)} has kicked off, and the other books' prices on it are in-play "
             f"prices now, so none can be checked.{another}"
         )
     return game
+
+
+def _other_that_day(game: Event, listed: Sequence[Event]) -> datetime | None:
+    """When the game's two teams play again on its day, or played before, as baseball's can."""
+    teams = set(teams_of(game))
+    return next(
+        (
+            event.kickoff
+            for event in listed
+            if event.event_id != game.event_id
+            and set(teams_of(event)) == teams
+            and day_of(event.kickoff) == day_of(game.kickoff)
+        ),
+        None,
+    )
 
 
 class Why(Enum):
@@ -425,8 +454,9 @@ def judge(
         return Judged(typed, unjudged=_unjudged(others, typed))
     outcome = Outcome(typed.name, typed.price, typed.point, typed.player)
     market = _logged_in(event, typed)
-    counted = [book for book in others.books if _prices(others, book, typed, side)]
-    updated = min(market.updated for book in counted for market in _family(book, typed))
+    updated = min(
+        at for book in others.books if (at := _updated(others, book, typed, side)) is not None
+    )
     bet = SmartBet(Leg(event, typed.book, market, outcome, updated, chance))
     if pushes is not None and bet.can_push:
         # On every book read, this one's among them, as the smart bets work out a game's own
@@ -509,10 +539,26 @@ def _selection(event: Event, typed: TypedBet, side: str) -> Selection:
     return Selection(event.event_id, typed.market, side, typed.point, typed.player)
 
 
-def _prices(others: Event, book: BookOdds, typed: TypedBet, side: str) -> bool:
-    """Whether a book is one of those the fair chance of `side` is averaged over."""
-    alone = family_chances([replace(others, books=(book,))], [typed.market])
-    return _selection(others, typed, side) in alone
+def _updated(others: Event, book: BookOdds, typed: TypedBet, side: str) -> datetime | None:
+    """When the prices that a book's fair chance of `side` is worked out from were seen, by the
+    oldest of them. None for a book that is not one of those the chance is averaged over."""
+
+    def chance(*markets: Market) -> FairChance | None:
+        alone = replace(others, books=(replace(book, markets=markets),))
+        return family_chances([alone], [typed.market]).get(_selection(others, typed, side))
+
+    markets = _family(book, typed)
+    found = chance(*markets)
+    if found is None:
+        return None
+    if found.estimated:
+        return min(market.updated for market in markets)
+    # The first market that shows the line in full is the one the chance is from.
+    return next(
+        market.updated
+        for market in markets
+        if (direct := chance(market)) is not None and not direct.estimated
+    )
 
 
 def _unjudged(others: Event, typed: TypedBet) -> Unjudged:

@@ -346,6 +346,8 @@ def stake_line(bet: SmartBet, plan: StakePlan, fraction: float = DEFAULT_KELLY_F
 
 def _stake(bet: SmartBet, stake: Stake, plan: StakePlan, fraction: float) -> str:
     share = f"{percent(fraction)} of the Kelly amount"
+    if stake.held_by is None and stake.amount <= 0.0:
+        return f"Stake: nothing, because {share} is less than a cent at this bankroll."
     if stake.held_by is None:
         return f"Stake: {money(stake.amount)}, which is {share}."
     amount = money(stake.amount) if stake.amount > 0.0 else "nothing"

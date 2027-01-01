@@ -171,6 +171,19 @@ code the command line runs, so the two cannot disagree:
   read, the page says so above the bets, with the reason, and lists a bet you have logged
   already as a new one. With bankroll rules, it shows the reason and no bets, since your
   stakes depend on the log.
+- **Check a price.** What [`bets check`](Betting#check-a-price) says of a price you read in a
+  sportsbook's app, at FanDuel, DraftKings, BetMGM or Fanatics: what it is worth by the other
+  books' prices, and what to stake. Choose the book, the sport and the market, and the form shows
+  the boxes that market needs. Its player props are those on your
+  [Pennsylvania markets list](Betting#pennsylvania-markets-list), and **Another player prop** takes
+  any other by the odds provider's name for it. Type the line and the price as the app shows them,
+  with their signs. The button says the most the check can cost, 1 or 2 credits, and something
+  missing or wrong in the boxes is said before any is spent.
+
+  Under the answer, **Log this bet** opens the same form as on the Smart bets page, once you have
+  placed the bet in the app. It is matched to its game, and you can log it whatever the check
+  said. Once the game has started, it is logged as placed when you checked its price, and the page
+  says so.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
   three tabs: the log with its return and closing-line value, the bankroll rules and where
   they stand, and the year's record. The log can be narrowed to the open bets. **Add a bet**
@@ -272,7 +285,8 @@ measures the spread of past projections.
 pages show the prices last read, by either the app or the command line, for up to 24
 hours, with when they were read and each price's own age. Choosing another sport on the
 Smart bets page is free too. Only the "Read prices" button
-reads new ones, and on the Bets page only the two buttons that read closing prices. Each
+reads new ones, on the Check a price page only "Check this price", and on the Bets page only the
+two buttons that read closing prices. Each
 button says what the read costs in credits before you press it, and prices under 10
 minutes old are reused at no cost, as on the command line. Before any prices are read,
 the Promotions page lists your promotions as you entered them.
@@ -280,8 +294,8 @@ the Promotions page lists your promotions as you entered them.
 The service reads your leagues, your promotions, your bet log and your bankroll rules. It
 changes none of them but the bet log and the promotions file. It changes the bet log only
 when you add, match, name the player of, settle, correct or remove a bet or read closing
-prices on the Bets page, or log a bet on the Promotions or Smart bets page, as the `bets`
-commands would, keeping the row of a bet as it was in the log's history when you match it to its
+prices on the Bets page, or log a bet on the Promotions, Smart bets or Check a price page, as
+the `bets` commands would, keeping the row of a bet as it was in the log's history when you match it to its
 game, name its player, correct it, change its result or remove it, and the promotions file
 only when you add a promotion, remove one or read prices on the Promotions page. It
 cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
@@ -333,6 +347,12 @@ Only a very long text, pasted into a box such as a note, makes one that large. T
 says to shorten it, or, for one over 300 KB on a server, only that the service answered with
 an error (HTTP 413).
 
+It also holds at most 100 connections open, far more than your devices use. When another
+comes, an old one is closed: the one that has waited longest for its request to arrive or, when
+most are being answered, the one that has been longest without an answer. So connections that
+stall do not keep the app from answering. Over https a connection counts once it is set up, and
+one that never gets that far is dropped after a minute.
+
 ## Installing it
 
 The app can be installed, so it opens in a window of its own from the desktop or a home
@@ -367,7 +387,8 @@ every five seconds for a minute, or until the service answers if that takes long
 service can still be at work on what you sent. Under Add a bet's button the page also says
 whether the bets below were read before you sent it, since, or a minute or more after. Look for
 the bet once it says the last. Promotions and Smart bets can stop listing a bet whose answer was
-lost, as when its game begins. The message then goes to the top of the page with the bet's name,
+lost, as when its game begins, and Check a price drops its answer when you change a box. The
+message then goes to the top of the page with the bet's name,
 and says to look for it on the Bets page. It stays there until the bet is known to be in the log,
 or you leave the page or choose another sport. It goes there too when you check a same-game
 parlay's price again, since that closes the form under it. When an answer comes once the form is

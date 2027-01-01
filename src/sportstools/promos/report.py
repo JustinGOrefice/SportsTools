@@ -5,6 +5,7 @@ committed.
 """
 
 import math
+import re
 import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -1376,7 +1377,7 @@ def how_to_check(recommendation: Recommendation) -> list[str]:
     """The command that checks the price the book offers for one of the same-game parlays."""
     if not recommendation.same_game:
         return []
-    name = shlex.quote(recommendation.promotion.name)
+    name = quoted(recommendation.promotion.name)
     last = len(recommendation.same_game)
     numbers = "1" if last == 1 else f"1 to {last}"
     return [
@@ -1462,11 +1463,11 @@ def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     words = [
         "uv run sportstools bets add",
         f"--book {promotion.book}",
-        f"--event {shlex.quote(teams)}",
+        f"--event {quoted(teams)}",
         f"--kickoff {kickoff.isoformat(timespec='minutes')}",
         "--market parlay",
         f"--legs {len(parlay.every_leg)}",
-        f"--pick {shlex.quote(pair_name(parlay))}",
+        f"--pick {quoted(pair_name(parlay))}",
         f"--odds {american(found.price)}",
         f"--boost {boost_for(promotion, parlay):g}",
     ]
@@ -1475,8 +1476,8 @@ def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     words.append(f"--stake {found.stake:.2f}")
     if event.sport != NFL:
         # The log takes a bet for the NFL unless told otherwise.
-        words.append(f"--sport {shlex.quote(event.sport)}")
-    words.append(f"--note {shlex.quote(same_game_note(promotion.name))}")
+        words.append(f"--sport {quoted(event.sport)}")
+    words.append(f"--note {quoted(same_game_note(promotion.name))}")
     return " ".join(words)
 
 
@@ -1559,8 +1560,30 @@ def _section(
     return "\n".join(lines)
 
 
+# PowerShell ends a single quote at a curly apostrophe as well.
+_APOSTROPHES = "'\u2018\u2019\u201a\u201b"
+
+# What is not itself between double quotes: what starts a variable or a command, a closing quote,
+# and a backslash that is before another or at the end.
+_READ_IN_QUOTES = re.compile(r'["$`!\u201c\u201d\u201e]|\\\\|\\$')
+
+
+def quoted(text: str) -> str:
+    """Text as one word of a command, for PowerShell as well as for a Unix shell.
+
+    Both take single quotes, but each writes an apostrophe inside them its own way. So text
+    with one goes in double quotes, unless it has a character that either shell reads there.
+    """
+    apostrophe = any(mark in text for mark in _APOSTROPHES)
+    if apostrophe and not _READ_IN_QUOTES.search(text):
+        return f'"{text}"'
+    return shlex.quote(text)
+
+
 def spent_note(spent: Spent) -> str:
     """What the report's own read used."""
+    if spent.credits == 0 and spent.asked:
+        return "This read used no credits of The Odds API."
     if spent.credits == 0:
         return "This read used no credits: every price was reused from the last ten minutes."
     count = "1 credit" if spent.credits == 1 else f"{spent.credits} credits"

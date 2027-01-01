@@ -4,7 +4,6 @@ It holds the owner's stakes and a provider's prices, so it is shown and never co
 """
 
 import math
-import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -26,6 +25,7 @@ from sportstools.promos.report import (
     age,
     american,
     at_least,
+    quoted,
     spent_note,
     usage_note,
     when,
@@ -172,7 +172,7 @@ def answer(check: TypedCheck) -> list[str]:
     if judged.longer is not None:
         book, price = BOOK_NAMES[judged.longer.book], american(judged.longer.price)
         said.append(f"{book} has the same bet at {price}, which pays more.")
-    for extra in (_open_bets(check), _not_listed(check), _missed(check)):
+    for extra in (_twice(check), _open_bets(check), _not_listed(check), _missed(check)):
         if extra is not None:
             said.append(extra)
     return said
@@ -185,7 +185,7 @@ def _judged(check: TypedCheck, bet: SmartBet) -> list[str]:
     fair = american(bet.fair_price)
     said = [
         _stake(check, bet, found),
-        f"Fair price: {fair}, from a {chance.probability:.1%} chance across {books}{if_not}.",
+        f"Fair price: {fair}, from a chance of {chance.probability:.1%} across {books}{if_not}.",
     ]
     if judged.from_over:
         said.append(_from_over(bet))
@@ -193,13 +193,16 @@ def _judged(check: TypedCheck, bet: SmartBet) -> list[str]:
         said.append(estimated(chance))
     if bet.can_push:
         said.append(push_line(bet))
-    said.append(edge_line(bet))
+    just_short = f"{bet.edge:.1%}" == f"{DEFAULT_MIN_EDGE:.1%}" and found is Verdict.CLOSE
+    said.append(
+        f"Estimated edge: just under {percent(DEFAULT_MIN_EDGE)}." if just_short else edge_line(bet)
+    )
     if bet.suspect:
         said.append(
             "An edge this large usually means a slip in what was typed, or a price that has "
             "moved. Check the line, the odds and the day's news before you bet."
         )
-    if judged.enough_books and found is not Verdict.LOGGED:
+    if judged.enough_books and found not in {Verdict.LOGGED, Verdict.NO_STAKE}:
         would = "is" if judged.worth_a_stake else "would be"
         said.append(f"It {would} worth a stake at {at_least(worth_at(bet))} or better.")
     return said
@@ -212,6 +215,9 @@ def _stake(check: TypedCheck, bet: SmartBet, found: Verdict) -> str:
             f"No stake: only {count(bet.leg.chance.books, 'other book')} {prices} this line, and "
             f"a stake needs {ENOUGH_BOOKS}. The figures here are rough."
         )
+    if found is Verdict.LEAVE and american(bet.fair_price) == american(check.judged.typed.price):
+        least = percent(DEFAULT_MIN_EDGE)
+        return f"No stake: it pays about the fair price, and a stake needs an edge of {least}."
     if found is Verdict.LEAVE:
         return "No stake: it pays less than the fair price."
     if found is Verdict.CLOSE:
@@ -241,19 +247,20 @@ def _from_over(bet: SmartBet) -> str:
 def _why(typed: TypedBet, unjudged: Unjudged) -> str:
     """Why the price cannot be judged, in one reason."""
     names = ", ".join(unjudged.names)
-    match unjudged.why:
-        case Why.STARTED:
-            return "The game has kicked off, so the other books' prices on it are in-play prices."
-        case Why.NO_MARKET:
-            return "No other book has this market on the game yet."
-        case Why.NO_PLAYER:
-            return f"No book read has a price on {typed.player} in this market. It has: {names}."
-        case Why.TWO_PLAYERS:
-            return f"{typed.player} fits more than one player: {names}. Give the full name."
-        case Why.NO_LINE:
-            return _no_line(typed, unjudged.points)
-        case Why.ONE_SIDE:
-            return _one_side(typed, unjudged.implied)
+    return {
+        Why.STARTED: (
+            "The game has kicked off, so the other books' prices on it are in-play prices."
+        ),
+        Why.NO_MARKET: "No other book has this market on the game yet.",
+        Why.NO_PLAYER: (
+            f"No book read has a price on {typed.player} in this market. It has: {names}."
+        ),
+        Why.TWO_PLAYERS: (
+            f"{typed.player} fits more than one player: {names}. Give the full name."
+        ),
+        Why.NO_LINE: _no_line(typed, unjudged.points),
+        Why.ONE_SIDE: _one_side(typed, unjudged.implied),
+    }[unjudged.why]
 
 
 def _no_line(typed: TypedBet, points: Sequence[float]) -> str:
@@ -281,7 +288,7 @@ def _one_side(typed: TypedBet, implied: Sequence[float]) -> str:
     low, high = implied[0], implied[-1]
     spread = f"{low:.1%}" if math.isclose(low, high) else f"{low:.1%} to {high:.1%}"
     return (
-        f"{said} At this price the bet breaks even at a {1.0 / typed.price:.1%} chance. Their "
+        f"{said} At this price the bet breaks even at a chance of {1.0 / typed.price:.1%}. Their "
         f"prices for it imply {spread}, with each book's margin still in them."
     )
 
@@ -300,6 +307,20 @@ def _seen(check: TypedCheck, bet: SmartBet) -> str:
     if bet.leg.chance.books == 1:
         return f"The other book's price was seen {old} ago."
     return f"The oldest of the other books' prices was seen {old} ago."
+
+
+def _twice(check: TypedCheck) -> str | None:
+    """That the teams play twice that day, and which game this is not."""
+    typed, now = check.judged.typed, check.generated
+    if typed.other_kickoff is None:
+        return None
+    said = (
+        "The teams play twice that day, and this is not their game of "
+        f"{when(typed.other_kickoff, now.tzinfo, now)}."
+    )
+    if typed.other_kickoff > typed.event.kickoff:
+        said += " A price on that one can be checked once this one has started."
+    return said
 
 
 def _open_bets(check: TypedCheck) -> str | None:
@@ -402,21 +423,21 @@ def log_command(check: TypedCheck, file: Path | None = None) -> str | None:
     words = [
         "uv run sportstools bets add",
         f"--book {bet.leg.book}",
-        f"--game {shlex.quote(team)}",
+        f"--game {quoted(team)}",
         f"--kickoff {day_of(event.kickoff).isoformat()}",
         f"--market {bet.leg.market}",
-        f"--pick {shlex.quote(outcome.name)}",
+        f"--pick {quoted(outcome.name)}",
     ]
     if outcome.description is not None:
-        words.append(f"--player {shlex.quote(outcome.description)}")
+        words.append(f"--player {quoted(outcome.description)}")
     if outcome.point is not None:
         words.append(f"--point {outcome.point:g}")
     words += [f"--odds {check.judged.typed.odds:+.10g}", f"--stake {check.stake:.2f}"]
     if event.sport != NFL:
         # The log takes a bet for the NFL unless told otherwise.
-        words.append(f"--sport {shlex.quote(event.sport)}")
+        words.append(f"--sport {quoted(event.sport)}")
     if file is not None:
-        words.append(f"--file {shlex.quote(str(file))}")
+        words.append(f"--file {quoted(str(file))}")
     return " ".join(words)
 
 

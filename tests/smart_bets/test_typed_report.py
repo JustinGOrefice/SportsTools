@@ -14,7 +14,7 @@ from sportstools.odds.metered import Spent
 from sportstools.odds.models import BookOdds, Market, Outcome, Usage
 from sportstools.odds.the_odds_api import NBA
 from sportstools.promos.models import PENNSYLVANIA
-from sportstools.promos.report import RESULTS_NOTE
+from sportstools.promos.report import RESULTS_NOTE, quoted, spent_note
 from sportstools.smart_bets.finder import StakeLimits, size_stakes
 from sportstools.smart_bets.report import HELPLINE, KELLY_NOTE, NO_LIMITS_NOTE, RULES_NOTE
 from sportstools.smart_bets.rules import LOSS_LIMIT_REACHED, StakePlan
@@ -86,11 +86,13 @@ def test_a_price_worth_a_stake_says_the_stake_the_fair_price_and_the_least_to_ta
     assert heading(found) == "Worth a stake: Home Team -3.5 +104 at Fanatics"
     assert answer(found) == [
         "Stake: $0.96, which is 25% of the Kelly amount.",
-        "Fair price: +100, from a 50.0% chance across 4 other books.",
+        "Fair price: +100, from a chance of 50.0% across 4 other books.",
         "Estimated edge: 2.0%, or $2.00 for each $100 staked.",
         "It is worth a stake at +102 or better.",
-        "Away Team at Home Team, Sun Dec 13, 1:00 PM EST. The oldest of the other books' prices "
-        "was seen 12 min ago.",
+        (
+            "Away Team at Home Team, Sun Dec 13, 1:00 PM EST. The oldest of the other books' "
+            "prices was seen 12 min ago."
+        ),
     ]
 
 
@@ -105,6 +107,20 @@ def test_a_price_below_the_fair_one_says_to_leave_it_and_what_would_do() -> None
     assert "$0.00" not in render_text(found)
     assert KELLY_NOTE not in notes(found)
     assert log_command(found) is None
+
+
+def test_a_price_that_rounds_to_the_fair_one_is_said_to_be_about_it() -> None:
+    said = answer(check(typed(-115), [book(key, spread(-125, +105)) for key in OTHER_BOOKS]))
+
+    assert said[0] == "No stake: it pays about the fair price, and a stake needs an edge of 1%."
+    assert said[1].startswith("Fair price: -115, ")
+
+
+def test_an_edge_that_rounds_up_to_one_percent_is_said_to_be_short_of_it() -> None:
+    said = answer(check(typed(-112), [book(key, spread(-124, +105)) for key in OTHER_BOOKS]))
+
+    assert said[0] == "No stake: the edge is under 1%, the least that gets one."
+    assert "Estimated edge: just under 1%." in said
 
 
 def test_an_edge_under_one_percent_is_too_close_to_call() -> None:
@@ -174,6 +190,11 @@ def test_a_large_edge_asks_for_a_second_look_and_still_has_its_stake() -> None:
             "is reached.",
         ),
         (
+            StakePlan(StakeLimits(1.0, 1.0)),
+            Verdict.NO_STAKE,
+            "Stake: nothing, because 25% of the Kelly amount is less than a cent at this bankroll.",
+        ),
+        (
             StakePlan(),
             Verdict.WORTH,
             "Stake: 0.48% of your bankroll, which is 25% of the Kelly share of 1.92%.",
@@ -188,6 +209,8 @@ def test_the_stake_is_held_and_worded_as_a_smart_bets_is(
     assert verdict(found) is first
     assert answer(found)[0] == stake
     assert (log_command(found) is not None) == (found.stake > 0.0)
+    # No price is said to be worth a stake when the rules or the bankroll leave none.
+    assert any("worth a stake at" in line for line in answer(found)) == (first is Verdict.WORTH)
 
 
 @pytest.mark.parametrize("plan", [RULES, StakePlan(), StakePlan(withheld=LOSS_LIMIT_REACHED)])
@@ -321,15 +344,15 @@ TOUCHDOWN: dict[str, object] = {
             typed(+130, **TOUCHDOWN),
             [yes("betrivers", 2.2), yes("fanduel", 2.0)],
             "The other books show only one side of this line, and no line near it with both sides "
-            "to take their margin from. At this price the bet breaks even at a 43.5% chance. Their "
-            "prices for it imply 45.5% to 50.0%, with each book's margin still in them.",
+            "to take their margin from. At this price the bet breaks even at a chance of 43.5%. "
+            "Their prices for it imply 45.5% to 50.0%, with each book's margin still in them.",
         ),
         (
             typed(+130, **TOUCHDOWN),
             [yes("betrivers", 2.0)],
             "The other books show only one side of this line, and no line near it with both sides "
-            "to take their margin from. At this price the bet breaks even at a 43.5% chance. Their "
-            "prices for it imply 50.0%, with each book's margin still in them.",
+            "to take their margin from. At this price the bet breaks even at a chance of 43.5%. "
+            "Their prices for it imply 50.0%, with each book's margin still in them.",
         ),
     ],
 )
@@ -371,8 +394,10 @@ def test_a_longer_price_and_a_market_off_the_list_are_said() -> None:
 
     assert said[-2:] == [
         "DraftKings has the same bet at +108, which pays more.",
-        "Your Pennsylvania markets list (pa-markets.toml) does not have spreads for the NFL at "
-        "FanDuel, so make sure the app is showing Pennsylvania's markets.",
+        (
+            "Your Pennsylvania markets list (pa-markets.toml) does not have spreads for the NFL at "
+            "FanDuel, so make sure the app is showing Pennsylvania's markets."
+        ),
     ]
 
 
@@ -387,10 +412,14 @@ def test_a_log_that_could_not_be_read_is_said() -> None:
     found = check(plan=StakePlan(), log_error="row 2 is wrong", history_error="it is not CSV")
 
     assert notes(found)[:2] == [
-        "Your bet log could not be read, so neither this bet nor the open bets on its game were "
-        "looked for in it. The reason: row 2 is wrong.",
-        "Your bet log's history could not be read, so a bet you have logged already, and added a "
-        "note to later, is judged as new. The reason: it is not CSV.",
+        (
+            "Your bet log could not be read, so neither this bet nor the open bets on its game "
+            "were looked for in it. The reason: row 2 is wrong."
+        ),
+        (
+            "Your bet log's history could not be read, so a bet you have logged already, and added "
+            "a note to later, is judged as new. The reason: it is not CSV."
+        ),
     ]
 
 
@@ -460,6 +489,43 @@ def test_the_command_holds_a_name_with_an_apostrophe_another_sport_and_another_l
     assert (args.point, args.odds, args.stake) == (24.5, 110.0, check(bet, books).stake)
 
 
+def test_the_command_logs_a_line_its_book_has_elsewhere_as_an_alternate() -> None:
+    """Logged as the main line, it would close against the book's own main number."""
+    books = [*EVEN, book("draftkings", spread(-110, -110, -7.0))]
+
+    command = log_command(check(typed(+104, book="draftkings"), books))
+
+    assert command is not None
+    assert " --market alternate_spreads " in command
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["D'Made Up", "D\N{RIGHT SINGLE QUOTATION MARK}Made Up", r"C:\Made Up's\bets.csv"],
+)
+def test_an_apostrophe_goes_in_double_quotes_which_every_shell_takes(text: str) -> None:
+    assert quoted(text) == f'"{text}"'
+    assert shlex.split(quoted(text)) == [text]
+
+
+@pytest.mark.parametrize("text", ["Home Team", "It's $5", 'It\'s "on"', "Who's `it`", "It's \\"])
+def test_what_a_shell_reads_in_double_quotes_is_kept_out_of_them(text: str) -> None:
+    assert quoted(text).startswith("'")
+    assert shlex.split(quoted(text)) == [text]
+
+
+def test_a_day_with_two_games_says_which_one_this_is_not() -> None:
+    later = replace(typed(), other_kickoff=KICKOFF + timedelta(hours=6))
+    earlier = replace(typed(), other_kickoff=KICKOFF - timedelta(hours=3))
+    said = "The teams play twice that day, and this is not their game of Sun Dec 13, "
+
+    assert (
+        f"{said}7:00 PM EST. A price on that one can be checked once this one has started."
+        in answer(check(later))
+    )
+    assert f"{said}10:00 AM EST." in answer(check(earlier))
+
+
 def test_a_late_kickoff_is_logged_on_its_day_in_pennsylvania() -> None:
     night = event(kickoff=KICKOFF + timedelta(hours=8))
 
@@ -483,3 +549,8 @@ def test_the_terminal_shows_the_answer_then_the_command_then_the_notes() -> None
     assert first.splitlines() == [heading(found), *(f"  {line}" for line in answer(found))]
     assert command.startswith("If you place it, log it with:\n  uv run sportstools bets add ")
     assert under.splitlines() == notes(found)
+
+
+def test_a_read_that_cost_nothing_is_not_called_a_reused_one() -> None:
+    assert spent_note(Spent(0, asked=True)) == "This read used no credits of The Odds API."
+    assert "every price was reused" in spent_note(Spent(0))

@@ -438,6 +438,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/promos` | The promotions, from the prices last read |
 | `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=`, `pair=` and `games=`, the last once for each game), from the prices last read |
 | `/api/smart-bets` | One sport's smart bets, from the prices last read for it (`?sport=`, by The Odds API's key such as `basketball_nba`, the NFL if left out), with the sports to choose from |
+| `/api/check-price` | The form that checks a price typed in: its sports, the markets and boxes of each, and the most a check can cost. It reads no prices |
 | `/api/bets` | The bet log's report and every bet, each with its `version`, its details and, once settled, its result |
 | `/api/bets/bankroll` | The bankroll rules and where they stand |
 | `/api/bets/summary` | The year's record; `?year=2025` for another year |
@@ -457,7 +458,7 @@ leagues under `kept`, until each has a week 1 of the next season. The reviews ta
 `?season=2025` for another season, and the lineups' `?week=8` for one finished week alone.
 Each of them takes `?refresh=true` to skip the cache.
 
-Twenty more paths answer only a `POST` from the app itself. All but one,
+Twenty-two more paths answer only a `POST` from the app itself. All but one,
 `/api/push/devices/check`, do something:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, the second for the sport in
 its `?sport=`, `/api/promos/same-game/log`
@@ -470,7 +471,12 @@ bonus", "version": "...", "odds": 180, "stake": 25}`, all required, with the `ve
 already), `/api/smart-bets/log` logs a bet the
 smart bets list in the same way, with the bet's `sport` in place of the promotion
 (`{"sport": "basketball_nba", "version": "...", "odds": 104, "stake": 7.5}`, with the
-`version` `/api/smart-bets` gave it), `/api/promos` adds a promotion, with its
+`version` `/api/smart-bets` gave it), `/api/check-price` says what a price typed in is worth, with
+the fields of `bets check` as JSON and its line and odds as text (`{"book": "fanatics", "game":
+"chiefs", "market": "spreads", "point": "-6.5", "odds": "+104"}`), and can read prices for it,
+`/api/check-price/log` logs that bet at the odds and the stake it was placed at (`{"bet": {...},
+"odds": 104, "stake": 3.5}`, with the `bet` the check gave, answering 409 if it is in the log
+already or its game is no longer listed), `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
 (`{"name": "Sunday bonus"}`), and both take the promotions that are over out of the file,
 as `/api/promos/prices` does, `/api/bets` logs a bet placed, with the fields of `bets add`
@@ -498,7 +504,9 @@ endpoint the same way, so that no log has the address, and
 `/api/push/test` sends it a test. Each needs the header `X-SportsTools: 1`, which another website cannot send
 through your browser. A value a path cannot use answers 422, saying which and why. A request
 whose body is over 256 KB answers 413, before more of it than that is kept, and Caddy
-refuses one over 300 KB itself, with the same status and no words. On a
+refuses one over 300 KB itself, with the same status and no words. The service holds at most
+100 connections open, Caddy's to it included, and for one more closes the one that has waited
+longest for its request or, when most are being answered, for its answer. On a
 network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and
 sets the session's cookie, and `/api/logout` ends the session.
 There every other path answers 401 without a session, `/api/login` answers 401 for a wrong

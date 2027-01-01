@@ -660,9 +660,13 @@ def test_a_log_that_cannot_be_read_is_said_without_where_it_is(
 def test_the_page_is_closed_to_a_device_that_has_not_logged_in(engine: Engine) -> None:
     client = network_client(engine)
 
-    assert client.get(PAGE).status_code == 401
-    assert client.post(PAGE, json=SPREAD, headers=FROM_APP).status_code == 401
-    assert client.post(LOG, json={}, headers=FROM_APP).status_code == 401
+    answers = [
+        client.get(PAGE),
+        client.post(PAGE, json=SPREAD, headers=FROM_APP),
+        client.post(LOG, json={}, headers=FROM_APP),
+    ]
+
+    assert [answer.status_code for answer in answers] == [401, 401, 401]
 
 
 def test_the_sports_are_those_a_bet_can_be_logged_in() -> None:

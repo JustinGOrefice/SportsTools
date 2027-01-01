@@ -117,6 +117,7 @@ from sportstools.odds.models import (
     OddsSource,
 )
 from sportstools.odds.the_odds_api import NFL, credit_cost
+from sportstools.promos.players import name_key
 from sportstools.promos.plays import smart_play
 from sportstools.promos.report import money, when
 from sportstools.smart_bets.finder import SmartBet
@@ -816,7 +817,8 @@ def find_game(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
 
     The provider lists upcoming games and games in play, and drops a game once it ends.
     The team's first listed game is the one a bet placed just now is on. `day` picks the
-    team's game on that day instead. A bet logged a while after it was placed may be on
+    team's game on that day instead: the first that had not started when the bet was placed,
+    as two teams can play twice in a day. A bet logged a while after it was placed may be on
     a game that has ended and is no longer listed, so it is matched only when `day`
     confirms the game. A bet placed after kickoff has no closing price to read, and is
     not matched at all.
@@ -829,6 +831,7 @@ def find_game(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
                 f"no listed game with a team called {team} kicks off on {day.isoformat()}. "
                 f"A game that has ended is no longer listed: {fields.unmatched}."
             )
+        games = [event for event in games if not event.started(placed)] or games
     game = min(games, key=lambda event: event.kickoff)
     if game.started(placed):
         raise BetLogError(
@@ -1181,11 +1184,15 @@ def _on(pick: Bet | Leg) -> tuple[object, ...]:
     """What a single bet or a leg is on: its game, its market, its side, its player and its
     line.
 
-    A prop's side and its player are kept as the owner typed them, so they count in any case.
+    A prop's side and its player are kept as the owner typed them, so they count in any case,
+    and the player with or without accents, stops and a suffix, as each book writes a name its
+    own way.
     A line is the same bet in the main market and in the alternate one, which it moves between
     as the book moves its main line.
     """
-    player = (pick.player or "").casefold()
+    given = pick.player or ""
+    # A name with no letter that the key keeps is known by itself.
+    player = name_key(given) or given.casefold()
     return (pick.event_id, family(pick.market), pick.selection.casefold(), player, pick.point)
 
 
