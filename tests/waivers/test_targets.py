@@ -504,7 +504,9 @@ def test_a_free_agent_whose_game_has_started_adds_nothing_this_week() -> None:
     target = advice.targets[0]
     assert [week.gain for week in target.weeks] == [0.0, pytest.approx(7.0)]
     assert target.reasons[-1] == (
-        "His game this week has started, so he adds nothing until next week."
+        "His game this week has started, so he is on waivers until your league's clear day, "
+        "often early on the Wednesday after this week's games. This is a claim for then, and "
+        "Scrub is dropped then too, so both count from next week on."
     )
 
 
@@ -1134,7 +1136,7 @@ def test_a_spot_that_takes_several_is_gone_with_the_first_of_their_tags() -> Non
 def test_better_free_agents_who_have_played_do_not_hide_one_who_needs_no_drop() -> None:
     """Five receivers who have played would each add as much with nobody dropped. Idle, who has a
     bye, can be added now, so he alone can use the spot, and the drop costs more than he is
-    behind."""
+    behind: each player on the roster is worth a lot after this season, in a dynasty league."""
     tonight = MONDAY + timedelta(hours=2)
     starter = player("Starter", "WR", 8.0, kickoff=tonight)
     spare = player("Spare", "QB", 18.0, kickoff=tonight)
@@ -1154,6 +1156,7 @@ def test_better_free_agents_who_have_played_do_not_hide_one_who_needs_no_drop() 
         MONDAY,
         reserve_spots=[lineup.bench],
         brief=("Hurt",),
+        later={"Starter": 100.0, "Spare": 100.0},
     ).targets[0]
 
     assert (found.player.name, found.drop) == ("Idle", None)

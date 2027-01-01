@@ -844,6 +844,14 @@ def _week_gain(  # noqa: PLR0913 - the week's weight is named
     )
 
 
+def _unchanged(week: int, weight: float) -> WeekGain:
+    """A week a move changes nothing in, as this week for a claim that waits for the league's
+    clear day."""
+    return WeekGain(
+        week=week, gain=0.0, slot=None, points=None, leaver=None, variance=0.0, weight=weight
+    )
+
+
 def lineups_without(
     lineup: TeamLineup,
     outlooks: Mapping[str, PlayerOutlook],
@@ -969,11 +977,14 @@ class _Roster:
         # week counts, and, where there are any, those who have played, for whom such a spot makes
         # no room. `soon` are the players whose status lets them there for this week alone.
         self.brief, self.soon = frozenset(brief), frozenset(soon)
-        self.played = frozenset(
+        # The players whose games this week have kicked off. A pickup among them is on waivers
+        # until the league's clear day, after this week, so his claim and its drop are made then.
+        self.started = frozenset(
             player_id
             for player_id, outlook in self.listed.items()
-            if self.brief and classify(outlook, now) is Status.STARTED
+            if classify(outlook, now) is Status.STARTED
         )
+        self.played = self.started if self.brief else frozenset()
         # The free agents on injured reserve with a chance to come back in the weeks that count.
         self.returns = {
             player_id: found
@@ -990,16 +1001,25 @@ class _Roster:
         self.counted = [self.weights.get(week.week, 1.0) for week in self.weeks]
         # The players picked up by the moves made on this roster, who are never dropped.
         self.added: frozenset[str] = frozenset()
-        self._rebase(lineup)
+        # Where the first week given counts, its place in `weeks`. The team there is
+        # `current`, which a claim for the league's clear day leaves as it is.
+        self.now_index = 0 if self.weeks and self.weeks[0].week == first.week else None
+        self._rebase(lineup, lineup)
 
-    def _rebase(self, lineup: TeamLineup) -> None:
+    def _rebase(self, lineup: TeamLineup, current: TeamLineup) -> None:
         self.lineup = lineup
+        # The team this week: without the pickups and drops of claims that wait for the league's
+        # clear day.
+        self.current = current
         # The groups of positions whose slots are filled apart from the others'.
         self.groups = _position_groups(lineup.starters)
         # The best lineup each week with the roster as it is, and in the weeks after this
         # one the best lineups without each starter who could miss, and without two whose
         # absences meet.
-        self.absent = [self._lineups(index, lineup) for index in range(len(self.weeks))]
+        self.absent = [
+            self._lineups(index, current if index == self.now_index else lineup)
+            for index in range(len(self.weeks))
+        ]
         # Whether every week's expected loss to absences is worked out exactly.
         self.exact = all(found.shortfall is not None for found in self.absent)
         self.base = [found.full for found in self.absent]
@@ -1103,16 +1123,27 @@ class _Roster:
         return lineups_without(lineup, self.weeks[index].outlooks, self.now, ahead, pairs=pairs)
 
     def made(self, move: _Move) -> _Roster:
-        """The roster once a move is made: the pickup on the bench, and the drop gone."""
+        """The roster once a move is made: the pickup on the bench, and the drop gone. A claim
+        for the league's clear day changes the team only from next week on."""
         after = copy.copy(self)
         after.added = self.added | {move.add}
-        after._rebase(_swapped(self.lineup, move))
+        current = self.current if self.waits(move.add) else _swapped(self.current, move)
+        after._rebase(_swapped(self.lineup, move), current)
         return after
+
+    def waits(self, player_id: str) -> bool:
+        """Whether a pickup's claim waits for the league's clear day, after this week: his own
+        game this week has kicked off, so he is on waivers until then, and his drop is made then
+        too."""
+        return player_id in self.started
 
     def swap(
         self, add: str, drop: str | None, *, cover: bool = True, pairs: bool = True
     ) -> tuple[WeekGain, ...]:
         """What picking up `add`, and dropping `drop` for him, does to each week's lineup.
+
+        A pickup whose claim waits for the league's clear day (`waits`) changes nothing this
+        week, and nor does his drop, who is on the team until then.
 
         Without `cover`, what the move saves when a starter misses is left out, which saves
         working out the lineups without each starter. Without `pairs`, only what it saves on
@@ -1120,9 +1151,14 @@ class _Roster:
         """
         move = _Move(add, drop)
         lineup = _swapped(self.lineup, move)
+        waits = self.waits(add)
         found = []
         for index, (week, before) in enumerate(zip(self.weeks, self.base, strict=True)):
-            absent = self._lineups(index, lineup, cover=cover, pairs=pairs)
+            if index == self.now_index and waits:
+                found.append(_unchanged(week.week, self.counted[index]))
+                continue
+            team = _swapped(self.current, move) if index == self.now_index else lineup
+            absent = self._lineups(index, team, cover=cover, pairs=pairs)
             gained = _week_gain(
                 week.week, lineup.starters, before, absent.full, move, weight=self.counted[index]
             )
@@ -1224,12 +1260,17 @@ class _Roster:
         found.sort(key=lambda item: (-item[0], item[1]))
         return [player_id for _, player_id in found[: 2 * MAX_TARGETS]]
 
-    def _droppable(self) -> list[Candidate]:
+    def _droppable(self, *, later: bool = False) -> list[Candidate]:
         """The players who may be dropped, the one projected for the fewest points first, each
         week's points at its weight.
 
-        A player picked up by a move above is not one of them.
+        A player picked up by a move above is not one of them, and nor is one whose game this
+        week has kicked off, as he is locked, unless the drop is `later`, for a claim that waits
+        for the league's clear day, when nobody is. One ruled out by injury never is.
         """
+        allowed = {Status.AVAILABLE, Status.BYE}
+        if later:
+            allowed.add(Status.STARTED)
         members = [item.player for item in self.lineup.starters if item.player is not None]
         members += self.lineup.bench
         valued = []
@@ -1240,7 +1281,7 @@ class _Roster:
             if outlook is None or not self._projected(member.player_id):
                 continue
             status = classify(outlook, self.now)
-            if status in (Status.AVAILABLE, Status.BYE):
+            if status in allowed and not (status is Status.STARTED and is_ruled_out(outlook)):
                 points = self._points(member.player_id)
                 weighted = sum(
                     weight * each for weight, each in zip(self.counted, points, strict=True)
@@ -1371,7 +1412,9 @@ class _Roster:
         # The room for one who has played this week. The spots that are none for him come last
         # (`pool.reserve_spots`), so where the first is one of them there is no other.
         after_playing = None if spot is not None and self._is_brief(spot) else spot
-        droppable = self._droppable() if after_playing is None else None
+        # Who can be dropped now, and for a claim that waits for the league's clear day, when
+        # nobody is locked. Each is worked out only where a move needs it.
+        droppable: dict[bool, list[Candidate]] = {}
         found: list[Target] = []
         for ceiling, player_id in promising:
             floor = -math.inf if len(found) < count else found[-1].total
@@ -1387,10 +1430,16 @@ class _Roster:
             if _gain(weeks) + self.later.get(player_id, 0.0) < floor:
                 continue
             room = after_playing if player_id in self.played else spot
+            drops = None
+            if room is None:
+                later = self.waits(player_id)
+                if later not in droppable:
+                    droppable[later] = self._droppable(later=later)
+                drops = droppable[later]
             target = self._target(
                 player_id,
                 weeks,
-                droppable if room is None else None,
+                drops,
                 search.trending,
                 budget,
                 floor=floor,
@@ -1525,8 +1574,8 @@ class _Roster:
                 f"the move adds {gain + later:+.1f} this season and after it together, at "
                 f"least the {STASH_MARGIN:.0f} a stash needs."
             )
-        if classify(outlook, self.now) is Status.STARTED:
-            reasons.append("His game this week has started, so he adds nothing until next week.")
+        if self.waits(player_id):
+            reasons.append(_claim_reason(drop))
         if adds is not None:
             reasons.append(
                 f"Trending on Sleeper: added {adds:,} times in the last {TRENDING_HOURS} hours."
@@ -1622,6 +1671,18 @@ class _Roster:
                 why = "The projections do not rate him among the best pickups for your team."
             watched.append(Watched(outlook, adds, why))
         return tuple(watched[:MAX_WATCHED])
+
+
+def _claim_reason(drop: Candidate | None) -> str:
+    """Why a pickup whose game this week has started adds nothing until next week, and, where he
+    needs a drop, that it is a claim for the league's clear day, when the drop is made too."""
+    if drop is None:
+        return "His game this week has started, so he adds nothing until next week."
+    return (
+        "His game this week has started, so he is on waivers until your league's clear day, "
+        "often early on the Wednesday after this week's games. This is a claim for then, and "
+        f"{drop.name} is dropped then too, so both count from next week on."
+    )
 
 
 def _unused(spots: Sequence[Spot], moves: Iterable[Target]) -> list[Spot]:
