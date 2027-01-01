@@ -1505,6 +1505,35 @@ Synthetic League (2026), week 15: Synthetic Squad
   covers this week and the rest of the season, favours your weakest positions, because a
   pickup there takes a slot from your weakest starter, and counts byes on both sides. A free
   agent who would only sit on your bench adds nothing.
+- **Only weeks that may bring your team first, second or third place count**, in every league
+  with playoffs. That is the owner's rule, of 2026-12-31: those three places are paid, and the
+  others are not. It holds in `waivers` so far: [`values`](#player-values) and
+  [`trade`](#trade-analyzer) count every week up to the league's last.
+  - A week of the playoffs counts in full when your team may play in it, as far as is known, a
+    match on the way to the title or the game for third place, however unlikely your team is to
+    get there.
+  - A bye counts nothing. A line above the moves says so, "Your team has no game in week 15 of the
+    league's playoffs, so a move's points then are not counted.", and the title names the weeks
+    that are left.
+  - A game for fifth place, or among the teams that missed the playoffs, counts nothing either. A
+    team that loses in the round before the final still has the game for third place, if the
+    league plays one.
+  - Before the playoffs every week counts until your team can no longer make them on wins: until as
+    many other teams as there are places already have more wins than yours can reach by winning
+    every game left, those against the median included, with a tie as half a win. A team that is
+    only unlikely to make them is not out. In a league with divisions, or whose bracket does not
+    follow its standings, that is not worked out.
+  - When no week left counts, the report says why, "Your team can no longer play for first, second
+    or third place" or "Your team can no longer make the playoffs", and suggests no move. In a
+    dynasty league it lists stashes for the seasons to come instead, by the same rules as in one
+    renewed for the next season (below): up to five, each adding at least 60 points after this
+    season, with no bid. A player whose game this week has started is not the drop for one.
+  - Your team's games come from Sleeper's bracket and this week's matchups. Once every game of a
+    round is over, the points decide who is left, before Sleeper moves on to the next week. After
+    a tie both teams count as still in. Where the bracket cannot be read, or does not say who
+    plays, every week counts but this one when Sleeper lists no game for your team in it.
+  - The start/sit calls, the alerts, the matchups, the playoffs and the digest do not go by this
+    rule, so a game for fifth place still gets its start/sit calls.
 - **The drop** is the player whose loss costs your lineup least over those weeks. With an
   open roster spot nobody is dropped. A player with no projection, one ruled out by
   injury and one whose game has started are never suggested as the drop.
@@ -1607,7 +1636,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   list that bids more than one above it is settled first. In the league's last week
   of playoffs, or the week a guillotine league's last two teams play, a bid can be all of
   it, in a dynasty league too, because the budget is taken to start again each season, so
-  what is left after that week is worth nothing. Sleeper's
+  what is left after that week is worth nothing. A move that adds nothing this season, as a
+  stash can, gets a bid of $1. Sleeper's
   help pages say that it neither resets a budget nor rolls it over between seasons on its
   own, and that the commissioner resets it. The owner said on 2026-12-21 that their dynasty
   league's budget resets each season. That any other league's does is taken as given, and

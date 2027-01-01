@@ -834,7 +834,8 @@ def waiver_targets(context: Week, lineups: Sequence[LeagueLineup], places: Place
 
 def waiver_notes(context: Week, teams: Sequence[TeamWaivers], places: Places) -> tuple[str, ...]:
     """The notes under the waiver targets of these teams, which name the backtest as `places`
-    does. Those on what a pickup adds are left out where no league shown is still played."""
+    does. Those on what a pickup adds are left out where no team shown has a week left that
+    counts."""
     found = [team.advice for team in teams if team.advice is not None]
     playing = any(advice.weeks and advice.note is None for advice in found)
     if not playing and any(not advice.weeks for advice in found):

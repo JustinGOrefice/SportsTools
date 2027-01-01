@@ -353,6 +353,28 @@ def test_without_a_bracket_to_read_only_a_week_with_no_game_counts_nothing(
     assert found == {1: BYE, 3: EVERY, 7: EVERY}
 
 
+def test_without_the_week_s_games_to_read_every_week_the_bracket_leaves_open_counts() -> None:
+    fake = six()
+    del fake.routes[f"{LEAGUE}/matchups/15"]
+
+    during = each(fake, (1, 3, 7))
+    after = each(fake, (1, 3, 7), now=MONDAY)
+
+    # The bracket names the bye and leaves out team 7. Once the round is over its points decide
+    # who is left, and they cannot be read.
+    assert during == {1: BYE, 3: EVERY, 7: NO_PLACE}
+    assert after == {1: EVERY, 3: EVERY, 7: EVERY}
+
+
+def test_a_bracket_that_re_seeding_cannot_pair_says_nothing() -> None:
+    # A third match in the second round, which four teams cannot fill.
+    fake = reseeding([*SIX, {"r": 2, "m": 8}])
+
+    found = each(fake, (1, 3, 7))
+
+    assert found == {1: BYE, 3: EVERY, 7: EVERY}
+
+
 def test_with_results_still_to_come_in_only_a_week_with_no_game_counts_nothing() -> None:
     # One team's results do not add up to the whole regular season.
     fake = six(records=in_order(8) | {8: record(5, 8)})
