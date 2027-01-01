@@ -21,7 +21,7 @@ from itertools import combinations
 
 from sportstools.bets.models import LONGEST_ODDS
 from sportstools.odds.maths import decimal_from_american
-from sportstools.odds.models import DRAFTKINGS, FANDUEL
+from sportstools.odds.models import DRAFTKINGS, FANDUEL, OwnerBook
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import ParlayBoost
 from sportstools.promos.players import Players
@@ -34,7 +34,7 @@ from sportstools.promos.same_game import (
 )
 
 # What each book calls the bet.
-NAMES = {FANDUEL: "SGP+", DRAFTKINGS: "SGPx"}
+NAMES: dict[OwnerBook, str] = {FANDUEL: "SGP+", DRAFTKINGS: "SGPx"}
 
 # How many to show, each built on another game's same-game parlay, so that a game the book
 # will not combine leaves others to try. The last can share a game: see `candidates`.

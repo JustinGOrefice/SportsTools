@@ -66,7 +66,12 @@ from sportstools.lineup.report import Report, describe, render_html, render_text
 from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_check, futures_check
 from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.metered import MeteredSource
-from sportstools.odds.models import FEATURED_MARKETS, SPORT_WIDE_MARKETS, ListsCompetitions
+from sportstools.odds.models import (
+    FEATURED_MARKETS,
+    SPORT_WIDE_MARKETS,
+    ListsCompetitions,
+    owner_books,
+)
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL, KeepsPrices
 from sportstools.places import COMMANDS
@@ -1138,7 +1143,7 @@ def amount(description: str, valid: Callable[[float], bool]) -> Callable[[str], 
 def add_smart_bets_command(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     smart_bets = commands.add_parser(
         "smart-bets",
-        help="list the FanDuel and DraftKings prices that beat the fair price, with stakes",
+        help=f"list the {owner_books('and')} prices that beat the fair price, with stakes",
     )
     smart_bets.add_argument(
         "--bankroll",

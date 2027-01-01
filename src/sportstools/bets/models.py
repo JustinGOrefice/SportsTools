@@ -29,7 +29,12 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from sportstools.odds.maths import decimal_from_american
-from sportstools.odds.models import ALTERNATE_SPREADS, ALTERNATE_TOTALS, FEATURED_MARKETS
+from sportstools.odds.models import (
+    ALTERNATE_SPREADS,
+    ALTERNATE_TOTALS,
+    FEATURED_MARKETS,
+    OwnerBook,
+)
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.models import PENNSYLVANIA
 
@@ -197,8 +202,8 @@ class Bet(BaseModel):
     # The bet's number in the log, counted from 1.
     id: Annotated[int, Field(ge=1)]
     placed: Moment
-    # The tool covers the owner's own accounts, which are at these two books.
-    book: Literal["fanduel", "draftkings"]
+    # The tool covers the owner's own accounts, so a bet is at one of their books.
+    book: OwnerBook
     sport: Text = NFL
     # The game in words, such as "Dallas Cowboys at Kansas City Chiefs".
     event: Text

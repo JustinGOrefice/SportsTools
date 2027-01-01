@@ -39,6 +39,7 @@ from sportstools.odds.models import (
     MONEYLINE,
     OUTRIGHTS,
     Event,
+    OwnerBook,
 )
 from sportstools.odds.the_odds_api import NBA, NFL
 from sportstools.promos.early_win import (
@@ -133,7 +134,7 @@ class Promotion(BaseModel):
 
     name: Annotated[str, Field(min_length=1)]
     # Bets are only ever recommended at the books the owner has accounts at.
-    book: Literal["fanduel", "draftkings"]
+    book: OwnerBook
     # The last moment the promotion can be used. Without one it lapses with `kickoff_to`,
     # or never.
     expires: AwareDatetime | None = None
