@@ -17,7 +17,8 @@ shows the line with one side counts by an estimate, which the bet says.
 A stake is a fraction of the Kelly amount, held to the limits it is given. The limits are
 plain figures here. The bankroll rules that set them belong to the bet log.
 
-Bets are only ever listed at the owner's books. The tool lists and the owner places
+Bets are only ever listed at the owner's books; `typed_price.py` judges a price typed in at
+any book whose bets the log takes. The tool lists and the owner places
 every bet by hand.
 """
 
@@ -130,7 +131,8 @@ class Stake:
 
 @dataclass(frozen=True)
 class SmartBet:
-    """A price at one of the owner's books that beats the fair price."""
+    """A price beside its fair chance: one at a book of the owner's that beats the fair price, as
+    `find_bets` lists them, or any price typed in, as `typed_price.judge` makes one."""
 
     leg: Leg
     # The same bet at each other book of the owner's that prices the same line, best price

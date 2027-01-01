@@ -1,15 +1,16 @@
 """The `sportstools bets` commands.
 
 Each one returns the text to print, so the command line stays a thin layer: it prints
-the text, or the error. Only `add --game`, `link`, `leg` and `close` read from the odds
-provider, and only `close` costs credits.
+the text, or the error. Only `add --game`, `link`, `leg`, `close` and `check` read from the
+odds provider, and only `close` and `check` cost credits. `check` judges a price before it is
+bet, and is run by the command line itself (`cli.run_check_price`): it only reads the log.
 """
 
 import argparse
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 from enum import Enum, auto
 from pathlib import Path
 
@@ -51,6 +52,7 @@ from sportstools.bets.correction import (
     one_line,
     without_stale_close,
 )
+from sportstools.bets.games import day_of, game_text, games_on, side_of, team_games, teams_of
 from sportstools.bets.history import (
     Change,
     correction,
@@ -109,15 +111,13 @@ from sportstools.odds.models import (
     LOG_BOOKS,
     MONEYLINE,
     OWNER_BOOKS,
-    SPREADS,
-    TOTALS,
     Event,
     OddsError,
     OddsNotFoundError,
     OddsSource,
 )
 from sportstools.odds.the_odds_api import NFL, credit_cost
-from sportstools.promos.models import PENNSYLVANIA
+from sportstools.promos.players import name_key
 from sportstools.promos.plays import smart_play
 from sportstools.promos.report import money, when
 from sportstools.smart_bets.finder import SmartBet
@@ -144,8 +144,6 @@ Warn = Callable[[str], None]
 
 # The time now, read when a command starts and again when a question is answered.
 Clock = Callable[[], datetime]
-
-_TOTAL_SIDES = {"over": "Over", "under": "Under"}
 
 # No game is over this soon after its kickoff. A bet logged within it of being placed
 # cannot be on a game that has ended and left the provider's list.
@@ -281,7 +279,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "needs. It is kept with the earlier row",
     )
 
-    for add_action in (_add_edit, _add_remove, _add_matching):
+    for add_action in (_add_check, _add_edit, _add_remove, _add_matching):
         add_action(actions, shared)
 
     close = actions.add_parser(
@@ -353,6 +351,65 @@ _CLEARED: dict[str, dict[str, object]] = {
     "boost-cap": {"boost_cap": None},
     "note": {"notes": ""},
 }
+
+
+def _add_check(
+    actions: argparse._SubParsersAction[argparse.ArgumentParser], shared: argparse.ArgumentParser
+) -> None:
+    """Add `bets check`, whose options are those of `bets add`, so that the bet checked can be
+    logged by the same words."""
+    check = actions.add_parser(
+        "check",
+        parents=[shared],
+        help="say what a price in a sportsbook's app is worth by the other books' prices, and "
+        "what to stake on it, before you place the bet. It logs nothing",
+    )
+    check.add_argument("--book", required=True, choices=LOG_BOOKS)
+    _game_options(check, "the bet", "which picks another than the team's next one")
+    check.add_argument(
+        "--market",
+        required=True,
+        help="h2h (moneyline), spreads, totals, or a player prop by the odds provider's name for "
+        "it, such as player_pass_yds. A line at another number than the main one is in the same "
+        "market",
+    )
+    check.add_argument(
+        "--pick",
+        help="the side: a team, over, under, yes or no. A moneyline or a spread is on the team "
+        "named with --game unless this names the other",
+    )
+    check.add_argument("--player", metavar="NAME", help="for a player prop: the player's name")
+    # The line and the odds are read as text, so that a sign left out is asked for.
+    check.add_argument(
+        "--point", metavar="LINE", help="the line: -6.5 for a spread, 44.5 for a total"
+    )
+    check.add_argument(
+        "--odds", required=True, help="American odds as the app shows them, sign and all: -110"
+    )
+    check.add_argument("--sport", default=NFL, help="the odds provider's name for the sport")
+    check.add_argument(
+        "--bankroll",
+        type=float,
+        metavar="DOLLARS",
+        help="the money you have for betting now, for a stake in dollars when there are no "
+        "bankroll rules. With rules, it can only lower their budget",
+    )
+    check.add_argument(
+        "--max-stake",
+        type=float,
+        metavar="DOLLARS",
+        help="the most to stake on one game. With bankroll rules, it can only lower theirs",
+    )
+    check.add_argument(
+        "--cost",
+        action="store_true",
+        help="show what the check would cost in credits, and stop. It reads no prices",
+    )
+    check.add_argument(
+        "--refresh",
+        action="store_true",
+        help="read the prices again, which costs credits, instead of reusing recent ones",
+    )
 
 
 def _add_edit(
@@ -487,7 +544,9 @@ def _add_matching(
     )
 
 
-def _game_options(parser: argparse.ArgumentParser, what: str) -> None:
+def _game_options(
+    parser: argparse.ArgumentParser, what: str, day: str = "which a bet placed a while ago needs"
+) -> None:
     parser.add_argument(
         "--game",
         required=True,
@@ -497,7 +556,7 @@ def _game_options(parser: argparse.ArgumentParser, what: str) -> None:
     parser.add_argument(
         "--kickoff",
         metavar="DAY",
-        help="the day of the game, 2026-12-13, which a bet placed a while ago needs",
+        help=f"the day of the game, 2026-12-13, {day}",
     )
 
 
@@ -745,36 +804,6 @@ LEG = MatchFields(
 )
 
 
-def _games_of(events: Sequence[Event], team: str, fields: Fields) -> list[Event]:
-    """The listed games of the one team whose name holds `team`."""
-    wanted = team.casefold()
-    matches = [
-        event
-        for event in events
-        if any(wanted in (name or "").casefold() for name in (event.home_team, event.away_team))
-    ]
-    if not matches:
-        raise BetLogError(
-            f"no listed game has a team called {team}. Check {fields.check}, or {fields.unmatched}."
-        )
-    teams = sorted(
-        {
-            name
-            for event in matches
-            for name in (event.home_team, event.away_team)
-            if name and wanted in name.casefold()
-        }
-    )
-    if len(teams) > 1:
-        raise BetLogError(f"{team} fits more than one team: {', '.join(teams)}. Say which.")
-    return matches
-
-
-def _day(moment: datetime) -> date:
-    """The day of a kickoff as the owner sees it, in Eastern time."""
-    return moment.astimezone(PENNSYLVANIA).date()
-
-
 def find_game(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
     events: Sequence[Event],
     team: str,
@@ -782,78 +811,47 @@ def find_game(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
     now: datetime,
     *,
     fields: Fields,
-    day: date | None = None,
+    kickoff: datetime | None = None,
 ) -> Event:
     """The game a bet placed at `placed` on a team is on.
 
     The provider lists upcoming games and games in play, and drops a game once it ends.
-    The team's first listed game is the one a bet placed just now is on. `day` picks the
-    team's game on that day instead. A bet logged a while after it was placed may be on
-    a game that has ended and is no longer listed, so it is matched only when `day`
-    confirms the game. A bet placed after kickoff has no closing price to read, and is
-    not matched at all.
+    The team's first listed game is the one a bet placed just now is on. `kickoff` picks the
+    team's game on its day instead, or the one that starts just then of two that day. A bet
+    logged a while after it was placed may be on a game that has ended and is no longer
+    listed, so it is matched only when `kickoff` confirms the game. A bet placed after the
+    start has no closing price to read, and is not matched at all.
     """
-    games = _games_of(events, team, fields)
-    if day is not None:
-        games = [event for event in games if _day(event.kickoff) == day]
+    games = team_games(events, team, f"Check {fields.check}, or {fields.unmatched}.")
+    if kickoff is not None:
+        games = games_on(games, kickoff)
         if not games:
             raise BetLogError(
-                f"no listed game with a team called {team} kicks off on {day.isoformat()}. "
-                f"A game that has ended is no longer listed: {fields.unmatched}."
+                f"no listed game with a team called {team} kicks off on "
+                f"{day_of(kickoff).isoformat()}. A game that has ended is no longer listed: "
+                f"{fields.unmatched}."
             )
     game = min(games, key=lambda event: event.kickoff)
     if game.started(placed):
         raise BetLogError(
-            f"{_game_text(game)} had kicked off when the bet was placed, so it is not "
+            f"{game_text(game)} had kicked off when the bet was placed, so it is not "
             f"matched to a game. {fields.after_kickoff}"
         )
-    if day is None and now - placed > LOGGED_LATE:
-        confirm = fields.confirm_day.format(day=_day(game.kickoff).isoformat())
+    if kickoff is None and now - placed > LOGGED_LATE:
+        confirm = fields.confirm_day.format(day=day_of(game.kickoff).isoformat())
         raise BetLogError(
             "the bet was placed a while ago, and a game that has ended is no longer "
-            f"listed. If it is on {_game_text(game)}, {confirm}"
+            f"listed. If it is on {game_text(game)}, {confirm}"
         )
     return game
 
 
-def _game_text(event: Event) -> str:
-    return f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
-
-
-def _teams(event: Event | None) -> list[str]:
-    """The teams of a game looked up, the away team first as its name has them: none for a
-    game in the owner's own words."""
-    if event is None:
-        return []
-    return [name for name in (event.away_team, event.home_team) if name]
-
-
 def _logged_teams(bet: Bet) -> list[str]:
-    """The teams of the game a bet in the log is matched to, from its name as `_game_text`
+    """The teams of the game a bet in the log is matched to, from its name as `game_text`
     wrote it: none for a bet in the owner's own words, or an imported one whose game is
     named another way."""
     teams = [] if bet.event_id is None else bet.event.split(" at ")
     return teams if len(teams) == 2 else []  # noqa: PLR2004 - a game has two teams
-
-
-def _side(market: str, typed: str, teams: Sequence[str]) -> str:
-    """The side as the odds provider names it, so a closing price can be matched to it.
-
-    Only a moneyline and a spread, main or alternate, have a team as the side: one of
-    `teams`, the game's. A prop, a parlay or any other market keeps the owner's own words,
-    with a game looked up or without.
-    """
-    on_a_team = market in TEAM_MARKETS
-    if on_a_team and family(market) == TOTALS and typed.casefold() in _TOTAL_SIDES:
-        return _TOTAL_SIDES[typed.casefold()]
-    if not teams or not on_a_team or family(market) not in (MONEYLINE, SPREADS):
-        return typed
-    matches = [name for name in teams if typed.casefold() in name.casefold()]
-    if len(matches) != 1:
-        raise BetLogError(
-            f"{typed} does not pick one side of {' at '.join(teams)}. Name one of the teams."
-        )
-    return matches[0]
 
 
 def _moment(text: str, when: When) -> datetime:
@@ -987,20 +985,19 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
     moment = _moment(placed.placed, fields.placed) if placed.placed else now.replace(microsecond=0)
     if placed.game is not None:
         _check_line(placed.market, placed.pick, placed.player, placed.point, fields)
-        day = _day(kickoff) if kickoff else None
         with odds() as source:
             events = source.events(placed.sport)
-            event = find_game(events, placed.game, moment, now, fields=fields, day=day)
+            event = find_game(events, placed.game, moment, now, fields=fields, kickoff=kickoff)
     return add_bet(
         path,
         {
             "placed": moment,
             "book": placed.book,
             "sport": placed.sport,
-            "event": _game_text(event) if event else placed.event,
+            "event": game_text(event) if event else placed.event,
             "kickoff": event.kickoff if event else kickoff,
             "market": placed.market,
-            "selection": _side(placed.market, placed.pick, _teams(event)),
+            "selection": side_of(placed.market, placed.pick, teams_of(event)),
             "player": placed.player,
             "point": placed.point,
             "odds": placed.odds,
@@ -1166,7 +1163,7 @@ def _in_words(bet: Bet) -> tuple[object, ...]:
     Its game is known by its day, since it can move to another time of the day after the
     parlay was typed in, and two teams meet once in a day.
     """
-    day = None if bet.kickoff is None else _day(bet.kickoff)
+    day = None if bet.kickoff is None else day_of(bet.kickoff)
     return (bet.book, bet.is_parlay, bet.notes, bet.event, day, bet.selection)
 
 
@@ -1185,11 +1182,15 @@ def _on(pick: Bet | Leg) -> tuple[object, ...]:
     """What a single bet or a leg is on: its game, its market, its side, its player and its
     line.
 
-    A prop's side and its player are kept as the owner typed them, so they count in any case.
+    A prop's side and its player are kept as the owner typed them, so they count in any case,
+    and the player with or without accents, stops and a suffix, as each book writes a name its
+    own way.
     A line is the same bet in the main market and in the alternate one, which it moves between
     as the book moves its main line.
     """
-    player = (pick.player or "").casefold()
+    given = pick.player or ""
+    # A name with no letter that the key keeps is known by itself.
+    player = name_key(given) or given.casefold()
     return (pick.event_id, family(pick.market), pick.selection.casefold(), player, pick.point)
 
 
@@ -1378,7 +1379,7 @@ def _corrected(bet: Bet, values: Mapping[str, object], fields: Fields) -> Bet:
         given["placed"] = _moment(typed, fields.placed)
     side = given.get("selection")
     if isinstance(side, str) and side.strip():
-        given["selection"] = _side(bet.market, side.strip(), _logged_teams(bet))
+        given["selection"] = side_of(bet.market, side.strip(), _logged_teams(bet))
     odds_entered = given.get("odds", bet.odds) != bet.odds
     return without_stale_close(bet, _new_bet(bet.model_dump() | given, odds_entered=odds_entered))
 
@@ -1906,7 +1907,7 @@ def _counted(bet: Bet, now: datetime, *, dated: bool) -> list[str]:
         kickoffs.append(bet.kickoff)
     if dated or not kickoffs:
         return lines
-    day = _day(max(kickoffs))
+    day = day_of(max(kickoffs))
     if day.year < year:
         # A parlay can have legs not matched to a game yet, so only the log's are spoken for.
         started = "The last of its games in the log" if bet.is_parlay else "Its game"
@@ -2458,13 +2459,6 @@ def _props_unread(found: Due, steps: Steps) -> list[str]:
     ]
 
 
-def _game_day(kickoff: str | None, fields: Fields, known: datetime | None = None) -> date | None:
-    """The day of the game a bet or a leg is matched to: the one `kickoff` gives, as typed,
-    or the one the bet holds."""
-    moment = _moment(kickoff, fields.kickoff) if kickoff else known
-    return _day(moment) if moment else None
-
-
 def _open_bet(path: Path, bets: list[Bet], bet_id: int, now: datetime) -> Bet:
     bet = _find(path, bets, bet_id, now)
     if not bet.is_open:
@@ -2575,19 +2569,19 @@ def link_bet(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
     player = bet.player if link.player is None else link.player
     selection = link.pick or bet.selection
     _check_line(bet.market, selection, player, point, fields)
-    day = _game_day(link.kickoff, fields, bet.kickoff)
+    kickoff = _moment(link.kickoff, fields.kickoff) if link.kickoff else bet.kickoff
     with odds() as source:
         events = source.events(bet.sport)
-        event = find_game(events, link.game, bet.placed, now, fields=fields, day=day)
+        event = find_game(events, link.game, bet.placed, now, fields=fields, kickoff=kickoff)
     try:
-        side = _side(bet.market, selection, _teams(event))
+        side = side_of(bet.market, selection, teams_of(event))
     except BetLogError as error:
         text = str(error).removesuffix(" Name one of the teams.")
         raise BetLogError(f"{text} {fields.side}") from None
     changed = _new_bet(
         bet.model_dump()
         | {
-            "event": _game_text(event),
+            "event": game_text(event),
             "kickoff": event.kickoff,
             "event_id": event.event_id,
             "selection": side,
@@ -2704,17 +2698,17 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
     market = new.market
     _check_leg_market(market, new.player, fields)
     _check_line(market, new.pick, new.player, new.point, fields)
-    day = _game_day(new.kickoff, fields)
+    kickoff = _moment(new.kickoff, fields.kickoff) if new.kickoff else None
     sport = new.sport or bet.sport
     with odds() as source:
         events = source.events(sport)
-        event = find_game(events, new.game, bet.placed, now, fields=fields, day=day)
+        event = find_game(events, new.game, bet.placed, now, fields=fields, kickoff=kickoff)
     leg = {
-        "event": _game_text(event),
+        "event": game_text(event),
         "event_id": event.event_id,
         "kickoff": event.kickoff,
         "market": market,
-        "selection": _side(market, new.pick, _teams(event)),
+        "selection": side_of(market, new.pick, teams_of(event)),
         "player": new.player,
         "point": new.point,
         # Kept only for a leg in another sport than the parlay's.

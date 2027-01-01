@@ -2,9 +2,9 @@
 
 import pytest
 
-from sportstools.promos.players import Placed, Players, from_sleeper, name_key
+from sportstools.promos.players import Placed, Players, from_sleeper, name_key, one_spelling
 from sportstools.sleeper.models import Player
-from tests.promos.builders import event
+from tests.promos.builders import book, event, moneyline, points
 
 
 @pytest.mark.parametrize(
@@ -58,3 +58,34 @@ def test_sleepers_list_gives_each_player_with_a_team_and_a_position() -> None:
 
     assert found.find("Pat Passer", game) == Placed("Kansas City Chiefs", "QB")
     assert found.find("No Spot", game) is None
+
+
+def test_a_player_is_written_one_way_as_the_first_book_named_has_it() -> None:
+    game = event(
+        book("fanduel", moneyline(-110, -110), points("Sam Sample", 24.5, -110, -110)),
+        book("betmgm", points("Sam Sample Jr.", 24.5, -110, -110)),
+        book("draftkings", points("SAM SAMPLE", 24.5, -110, -110)),
+    )
+
+    spelled = one_spelling(game, "betmgm")
+
+    names = [
+        outcome.description
+        for each in spelled.books
+        for market in each.markets
+        for outcome in market.outcomes
+    ]
+    assert names == [None, None, *["Sam Sample Jr."] * 6]
+
+
+def test_two_spellings_at_one_book_are_two_players() -> None:
+    game = event(
+        book(
+            "fanduel",
+            points("Sam Sample", 24.5, -110),
+            points("Sam Sample Jr", 9.5, -110, key="player_points_alternate"),
+        ),
+        book("betmgm", points("SAM SAMPLE", 24.5, -110)),
+    )
+
+    assert one_spelling(game, "betmgm") == game

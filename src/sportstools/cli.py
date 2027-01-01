@@ -31,6 +31,7 @@ from sportstools.bets.watch import Watch
 from sportstools.betting import (
     ReadCost,
     SmartBetChoices,
+    check_typed,
     named,
     pairs_props,
     players_from,
@@ -41,6 +42,7 @@ from sportstools.betting import (
     smart_read_cost,
     split_promotions,
     stake_plan,
+    typed_cost,
 )
 from sportstools.betting import check_same_game as same_game_price
 from sportstools.clock import current_time
@@ -137,6 +139,10 @@ from sportstools.smart_bets.pushes import LazyPushes, PushChances, load_push_cha
 from sportstools.smart_bets.report import over_the_cap as smart_over_the_cap
 from sportstools.smart_bets.report import render_cost as render_smart_cost
 from sportstools.smart_bets.report import render_text as render_smart_bets
+from sportstools.smart_bets.typed_price import OPTIONS as CHECK_OPTIONS
+from sportstools.smart_bets.typed_price import Typed, TypedPriceError, typed_bet
+from sportstools.smart_bets.typed_report import cost_line as typed_cost_line
+from sportstools.smart_bets.typed_report import render_text as render_typed
 from sportstools.trades.analysis import TradeError
 from sportstools.trades.report import render_text as render_trade
 from sportstools.values.curves import FITTED_SEASONS
@@ -1360,8 +1366,96 @@ def odds_source(
         yield source
 
 
-def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
+def run_check_price(
+    args: argparse.Namespace,
+    settings: Settings,
+    odds: OddsSource | None,
+    pushes: PushChances | None = None,
+) -> int:
+    """The bets check command: what a price typed in is worth. It logs nothing.
+
+    Listing the games is free, so what was typed is checked against them before a credit is
+    spent. `pushes` is for tests, as it is for `run_smart_bets`.
+    """
+    now = pennsylvania_now()
+    if args.file is not None:
+        # The rules read the log that the settings name, and the stake is to go by this one.
+        settings = replace(settings, bets_file=args.file)
+    lazy = lazy_pushes(settings, now, pushes)
+    # Read before the rules read it again, so a bet said to be in it is always counted there.
+    log = bets.logged_bets(settings.bets_file)
+    try:
+        check_budget(args, settings)
+        plan = stake_plan(settings, now, log.bets, args.bankroll, args.max_stake)
+        offered = load_pa_markets(settings.markets_file)
+        with odds_source(settings, odds, args.refresh) as source:
+            typed = typed_bet(
+                Typed(
+                    args.book,
+                    args.market,
+                    args.game,
+                    args.odds,
+                    pick=args.pick,
+                    player=args.player,
+                    point=args.point,
+                    kickoff=args.kickoff,
+                    sport=args.sport,
+                ),
+                CHECK_OPTIONS,
+                source.events,
+                now,
+            )
+            kept = source.kept() if isinstance(source, KeepsPrices) else None
+            if args.cost:
+                print(typed_cost_line(typed_cost(typed, kept)))
+                return 0
+            metered = MeteredSource(source)
+            check = check_typed(
+                typed,
+                plan,
+                metered,
+                now,
+                offered,
+                kept=kept,
+                pushes=lazy,
+                log=log.bets,
+                in_log=lambda bet: bets.smart_bet_in(log, bet, now),
+            )
+            judged = [] if check.judged.bet is None else [check.judged.bet]
+            check = replace(
+                check,
+                spent=metered.spent,
+                log_error=log.error,
+                history_error=bets.history_missed(log, judged, now),
+            )
+            print(render_typed(check, args.file))
+            return 0
+    except (MarketsListError, BetsError, OddsError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
+def check_budget(args: argparse.Namespace, settings: Settings) -> None:
+    """Refuse a budget or a maximum stake for a price checked that no stake can be held to."""
+    for option, value in (("--bankroll", args.bankroll), ("--max-stake", args.max_stake)):
+        if value is not None and not (math.isfinite(value) and value > 0.0):
+            raise TypedPriceError(f"{option} is a number of dollars above 0")
+    if args.max_stake is not None and args.bankroll is None and not settings.bankroll_file.exists():
+        raise TypedPriceError(
+            "--max-stake needs --bankroll, which a stake is a share of, or your bankroll rules in "
+            "bankroll.toml"
+        )
+
+
+def run_bets(
+    args: argparse.Namespace,
+    settings: Settings,
+    odds: OddsSource | None,
+    pushes: PushChances | None = None,
+) -> int:
     """The bets commands. They need no Sleeper account, and a key only to read prices."""
+    if args.action == "check":
+        return run_check_price(args, settings, odds, pushes)
     refresh = getattr(args, "refresh", False)
     if args.action == "close" and args.watch:
         return watch_closes(args, settings, odds)
@@ -1677,7 +1771,7 @@ def main(  # noqa: PLR0913 - every argument after `argv` is a stand-in for tests
     betting: dict[str, Callable[[argparse.Namespace, Settings, OddsSource | None], int]] = {
         "promos": lambda args, settings, odds: run_promos(args, settings, odds, pushes),
         "smart-bets": lambda args, settings, odds: run_smart_bets(args, settings, odds, pushes),
-        "bets": run_bets,
+        "bets": lambda args, settings, odds: run_bets(args, settings, odds, pushes),
         "check-estimate": run_check_estimate,
         "futures": run_futures,
     }

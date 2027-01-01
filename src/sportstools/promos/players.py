@@ -8,10 +8,11 @@ share a name on other teams do not get in each other's way.
 
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from sportstools.odds.models import Event
+from sportstools.odds.models import Event, Outcome
 from sportstools.odds.teams import NFL_TEAMS
 from sportstools.sleeper.models import Player as SleeperPlayer
 
@@ -31,6 +32,47 @@ def name_key(name: str) -> str:
     while len(words) > 1 and words[-1] in _SUFFIXES:
         words.pop()
     return " ".join(words)
+
+
+def one_spelling(event: Event, first: str) -> Event:
+    """The game with each player's name written one way at every book: as the book `first` has
+    it, or else as the first book that prices him.
+
+    Books write a name differently, with a stop after "Jr" or without. A player would otherwise
+    be in the running against himself, and his bet valued without the other books' prices. Two
+    spellings at one book are taken for two players, such as a father and son, and left alone.
+    """
+    names: dict[str, str] = {}
+    apart: set[str] = set()
+    for book in sorted(event.books, key=lambda each: each.book != first):
+        written = {
+            outcome.description
+            for market in book.markets
+            for outcome in market.outcomes
+            if outcome.description is not None
+        }
+        apart |= {key for key, count in Counter(map(name_key, written)).items() if count > 1}
+        for name in written:
+            names.setdefault(name_key(name), name)
+
+    def respelled(outcome: Outcome) -> Outcome:
+        if outcome.description is None or name_key(outcome.description) in apart:
+            return outcome
+        return replace(outcome, description=names[name_key(outcome.description)])
+
+    return replace(
+        event,
+        books=tuple(
+            replace(
+                book,
+                markets=tuple(
+                    replace(market, outcomes=tuple(respelled(each) for each in market.outcomes))
+                    for market in book.markets
+                ),
+            )
+            for book in event.books
+        ),
+    )
 
 
 @dataclass(frozen=True)

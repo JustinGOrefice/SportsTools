@@ -12,9 +12,9 @@ The short answer to what to work on, checked against the open issues on 2026-12-
 issues" below has the detail. A pull request that finishes, adds or unblocks an item here
 changes this list too.
 
-**Ready to build.** A check of a price that the owner types in, against the fair chance from the
-other books, which is the second half of what they chose for Fanatics on 2027-01-01
-([#519](https://github.com/JustinGOrefice/SportsTools/issues/519); "Fanatics" in Phase 5).
+**Ready to build.** The web app's page for the check of a price typed in, whose command was built
+on 2027-01-01 (#530). It is the last part of what the owner chose for Fanatics that day
+([#519](https://github.com/JustinGOrefice/SportsTools/issues/519); "A price typed in" in Phase 6).
 Nothing is left of the issues filed on 2026-12-28 from a sweep of this file, the code and past
 pull requests. Issues filed since 2026-12-31 that are still open are not sorted into these lists
 yet.
@@ -229,7 +229,8 @@ The owner bets in Pennsylvania, where online sports betting is legal for people 
 over who are physically in the state, and where FanDuel, DraftKings, BetMGM and Fanatics
 operate. Only promotions and markets offered in Pennsylvania are considered: the markets are the
 ones on `pa-markets.toml`, a list the owner keeps by hand, which may hold a market before it is
-confirmed in the book's app, as Phase 5 describes.
+confirmed in the book's app, as Phase 5 describes. A price the owner types in to check is judged
+in any market, with a warning when it is not on the list ("A price typed in" in Phase 6).
 
 Paid services start on their free tiers: odds data, projections and hosting. Each is upgraded
 only when a limit named under "Decisions" is reached.
@@ -5789,10 +5790,11 @@ So the owner chose what needs no prices from Fanatics, in two steps:
   and the bankroll, and, once it is matched to its game, in `exposure` and the smart bets' stake
   limits. It gets no closing price and costs no credits, and `bets report` says how many such bets
   its closing-line value leaves out. The watch still follows its game when the game moves.
-  Nothing is recommended at Fanatics, and the promotions file and `pa-markets.toml` refuse it.
-- **A typed-in price check**, which is still to be built. The owner types a bet and the price that
-  an app shows, at any book, and gets the edge, the fair price and the stake against the other
-  books' fair chance. It can judge a bet and cannot search for one.
+  No list has a bet at Fanatics, and the promotions file and `pa-markets.toml` refuse it.
+- **A typed-in price check.** The owner types a bet and the price that an app shows, at any book
+  the log takes, and gets the edge, the fair price and the stake against the other books' fair
+  chance. It can judge a bet and cannot search for one. The command was built on 2027-01-01 (#530;
+  "A price typed in" in Phase 6), and its page in the web app is still to come.
 
 A version from before the first step cannot read a log with a bet at Fanatics in it, so the
 server takes that step before the first such bet is logged, and does not go back past it after.
@@ -5935,6 +5937,34 @@ set. No price at either book beat the fair price by 1% or more, across the games
 which the report calls the usual result. It cost no credits, because the prices `promos`
 had read a minute before were reused. So a stake sized by the rules has still only been
 seen against synthetic prices: that waits for a day when a price does beat the fair one.
+
+**A price typed in.** `sportstools bets check` judges one price that the owner reads in an app and
+types in, at any book the log takes. It was built on 2027-01-01 (#530) for Fanatics, whose prices
+the tool does not read ([#519](https://github.com/JustinGOrefice/SportsTools/issues/519)).
+`smart_bets/typed_price.py` judges it and `smart_bets/typed_report.py` words the answer. The fair
+chance is the smart bets' consensus at exactly that number, without the book the price is at. The
+smallest edge that gets a stake, the edge that gets a warning and the stake itself are the smart
+bets' own. The owner settled four things that day:
+
+- **Four other books** have to price the line before a stake is given, not counting the one the
+  bet is at. The smart bets ask for four with that one counted. With fewer, the fair price and the
+  edge are shown as rough, with no stake.
+- **A second credit**, for the lines at other numbers, is spent on a spread or a total unless every
+  other book has the number as its main line, since to count only the books that do leans the
+  answer their way. On a player prop it is spent only when fewer than four other books have the
+  number, since most books show a player's other lines with the over alone, and such an estimate is
+  rougher. So a check costs 2 credits at most.
+- **An under** that too few books price is judged by the over at the same number, as what it leaves
+  of 100%, and the answer says so.
+- **The Pennsylvania markets list** does not stop a check at FanDuel, DraftKings or BetMGM, as it
+  stops a boosted price. The owner has the price on the screen, so the answer only says that the
+  list does not have the market, and to make sure that the app is showing Pennsylvania's.
+
+The bet is logged in the market its own book shows the number in, or as an alternate line when that
+book's main line was read at another number: as the main line it would close against that other
+number. Futures, parlays, a draw, boosts and bonus bets are not checked. It is tested with made-up
+prices and has not been run against real ones, so how often four other books price a player prop on
+the free plan is not known yet.
 
 The bet log was built on 2026-12-10 in `src/sportstools/bets/`, with `sportstools bets`
 to keep it:
@@ -8526,7 +8556,7 @@ review's issue, #33, is closed.
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | A player whose game has started named as the drop for a pickup who has played himself, the move said to be a claim for the league's clear day and counted from next week on (#422) | Nothing | Whether a player whose game has started can be the drop for a pickup yet to play where the league's `bench_lock` is off, which the issue leaves to settle first and which is not built: that rule is kept as it was |
 | [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and how much of the draft board's miss the other way is its count, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | The steps by the games played, tried with the fit after week 18, about 2027-01-12, and taken only if they bring the league with two quarterback slots closer and miss by more, beyond chance, in neither size of league | Nothing until that fit: the owner chose on 2026-12-31 to change no value before it |
 | [#425](https://github.com/JustinGOrefice/SportsTools/issues/425) | Nothing yet | For a dynasty team with no week left that counts, a player who has played named as the drop for a stash who has played, as #392 does in `targets.py`; `stashes.py` never names one | Whether to build it, as it was filed on 2026-12-31 and not picked up |
-| [#519](https://github.com/JustinGOrefice/SportsTools/issues/519) | The research on Pennsylvania's other online books; one list of the owner's books (#521); BetMGM, for its prices and its promotions, with no hedge (#522); Fanatics in the bet log, where no prices are read (#525) | The check of a price typed in by the owner; three of the ten books read for a fair chance, which the free plan probably leaves out | BetMGM's markets in the app and a few of its prices; which books come after Fanatics, and which take the three places |
+| [#519](https://github.com/JustinGOrefice/SportsTools/issues/519) | The research on Pennsylvania's other online books; one list of the owner's books (#521); BetMGM, for its prices and its promotions, with no hedge (#522); Fanatics in the bet log, where no prices are read (#525); the command that checks a price typed in by the owner (#530) | The web app's page for that check; three of the ten books read for a fair chance, which the free plan probably leaves out | BetMGM's markets in the app and a few of its prices; which books come after Fanatics, and which take the three places |
 
 ## Other features worth building
 
@@ -9439,7 +9469,8 @@ dated 2026-08-31, were read by Claude through a page reader on 2027-01-01, for
 
 - **Tools.** They prohibit automated use, such as a "bot" that plays, and taking data from the
   platform by software for others or for commercial use. Nothing was found on AI, advice or
-  comparing odds. This tool never connects to Fanatics: the owner types in each bet placed there.
+  comparing odds. This tool never connects to Fanatics: the owner types in each bet placed there,
+  and each price there to be checked.
 - **Hedging and promotions.** Hedging is not named. "Abuse of any offers, promotions, or Bonuses"
   is prohibited, is not defined, and is Fanatics' to judge. The tool values no Fanatics promotion
   and sends no hedge there.

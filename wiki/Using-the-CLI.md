@@ -22,8 +22,8 @@ configured Sleeper username.
 ## Promotions and bets
 
 `promos` works out the best play for promotions you enter. `smart-bets` compares available
-prices with the market. `bets` reports on the bets you log, including returns and closing-line
-value. SportsTools does not access sportsbook accounts or place bets; enter and place each
+prices with the market. `bets check` says what one price you see in an app is worth. `bets` reports
+on the bets you log, including returns and closing-line value. SportsTools does not access sportsbook accounts or place bets; enter and place each
 bet yourself, in your own account.
 
 ## Backtests and maintenance
@@ -63,6 +63,7 @@ uv run sportstools promos        # the best play for each sportsbook promotion y
 uv run sportstools smart-bets    # the prices at your books that beat the fair price
 uv run sportstools check-estimate  # measure the estimate for a line with one side (spends credits)
 uv run sportstools futures         # the competitions with futures, and which books price one
+uv run sportstools bets check --help  # what one price in an app is worth, before you bet it
 uv run sportstools bets report   # the return and closing-line value of the bets you log
 uv run sportstools backup        # the bet log, promotions and bankroll rules in one dated archive
 uv run sportstools refresh       # Sleeper's player list again, once the last fetch is a day old
