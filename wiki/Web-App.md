@@ -109,8 +109,8 @@ code the command line runs, so the two cannot disagree:
     which number it has.
   - A deposit match, and a bet-and-get over several bets, have no button, since their
     wagering is no one bet: log each bet with **Add a bet**.
-  - A no-sweat bet, parlay insurance and a bet-and-get are logged as ordinary bets, since the
-    log holds no refund or reward. A boosted price is logged at the boosted odds, so its
+  - A no-sweat bet, parlay insurance, a bet-and-get and a King of the Court are logged as
+    ordinary bets, since the log holds no refund or reward. A boosted price is logged at the boosted odds, so its
     closing-line value counts the boost. An Early Win paid early on a team that then loses is
     settled as won.
   - A futures bet is logged on its competition and gets no closing price.
