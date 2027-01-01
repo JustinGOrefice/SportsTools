@@ -211,8 +211,9 @@ uv run sportstools start-sit --source baseline
   on for each game in a row he has already missed, because his teammates' usage already
   shows those games. This week, the player's Sleeper injury status decides: out or
   doubtful for the next week to be played, injured reserve, suspended and the like for
-  any week. The start/sit and waiver reasons say when a projection counts at least a point
-  from an absent teammate, and when a start/sit call rests on it.
+  any week. An earlier game that still has no score does not change which week that is.
+  The start/sit and waiver reasons say when a projection counts at least a point from an
+  absent teammate, and when a start/sit call rests on it.
 - **Blend.** The result is four parts model to one part baseline. Kickers, and the
   statistics the model leaves alone, such as fumbles, keep the baseline's figures.
 - **What it leaves out.** A questionable player's teammates get nothing from him. It does

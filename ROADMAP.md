@@ -6699,6 +6699,10 @@ closed, as the three sections after this one record.
   reserve, suspended and the other statuses that rule a player out for any week, as the
   waiver engine already counted them. The baseline is unchanged: it averages a player's
   own games, so an absent teammate changes nothing in it.
+- The next week to be played is looked for from Sleeper's week on, since #440 (2027-01-01). Before
+  that a game of an earlier week with no score, in a schedule read before the game ended or for
+  a game that was never played, was taken for the next one. Then this week's Out, Doubtful and
+  Questionable statuses changed nothing.
 - The start/sit reasons say when a player's projection counts a point or more of an
   absent teammate's chances, and name him. When the call would go the other way without
   those chances, they say it rests on the absence. The waiver reasons say the same for
@@ -8298,7 +8302,8 @@ before a drop, and #366 (#409), the playoff weeks that count for a team, all fil
 #377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished
 league, #410 (#416), a one-week injury tag's room on a playoff bye, #390 (#420), a team still
 in told it is out of the title race, and #423 (#452), a bye in the playoff bracket that Sleeper
-does not give, the last four filed on 2026-12-31. Two
+does not give, the last four filed on 2026-12-31, and #440 (#453), an earlier game with no score
+that turned off this week's injury statuses, filed on 2027-01-01. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
