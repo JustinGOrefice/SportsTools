@@ -8238,8 +8238,9 @@ filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
 before a drop, and #366 (#409), the playoff weeks that count for a team, all filed on 2026-12-28,
 #377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished
-league, #410 (#416), a one-week injury tag's room on a playoff bye, and #390 (#420), a team still
-in told it is out of the title race, the last three filed on 2026-12-31. Two
+league, #410 (#416), a one-week injury tag's room on a playoff bye, #390 (#420), a team still
+in told it is out of the title race, and #423 (#452), a bye in the playoff bracket that Sleeper's
+does not give, the last four filed on 2026-12-31. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
