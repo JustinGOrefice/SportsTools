@@ -426,6 +426,12 @@ footer {
   padding: 0;
 }
 
+/* One round every box of a form, to turn them off together. */
+.bet-form .boxes {
+  margin: 0;
+  min-width: 0;
+}
+
 .bet-form legend {
   font-size: 0.9rem;
   margin-bottom: 0.25rem;

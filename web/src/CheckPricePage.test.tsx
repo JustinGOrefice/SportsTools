@@ -320,6 +320,24 @@ describe("logging a bet whose price was checked", () => {
     expect(box("Stake").value).toBe("0.96");
   });
 
+  it("holds the boxes while the bet is sent, so that a refusal of it is seen", async () => {
+    const late = held();
+    await checked({ [LOG]: late.answer });
+    const heldBoxes = () => box("Price").closest("fieldset")?.disabled;
+    expect(heldBoxes()).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: OPEN }));
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    expect(heldBoxes()).toBe(true);
+    await act(async () => {
+      late.give(new Refusal(422, "The bet needs its stake."));
+      await late.answer;
+    });
+
+    expect((await screen.findByRole("alert")).textContent).toBe("The bet needs its stake.");
+    expect(heldBoxes()).toBe(false);
+  });
+
   it("keeps saying that an answer was lost once the form has gone", async () => {
     await checked({ [LOG]: AWAY });
     fireEvent.click(screen.getByRole("button", { name: OPEN }));

@@ -52,6 +52,7 @@ from sportstools.bets.commands import (
     history_missed,
     link_bet,
     log_placed,
+    logged_already,
     logged_bets,
     match_leg,
     name_player,
@@ -231,8 +232,9 @@ SMART_BET_CHANGED = (
 # Why a bet whose price was checked is not logged: its game is no longer listed, as some time
 # after it has ended, so there is nothing to match the bet to.
 CHECKED_GAME_GONE = (
-    "The odds provider no longer lists this bet's game, so it was not logged. If you placed it, "
-    "log it with Add a bet, on the Bets page, and pick In my own words for the game."
+    "The odds provider no longer lists this bet's game, so it was not logged. If you placed it "
+    "and it is not in your log, log it with Add a bet, on the Bets page, and pick In my own words "
+    "for the game."
 )
 # What follows when a same-game parlay is not logged because it cannot be checked any more,
 # as once its game has started: the owner may have placed it all the same.
@@ -1397,12 +1399,27 @@ class Engine:
             games = source.events(bet.sport)
         game = next((each for each in games if each.event_id == bet.event_id), None)
         if game is None:
-            raise CannotError(CHECKED_GAME_GONE)
+            raise self._checked_not_logged(bet)
         when = bet.placed(game, now)
         values = {"placed": when, **bet.on(game), "odds": placed.odds, "stake": placed.stake}
         text = self._log_once(values, now)
         late = price_check.logged_late(when) if game.started(now) else None
         return reports.play_logged(text, late)
+
+    def _checked_not_logged(self, bet: price_check.CheckedBet) -> CannotError:
+        """The refusal of a checked bet whose game is no longer listed: that it is in the log
+        already, or else why it was not logged, and that it may be there when the log could not
+        be read. Without this, a form sent again after its answer was lost would say to add the
+        bet by hand, a second time."""
+        log = self._logged_bets()
+        # Any odds and stake will do: the log knows a bet whatever they were.
+        wanted = {"placed": bet.checked, **bet.on(None), "odds": 100, "stake": 1.0}
+        known = logged_already(log.known, wanted)
+        if known is not None:
+            return CannotError(sentence(PLAY_LOGGED.format(id=known.id, bet=pick(known))))
+        if log.error is None:
+            return CannotError(CHECKED_GAME_GONE)
+        return CannotError(f"{CHECKED_GAME_GONE} {log_unread('it may be in it', log.error)}")
 
     def _offered(self) -> PaMarkets:
         """The Pennsylvania markets list, read again each time so an edit shows at once."""

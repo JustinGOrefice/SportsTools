@@ -623,6 +623,32 @@ def test_a_bet_whose_game_is_no_longer_listed_is_not_logged(
     assert response.json() == {"detail": CHECKED_GAME_GONE}
     assert not settings.bets_file.exists()
 
+    settings.bets_file.write_text("not a bet log\n", encoding="utf-8")
+    unread = log(client, checked).json()["detail"]
+    assert unread.startswith(f"{CHECKED_GAME_GONE} Your bet log could not be read, so it may be")
+    assert str(settings.bets_file) not in unread
+
+
+@pytest.mark.parametrize("changes", [SPREAD, YARDS])
+def test_a_bet_in_the_log_is_known_once_its_game_is_gone(
+    client: TestClient,
+    settings: Settings,
+    recorder: Recorder,
+    odds_api: FakeOddsApi,
+    changes: dict[str, Any],
+) -> None:
+    """A form whose answer was lost, sent again days later: adding it by hand would be twice."""
+    checked = check(client, **changes)
+    log(client, checked)
+    odds_api.routes[EVENTS_PATH] = []
+    advance(recorder, odds_api, timedelta(days=4))
+
+    response = log(client, checked, stake=2)
+
+    assert response.status_code == 409
+    assert response.json()["detail"].startswith("This bet is in your log already, as bet #1, so")
+    assert len(read_log(settings.bets_file)) == 1
+
 
 @pytest.mark.parametrize(
     ("changes", "detail"),

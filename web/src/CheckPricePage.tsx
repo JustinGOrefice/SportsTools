@@ -106,6 +106,9 @@ function PriceForm({ page }: { page: CheckPrice }) {
     day: "",
   });
   const [checking, setChecking] = useState<Checking>({ status: "idle" });
+  // Whether the bet is being sent to the log. The boxes wait for it, as a change to one takes the
+  // form under the answer away, and with it what the service says of the bet.
+  const [logging, setLogging] = useState(false);
   const { lost, onLost, onListed } = useLostBets();
   // Counts the checks and the changes to the boxes, so that an answer to what the boxes no longer
   // say is dropped.
@@ -147,8 +150,10 @@ function PriceForm({ page }: { page: CheckPrice }) {
       <h1>{page.heading}</h1>
       <Lines lines={page.lines} soft />
       <form className="bet-form" aria-label={page.heading} onSubmit={submit}>
-        <Boxes page={page} draft={draft} market={market} change={change} choose={choose} />
-        <CheckButton market={market} ready={page.can_check} busy={checking.status === "checking"} />
+        <fieldset className="boxes" disabled={logging}>
+          <Boxes page={page} draft={draft} market={market} change={change} choose={choose} />
+          <CheckButton market={market} ready={page.can_check} busy={checking.status === "checking"} />
+        </fieldset>
       </form>
       {checking.status === "error" && (
         <p className="error" role="alert">
@@ -166,6 +171,7 @@ function PriceForm({ page }: { page: CheckPrice }) {
           key={checking.number}
           check={checking.check}
           onLost={onLost}
+          onLogging={setLogging}
         />
       )}
       <Notes notes={checked?.notes ?? page.notes} />
@@ -198,9 +204,12 @@ function CheckButton({
 function Answer({
   check,
   onLost,
+  onLogging,
 }: {
   check: PriceCheck;
   onLost: (key: string, bet: string) => OnLost;
+  /** Told when the bet is sent to the log, and when its answer is in. */
+  onLogging: (sent: boolean) => void;
 }) {
   const bet = check.to_log;
   return (
@@ -216,9 +225,14 @@ function Answer({
           bet={bet.bet}
           report={bet}
           onLost={onLost(bet.version, bet.bet)}
-          send={(odds, stake) =>
-            post<BetChanged>(paths.checkPriceLog, { bet: bet.takes, odds, stake })
-          }
+          send={(odds, stake) => {
+            onLogging(true);
+            return post<BetChanged>(paths.checkPriceLog, { bet: bet.takes, odds, stake }).finally(
+              () => {
+                onLogging(false);
+              },
+            );
+          }}
         />
       )}
     </>

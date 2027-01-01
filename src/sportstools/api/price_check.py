@@ -198,15 +198,16 @@ class CheckedBet(Schema):
     # When its price was checked.
     checked: AwareDatetime
 
-    def on(self, game: Event) -> dict[str, object]:
+    def on(self, game: Event | None) -> dict[str, object]:
         """The bet as the log's fields, on its game, but for when it was placed, its odds and
-        its stake. It is an ordinary bet, with no note, as a smart bet is logged."""
+        its stake. It is an ordinary bet, with no note, as a smart bet is logged. Without the
+        game, its fields are enough to look for the bet in the log."""
         return {
             "book": self.book,
-            "sport": game.sport,
-            "event": game_text(game),
-            "event_id": game.event_id,
-            "kickoff": game.kickoff,
+            "sport": self.sport,
+            "event": self.event_id if game is None else game_text(game),
+            "event_id": self.event_id,
+            "kickoff": None if game is None else game.kickoff,
             "market": self.market,
             "selection": self.pick,
             "player": self.player,

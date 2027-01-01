@@ -177,13 +177,15 @@ code the command line runs, so the two cannot disagree:
   the boxes that market needs. Its player props are those on your
   [Pennsylvania markets list](Betting#pennsylvania-markets-list), and **Another player prop** takes
   any other by the odds provider's name for it. Type the line and the price as the app shows them,
-  with their signs. The button says the most the check can cost, 1 or 2 credits, and something
-  missing or wrong in the boxes is said before any is spent.
+  with their signs. The button says the most the check can cost, 1 or 2 credits. A team, a day, a
+  side, a line or a sign that is missing or wrong is said before any is spent, but a player's name
+  or a line that no book has is found only once the prices are read.
 
   Under the answer, **Log this bet** opens the same form as on the Smart bets page, once you have
-  placed the bet in the app. It is matched to its game, and you can log it whatever the check
-  said. Once the game has started, it is logged as placed when you checked its price, and the page
-  says so.
+  placed the bet in the app. It is matched to its game, and you can log it whether or not it was
+  worth a stake. Once the game has started, it is logged as placed when you checked its price, and
+  the page says so. A price that cannot be judged has no such form, as is usual for an anytime
+  touchdown: log that bet with **Add a bet**, on the Bets page.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
   three tabs: the log with its return and closing-line value, the bankroll rules and where
   they stand, and the year's record. The log can be narrowed to the open bets. **Add a bet**
@@ -387,14 +389,15 @@ every five seconds for a minute, or until the service answers if that takes long
 service can still be at work on what you sent. Under Add a bet's button the page also says
 whether the bets below were read before you sent it, since, or a minute or more after. Look for
 the bet once it says the last. Promotions and Smart bets can stop listing a bet whose answer was
-lost, as when its game begins, and Check a price drops its answer when you change a box. The
-message then goes to the top of the page with the bet's name,
+lost, as when its game begins. The message then goes to the top of the page with the bet's name,
 and says to look for it on the Bets page. It stays there until the bet is known to be in the log,
 or you leave the page or choose another sport. It goes there too when you check a same-game
 parlay's price again, since that closes the form under it. When an answer comes once the form is
 gone and the bet was logged, the top of the page says what was logged instead, until the page
-lists the bet as in the log, or you leave the page or choose another sport. Logging in or out
-still says to try again, as a page does, since doing that twice does no harm. When the service
+lists the bet as in the log, or you leave the page or choose another sport. Check a price does not
+read itself again. Its answer goes when you change a box, and the message then stays under the
+form until a check finds the bet in the log or you leave the page. Logging in or out and checking
+a price still say to try again, as a page does, since doing that twice does no harm. When the service
 refuses a form, it says why in its own words, and nothing is in doubt.
 
 Pressing **Log this bet** again with nothing in the form changed does not log the bet twice. The
