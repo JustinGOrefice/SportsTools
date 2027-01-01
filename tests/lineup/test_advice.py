@@ -370,6 +370,20 @@ def test_a_questionable_starter_stays_with_a_warning() -> None:
     )
 
 
+def test_a_starter_listed_out_for_an_earlier_week_stays_with_a_warning() -> None:
+    hurt = player("Hurt", "WR", 14.0, injury_status="Out", status_over=True)
+    backup = player("Backup", "WR", 9.0)
+
+    advice = recommend([("WR", hurt)], [backup])
+
+    call = advice.calls[0]
+    assert (call.player, call.status, call.alternative) == (hurt, Status.AVAILABLE, backup)
+    assert advice.recommended_points == 14.0
+    assert call.reasons[-1] == (
+        "Listed Out: check that he is active before kickoff. If he is not, start Backup."
+    )
+
+
 def test_a_questionable_starter_without_a_replacement() -> None:
     advice = recommend([("WR", player("Doubt", "WR", 14.0, injury_status="Questionable"))])
 
