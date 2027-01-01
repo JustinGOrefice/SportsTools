@@ -576,6 +576,34 @@ def test_requests_do_not_wait_with_the_one_that_tries_the_delete_again(
     assert tries == [logged_out, clock.now]
 
 
+def test_requests_that_come_together_make_one_try_between_them(
+    clock: Clock, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    failing = NoDeletes(store.path)
+    login = login_at(clock, failing)
+    ended, _ = login.log_in(PASSWORD)
+    other, expires = login.log_in(PASSWORD)
+    login.log_out(ended)
+    delete_ended = logins.Sessions.delete_ended
+    found: list[datetime | None] = []
+
+    def after_another_request(sessions: logins.Sessions, now: datetime, *more: str) -> bool:
+        # The other request comes when this one is to make the try and has not begun it.
+        if not found:
+            found.append(None)
+            found[0] = login.session(other)
+        return delete_ended(sessions, now, *more)
+
+    monkeypatch.setattr(logins.Sessions, "delete_ended", after_another_request)
+
+    clock.now += RETRY_AFTER
+    found.append(login.session(other))
+
+    assert found == [expires, expires]
+    # One as the session ended, and one for the two requests.
+    assert len(failing.tries) == 2
+
+
 def test_a_delete_that_fails_is_tried_again_once_a_minute(clock: Clock, store: Store) -> None:
     failing = NoDeletes(store.path)
     login = login_at(clock, failing)

@@ -346,9 +346,12 @@ class Sessions:
         """Try again to delete the rows of the sessions that ended, when a try failed and the
         last one was RETRY_AFTER ago or more."""
         with self._lock:
-            due = self._retry_at is not None and now >= self._retry_at
-        if due:
-            self.delete_ended(now)
+            if self._retry_at is None or now < self._retry_at:
+                return
+            # Set as it is read, so that of the requests that come together only one waits
+            # on the store.
+            self._retry_at = now + RETRY_AFTER
+        self.delete_ended(now)
 
     def delete_ended(self, now: datetime, *more: str) -> bool:
         """Delete the rows of the sessions that ended, and of `more`, and forget them. False
