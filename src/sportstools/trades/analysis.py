@@ -30,7 +30,11 @@ trade counts for it what the players are worth after this season alone, as betwe
 
 The players change hands as they are listed. One on a reserve or taxi list goes on the same
 list at his new team if it has room there, and on its bench if not. A player on either list
-counts in no lineup.
+counts in no lineup, but for one on injured reserve who may be back (`waivers/returns.py`): on
+either team, he counts from the first week he may play at his projection times the chance that
+he is back by then, as the waiver targets count him. One on the reserve list joins the bench of
+each such week, and takes a roster spot once back: once more such players are back than the
+roster has open spots, the player worth least goes (`back_on_roster`).
 
 A team that ends up with more players than its roster holds drops, one at a time, the player
 whose loss costs least, as a waiver target's drop is chosen. A player it gets is never the
@@ -73,7 +77,7 @@ Waiver budget that changes hands is not counted.
 """
 
 import math
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -90,9 +94,11 @@ from sportstools.waivers.targets import (
     STASH_MARGIN,
     Target,
     WeekOutlooks,
+    back_on_roster,
     counted_weeks,
     expected_loss,
     find_targets,
+    least_worth,
     lineups_without,
     week_cover,
 )
@@ -676,11 +682,32 @@ class _Found:
 
     def _lineups(self, lineup: TeamLineup) -> list[_Lineups]:
         """The team's best lineup in each week counted, and in the weeks after this one the
-        best lineup without each starter who could miss."""
-        return [
-            lineups_without(lineup, week.outlooks, self.now, self._ahead(week.week))
-            for week in self.weeks
-        ]
+        best lineup without each starter who could miss. Its players on the reserve list who
+        may be back from injured reserve by then are in it, and take a roster spot once they
+        are (`back_on_roster`)."""
+        found = []
+        order = _Once(
+            lambda: least_worth(
+                lineup,
+                self.weeks,
+                self.returns,
+                self.now,
+                weights=[self._weight(week.week) for week in self.weeks],
+                later=self.later,
+                projected=self._projected_points,
+            )
+        )
+        for week in self.weeks:
+            team, outlooks = back_on_roster(
+                lineup,
+                week.outlooks,
+                week.week,
+                self.returns,
+                limit=self.limits.roster,
+                order=order,
+            )
+            found.append(lineups_without(team, outlooks, self.now, self._ahead(week.week)))
+        return found
 
     def _points(self, lineup: TeamLineup) -> float:
         """What the team's best lineups are expected to score over the weeks counted, less
@@ -784,8 +811,22 @@ class _Found:
             this_week=self.this_week,
             weights=self.weights or None,
             idle=self.idle,
+            roster_limit=self.limits.roster,
         )
         return advice.targets[0] if advice.targets else None
+
+
+class _Once:
+    """A list worked out the first time it is asked for, and kept."""
+
+    def __init__(self, work: Callable[[], list[str]]) -> None:
+        self.work = work
+        self.found: list[str] | None = None
+
+    def __call__(self) -> list[str]:
+        if self.found is None:
+            self.found = self.work()
+        return self.found
 
 
 def _listed(outlook: PlayerOutlook) -> LineupPlayer:
