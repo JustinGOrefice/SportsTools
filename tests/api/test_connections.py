@@ -51,6 +51,12 @@ class Wire(asyncio.Transport):
         self.ended = True
 
 
+def wait_until(met: Callable[[], bool]) -> None:
+    until = time.monotonic() + PATIENCE
+    while not met() and time.monotonic() < until:
+        time.sleep(0.001)
+
+
 @pytest.fixture
 def app() -> App:
     return App()
@@ -58,21 +64,23 @@ def app() -> App:
 
 @pytest.fixture
 def connect(app: App, monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[], socket.socket]]:
-    """Opens a connection to a server that holds three at most."""
+    """Opens a connection to a server that holds three at most, and waits until the server has
+    taken it up: it may do that after it has answered an earlier one."""
     monkeypatch.setattr(connections, "MOST_CONNECTIONS", 3)
     config = uvicorn.Config(app, port=0, http=Connection, lifespan="off", log_level="critical")
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run)
     thread.start()
-    until = time.monotonic() + PATIENCE
-    while not server.started and time.monotonic() < until:
-        time.sleep(0.01)
+    wait_until(lambda: server.started)
     address = server.servers[0].sockets[0].getsockname()
     opened: list[socket.socket] = []
 
     def connect() -> socket.socket:
-        opened.append(socket.create_connection(address, timeout=PATIENCE))
-        return opened[-1]
+        new = socket.create_connection(address, timeout=PATIENCE)
+        opened.append(new)
+        held = server.server_state.connections
+        wait_until(lambda: new.getsockname() in [getattr(one, "client", None) for one in [*held]])
+        return new
 
     yield connect
     app.go_on.set()
@@ -120,7 +128,7 @@ def test_one_over_the_limit_takes_the_place_of_the_one_that_stalled_longest(
     assert left == [False, True, True]
 
 
-def test_many_at_once_leave_as_many_as_the_limit(connect: Callable[[], socket.socket]) -> None:
+def test_many_leave_as_many_as_the_limit(connect: Callable[[], socket.socket]) -> None:
     stalled = [connect() for _ in range(40)]
 
     new = connect()
