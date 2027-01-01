@@ -52,6 +52,11 @@ NO_OFFSEASON_ADDS = 0
 # bracket as it was drawn.
 RESEEDED = 1
 
+# The value of a league's setting that is turned on, and of one that is off, as those that say
+# whom its reserve spots take and whether its bench locks.
+TURNED_ON = 1
+TURNED_OFF = 0
+
 # What Sleeper's season type says before, during and after the regular season, the three its
 # documentation lists. What it says between seasons, and how its week counts in the
 # preseason, are not documented, and no answer of Sleeper's has shown either yet. Its week is
@@ -228,6 +233,22 @@ class LeagueSettings(SleeperModel):
     # The first week of the regular season.
     start_week: int | None = None
     reserve_slots: int | None = None
+    # 1 where the reserve spots take a player listed Out, Doubtful, suspended (Sus), as a
+    # holdout (DNR) or NA. Sleeper sends them and does not document them. Its help pages show a
+    # switch in the league's settings for each. Where one is missing nobody is moved there by it,
+    # and a player on reserve already is not said to have lost his right to be.
+    reserve_allow_out: int | None = None
+    reserve_allow_doubtful: int | None = None
+    reserve_allow_sus: int | None = None
+    reserve_allow_dnr: int | None = None
+    reserve_allow_na: int | None = None
+    # The same for a player listed for COVID (COV), for which the help pages show no switch. Nobody
+    # is moved there by it: it is read only for a player on reserve already.
+    reserve_allow_cov: int | None = None
+    # Taken to be 1 where a player on the bench is locked once his game has started. Sleeper
+    # sends it and does not document it, and no league with it on has been seen: it is 0 in the
+    # owner's leagues of 2021 to 2026. Missing is read as off.
+    bench_lock: int | None = None
     taxi_slots: int | None = None
     waiver_type: int | None = None
     waiver_budget: int | None = None

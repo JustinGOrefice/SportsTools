@@ -662,6 +662,122 @@ def test_a_renewed_league_lists_stashes_for_the_seasons_to_come(run: Run) -> Non
     assert f"\n\n{estimates_note(COMMANDS)}\n{ATTRIBUTION}\n" in shown.out
 
 
+def test_a_renewed_league_s_stash_uses_an_open_reserve_spot_before_a_drop(run: Run) -> None:
+    fake = dynasty_sleeper(OFFSEASON)
+    renew(fake)
+    hold_draft(fake, "complete", offseason_adds=0)
+    # Hurt Runner is on the bench, where he fills a roster spot, and the league has one reserve
+    # spot.
+    fake.routes[LEAGUES_2027][0]["settings"]["reserve_slots"] = 1
+    fake.routes[f"/league/{RENEWED_ID}/rosters"][0]["reserve"] = []
+    fake.routes[f"/league/{RENEWED_ID}/rosters"][0]["players"].remove("109")
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    listed = shown.league(DYNASTY)
+    assert (
+        "    1. Add Sore Catcher (WR, BUF) [Out], move Hurt Runner (RB, SEA) [IR] to reserve "
+        "first: stash for later seasons, +921.5\n"
+    ) in listed
+    assert (
+        "         - Hurt Runner is listed IR, so he can go to an open reserve spot, and nobody has "
+        "to be dropped.\n"
+    ) in listed
+    assert ", drop " not in listed
+
+
+@pytest.mark.parametrize("calendar", [WEEK_18, OFFSEASON], ids=["week 18", "between seasons"])
+@pytest.mark.parametrize(
+    ("status", "on", "moves"),
+    [
+        ("Sus", True, True),
+        ("Sus", False, False),
+        ("DNR", True, True),
+        ("NA", True, True),
+        # These cover one week, and the stashes count only the seasons to come.
+        ("Out", True, False),
+        ("Doubtful", True, False),
+    ],
+)
+def test_a_renewed_league_s_stash_uses_the_spot_of_a_status_that_can_last_past_a_week(  # noqa: PLR0913, PLR0917 - the cases, and fixtures
+    run: Run,
+    monkeypatch: pytest.MonkeyPatch,
+    calendar: Mapping[str, Any],
+    status: str,
+    on: bool,
+    moves: bool,
+) -> None:
+    """In the renewed league, whether week 18 is still to be played or the season is over."""
+    if calendar is WEEK_18:
+        before = datetime(2027, 1, 7, 12, tzinfo=UTC)
+        monkeypatch.setattr(cli, "current_time", lambda: before)
+    fake = dynasty_sleeper(calendar)
+    renew(fake)
+    hold_draft(fake, "complete", offseason_adds=0)
+    fake.routes["/players/nfl"]["109"]["injury_status"] = status
+    settings = fake.routes[LEAGUES_2027][0]["settings"]
+    settings |= {"reserve_slots": 2, f"reserve_allow_{status.lower()}": int(on)}
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    listed = shown.league(DYNASTY)
+    assert "    1. Add Sore Catcher (WR, BUF) [Out], " in listed
+    assert (f"move Last Man (WR, DAL) [{status}] to reserve first: stash" in listed) is moves
+    assert ("Once he no longer qualifies for reserve he has to come off it" in listed) is moves
+
+
+def test_a_renewed_league_s_stashes_say_that_a_player_on_reserve_locks_the_roster(
+    run: Run,
+) -> None:
+    """Sleeper's help page says that some lose their injury tags once the season ends. The line on
+    the draft still comes first."""
+    fake = dynasty_sleeper(OFFSEASON)
+    renew(fake)
+    fake.routes["/players/nfl"]["107"]["injury_status"] = None
+    fake.routes["/players/nfl"]["109"]["injury_status"] = "IR"
+    fake.routes[LEAGUES_2027][0]["settings"]["reserve_slots"] = 2
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    listed = shown.league(DYNASTY)
+    wait = no_draft("2027")
+    assert f"  {wait}\n  Hurt Runner is on reserve and no longer qualifies for it, " in listed
+    assert "    1. Add Sore Catcher (WR, BUF) [Out], drop " in listed
+    assert "to reserve first" not in listed
+
+
+@pytest.mark.parametrize("over", [False, True], ids=["week 16", "between seasons"])
+def test_with_one_reserve_spot_the_player_worth_more_later_moves_there(
+    run: Run, monkeypatch: pytest.MonkeyPatch, over: bool
+) -> None:
+    """Of two in a dynasty league: Hurt Runner is first by name, and scores nothing under its
+    rules."""
+    fake = dynasty_sleeper(OFFSEASON if over else WEEK_16)
+    fake.routes["/players/nfl"]["106"]["injury_status"] = "PUP"
+    league, league_id = fake.routes[LEAGUES_2026][0], LEAGUE_ID
+    if over:
+        renew(fake)
+        hold_draft(fake, "complete", offseason_adds=0)
+        league, league_id = fake.routes[LEAGUES_2027][0], RENEWED_ID
+    else:
+        before = datetime(2026, 12, 24, 12, tzinfo=UTC)
+        monkeypatch.setattr(cli, "current_time", lambda: before)
+    league["settings"]["reserve_slots"] = 1
+    roster = fake.routes[f"/league/{league_id}/rosters"][0]
+    roster["reserve"] = []
+    roster["players"].remove("109")
+
+    shown = run(fake, "waivers", data=season_dataset() if over else season_dataset(15))
+
+    assert (shown.code, shown.err) == (0, "")
+    borrowing = [line for line in shown.out.split("\n") if "to reserve first" in line]
+    assert len(borrowing) == 1
+    assert "move Tad Ender (TE, DET) [PUP] to reserve first: " in borrowing[0]
+
+
 def test_a_renewed_league_with_another_setting_says_its_moves_may_wait(run: Run) -> None:
     """What any value but the one seen in leagues that take no add before their draft does is
     not known."""
@@ -905,6 +1021,24 @@ def test_before_a_draft_with_no_date_a_renewed_keeper_league_lists_its_pickups_w
 
     assert (shown.code, shown.err) == (0, "")
     assert shown.league(KEEPER).split("\n")[:4] == [f"  {no_date('2027')}", *KEEPER_PICKUP]
+
+
+def test_a_renewed_league_s_pickups_say_both_that_they_may_wait_and_that_its_roster_is_locked(
+    run: Run,
+) -> None:
+    fake = keeper_sleeper(PRESEASON)
+    renew(fake)
+    hold_draft(fake, "pre_draft", offseason_adds=0, start_time=None)
+    fake.routes["/players/nfl"]["107"]["injury_status"] = None
+
+    shown = run(fake, "waivers", data=with_2027(season_dataset()))
+
+    assert (shown.code, shown.err) == (0, "")
+    draft, lock, *rest = shown.league(KEEPER).split("\n")
+    wait = no_date("2027")
+    assert draft == f"  {wait}"
+    assert "  Hurt Runner is on reserve and no longer qualifies for it, so Sleeper locks" in lock
+    assert rest[:3] == KEEPER_PICKUP
 
 
 def test_while_its_draft_is_under_way_a_renewed_keeper_league_suggests_no_move(run: Run) -> None:

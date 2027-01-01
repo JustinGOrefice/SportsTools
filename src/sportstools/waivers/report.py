@@ -24,7 +24,7 @@ from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.base import ProjectionSource
 from sportstools.projections.model import UsageModel
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.sleeper.lineup import LeagueLineup, LineupPlayer
 from sportstools.sleeper.models import League
 from sportstools.waivers.targets import (
     MARGIN_BASIS,
@@ -40,6 +40,12 @@ from sportstools.waivers.targets import (
 KEEPER_TYPES = frozenset({1, 2})
 
 NO_MOVE = "No move this week: nobody available clearly beats your bench."
+
+# The same after the line on a roster that locks. No move uses a reserve spot once it is locked,
+# so somebody may beat the bench who would only need one.
+NO_MOVE_LOCKED = (
+    "No move this week: with your roster as it is, nobody available clearly beats your bench."
+)
 
 # The same between seasons in a dynasty league, after the line that says which seasons count.
 NO_STASH = (
@@ -131,6 +137,53 @@ def no_draft(season: str) -> str:
     return (
         f"The league has no {season} draft listed, and Sleeper does not document whether this "
         "league takes adds between seasons, so these moves may not be open yet."
+    )
+
+
+def _names(players: Sequence[LineupPlayer]) -> str:
+    *most, last = [player.name for player in players]
+    return f"{', '.join(most)} and {last}" if most else last
+
+
+# Said after either line on a roster that locks, above the moves, which count nobody on reserve.
+ROOM_NOT_COUNTED = "These moves do not count the roster room that coming off reserve takes."
+
+
+def roster_locked(players: Sequence[LineupPlayer]) -> str:
+    """Why a team can add and claim nobody for now: `players` are on its reserve list and no
+    longer qualify for it."""
+    one = len(players) == 1
+    return (
+        f"{_names(players)} {'is' if one else 'are'} on reserve and no longer "
+        f"{'qualifies' if one else 'qualify'} for it, so Sleeper locks your roster: nobody can be "
+        f"added or claimed until {'he comes' if one else 'they come'} off it."
+    )
+
+
+def roster_will_lock(
+    staying: Sequence[LineupPlayer], going: Sequence[LineupPlayer] = (), *, played: bool = False
+) -> str:
+    """Why a claim may not go through: `staying` are on the reserve list, and `going` move there in
+    the moves listed, by a status that covers one week and is gone before a claim runs
+    (`tags.lapsed`). `played` says that one of the pickups has played this week, and so has to wait.
+    The Wednesday is named only where each of them is listed Out, since Sleeper's help page says of
+    no other status when it goes."""
+    where = []
+    if staying:
+        where.append(f"{_names(staying)} {'is' if len(staying) == 1 else 'are'} on reserve")
+    if going:
+        goes = "goes" if len(going) == 1 else "go"
+        where.append(f"{_names(going)} {goes} to reserve in the moves below")
+    players = (*staying, *going)
+    one = len(players) == 1
+    out = all((player.injury_status or "").casefold() == "out" for player in players)
+    when = "early on the Wednesday after it" if out else "soon after it"
+    if played:
+        when += ", about when a claim for a pickup who has already played can first run"
+    return (
+        f"{' and '.join(where)} by an injury tag for one week, which should go {when}. Unless a "
+        f"new tag lets {'him' if one else 'them'} stay there, Sleeper then locks your roster: "
+        f"nobody can be added or claimed until {'he comes' if one else 'they come'} off reserve."
     )
 
 
@@ -255,8 +308,16 @@ def weeks_label(weeks: Sequence[int]) -> str:
     return f"weeks {weeks[0]} to {weeks[-1]}"
 
 
+def _to_reserve(target: Target) -> str:
+    """The players a move sends to reserve first, as the reports name them."""
+    *most, last = [describe(player) for player in target.to_reserve]
+    return f"{', '.join(most)} and {last}" if most else last
+
+
 def describe_move(target: Target) -> str:
     add = f"Add {describe(target.player)}"
+    if target.to_reserve:
+        return f"{add}, move {_to_reserve(target)} to reserve first"
     return f"{add}, drop {describe(target.drop)}" if target.drop else add
 
 
@@ -443,9 +504,17 @@ def heading(advice: WaiverAdvice) -> str:
     return f"Waiver targets for {weeks_label(advice.weeks)}"
 
 
-def _target_reasons(target: Target, advice: WaiverAdvice) -> list[str]:
-    bid = describe_bid(target, advice.budget_left, advice.last_two)
+def _target_reasons(target: Target, budget_left: int | None, last_two: int | None) -> list[str]:
+    bid = describe_bid(target, budget_left, last_two)
     return [*([bid] if bid else []), *target.reasons]
+
+
+def card_reasons(target: Target, budget_left: int | None, last_two: int | None = None) -> list[str]:
+    """The lines on a target's card, on the HTML page and in the web app, after the one that names
+    the drop, where there is one. A card is headed with the pickup alone, so who has to move to
+    reserve for him comes first."""
+    first = [f"Move {_to_reserve(target)} to reserve first."] if target.to_reserve else []
+    return [*first, *_target_reasons(target, budget_left, last_two)]
 
 
 # What the targets are, above them.
@@ -468,17 +537,27 @@ def _figures(advice: WaiverAdvice) -> str:
     return DYNASTY_INTRO if advice.counts_later else INTRO
 
 
+def _above(advice: WaiverAdvice) -> list[str]:
+    """What is said above the moves, where the report says so: which seasons count, why the moves
+    may have to wait, and that the roster locks."""
+    lock = f"{advice.lock} {ROOM_NOT_COUNTED}" if advice.lock is not None else None
+    return [line for line in (advice.over, advice.caution, lock) if line is not None]
+
+
 def intro(advice: WaiverAdvice) -> str:
-    """What the figures beside each target are, after which seasons count and why the moves
-    may have to wait, where the report says so."""
-    return " ".join(part for part in (advice.over, advice.caution, _figures(advice)) if part)
+    """What the figures beside each target are, after what is said above the moves."""
+    return " ".join((*_above(advice), _figures(advice)))
 
 
 def no_move(advice: WaiverAdvice) -> str:
-    """Why there are no targets."""
+    """Why there are no targets, after the line on a roster that locks, which can be why."""
     if advice.note is not None:
         return advice.note
-    return NO_MOVE if advice.over is None else f"{advice.over} {NO_STASH}"
+    if advice.over is not None:
+        found = NO_STASH
+    else:
+        found = NO_MOVE if advice.lock is None else NO_MOVE_LOCKED
+    return " ".join(part for part in (advice.over, advice.lock, found) if part is not None)
 
 
 def _capped(note: str, cap: int | None) -> str:
@@ -524,11 +603,14 @@ def _text_team(team: TeamWaivers, week: int | None) -> str:
     if not advice.targets:
         lines.append(f"  {no_move(advice)}")
     else:
-        lines += [f"  {line}" for line in (advice.over, advice.caution) if line is not None]
+        lines += [f"  {line}" for line in _above(advice)]
         lines.append(f"  {heading(advice)}")
         for rank, target in enumerate(advice.targets, start=1):
             lines.append(f"    {rank}. {describe_move(target)}: {verdict(target)}")
-            lines += [f"         - {reason}" for reason in _target_reasons(target, advice)]
+            lines += [
+                f"         - {reason}"
+                for reason in _target_reasons(target, advice.budget_left, advice.last_two)
+            ]
         if note := league_note(team.entry.league, advice):
             lines.append(f"  {note}")
     if advice.watched:
@@ -551,7 +633,8 @@ def _html_target(rank: int, target: Target, advice: WaiverAdvice) -> str:
     tags = [html_tag("Trending", "new")] if target.adds is not None else []
     figures = f'<span class="figures">{escape(verdict(target))}</span>'
     drop = f"Drop {describe(target.drop)}." if target.drop else None
-    reasons = [*([drop] if drop else []), *_target_reasons(target, advice)]
+    lines = card_reasons(target, advice.budget_left, advice.last_two)
+    reasons = [*([drop] if drop else []), *lines]
     return html_card(f"Add {rank}", html_player(target.player, tags) + figures, reasons)
 
 

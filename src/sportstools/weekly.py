@@ -5,14 +5,14 @@ win each matchup, the chance to win each title and what rides on each game.
 The command line and the web service both call these, so each shows the same answers.
 """
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from sportstools.bets.models import Bet
 from sportstools.exposure.tally import Exposure, tally
 from sportstools.lineup import guillotine, matchup_report, playoffs_report
-from sportstools.lineup.advice import advise
+from sportstools.lineup.advice import Status, advise, classify
 from sportstools.lineup.alerts import (
     AlertReport,
     GameWeek,
@@ -87,6 +87,7 @@ from sportstools.sleeper import SleeperClient, SleeperNotFoundError
 from sportstools.sleeper.lineup import (
     UNKNOWN_SLOT,
     LeagueLineup,
+    LineupPlayer,
     TeamLineup,
     build_lineup,
     fetch_lineups,
@@ -150,8 +151,10 @@ from sportstools.waivers.pool import (
     budget_left,
     free_agents,
     open_spots,
+    reserve_spots,
     rival_budget,
     rostered,
+    unqualified,
 )
 from sportstools.waivers.report import (
     TeamWaivers,
@@ -162,9 +165,12 @@ from sportstools.waivers.report import (
     may_wait,
     no_date,
     no_draft,
+    roster_locked,
+    roster_will_lock,
 )
 from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return
 from sportstools.waivers.stashes import find_stashes
+from sportstools.waivers.tags import lapsed
 from sportstools.waivers.targets import (
     CUT_WAIVERS,
     TRENDING_HOURS,
@@ -501,12 +507,30 @@ def team_waivers(
     if beyond is not None:
         values = team_values(context, entry).values
         later = values.later() if values is not None else None
+    started = [
+        player_id
+        for player_id, outlook in weeks[0].outlooks.items()
+        if classify(outlook, context.now) is Status.STARTED
+    ]
+    everyone = (
+        *(item.player for item in lineup.starters if item.player),
+        *lineup.bench,
+        *lineup.reserve,
+    )
+    games, fetched = context.game_week(), context.client.players_as_of
+    gone = lapsed(everyone, games, fetched)
+    # Gone, too, by the time a pickup who has played this week can play again.
+    brief = lapsed(everyone, games, fetched, played=True)
     advice = find_targets(
         lineup,
         pool,
         weeks,
         context.now,
         open_spots=open_spots(league, lineup),
+        reserve_spots=reserve_spots(
+            league, lineup, later=later, started=started, lapsed=gone, brief=brief
+        ),
+        brief=brief,
         trending=trending,
         budget_left=budget_left(league, mine),
         rival_budget=rival_budget(league, rosters, mine),
@@ -521,7 +545,37 @@ def team_waivers(
         priority=priority(rosters, mine),
         weights=weights,
     )
-    return replace(advice, caution=caution, last_two=_last_two(context, league, rosters))
+    # A pickup listed who has played has to wait, so the tags gone by then count for the line.
+    played = any(target.player.player_id in started for target in advice.targets)
+    moving = [player for target in advice.targets for player in target.to_reserve]
+    return replace(
+        advice,
+        caution=caution,
+        lock=_reserve_lock(league, lineup, brief if played else gone, moving=moving, played=played),
+        last_two=_last_two(context, league, rosters),
+    )
+
+
+def _reserve_lock(
+    league: League,
+    lineup: TeamLineup,
+    lapsed: Collection[str] = (),
+    *,
+    moving: Iterable[LineupPlayer] = (),
+    played: bool = False,
+) -> str | None:
+    """That Sleeper locks the team's roster, or soon will, for a player on its reserve list: one
+    who no longer qualifies, or else one of `lapsed`, whose one-week status is gone before a claim
+    for a pickup listed can run. The players `moving` there in the moves listed count with those
+    on it. `played` says whether one of those pickups has played this week, and so has to wait.
+    None where nobody is so."""
+    if locking := unqualified(league, lineup):
+        return roster_locked(locking)
+    staying, going = (
+        [player for player in players if player.player_id in lapsed]
+        for players in (lineup.reserve, moving)
+    )
+    return roster_will_lock(staying, going, played=played) if staying or going else None
 
 
 def _guillotine_rosters(context: Week, league: League) -> Sequence[Roster] | None:
@@ -676,16 +730,18 @@ def _stashes(
     """A renewed dynasty team's targets between seasons, which count the seasons to come."""
     rosters = context.client.rosters(league.league_id)
     counted = seasons_label(context.season, context.later_cap)
+    values = _later_values(context, league, rosters, later)
     advice = find_stashes(
         lineup,
         free_agents(league, rosters, context.players),
-        _later_values(context, league, rosters, later),
+        values,
         f"The {context.season} season is over, so a move counts only {counted}.",
         counted=counted,
         open_spots=open_spots(league, lineup),
+        reserve_spots=reserve_spots(league, lineup, later=values.later(), between_seasons=True),
         budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
     )
-    return replace(advice, caution=caution)
+    return replace(advice, caution=caution, lock=_reserve_lock(league, lineup))
 
 
 def returning(context: Week, pool: Iterable[str]) -> dict[str, Return]:

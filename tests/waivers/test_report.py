@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import replace
 
 import pytest
@@ -6,8 +7,9 @@ from sportstools.lineup.report import html_prose
 from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.model import UsageModel
-from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
+from sportstools.sleeper.lineup import LeagueLineup, LineupPlayer, TeamLineup
 from sportstools.sleeper.models import League
+from sportstools.waivers.pool import Spot
 from sportstools.waivers.report import (
     CHECKS,
     DYNASTY_INTRO,
@@ -18,7 +20,9 @@ from sportstools.waivers.report import (
     LAST_WEEK_BID,
     MODEL_ROLE_NOTE,
     NO_MOVE,
+    NO_MOVE_LOCKED,
     ROLE_NOTE,
+    ROOM_NOT_COUNTED,
     TeamWaivers,
     WaiverReport,
     chance_range,
@@ -32,6 +36,8 @@ from sportstools.waivers.report import (
     league_note,
     render_text,
     rests_on_later_cuts,
+    roster_locked,
+    roster_will_lock,
     still_in_line,
     verdict,
     weeks_label,
@@ -106,6 +112,7 @@ TWO_RECEIVERS = team_lineup(
 def advise(  # noqa: PLR0913 - the options are find_targets', named
     *free: tuple[str, float | None],
     open_spots: int = 0,
+    reserve_spots: Sequence[Spot] = (),
     trending: dict[str, int] | None = None,
     budget_left: int | None = None,
     rival_budget: int | None = None,
@@ -123,6 +130,7 @@ def advise(  # noqa: PLR0913 - the options are find_targets', named
         [WeekOutlooks(15, {item.player_id: item for item in outlooks})],
         BEFORE,
         open_spots=open_spots,
+        reserve_spots=reserve_spots,
         trending=trending,
         budget_left=budget_left,
         rival_budget=rival_budget,
@@ -185,6 +193,26 @@ def test_a_move_is_described_with_its_drop() -> None:
     assert describe_move(with_drop) == "Add Wire (WR, MIA), drop Scrub (WR, KC)"
     assert describe_move(without) == "Add Wire (WR, MIA)"
     assert verdict(with_drop) == "+7.0 points, 84% to add points"
+
+
+def borrowing(count: int = 1) -> WaiverAdvice:
+    """The advice where `count` injured players have to move to reserve to make the room."""
+    hurt = [player(name, "RB", None, injury_status="IR") for name in ("Hurt", "Sore", "Lame")]
+    moved = team_lineup([], hurt[:count]).bench
+    return advise(("Wire", 15.0), reserve_spots=[moved], budget_left=63)
+
+
+def test_a_move_is_described_with_who_goes_to_reserve_first() -> None:
+    described = [describe_move(borrowing(count).targets[0]) for count in (1, 2, 3)]
+
+    assert described == [
+        "Add Wire (WR, MIA), move Hurt (RB, KC) [IR] to reserve first",
+        "Add Wire (WR, MIA), move Hurt (RB, KC) [IR] and Sore (RB, KC) [IR] to reserve first",
+        (
+            "Add Wire (WR, MIA), move Hurt (RB, KC) [IR], Sore (RB, KC) [IR] and "
+            "Lame (RB, KC) [IR] to reserve first"
+        ),
+    ]
 
 
 def test_a_move_in_a_dynasty_league_gives_what_it_adds_after_this_season() -> None:
@@ -367,6 +395,94 @@ def test_the_html_section_without_a_drop_or_a_budget() -> None:
     assert "Suggested bid" not in section
     assert "<li>You have an open roster spot, so nobody has to be dropped.</li>" in section
     assert "Most added on Sleeper" not in section
+
+
+def listed(status: str | None, *names: str) -> tuple[LineupPlayer, ...]:
+    players = [player(name, "RB", None, injury_status=status) for name in names]
+    return team_lineup([], players).bench
+
+
+def test_the_line_on_a_locked_roster_names_who_is_on_reserve() -> None:
+    lines = [roster_locked(listed(None, *names)) for names in (("Kept",), ("Kept", "Hurt", "Sore"))]
+
+    assert lines == [
+        (
+            "Kept is on reserve and no longer qualifies for it, so Sleeper locks your roster: "
+            "nobody can be added or claimed until he comes off it."
+        ),
+        (
+            "Kept, Hurt and Sore are on reserve and no longer qualify for it, so Sleeper locks "
+            "your roster: nobody can be added or claimed until they come off it."
+        ),
+    ]
+
+
+def test_the_line_on_a_roster_that_will_lock_names_who_is_or_goes_there_and_when() -> None:
+    """The Wednesday is Sleeper's for a player listed Out alone. In a league that lets a Doubtful
+    player there and not one listed Out, being ruled out again does not let him stay."""
+    kept, both = listed("Out", "Kept"), listed("Out", "Kept", "Hurt")
+    doubtful = listed("Doubtful", "Sore")
+
+    lines = [
+        roster_will_lock(kept),
+        roster_will_lock(both),
+        roster_will_lock(doubtful),
+        roster_will_lock(kept, doubtful, played=True),
+        roster_will_lock((), both, played=True),
+    ]
+
+    week = "by an injury tag for one week, which should go"
+    late = ", about when a claim for a pickup who has already played can first run"
+    his, their = (
+        f"Unless a new tag lets {whom} stay there, Sleeper then locks your roster: nobody can be "
+        f"added or claimed until {until} off reserve."
+        for whom, until in (("him", "he comes"), ("them", "they come"))
+    )
+    assert lines == [
+        f"Kept is on reserve {week} early on the Wednesday after it. {his}",
+        f"Kept and Hurt are on reserve {week} early on the Wednesday after it. {their}",
+        f"Sore is on reserve {week} soon after it. {his}",
+        (
+            "Kept is on reserve and Sore goes to reserve in the moves below "
+            f"{week} soon after it{late}. {their}"
+        ),
+        (
+            f"Kept and Hurt go to reserve in the moves below {week} early on the Wednesday after "
+            f"it{late}. {their}"
+        ),
+    ]
+
+
+def test_a_roster_that_locks_is_said_above_the_moves_and_where_there_are_none() -> None:
+    line = roster_locked(listed(None, "Kept"))
+    some = replace(borrowing(), lock=line)
+    none = replace(some, targets=())
+
+    text, without = (render_text(report(advice)).split("\n") for advice in (some, none))
+    section, empty = (html_section(LEAGUE, advice).split("\n") for advice in (some, none))
+
+    above, alone = f"{line} {ROOM_NOT_COUNTED}", f"{line} {NO_MOVE_LOCKED}"
+    shown = [html_prose(f"{above} {INTRO}"), html_prose(alone)]
+    assert text[1:3] == [f"  {above}", "  Waiver targets for week 15"]
+    # Somebody may beat the bench who would only need a reserve spot, which no move uses then.
+    assert without[1] == f"  {alone}"
+    assert [section[1], empty[1]] == [f'<p class="soft">{shown[0]}</p>', f"<p>{shown[1]}</p>"]
+    assert NO_MOVE_LOCKED == (
+        "No move this week: with your roster as it is, nobody available clearly beats your bench."
+    )
+
+
+def test_the_html_section_says_first_who_goes_to_reserve() -> None:
+    advice = borrowing()
+
+    section = html_section(LEAGUE, advice)
+    text = render_text(report(advice))
+
+    assert "<li>Drop " not in section
+    moved = "Move Hurt (RB, KC) [IR] to reserve first."
+    assert f'<ul class="reasons"><li>{moved}</li><li>Suggested bid: $' in section
+    # The command line has it beside the pickup's name, and not again below.
+    assert moved not in text
 
 
 def test_the_html_section_says_when_there_is_no_move() -> None:

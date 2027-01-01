@@ -1077,7 +1077,6 @@ def lineup_page(report: Report, weeks: Weeks) -> LineupPage:
 
 
 def target_out(target: Target, budget_left: int | None, last_two: int | None = None) -> TargetOut:
-    bid = waiver_report.describe_bid(target, budget_left, last_two)
     return TargetOut(
         player=player_out(target.player),
         drop=_optional(target.drop),
@@ -1088,7 +1087,7 @@ def target_out(target: Target, budget_left: int | None, last_two: int | None = N
         stash=target.stash,
         verdict=waiver_report.verdict(target),
         trending=target.adds is not None,
-        reasons=[*([bid] if bid else []), *target.reasons],
+        reasons=waiver_report.card_reasons(target, budget_left, last_two),
     )
 
 
