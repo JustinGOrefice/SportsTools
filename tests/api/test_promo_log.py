@@ -1024,6 +1024,42 @@ def test_a_bet_shown_on_an_alternate_spread_far_from_its_game_s_own_is_the_one_l
     assert (bet.market, bet.selection, bet.point) == ("alternate_spreads", "Dallas Cowboys", -3.0)
 
 
+def test_a_bonus_bet_on_an_alternate_line_is_logged_by_its_own_market(
+    recorder: Recorder, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    settings.promos_file.write_text(
+        entry(
+            "bonus_bet",
+            "amount = 25",
+            'markets = ["spreads", "alternate_spreads"]',
+            name="Bonus bet",
+        ),
+        encoding="utf-8",
+    )
+    everywhere, alone = alternate_game()
+    odds_api.routes |= {
+        EVENTS_PATH: listed(everywhere),
+        ODDS_PATH: [everywhere],
+        EVENT_ODDS_PATH: alone,
+    }
+    recorder.now = NOW
+    engine = make_engine(
+        recorder,
+        settings,
+        prices=MemoryCache(clock=odds_api.clock),
+        odds=lambda cache: odds_api.client(cache=cache),
+    )
+    client = make_client(engine)
+
+    (play,) = [each for each in read_page(client)["plays"] if each["kind"] == "play"]
+    bet = logged(client, play, settings)
+
+    # The long side of the alternate line, and not the main spread at near even odds.
+    assert play["bet"] == "Dallas Cowboys -3 at FanDuel"
+    assert (bet.market, bet.selection, bet.point) == ("alternate_spreads", "Dallas Cowboys", -3.0)
+    assert (bet.bonus_bet, bet.stake) == (True, 25.0)
+
+
 @pytest.mark.parametrize(
     ("offline_first", "shown"),
     [(True, "Kansas City Chiefs -3 at FanDuel"), (False, "Over 44.5 at FanDuel")],

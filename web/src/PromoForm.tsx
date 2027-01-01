@@ -47,6 +47,9 @@ const TAKE_FUTURES = new Set<Kind>(["bonus_bet", "profit_boost", "no_sweat"]);
 /** The kinds that can name player prop markets as well as a game's main ones. */
 const TAKE_PROPS = new Set<Kind>(["profit_boost", "parlay_boost"]);
 
+/** The kinds that can name a game's alternate spreads and totals as well as its main ones. */
+const TAKE_ALTERNATES = new Set<Kind>([...TAKE_PROPS, "bonus_bet", "no_sweat"]);
+
 /** A game's main markets, by the odds provider's names for them. */
 const MAIN_MARKETS: [string, string][] = [
   ["h2h", "Moneyline"],
@@ -55,17 +58,17 @@ const MAIN_MARKETS: [string, string][] = [
 ];
 
 /**
- * A game's alternate spreads and totals, which the kinds that take props can be used on too.
- * Each is read one game at a time, as a prop is.
+ * A game's alternate spreads and totals, for the kinds in TAKE_ALTERNATES. Each is read one
+ * game at a time, as a prop is.
  */
 const ALTERNATE_MARKETS: [string, string][] = [
   ["alternate_spreads", "Alternate spread"],
   ["alternate_totals", "Alternate total"],
 ];
 
-/** The markets a kind can tick: the main three, and the alternate lines where it takes props. */
+/** The markets a kind can tick: the main three, and the alternate lines where it takes them. */
 function marketChoices(kind: Kind): [string, string][] {
-  return TAKE_PROPS.has(kind) ? [...MAIN_MARKETS, ...ALTERNATE_MARKETS] : MAIN_MARKETS;
+  return TAKE_ALTERNATES.has(kind) ? [...MAIN_MARKETS, ...ALTERNATE_MARKETS] : MAIN_MARKETS;
 }
 
 /** The markets a boosted price can be in: a main one, or a player prop typed by its key. */
@@ -248,12 +251,11 @@ function sportOf(draft: Draft): string | string[] | undefined {
 function marketsOf(draft: Draft): string[] | undefined {
   // An Early Win is on moneylines alone, which is its file default.
   if (draft.kind === "early_win") return undefined;
-  const takesProps = TAKE_PROPS.has(draft.kind);
-  const props = takesProps ? (list(draft.props) ?? []) : [];
+  const props = TAKE_PROPS.has(draft.kind) ? (list(draft.props) ?? []) : [];
   const ticked = (markets: [string, string][]) =>
     markets.map(([market]) => market).filter((market) => draft.markets.includes(market));
   const main = ticked(MAIN_MARKETS);
-  const alternates = takesProps ? ticked(ALTERNATE_MARKETS) : [];
+  const alternates = TAKE_ALTERNATES.has(draft.kind) ? ticked(ALTERNATE_MARKETS) : [];
   if (main.length === MAIN_MARKETS.length && alternates.length === 0 && props.length === 0) {
     return undefined;
   }
@@ -505,6 +507,8 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
 
   const kind = draft.kind;
   const futures = TAKE_FUTURES.has(kind) && draft.futures;
+  // The box for prop markets says what an alternate market costs, for a kind that has one.
+  const alternatesAlone = TAKE_ALTERNATES.has(kind) && !TAKE_PROPS.has(kind);
   const parlay = kind === "parlay_boost" || kind === "parlay_insurance";
   const oddsHint = parlay
     ? "The whole parlay's price, in American odds, such as +300."
@@ -851,7 +855,7 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
             <>
               {sport}
               {kind !== "early_win" && (
-                <fieldset className="choice">
+                <fieldset className="choice" aria-describedby={alternatesAlone ? "promo-markets-hint" : undefined}>
                   <legend>Markets</legend>
                   {marketChoices(kind).map(([market, shown]) => (
                     <label key={market}>
@@ -872,6 +876,11 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
                     </label>
                   ))}
                 </fieldset>
+              )}
+              {alternatesAlone && (
+                <p className="soft" id="promo-markets-hint">
+                  Each alternate market ticked costs a credit for each game read.
+                </p>
               )}
               {TAKE_PROPS.has(kind) && (
                 <Field
