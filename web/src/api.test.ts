@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { address, ApiError, get, LOGGED_OUT, paths, post, unreachable } from "./api";
+import { address, ANSWER_LOST, ApiError, get, LOGGED_OUT, paths, post, unreachable } from "./api";
 import { kept } from "./fixtures";
 
 function answer(body: unknown, status = 200): Response {
@@ -169,7 +169,6 @@ describe("a request from a phone on the hosted app", () => {
     const message = unreachable("leagues.example", true);
 
     await expect(get(paths.settings)).rejects.toMatchObject({ status: 0, message });
-    await expect(post(paths.promoPrices)).rejects.toMatchObject({ status: 0, message });
     expect(message).toContain("this device's certificate");
   });
 
@@ -179,7 +178,6 @@ describe("a request from a phone on the hosted app", () => {
     const message = unreachable("leagues.example", false);
 
     await expect(get(paths.settings)).rejects.toMatchObject({ status: 0, message });
-    await expect(post(paths.promoPrices)).rejects.toMatchObject({ status: 0, message });
     expect(message).toContain("seems to be offline");
   });
 
@@ -191,14 +189,168 @@ describe("a request from a phone on the hosted app", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 0, message: unreachable("leagues.example", true) });
   });
+});
 
-  it("does not say to try again a POST the service has done, when its answer is lost", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(cutOff()));
+describe("a form whose answer was lost", () => {
+  const FIRST = "This may have gone through. Look before you try again.";
+  const ON_SERVER =
+    "The service cannot be reached. Check this device's connection, then wait a minute and look. If that does not help, check that this device's certificate is installed and has not run out.";
+  const AWAY =
+    "The server was reached, but the service on it is not answering. It may be starting again, as after an update: wait a minute and look.";
+
+  const nothing = () => Promise.reject(new TypeError("Failed to fetch"));
+  const proxy = (status: number, body: unknown) => () => Promise.resolve(answer(body, status));
+
+  const NOW = 90_000;
+
+  let listening = new AbortController();
+  // When each answer was lost, as the pages are told.
+  let heard: unknown[] = [];
+  beforeEach(() => {
+    vi.spyOn(performance, "now").mockReturnValue(NOW);
+    listening = new AbortController();
+    heard = [];
+    window.addEventListener(
+      ANSWER_LOST,
+      (event) => {
+        heard.push(event instanceof CustomEvent ? event.detail : null);
+      },
+      { signal: listening.signal },
+    );
+  });
+  afterEach(() => {
+    listening.abort();
+    vi.unstubAllGlobals();
+  });
+
+  /** The app opened at `host`, on a device that says whether it is online. */
+  function openedAt(host: string, online = true) {
+    vi.stubGlobal("location", { hostname: host });
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(online);
+  }
+
+  it.each([
+    [
+      "on the service's own computer",
+      "localhost",
+      true,
+      "The service cannot be reached. Start it with `uv run sportstools serve` and look.",
+    ],
+    [
+      "on a home network",
+      "192.0.2.10",
+      true,
+      "The service cannot be reached. Check that this device is on the same network as the computer the service runs on, and that the service is running there. If both are so, its certificate may have run out.",
+    ],
+    ["on a server", "leagues.example", true, ON_SERVER],
+    [
+      // It may have been online when the form was sent.
+      "on a device that is offline now",
+      "leagues.example",
+      false,
+      "The service cannot be reached: this device seems to be offline. Connect it and look.",
+    ],
+  ])("says to look first, then what to check, when nothing came back %s", async (_, host, online, check) => {
+    openedAt(host, online);
+    vi.spyOn(globalThis, "fetch").mockImplementation(nothing);
 
     const error = await post(paths.bets, {}).catch((caught: unknown) => caught);
 
-    expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).not.toContain("try again");
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 0, lostAt: NOW, message: `${FIRST} ${check}` });
+    expect(heard).toEqual([NOW]);
+  });
+
+  it.each([
+    ["nothing, as Caddy does", 502, ""],
+    ["a page of its own", 503, "<html><h1>503 Service Temporarily Unavailable</h1></html>"],
+    ["JSON without a detail", 504, { error: "timeout" }],
+  ])("says to look first when a proxy answers for the service with %s", async (_, status, body) => {
+    openedAt("leagues.example");
+    vi.spyOn(globalThis, "fetch").mockImplementation(proxy(status, body));
+
+    const error = await post(paths.bets, {}).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ status, lostAt: NOW, message: `${FIRST} ${AWAY}` });
+    expect(heard).toEqual([NOW]);
+  });
+
+  it.each([
+    ["with an error from the browser", () => Promise.resolve(cutOff())],
+    ["without the browser saying so", () => Promise.resolve(answer('{"lines": ['))],
+  ])("says to look first when the answer broke off %s", async (_, broken) => {
+    openedAt("leagues.example");
+    vi.spyOn(globalThis, "fetch").mockImplementation(broken);
+
+    const error = await post(paths.bets, {}).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ status: 0, lostAt: NOW, message: `${FIRST} ${ON_SERVER}` });
+    expect(heard).toEqual([NOW]);
+  });
+
+  it.each([
+    ["adding a bet", paths.bets],
+    ["matching a bet", paths.link(3)],
+    ["matching a leg", paths.leg(3)],
+    ["naming a player", paths.player(3)],
+    ["settling a bet", paths.settle(3)],
+    ["correcting a bet", paths.edit(3)],
+    ["removing a bet", paths.remove(3)],
+    ["reading closing prices", paths.close],
+    ["adding a promotion", paths.promos],
+    ["removing a promotion", paths.promoRemove],
+    ["reading the promotions' prices", paths.promoPrices],
+    ["logging a promotion's bet", paths.promoLog],
+    ["logging a same-game parlay", paths.promoSameGameLog],
+    ["reading the smart bets' prices", paths.smartBetPrices],
+    ["reading another sport's prices", address(paths.smartBetPrices, { sport: "basketball_nba" })],
+    ["logging a smart bet", paths.smartBetLog],
+    ["running the backtest", paths.backtestRun],
+    ["turning notifications on", paths.pushDevices],
+    ["turning notifications off", paths.pushRemove],
+    ["sending a test", paths.pushTest],
+  ])("says to look first after %s", async (_, path) => {
+    openedAt("leagues.example");
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(nothing);
+
+    await expect(post(path)).rejects.toMatchObject({ lostAt: NOW, message: `${FIRST} ${ON_SERVER}` });
+    fetch.mockImplementation(proxy(502, ""));
+    await expect(post(path)).rejects.toMatchObject({ lostAt: NOW, message: `${FIRST} ${AWAY}` });
+    expect(heard).toEqual([NOW, NOW]);
+  });
+
+  it.each([
+    ["a page", () => get(paths.bets)],
+    ["logging in", () => post(paths.login, { password: "made-up" })],
+    ["logging out", () => post(paths.logout)],
+    ["whether the service has this device", () => post(paths.pushCheck, { endpoint: "made-up" })],
+  ])("still says to try again for %s, which does no harm twice", async (_, ask) => {
+    openedAt("leagues.example");
+    const fetch = vi.spyOn(globalThis, "fetch");
+
+    for (const lost of [nothing, () => Promise.resolve(cutOff())]) {
+      fetch.mockImplementation(lost);
+      const message = unreachable("leagues.example", true);
+      await expect(ask()).rejects.toMatchObject({ status: 0, lostAt: null, message });
+      expect(message).toContain("wait a minute and try again");
+    }
+    fetch.mockImplementation(proxy(502, ""));
+    await expect(ask()).rejects.toMatchObject({
+      status: 502,
+      lostAt: null,
+      message: AWAY.replace("and look", "and try again"),
+    });
+    expect(heard).toEqual([]);
+  });
+
+  it.each([409, 502, 503])("leaves a refusal in the service's own words as it is, with %i", async (status) => {
+    openedAt("leagues.example");
+    vi.spyOn(globalThis, "fetch").mockImplementation(proxy(status, { detail: "Made-up refusal." }));
+
+    const error = await post(paths.bets, {}).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ status, lostAt: null, message: "Made-up refusal." });
+    expect(heard).toEqual([]);
   });
 });
 
@@ -278,15 +430,6 @@ describe("post", () => {
 
     expect(error).toBeInstanceOf(ApiError);
     expect(error).toMatchObject({ status: 409, message: "A backtest is already running." });
-  });
-
-  it("says how to start the service when it cannot be reached on its own computer", async () => {
-    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
-
-    await expect(post(paths.smartBetPrices)).rejects.toMatchObject({
-      status: 0,
-      message: unreachable("localhost", true),
-    });
   });
 });
 

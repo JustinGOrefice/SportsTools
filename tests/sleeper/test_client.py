@@ -1,7 +1,9 @@
 import json
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 import httpx
 import pytest
@@ -10,6 +12,7 @@ from sportstools.sleeper.cache import FileCache, MemoryCache
 from sportstools.sleeper.client import (
     LIVE_DRAFT_MAX_AGE,
     MAX_RETRY_AFTER,
+    NOTE_WAIT,
     PLAYERS_PLAN_KEY,
     Refreshed,
     SleeperClient,
@@ -427,6 +430,84 @@ def test_players_must_be_an_object(sleeper: FakeSleeper) -> None:
         sleeper.client().players()
 
 
+def kept_list(directory: Path) -> Path:
+    """The cache's file with the player list."""
+    (found,) = (
+        path
+        for path in directory.glob("*.json")
+        if path.read_text(encoding="utf-8").startswith('{"key": "/players/nfl", ')
+    )
+    return found
+
+
+# Answers with status 200 that are not a player list, and what the error for each says.
+UNUSABLE_PLAYER_LISTS = [
+    pytest.param("[]", "player list was not in the expected format", id="list"),
+    pytest.param("null", "player list was not in the expected format", id="null"),
+    pytest.param("{}", "player list had no players in it", id="empty"),
+    pytest.param('{"error": "maintenance"}', "player list had no players in it", id="error"),
+    pytest.param(
+        '{"error": {"code": 1, "ok": true}}', "player list had no players in it", id="object"
+    ),
+    # A player where the list should be is not a list of players.
+    pytest.param('{"player_id": "101"}', "player list had no players in it", id="player"),
+]
+
+
+@pytest.mark.parametrize(("body", "message"), UNUSABLE_PLAYER_LISTS)
+def test_an_answer_that_is_not_a_player_list_leaves_the_last_one_in_use(
+    sleeper: FakeSleeper, tmp_path: Path, caplog: pytest.LogCaptureFixture, body: str, message: str
+) -> None:
+    now = [86_400.0]
+    cache = FileCache(tmp_path, clock=lambda: now[0])
+    sleeper.client(cache=cache, clock=lambda: now[0]).players()
+    stored = kept_list(tmp_path)
+    kept = stored.read_text(encoding="utf-8")
+
+    now[0] += 86_400.0
+    sleeper.failures = [httpx.Response(200, text=body)]
+    client = sleeper.client(cache=cache, clock=lambda: now[0])
+    with caplog.at_level(logging.WARNING):
+        players = client.players()
+
+    assert players["101"].name == "Quinn Backer"
+    assert client.players_refresh_failed
+    assert client.players_as_of == SECOND_DAY
+    assert message in caplog.text
+    assert stored.read_text(encoding="utf-8") == kept
+
+    # The next command asks again, and has the new list once Sleeper gives one.
+    now[0] += 3_600.0
+    later = sleeper.client(cache=cache, clock=lambda: now[0])
+    later.players()
+    assert not later.players_refresh_failed
+    assert later.players_as_of == datetime(1970, 1, 3, 1, tzinfo=UTC)
+    assert sleeper.requests == ["/players/nfl"] * 3
+
+
+@pytest.mark.parametrize(("body", "message"), UNUSABLE_PLAYER_LISTS)
+def test_an_answer_that_is_not_a_player_list_is_an_error_without_an_older_one(
+    sleeper: FakeSleeper, body: str, message: str
+) -> None:
+    sleeper.failures = [httpx.Response(200, text=body)]
+    client = sleeper.client(cache=MemoryCache())
+
+    with pytest.raises(SleeperError, match=message):
+        client.players()
+
+    fetched_at = client.players_fetched_at()
+    assert fetched_at is None
+
+
+def test_a_kept_answer_that_is_not_a_player_list_is_an_error(sleeper: FakeSleeper) -> None:
+    """As a version before the check could keep one."""
+    cache = MemoryCache()
+    cache.set("/players/nfl", ["not", "an", "object"])
+
+    with pytest.raises(SleeperError, match="player list was not in the expected format"):
+        sleeper.client(cache=cache).players()
+
+
 def test_trending_sends_its_window_and_limit(sleeper: FakeSleeper) -> None:
     trending = sleeper.client().trending("add", lookback_hours=48, limit=10)
 
@@ -740,7 +821,7 @@ def test_refresh_players_keeps_the_list_as_sleeper_sent_it(
     assert refreshed == Refreshed(SECOND_DAY, fetched=True)
     fetched_at = client.players_fetched_at()
     assert fetched_at == SECOND_DAY
-    (stored,) = tmp_path.glob("*.json")
+    stored = kept_list(tmp_path)
     # The fake sends the list as json.dumps writes it, and the cache keeps those words.
     written = stored.read_text(encoding="utf-8")
     assert written.endswith(f'"value": {json.dumps(players_json())}}}')
@@ -778,7 +859,8 @@ def test_refresh_players_fetches_nothing_within_a_day_of_the_last_fetch(
     [
         ('{"101": {"player_id": "101"', "answer for /players/nfl was not JSON"),
         ('["not", "an", "object"]', "player list was not in the expected format"),
-        ("null", "player list was not in the expected format"),
+        ('[{"101": {"player_id": "101"}}]', "player list was not in the expected format"),
+        *UNUSABLE_PLAYER_LISTS,
     ],
 )
 def test_refresh_players_keeps_nothing_that_is_not_a_player_list(
@@ -803,6 +885,36 @@ def test_refresh_players_takes_a_list_after_white_space(sleeper: FakeSleeper) ->
 
     assert refreshed.fetched
     assert set(players) == {"101"}
+
+
+@pytest.mark.parametrize(("body", "message"), UNUSABLE_PLAYER_LISTS)
+def test_refresh_players_leaves_the_last_list_when_the_answer_is_not_one(
+    sleeper: FakeSleeper, body: str, message: str
+) -> None:
+    now = [86_400.0]
+    cache = MemoryCache(clock=lambda: now[0])
+    sleeper.client(cache=cache, clock=lambda: now[0]).refresh_players()
+
+    now[0] += 86_400.0
+    sleeper.failures = [httpx.Response(200, text=body)]
+    client = sleeper.client(cache=cache, clock=lambda: now[0])
+
+    with pytest.raises(SleeperError, match=message):
+        client.refresh_players()
+
+    assert client.players_fetched_at() == SECOND_DAY
+    # It can be fetched again at once, as the list was not had.
+    assert client.refresh_players() == Refreshed(THIRD_DAY, fetched=True)
+
+
+def test_refresh_players_keeps_a_list_with_a_row_it_cannot_read(sleeper: FakeSleeper) -> None:
+    sleeper.failures = [
+        httpx.Response(200, text='{"101": {"player_id": "101", "metadata": {}}, "bad": {"a": 1}}')
+    ]
+    client = sleeper.client(cache=MemoryCache())
+
+    assert client.refresh_players().fetched
+    assert set(client.players()) == {"101"}
 
 
 def test_refresh_players_leaves_the_last_list_when_sleeper_cannot_give_one(
@@ -914,3 +1026,255 @@ def test_players_reads_a_list_under_a_day_old_as_always_with_a_plan(sleeper: Fak
 
     assert reader.players_as_of == SECOND_DAY
     assert sleeper.requests == ["/players/nfl"]
+
+
+class FillingCache(MemoryCache):
+    """A cache on a disk that fills: with no room for the player list, or for anything."""
+
+    def __init__(self, clock: Callable[[], float]) -> None:
+        super().__init__(clock=clock)
+        self.room: Literal["all", "notes", "none"] = "all"
+
+    def _fits(self, key: str) -> bool:
+        return self.room == "all" or (self.room == "notes" and key != "/players/nfl")
+
+    def set(self, key: str, value: object) -> None:
+        if self._fits(key):
+            super().set(key, value)
+
+    def set_json(self, key: str, text: str, stored_at: float) -> None:
+        if self._fits(key):
+            super().set_json(key, text, stored_at)
+
+
+def _players(client: SleeperClient) -> object:
+    return client.players()
+
+
+def _refresh_players(client: SleeperClient) -> object:
+    return client.refresh_players()
+
+
+# The two ways the player list is fetched.
+either_way = pytest.mark.parametrize("fetch", [_players, _refresh_players])
+
+
+@either_way
+def test_the_player_list_is_not_fetched_while_the_cache_cannot_be_written(
+    sleeper: FakeSleeper,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    fetch: Callable[[SleeperClient], object],
+) -> None:
+    now = [86_400.0]
+    blocked = tmp_path / "cache"
+    blocked.write_text("not a directory", encoding="utf-8")
+
+    # Five commands, a minute apart.
+    for _ in range(5):
+        cache = FileCache(blocked, clock=lambda: now[0])
+        client = sleeper.client(cache=cache, clock=lambda: now[0])
+        with pytest.raises(SleeperError, match="was not fetched, because the cache could not be"):
+            fetch(client)
+        now[0] += 60.0
+
+    assert sleeper.requests == []
+    assert "Could not write to the cache" in caplog.text
+
+
+@either_way
+def test_a_player_list_the_cache_could_not_keep_is_not_fetched_again_for_a_day(
+    sleeper: FakeSleeper, fetch: Callable[[SleeperClient], object]
+) -> None:
+    now = [86_400.0]
+    cache = FillingCache(lambda: now[0])
+    cache.room = "notes"
+
+    def client() -> SleeperClient:
+        return sleeper.client(cache=cache, clock=lambda: now[0])
+
+    # The command that fetched it has it.
+    fetch(client())
+    assert sleeper.requests == ["/players/nfl"]
+
+    # Those after it, by either way, do not fetch it again, even once there is room.
+    for later, room in ((60.0, "notes"), (86_399.0, "all")):
+        now[0] = 86_400.0 + later
+        cache.room = room
+        for way in (_players, _refresh_players):
+            with pytest.raises(SleeperError, match="fetched under a day ago but could not be kept"):
+                way(client())
+    assert sleeper.requests == ["/players/nfl"]
+
+    # A day after it, the list is fetched and kept.
+    now[0] = 2 * 86_400.0
+    fetch(client())
+    client().players()
+    assert sleeper.requests == ["/players/nfl", "/players/nfl"]
+
+
+@either_way
+def test_a_refresh_that_loses_the_list_holds_back_the_next_with_an_older_copy_there(
+    sleeper: FakeSleeper, fetch: Callable[[SleeperClient], object]
+) -> None:
+    now = [86_400.0]
+    cache = FillingCache(lambda: now[0])
+    sleeper.client(cache=cache, clock=lambda: now[0]).players()
+    cache.room = "notes"
+
+    now[0] += 86_400.0
+    fetch(sleeper.client(cache=cache, clock=lambda: now[0]))
+    now[0] += 60.0
+    with pytest.raises(SleeperError, match="fetched under a day ago but could not be kept"):
+        sleeper.client(cache=cache, clock=lambda: now[0]).refresh_players()
+
+    assert sleeper.requests == ["/players/nfl"] * 2
+
+
+@either_way
+def test_a_list_lost_while_the_clock_was_days_ahead_holds_nothing_back(
+    sleeper: FakeSleeper, fetch: Callable[[SleeperClient], object]
+) -> None:
+    now = [5 * 86_400.0]
+    cache = FillingCache(lambda: now[0])
+    cache.room = "notes"
+    fetch(sleeper.client(cache=cache, clock=lambda: now[0]))
+
+    # The clock is set right, and there is room again.
+    now[0] = 2 * 86_400.0
+    cache.room = "all"
+    fetch(sleeper.client(cache=cache, clock=lambda: now[0]))
+    client = sleeper.client(cache=cache, clock=lambda: now[0])
+    client.players()
+
+    assert client.players_as_of == THIRD_DAY
+    assert sleeper.requests == ["/players/nfl"] * 2
+
+
+@either_way
+def test_the_last_note_is_not_taken_for_one_the_cache_just_kept(
+    sleeper: FakeSleeper, fetch: Callable[[SleeperClient], object]
+) -> None:
+    now = [86_400.0]
+    cache = FillingCache(lambda: now[0])
+    sleeper.failures = [httpx.Response(503)]
+    with pytest.raises(SleeperError, match="did not answer"):
+        fetch(sleeper.client(cache=cache, clock=lambda: now[0], max_retries=0))
+
+    # The disk fills up, and the note of the fetch that failed is still there.
+    cache.room = "none"
+    now[0] += 60.0
+    with pytest.raises(SleeperError, match="was not fetched, because the cache could not be"):
+        fetch(sleeper.client(cache=cache, clock=lambda: now[0]))
+
+    assert sleeper.requests == ["/players/nfl"]
+
+
+class SharedCache(MemoryCache):
+    """A cache that another command writes to just after this one's first note."""
+
+    def __init__(self, clock: Callable[[], float]) -> None:
+        super().__init__(clock=clock)
+        self.other: Callable[[], object] | None = None
+
+    def set(self, key: str, value: object) -> None:
+        super().set(key, value)
+        if self.other is not None and key != "/players/nfl":
+            other, self.other = self.other, None
+            other()
+
+
+@either_way
+def test_two_commands_that_ask_at_the_same_moment_both_get_the_player_list(
+    sleeper: FakeSleeper, fetch: Callable[[SleeperClient], object]
+) -> None:
+    now = [86_400.0]
+    cache = SharedCache(lambda: now[0])
+    first = sleeper.client(cache=cache, clock=lambda: now[0])
+
+    def second() -> None:
+        now[0] += 0.002
+        fetch(sleeper.client(cache=cache, clock=lambda: now[0]))
+
+    cache.other = second
+    fetch(first)
+
+    assert len(first.players()) == len(players_json())
+    assert not first.players_refresh_failed
+    assert sleeper.requests == ["/players/nfl"] * 2
+
+
+class BusyCache(MemoryCache):
+    """A cache whose note cannot be read at first, as on Windows while another command writes it."""
+
+    def __init__(self, clock: Callable[[], float]) -> None:
+        super().__init__(clock=clock)
+        self.refusals = 0
+
+    def set(self, key: str, value: object) -> None:
+        super().set(key, value)
+        self.refusals = 2
+
+    def get(self, key: str, max_age: float) -> object | None:
+        if self.refusals:
+            self.refusals -= 1
+            return None
+        return super().get(key, max_age)
+
+
+@either_way
+def test_a_note_that_cannot_be_read_at_once_is_read_again(
+    sleeper: FakeSleeper, fetch: Callable[[SleeperClient], object]
+) -> None:
+    client = sleeper.client(cache=BusyCache(lambda: 86_400.0), clock=lambda: 86_400.0)
+
+    fetch(client)
+
+    assert sleeper.requests == ["/players/nfl"]
+    assert sleeper.sleeps == [NOTE_WAIT] * 2
+
+
+@pytest.mark.parametrize("room", ["notes", "none"])
+def test_an_older_player_list_is_used_while_the_cache_has_no_room_for_a_new_one(
+    sleeper: FakeSleeper, caplog: pytest.LogCaptureFixture, room: Literal["notes", "none"]
+) -> None:
+    now = [86_400.0]
+    cache = FillingCache(lambda: now[0])
+    sleeper.client(cache=cache, clock=lambda: now[0]).players()
+    cache.room = room
+
+    now[0] += 86_400.0
+    first = sleeper.client(cache=cache, clock=lambda: now[0])
+    first.players()
+    now[0] += 60.0
+    second = sleeper.client(cache=cache, clock=lambda: now[0])
+    players = second.players()
+
+    # With room for a note, the list is fetched once more, and the note holds back the next.
+    fetched = room == "notes"
+    assert first.players_as_of == (THIRD_DAY if fetched else SECOND_DAY)
+    assert first.players_refresh_failed is not fetched
+    assert players["101"].name == "Quinn Backer"
+    assert second.players_as_of == SECOND_DAY
+    assert second.players_refresh_failed
+    assert "Could not fetch Sleeper's player list again" in caplog.text
+    assert sleeper.requests == ["/players/nfl"] * (2 if fetched else 1)
+
+
+@either_way
+def test_a_player_list_sleeper_did_not_give_can_be_asked_for_again(
+    sleeper: FakeSleeper, fetch: Callable[[SleeperClient], object]
+) -> None:
+    now = [86_400.0]
+    cache = FillingCache(lambda: now[0])
+    cache.room = "notes"
+    sleeper.failures = [httpx.Response(503), httpx.Response(200, text="{}")]
+
+    for message in ("did not answer", "had no players in it"):
+        client = sleeper.client(cache=cache, clock=lambda: now[0], max_retries=0)
+        with pytest.raises(SleeperError, match=message):
+            fetch(client)
+        now[0] += 60.0
+    fetch(sleeper.client(cache=cache, clock=lambda: now[0]))
+
+    assert sleeper.requests == ["/players/nfl"] * 3

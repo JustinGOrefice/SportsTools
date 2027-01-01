@@ -320,6 +320,7 @@ def test_a_hedge_is_logged_as_an_ordinary_bet_at_the_other_book(
                 'pick = "Dallas Cowboys"',
                 "odds = 210",
                 "max_stake = 20",
+                "kickoff_to = 2026-12-13",
             ),
             {"odds": 210, "boost": None},
         ),

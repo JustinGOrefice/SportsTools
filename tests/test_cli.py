@@ -25,6 +25,7 @@ from tests.fakes import (
     roster_json,
     set_week,
     standard_dataset,
+    unscored,
 )
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
@@ -275,6 +276,27 @@ def test_projections_show_every_player_under_the_league_s_scoring(
         "  You have no team in this league.\n"
         f"{PROJECTION_FOOTER}"
     )
+
+
+@pytest.mark.parametrize(("week", "points"), [(15, "9.8"), (17, "11.0")])
+def test_an_earlier_game_with_no_score_changes_no_projection(
+    week: int,
+    points: str,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def shown(dataset: Dataset) -> str:
+        argv = ["projections", "--week", str(week)]
+        assert main(argv, settings=settings, client=sleeper.client(), dataset=dataset) == 0
+        return capsys.readouterr().out
+
+    complete = shown(waiver_dataset())
+
+    assert shown(unscored(waiver_dataset(), 14)) == complete
+    # Flex Option is listed questionable, which cuts his points in week 15 alone.
+    (flex,) = [row.split() for row in projection_lines(complete) if "Flex Option" in row]
+    assert flex[-3] == points
 
 
 def test_projections_for_another_week_and_one_league(
@@ -612,6 +634,35 @@ def test_a_source_that_is_not_one_of_the_choices_is_refused(
 
     assert raised.value.code == 2
     assert "invalid choice: 'magic'" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("friday")
+@pytest.mark.parametrize("scored", [True, False])
+@pytest.mark.parametrize(("week", "out"), [(15, True), (16, False)])
+def test_start_sit_counts_a_player_listed_out_again_in_a_later_week(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
+    week: int,
+    out: bool,
+    scored: bool,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    sleeper.routes["/players/nfl"]["101"]["injury_status"] = "Out"
+    matchups = f"/league/{LEAGUE_ID}/matchups"
+    sleeper.routes[f"{matchups}/16"] = sleeper.routes[f"{matchups}/15"]
+    # It is week 15 whether or not every game of week 14 has its score.
+    dataset = waiver_dataset() if scored else unscored(waiver_dataset(), 14)
+
+    for command in ("start-sit", "alerts"):
+        argv = [command, "--league", LEAGUE_ID, "--week", str(week)]
+        assert main(argv, settings=settings, client=sleeper.client(), dataset=dataset) == 0
+
+    found = capsys.readouterr().out
+    check = ": check that he is active before kickoff."
+    assert ("in place of Quinn Backer (QB, KC) [Out]" in found) is out
+    assert (f"- Listed Out{check}" in found) is not out
+    assert ("Quinn Backer is listed Out. His game" in found) is out
+    assert (f"Quinn Backer is listed Out{check}" in found) is not out
 
 
 @pytest.mark.usefixtures("friday")

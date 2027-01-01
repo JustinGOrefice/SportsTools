@@ -87,7 +87,11 @@ function LeagueSection({ found }: { found: LeagueDrafts }) {
  * screen as they were, says why, and is tried again.
  */
 export function DraftPage({ top }: { top?: number }) {
-  const { report, reloading, reload, look, missed } = useReport<Drafts>(paths.draft, { top }, true);
+  const { report, reloading, reload, look, missed } = useReport<Drafts>(
+    paths.draft,
+    { top },
+    { keep: true },
+  );
   useFollow(report.status === "ready" ? report.data.again : null, look);
   return (
     <main>

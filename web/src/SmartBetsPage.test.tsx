@@ -1,9 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { notice, smartBetsBasketball, smartBetsRead, smartBetsUnread } from "./fixtures";
 import { links } from "./router";
-import { bodiesSent, follow, headersSent, open, Refusal, serve } from "./testing";
+import { AWAY, bodiesSent, follow, headersSent, held, open, Refusal, serve } from "./testing";
 import type { BetChanged, SmartBetsPage } from "./types";
 
 const HELPLINE = "Bet only what you can afford to lose. Free, confidential help: 1-800-GAMBLER.";
@@ -78,6 +78,10 @@ function serveWhenTold(): (address: string, body: unknown) => Promise<void> {
     });
   };
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("the smart bets page", () => {
   it("opens without reading a price, and with the line on betting within your means", async () => {
@@ -318,6 +322,84 @@ describe("logging a smart bet", () => {
 
     expect(screen.getByLabelText<HTMLInputElement>("Odds").value).toBe("+125");
     expect(screen.getByLabelText<HTMLInputElement>("Stake").value).toBe("5.10");
+  });
+
+  it.each([
+    ["before", ["/api/smart-bets", READ_NFL]],
+    ["after", [READ_NFL, "/api/smart-bets"]],
+  ])(
+    "keeps the stakes that count the bet when prices worked out without it come %s",
+    async (_, [first = "", second = ""]) => {
+      const before = withSecondBet(smartBetsRead, "+105", "20.00");
+      const after = withSecondBet(withBetLogged(), "+105", "13.80");
+      const give = serveWhenTold();
+      open(links.smartBets());
+      await give("/api/smart-bets", before);
+      fireEvent.click(await screen.findByRole("button", { name: OPEN_FORM }));
+      fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+      await give(LOG, LOGGED);
+
+      // The page is read once more after the two of them, whichever came first.
+      const bodies: Record<string, unknown> = { [READ_NFL]: before, "/api/smart-bets": after };
+      await give(first, bodies[first]);
+      await give(second, bodies[second]);
+      await give("/api/smart-bets", after);
+
+      fireEvent.click(screen.getByRole("button", { name: /^Log this bet: Over 47\.5/ }));
+      expect(screen.getByLabelText("Stake")).toHaveProperty("value", "13.80");
+    },
+  );
+
+  it("keeps what a lost form said once its bet is no longer listed, until it is in the log", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const answers: Record<string, unknown> = { "/api/smart-bets": smartBetsRead, [LOG]: AWAY };
+    serve(answers);
+    open(links.smartBets());
+    fireEvent.click(await screen.findByRole("button", { name: OPEN_FORM }));
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    await screen.findByRole("alert");
+
+    // Its game began, so the list ends without it.
+    answers["/api/smart-bets"] = { ...smartBetsRead, bets: [], to_log: [] };
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+
+    expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /^Dallas Cowboys \+3\.5 at DraftKings .*: This may have gone through\..* look for it on the Bets page\.$/,
+    );
+
+    answers["/api/smart-bets"] = withBetLogged();
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.getByText(IN_THE_LOG)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["says what was logged", LOGGED, /^Logged bet 7/, 0],
+    ["says only that it is in the log once the answer is lost", AWAY, IN_THE_LOG, 1],
+  ])("%s when a read has the bet in the log before the form has its answer", async (_, answer, said, lines) => {
+    const slow = held();
+    const answers: Record<string, unknown> = {
+      "/api/smart-bets": smartBetsRead,
+      [LOG]: slow.answer,
+      [READ_NFL]: { ...withBetLogged(), heading: "Read since" },
+    };
+    serve(answers);
+    open(links.smartBets());
+    fireEvent.click(await screen.findByRole("button", { name: OPEN_FORM }));
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+    await screen.findByRole("heading", { name: "Read since" });
+    expect(screen.getByRole("button", { name: "Logging…" })).toBeTruthy();
+
+    answers["/api/smart-bets"] = withBetLogged();
+    slow.give(answer);
+
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(screen.queryAllByText(IN_THE_LOG)).toHaveLength(lines);
+    expect(screen.queryByRole("button", { name: /^Log/ })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("says the stakes are out of date when the list cannot be read again, until it is", async () => {
