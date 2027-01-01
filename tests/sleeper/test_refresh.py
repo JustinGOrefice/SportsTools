@@ -421,7 +421,23 @@ def test_the_watch_fetches_nothing_in_the_offseason() -> None:
     assert harness.sleeper.requests.count("/state/nfl") == 4
 
 
-def test_a_cache_that_cannot_keep_the_list_never_makes_the_watch_fetch_it_twice_a_day(
+class NoRoomForTheList(MemoryCache):
+    """A cache on a disk with room for the client's notes, and not for the player list."""
+
+    def set_json(self, key: str, text: str, stored_at: float) -> None:
+        """Keep nothing."""
+
+
+def test_a_cache_that_cannot_keep_the_list_never_makes_the_watch_fetch_it_twice_a_day() -> None:
+    harness = Harness(eastern(20, 11), eastern(21, 12))
+    harness.cache = NoRoomForTheList(clock=harness.timestamp)
+
+    harness.run()
+
+    assert harness.fetches == [eastern(20, 11), eastern(21, 11, 40)]
+
+
+def test_the_watch_fetches_nothing_while_the_cache_cannot_be_written(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     blocked = tmp_path / "cache"
@@ -430,9 +446,14 @@ def test_a_cache_that_cannot_keep_the_list_never_makes_the_watch_fetch_it_twice_
     harness.cache = FileCache(blocked, clock=harness.timestamp)
 
     with caplog.at_level(logging.WARNING):
-        harness.run()
+        lines = harness.run()
 
-    assert harness.fetches == [eastern(20, 11), eastern(21, 11, 40)]
+    assert harness.fetches == []
+    assert lines[1] == (
+        "Sleeper's player list cannot be fetched now (Sleeper's player list was not fetched, "
+        "because the cache could not be written and Sleeper asks for the list at most once a "
+        "day), so it is tried again at Sun Dec 20, 11:05 AM EST."
+    )
     assert "Could not write to the cache" in caplog.text
 
 
@@ -529,10 +550,19 @@ def test_a_list_the_cache_did_not_keep_is_a_problem(tmp_path: Path) -> None:
     blocked = tmp_path / "blocked"
     blocked.write_text("not a directory", encoding="utf-8")
     turns = []
-    for folder in (tmp_path / "cache", blocked):
+    for cache in (
+        lambda clock: FileCache(tmp_path / "cache", clock=clock),
+        lambda clock: NoRoomForTheList(clock=clock),
+        lambda clock: FileCache(blocked, clock=clock),
+    ):
         harness = Harness(start, eastern(20, 13))
-        harness.cache = FileCache(folder, clock=harness.timestamp)
+        harness.cache = cache(harness.timestamp)
         harness.run()
         turns.append((harness.fetches, harness.turns))
 
-    assert turns == [([start], [(start, True)]), ([start], [(start, False)])]
+    assert turns == [
+        ([start], [(start, True)]),
+        ([start], [(start, False)]),
+        # The list is not fetched where nothing can be kept, which is a problem too.
+        ([], [(start, False)]),
+    ]
