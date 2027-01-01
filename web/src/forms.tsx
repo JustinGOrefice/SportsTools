@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { ApiError } from "./api";
+
 // What the forms that write to the owner's files share: the Add a bet form and the form
 // under each open bet on the Bets page, and the Add a promotion form on the Promotions
 // page. Each only gathers what was typed: the service checks every value and says, in the
@@ -8,6 +10,11 @@ import type { ReactNode } from "react";
 /** What to show for a request that failed: the service's words, when it gave any. */
 export function failure(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
+}
+
+/** Whether a form's answer was lost, so that the service may have done what it asked. */
+export function wasLost(error: unknown): boolean {
+  return error instanceof ApiError && error.lostAt !== null;
 }
 
 /** A value typed, or undefined when the box was left empty, so the service's default holds. */

@@ -250,7 +250,7 @@ class Leagues:
             context = Week(
                 client,
                 user,
-                Projector(dataset, source=source),
+                Projector(dataset, source=source).in_week(games.season, games.week),
                 client.players(),
                 games.season,
                 games.week,

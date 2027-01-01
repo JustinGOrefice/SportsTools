@@ -186,8 +186,13 @@ function Run({ run }: { run: BacktestRun }) {
  * which takes a few minutes, so it only starts when the button is pressed.
  */
 export function BacktestPage() {
-  const { report, again, acting, actionError, act } = useReport<Backtest>(paths.backtest);
-  const elsewhere = report.status === "ready" && report.data.running && !acting;
+  const { report, again, acting, actionError, act, inDoubt } = useReport<Backtest>(
+    paths.backtest,
+    undefined,
+    { forms: true },
+  );
+  // While a run whose answer was lost is in doubt, the page is being read again already.
+  const elsewhere = report.status === "ready" && report.data.running && !acting && !inDoubt;
 
   // A run started from another window finishes without telling this one, so ask now and
   // then until it has. Asking is a plain read: it starts nothing.
