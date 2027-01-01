@@ -364,23 +364,28 @@ def replace(bets: Sequence[Bet], changed: Bet) -> list[Bet]:
 
 
 def _identity(bet: Bet) -> _Identity:
-    """What an import knows a bet by, as the log keeps it: a time to the second and a figure
-    to the digits it is written with, so a file with more of either is known again. The time
-    is in UTC, since one in the hour the clocks go back over is otherwise equal to none in
-    another zone."""
+    """What an import knows a bet by, as the log keeps it: a time to the second, a figure to
+    the digits it is written with and a line's end of one kind, so a file with more of any is
+    known again. The time is in UTC, since one in the hour the clocks go back over is otherwise
+    equal to none in another zone."""
     return (
         bet.placed.astimezone(UTC).replace(microsecond=0),
         bet.book,
-        bet.event.casefold(),
-        bet.market,
-        bet.selection.casefold(),
-        (bet.player or "").casefold(),
+        _as_read(bet.event).casefold(),
+        _as_read(bet.market),
+        _as_read(bet.selection).casefold(),
+        _as_read(bet.player or "").casefold(),
         _as_kept(bet.point),
         _as_kept(bet.odds),
         _as_kept(bet.boost),
         bet.stake,
         bet.bonus_bet,
     )
+
+
+def _as_read(text: str) -> str:
+    """Words as the log reads them back, which takes any line's end as a plain one."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _as_kept(value: float | None) -> float | None:

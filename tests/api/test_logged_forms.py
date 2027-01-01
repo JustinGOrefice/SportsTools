@@ -257,6 +257,21 @@ def test_a_form_without_an_id_is_logged_each_time_it_is_sent(
     assert numbers(settings) == [1, 2, 3]
 
 
+@pytest.mark.parametrize("ends", ["\r\n", "\r", "\n"])
+def test_a_bet_with_a_line_s_end_in_its_words_is_known_again(
+    client: TestClient, settings: Settings, ends: str
+) -> None:
+    # A program can send one, where the page's boxes take it out. The log reads each kind back
+    # as the same one.
+    bet = OWN_WORDS | {"event": f"Cowboys{ends}at Chiefs", "pick": f"cow{ends}boys"}
+
+    first = logged(client, bet)
+    again = logged(client, bet)
+
+    assert again == first
+    assert numbers(settings) == [1]
+
+
 @pytest.mark.parametrize("restarted", [False, True])
 def test_an_id_with_anything_else_filled_in_is_another_bet(
     start: Callable[..., TestClient], settings: Settings, restarted: bool
