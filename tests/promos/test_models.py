@@ -176,7 +176,7 @@ def test_a_boosted_price_names_its_bet() -> None:
         (('market = "player_points"', 'market = ["a", "a"]'), "a market is named twice"),
         (("odds = 130", "odds = 50"), "odds"),
         (("odds = 130", 'odds = 130\nsport = ["a", "b"]'), "so it names one sport"),
-        (("expires = 2026-12-20\n", ""), "needs the day of its game or its expiry"),
+        (("expires = 2026-12-20\n", ""), "needs the day of its game: kickoff_to"),
         (('pick = "Over"', 'pick = ""'), "pick"),
     ],
 )
@@ -208,6 +208,31 @@ def test_a_boosted_price_is_on_the_first_of_its_team_s_games() -> None:
     assert later.its_game(listed) == listed[0]
     assert entry.its_game([listed[2]]) is None
     assert entry.its_game([]) is None
+
+
+def test_a_boosted_price_with_its_expiry_alone_is_kept_in_the_file_but_not_added() -> None:
+    (kept, bonus) = parse_promotions(BOOSTED + BONUS)
+    settings = {
+        "name": "A",
+        "book": "draftkings",
+        "kind": "boosted_price",
+        "odds": 130,
+        "max_stake": 25,
+        "games": ["Home"],
+        "market": "player_points",
+        "pick": "Over",
+        "expires": datetime(2026, 12, 20, 20, 0, tzinfo=EASTERN),
+    }
+
+    # The rest of the file is still read. The report asks for the day.
+    assert isinstance(kept, BoostedPrice)
+    assert not kept.dated
+    assert bonus.kind == "bonus_bet"
+    with pytest.raises(ValidationError, match="needs the day of its game: kickoff_to"):
+        validate_promotion(settings)
+    added = validate_promotion(settings | {"kickoff_to": datetime(2026, 12, 20, tzinfo=EASTERN)})
+    assert isinstance(added, BoostedPrice)
+    assert added.dated
 
 
 def test_the_day_of_its_game_is_enough_without_an_expiry() -> None:

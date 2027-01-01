@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from sportstools.sleeper.cache import Cache, FileCache, MemoryCache
+from sportstools.sleeper.cache import RENAME_WAIT, Cache, FileCache, MemoryCache
 
 
 class FakeClock:
@@ -110,7 +110,8 @@ def test_file_cache_removes_its_temporary_file_when_the_rename_fails(
     def refuse(self: Path, target: Path) -> Path:
         raise PermissionError("the target is in use")
 
-    cache = FileCache(tmp_path, clock=clock)
+    waits: list[float] = []
+    cache = FileCache(tmp_path, clock=clock, sleep=waits.append)
     cache.set("/state/nfl", {"week": 14})
     monkeypatch.setattr(Path, "replace", refuse)
 
@@ -118,6 +119,29 @@ def test_file_cache_removes_its_temporary_file_when_the_rename_fails(
 
     assert [path.suffix for path in tmp_path.iterdir()] == [".json"]
     assert cache.get("/state/nfl", max_age=60) == {"week": 14}
+    # It gave up within half a second.
+    assert 0.0 < sum(waits) < 0.5
+
+
+def test_file_cache_waits_for_a_file_another_program_has_open(
+    tmp_path: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waits: list[float] = []
+    cache = FileCache(tmp_path, clock=clock, sleep=waits.append)
+    cache.set("/players/nfl", "old")
+    rename = Path.replace
+
+    # As on Windows while another command reads the file: refused until it is closed.
+    def busy(path: Path, target: Path) -> Path:
+        if len(waits) < 3:
+            raise PermissionError("in use")
+        return rename(path, target)
+
+    monkeypatch.setattr(Path, "replace", busy)
+    cache.set("/players/nfl", "new")
+
+    assert cache.get("/players/nfl", max_age=60) == "new"
+    assert waits == [RENAME_WAIT] * 3
 
 
 def test_an_entry_carries_when_it_was_stored(cache: Cache, clock: FakeClock) -> None:

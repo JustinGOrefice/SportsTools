@@ -22,15 +22,17 @@ second lock behind it. Nobody else gets as far as the login page.
 listens without https of its own, takes the device's address and scheme from what the
 proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
 volume holds the bet log and its history, the promotions, the bankroll rules, their backups,
-the store of logins, backtest runs, devices with notifications on, and digests and lineup
-alerts sent, what each backup and watch last did, and the download cache. The image sets
-their paths, and the server's `deploy/.env` holds only your Sleeper username, your Odds API
-key, the password's hash and the key for notifications with its contact address, and
+the store of logins, backtest runs, devices with notifications on, digests and lineup alerts
+sent, and forms that logged a bet, what each backup and watch last did, and the download cache.
+The image sets their paths, and the server's `deploy/.env` holds only your Sleeper username, your
+Odds API key, the password's hash and the key for notifications with its contact address, and
 `deploy/offsite.env` only the bucket's settings.
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
 a request without a certificate, or with one from another CA, is refused, and a backup
-reaches a stand-in for the bucket.
+reaches a stand-in for the bucket. So is a request that gives another site's name in the
+handshake and this one's after it. Caddy refuses those by itself where a site asks for client
+certificates, as long as NoNews's Caddyfile does not set `strict_sni_host insecure_off`.
 
 ## First setup
 
@@ -432,7 +434,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/review/trades` | What each side of your teams' trades got afterwards |
 | `/api/review/waivers` | What the players your teams picked up and dropped did next, and what each league's waiver claims went for |
 | `/api/promos` | The promotions, from the prices last read |
-| `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=` and `pair=`), from the prices last read |
+| `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=`, `pair=` and `games=`, the last once for each game), from the prices last read |
 | `/api/smart-bets` | One sport's smart bets, from the prices last read for it (`?sport=`, by The Odds API's key such as `basketball_nba`, the NFL if left out), with the sports to choose from |
 | `/api/bets` | The bet log's report and every bet, each with its `version`, its details and, once settled, its result |
 | `/api/bets/bankroll` | The bankroll rules and where they stand |
@@ -458,16 +460,19 @@ Twenty more paths answer only a `POST` from the app itself. All but one,
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, the second for the sport in
 its `?sport=`, `/api/promos/same-game/log`
 logs a same-game parlay at the odds and the stake it was placed at, when those odds are
-worth taking, `/api/promos/log` logs a bet the promotions recommend at the odds and the
-stake it was placed at (`{"promotion": "Sunday bonus", "version": "...", "odds": 180,
-"stake": 25}`, all required, with the `version` `/api/promos` gave the bet, answering 409 if
-it is no longer recommended or is in the log already), `/api/smart-bets/log` logs a bet the
+worth taking (with the `pair` and the `games` `/api/promos` gave it, answering 409 if the parlay
+with its number is now another or is in the log already), `/api/promos/log` logs a bet the
+promotions recommend at the odds and the stake it was placed at (`{"promotion": "Sunday
+bonus", "version": "...", "odds": 180, "stake": 25}`, all required, with the `version`
+`/api/promos` gave the bet, answering 409 if it is no longer recommended or is in the log
+already), `/api/smart-bets/log` logs a bet the
 smart bets list in the same way, with the bet's `sport` in place of the promotion
 (`{"sport": "basketball_nba", "version": "...", "odds": 104, "stake": 7.5}`, with the
 `version` `/api/smart-bets` gave it), `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
 (`{"name": "Sunday bonus"}`), `/api/bets` logs a bet placed, with the fields of `bets add`
-as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`
+as JSON and, if you like, a `form_id` of 16 to 64 letters, digits and hyphens, which keeps the
+same request sent again from logging the bet twice, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`
 (`{"game": "chiefs"}`), `/api/bets/{bet_id}/leg` matches a parlay's next leg with those of
 `bets leg`, `/api/bets/{bet_id}/player` names a prop's player (`{"player": "First
 Last"}`), `/api/bets/{bet_id}/settle` settles a bet or changes a settled one's result

@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from sportstools.bets.report import log_unread
 from sportstools.odds.consensus import TYPICAL_ESTIMATE_MISS, FairChance
 from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, Usage
@@ -108,6 +109,12 @@ class SmartBetReport:
     part_counted: Sequence[int] = ()
     # The numbers among `uncounted` that are parlays with no leg matched to a game yet.
     uncounted_parlays: Sequence[int] = ()
+    # Why the bet log could not be read, when the list was made without it. None when it was
+    # read, and when there is none yet.
+    log_error: str | None = None
+    # Why the log's history could not be read, when a bet listed as new may be one in the log
+    # whose note was added later. None otherwise.
+    history_error: str | None = None
 
 
 def percent(share: float) -> str:
@@ -216,6 +223,28 @@ def _push_error(report: SmartBetReport) -> str | None:
     )
 
 
+def _log_error(report: SmartBetReport) -> str | None:
+    """That the bet log could not be read, what the bets listed go without, and why."""
+    if report.log_error is None or not report.bets:
+        return None
+    means = (
+        "no bet listed here is looked for in it, and one you have logged already can be listed "
+        "with a new stake"
+    )
+    # A share of a bankroll never counts the open bets, and the rules read the log themselves.
+    if report.limits is not None and not report.from_rules:
+        means += ". Nor does any open bet count toward its game's maximum stake"
+    return log_unread(means, report.log_error)
+
+
+def _history_error(report: SmartBetReport) -> str | None:
+    """That the log's history could not be read, what that means for the bets listed, and why."""
+    if report.history_error is None:
+        return None
+    means = "a bet you have logged already, and added a note to later, can be listed here as new"
+    return log_unread(means, report.history_error, "bet log's history")
+
+
 def _unlisted(report: SmartBetReport) -> str | None:
     """Which markets were left out at which book, when some were and others were read."""
     if not report.read or not report.unlisted:
@@ -300,9 +329,7 @@ def _stake(bet: SmartBet, stake: Stake, report: SmartBetReport) -> str:
         return f"Stake: {money(stake.amount)}, which is {share}."
     amount = money(stake.amount) if stake.amount > 0.0 else "nothing"
     on_game = report.limits.on_game(bet.leg.event.event_id) if report.limits else 0.0
-    # Without the rules, only the open bets that are on the list themselves are counted.
-    where = "open bets" if report.from_rules else "bets listed here"
-    already = f", and you have {money(on_game)} on this game in {where}" if on_game else ""
+    already = f", and you have {money(on_game)} on this game in open bets" if on_game else ""
     reason = {
         "max_stake": "held to your maximum stake",
         "game": f"because bets on one game share one maximum stake{already}",
@@ -444,6 +471,8 @@ def summary(report: SmartBetReport) -> list[str]:
     for line in (
         _props(report),
         _limits(report),
+        _log_error(report),
+        _history_error(report),
         _push_error(report),
         pushes_unmeasured(report.sport) if any(bet.can_push for bet in report.bets) else None,
         _unlisted(report),

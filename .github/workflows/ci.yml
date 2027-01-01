@@ -176,10 +176,12 @@ jobs:
               -passin env:SPORTSTOOLS_P12_PASSWORD -noenc -out "$RUNNER_TEMP/$who/identity.pem"
           done
           cp "$RUNNER_TEMP/owner/client-ca.pem" deploy/caddy/
-      # NoNews's Caddyfile imports the site the same way, from the same folder.
+      # NoNews's Caddyfile imports the site the same way, from the same folder, beside sites of
+      # its own that ask for no certificate. open.localhost stands in for those.
       - name: The site is valid, and harmless until its hostname is set
         run: |
-          printf 'import /etc/caddy/sportstools/*.caddy\n' > "$RUNNER_TEMP/Caddyfile"
+          printf 'open.localhost {\n\trespond open\n}\nimport /etc/caddy/sportstools/*.caddy\n' \
+            > "$RUNNER_TEMP/Caddyfile"
           docker run --rm -v "$RUNNER_TEMP/Caddyfile:/etc/caddy/Caddyfile:ro" \
             -v "$PWD/deploy/caddy:/etc/caddy/sportstools:ro" caddy:2 \
             caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
@@ -207,6 +209,12 @@ jobs:
           if curl -sk -o /dev/null "$site/api/notice"; then exit 1; fi
           stranger=(--cert "$RUNNER_TEMP/stranger/identity.pem")
           if curl -sk -o /dev/null "${stranger[@]}" "$site/api/notice"; then exit 1; fi
+          echo "Nor does the name of a site that asks for none get past it: Caddy answers 421"
+          # The handshake goes by the name in the address, and the site by the Host header.
+          open=(-sk --resolve open.localhost:8443:127.0.0.1)
+          test "$(curl "${open[@]}" https://open.localhost:8443/)" = open
+          test "$(curl "${open[@]}" -o /dev/null -w '%{http_code}' -H 'Host: localhost:8443' \
+            https://open.localhost:8443/api/notice)" = 421
           echo "With the owner's, the web app answers, and the bets wait for the password"
           curl -fsSk "${owner[@]}" -o "$RUNNER_TEMP/index.html" "$site/"
           grep -q '<div id="root">' "$RUNNER_TEMP/index.html"

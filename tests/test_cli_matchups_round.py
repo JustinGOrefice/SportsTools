@@ -37,7 +37,8 @@ AS_SET = "55.3 ± 1.0 as set and 65.1 ± 1.2 with the changes, against 57.6 ± 1
 LATER_AS_SET = "55.3 ± 1.0 as set and 66.2 ± 1.4 with the changes, against 57.6 ± 1.2"
 ADVISED = (
     "Nobody has set a lineup for week 16 yet, so each team counts as the start/sit engine "
-    "would set it, with the injury statuses of today. Either may change."
+    "would set it, with the injury statuses of today, of which Out and Doubtful cover only the "
+    "next week to be played. The lineups and the statuses may change."
 )
 
 
@@ -136,6 +137,63 @@ def test_the_first_week_of_a_round_counts_next_week_as_each_team_would_set_it(
     assert chance == title
 
 
+@pytest.mark.parametrize(
+    ("status", "later"),
+    [("Out", "66.2 ± 1.4"), ("Doubtful", "66.2 ± 1.4"), ("IR", "57.9 ± 1.4")],
+)
+def test_out_and_doubtful_cover_the_first_week_of_a_round_only(
+    status: str,
+    later: str,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Your first quarterback, projected for 18.1, is ruled out this week. He plays next week
+    as if he had no status, unless he is on injured reserve."""
+    sleeper.routes["/players/nfl"]["101"]["injury_status"] = status
+
+    run(sleeper, settings)
+
+    _, this_week, next_week, _ = headline(capsys.readouterr().out)
+    assert this_week == (
+        "  Projected score in week 15: 37.1 ± 1.0 as set and 56.7 ± 1.4 with the changes, "
+        "against 57.6 ± 1.2."
+    )
+    assert next_week == (
+        "  Projected score in week 16, with the lineup the start/sit engine would set for each "
+        f"team: {later} against 57.6 ± 1.2."
+    )
+    chance, title = both(sleeper, 15, FRIDAY)
+    assert title == pytest.approx(chance, abs=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("status", "best_ball", "score"),
+    [
+        ("Out", 0, "55.3 ± 1.0 as set and 66.2 ± 1.4 with the changes"),
+        ("IR", 0, "37.1 ± 1.0 as set and 57.9 ± 1.4 with the changes"),
+        ("Out", 1, "66."),
+        ("IR", 1, "57."),
+    ],
+)
+def test_a_later_week_asked_for_counts_a_player_listed_out(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
+    status: str,
+    best_ball: int,
+    score: str,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    league_settings(sleeper, playoff_round_type=0, best_ball=best_ball)
+    sleeper.routes["/players/nfl"]["101"]["injury_status"] = status
+
+    run(sleeper, settings, "--week", "16")
+
+    out = capsys.readouterr().out
+    assert "\nSynthetic League (2026), week 16: Synthetic Squad against Rival Manager\n" in out
+    assert f"\n  Projected score: {score}" in out
+
+
 def test_the_second_week_of_a_round_starts_from_the_first_week_s_final_score(
     sleeper: FakeSleeper,
     settings: Settings,
@@ -151,17 +209,19 @@ def test_the_second_week_of_a_round_starts_from_the_first_week_s_final_score(
 
     out = capsys.readouterr().out
     # 2.0 ahead after week 15 and 2.35 behind as week 16 is set: 0.35 behind, with a spread
-    # of about 1.55, is 41%. With the flex filled, 10.6 ahead.
+    # of about 1.55, is 41%. With the flex filled, 9.5 ahead. Tad Ender
+    # fills it, as Flex Option, listed questionable, is cut for week 16 although the schedule
+    # still has no scores for week 15.
     assert headline(out) == [
         (
             "  Chance to win the round of weeks 15 and 16: 41% with your lineup as set, >99% with "
             "the start/sit changes."
         ),
         "  Final score in week 15: 100.00 against 98.00, so you start week 16 2.00 points ahead.",
-        f"  Projected score in week 16: {LATER_AS_SET}.",
+        f"  Projected score in week 16: {AS_SET}.",
         "  Round score so far, from week 15: 100.00 against 98.00. Week 16 is still to play.",
         (
-            "  Projected round total: 155.3 ± 1.0 as set and 166.2 ± 1.4 with the changes, "
+            "  Projected round total: 155.3 ± 1.0 as set and 165.1 ± 1.2 with the changes, "
             "against 155.6 ± 1.2."
         ),
     ]

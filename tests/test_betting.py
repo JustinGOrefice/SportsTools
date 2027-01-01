@@ -33,7 +33,7 @@ from sportstools.promos.models import AnyPromotion
 from sportstools.smart_bets.finder import SmartBet, StakeLimits
 from sportstools.smart_bets.pushes import LazyPushes, PastGame, PushChances
 from sportstools.smart_bets.report import SmartBetReport
-from sportstools.smart_bets.rules import StakePlan
+from sportstools.smart_bets.rules import StakePlan, plan_for_budget
 from tests.bets.builders import bet as logged_bet
 from tests.bets.builders import settled
 from tests.fakes import standard_sleeper
@@ -239,7 +239,7 @@ def test_a_game_two_promotions_need_is_read_once_for_both() -> None:
         player="Runner",
         pick="Over",
         point=59.5,
-        expires=NOW + timedelta(days=7),
+        kickoff_to=NOW + timedelta(days=7),
     )
 
     reads = game_reads([boost, boosted], SCHEDULE, NOW, EVERYTHING)
@@ -405,7 +405,7 @@ AGAIN = logged_bet(id=9, event_id="game-1", stake=8)
         ([logged_bet(event_id="game-1", stake=10), AGAIN], 2.0),
     ],
 )
-def test_with_no_rules_a_smart_bet_in_the_log_still_counts_on_its_game(
+def test_with_no_rules_the_money_on_a_game_in_the_log_leaves_less_for_the_others(
     placed: list[Bet], left: float
 ) -> None:
     def better(home: float, over: float) -> tuple[Market, Market]:
@@ -417,7 +417,7 @@ def test_with_no_rules_a_smart_bet_in_the_log_still_counts_on_its_game(
     game = event(*sides, book("fanduel", *better(+115, +114)))
     source = Games(game)
     source.odds = lambda sport, markets, books: [game]  # type: ignore[method-assign]
-    plan = StakePlan(StakeLimits.for_budget(5000.0, 20.0))
+    plan = plan_for_budget(5000.0, 20.0, placed)
 
     def known(bet: SmartBet) -> list[Bet]:
         return placed if bet.leg.market == "h2h" else []
@@ -428,9 +428,6 @@ def test_with_no_rules_a_smart_bet_in_the_log_still_counts_on_its_game(
     assert (logged.logged, logged.stake) == (placed[0].id, None)
     assert other.stake is not None
     assert other.stake.amount == left
-    # The limits given are not changed for another list.
-    assert plan.limits is not None
-    assert plan.limits.on_games == {}
 
 
 def test_the_smart_bets_say_how_many_of_the_games_read_have_started() -> None:

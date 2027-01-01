@@ -132,6 +132,12 @@ def test_what_each_starter_counts_for() -> None:
         assert (entry.points, entry.spread) == (0.0, 0.0)
 
 
+def test_a_starter_listed_out_for_an_earlier_week_counts_in_full() -> None:
+    hurt = player("Hurt", "RB", 12.0, injury_status="Out", status_over=True)
+
+    assert count("RB", hurt, BEFORE, {}) == Entry("RB", hurt, Basis.PROJECTED, 12.0, 5.0)
+
+
 def test_a_questionable_starter_counts_in_full() -> None:
     doubt = player("Doubt", "WR", 12.0, injury_status="Questionable")
 

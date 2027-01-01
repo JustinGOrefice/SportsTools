@@ -6,6 +6,11 @@
 # device without one in the TLS handshake, before any request reaches the service. The
 # service's own password is a second lock behind it.
 #
+# The handshake goes by the name a device asks for there. Caddy also refuses, with a 421, a
+# request that asked for another site's name and then names this one: its strict_sni_host turns
+# on by itself where a site asks for client certificates. So NoNews's Caddyfile must not set it
+# to insecure_off. CI's deploy test checks it.
+#
 # Until SPORTSTOOLS_HOSTNAME is set in NoNews's deploy/.env, the site has a name that nothing
 # can reach and that needs no public certificate, so a missing setting leaves NoNews's sites
 # as they are.

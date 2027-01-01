@@ -89,6 +89,11 @@ NO_GAME = (
     "No game that is still to kick off matches this promotion. Check the team's name, the "
     "sport and the days it is for."
 )
+# When it does not give the day of its game, so that game cannot be told from the next one.
+NO_DAY = (
+    "No bet is shown until it gives the day of its game, as its team's name fits the next "
+    "game too. Add the day in the promotions file, as in kickoff_to = 2026-12-20."
+)
 # When its game is in play.
 KICKED_OFF = "Its game has kicked off, so the boosted price can no longer be taken."
 # When the game is found and the books read do not show its bet at all.
@@ -1317,6 +1322,8 @@ def _boosted_game(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passe
         return Recommendation(
             promotion, remarks=(BOOST_PAST_THE_LOG.format(odds=f"{promotion.odds:+,.0f}"),)
         )
+    if not promotion.dated:
+        return Recommendation(promotion, remarks=(NO_DAY,))
     if offered is not None:
         left_out = offered.unlisted(promotion.book, promotion.sports, promotion.market_keys)
         if len(left_out) == len(promotion.market_keys):
