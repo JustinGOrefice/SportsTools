@@ -71,6 +71,7 @@ export const SPORTS: [string, string][] = [
 export const BOOKS: [Book, string][] = [
   ["fanduel", "FanDuel"],
   ["draftkings", "DraftKings"],
+  ["betmgm", "BetMGM"],
 ];
 
 /** The list a form picks the book from. */

@@ -2,7 +2,7 @@
 
 SportsTools is a personal fantasy football and sports betting assistant for your own accounts. It reads your Sleeper leagues, helps you evaluate lineups, waivers and player values, compares promotion and market prices you enter, and keeps a private log of your own bets. It never logs in to a sportsbook or places bets.
 
-This is a personal project. It is not affiliated with Sleeper, FanDuel, DraftKings, the NFL, nflverse, CollegeFootballData or CollegeBasketballData, and nothing in it is betting advice. Sports betting is for people aged 21 and over. If gambling is a problem for you or someone you know, call 1-800-GAMBLER.
+This is a personal project. It is not affiliated with Sleeper, FanDuel, DraftKings, BetMGM, the NFL, nflverse, CollegeFootballData or CollegeBasketballData, and nothing in it is betting advice. Sports betting is for people aged 21 and over. If gambling is a problem for you or someone you know, call 1-800-GAMBLER.
 
 ## Quick start
 

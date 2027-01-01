@@ -1,6 +1,6 @@
 """SGP+ and SGPx to check at the book: a same-game parlay with legs from other games.
 
-FanDuel calls the bet SGP+ and DraftKings SGPx. It is one bet that holds a same-game
+FanDuel and BetMGM call the bet SGP+ and DraftKings SGPx. It is one bet that holds a same-game
 parlay from one game and at least one leg from another. As with any same-game parlay the
 book sets its own price, which no provider the tool reads shows, so these are listed for the
 owner to look up, with the shortest price still worth taking.
@@ -21,7 +21,7 @@ from itertools import combinations
 
 from sportstools.bets.models import LONGEST_ODDS
 from sportstools.odds.maths import decimal_from_american
-from sportstools.odds.models import DRAFTKINGS, FANDUEL, OwnerBook
+from sportstools.odds.models import BETMGM, DRAFTKINGS, FANDUEL, OwnerBook
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import ParlayBoost
 from sportstools.promos.players import Players
@@ -34,7 +34,7 @@ from sportstools.promos.same_game import (
 )
 
 # What each book calls the bet.
-NAMES: dict[OwnerBook, str] = {FANDUEL: "SGP+", DRAFTKINGS: "SGPx"}
+NAMES: dict[OwnerBook, str] = {FANDUEL: "SGP+", DRAFTKINGS: "SGPx", BETMGM: "SGP+"}
 
 # How many to show, each built on another game's same-game parlay, so that a game the book
 # will not combine leaves others to try. The last can share a game: see `candidates`.

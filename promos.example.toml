@@ -1,10 +1,10 @@
 # Promotions, entered by hand. Copy this file to promos.toml, which git ignores, and
-# replace these made-up examples with the promotions in your own FanDuel and DraftKings
-# accounts. Then run: uv run sportstools promos
+# replace these made-up examples with the promotions in your own FanDuel, DraftKings
+# and BetMGM accounts. Then run: uv run sportstools promos
 #
 # Every promotion has:
 #   name      what to call it in the report
-#   book      "fanduel" or "draftkings"
+#   book      "fanduel", "draftkings" or "betmgm"
 #   kind      one of the kinds below
 # and may have:
 #   expires   the last day or moment it can be used, in Eastern time:
@@ -244,8 +244,8 @@ parlay_type = "same_game"
 games = ["Chiefs"]
 
 # A boost that also takes a same-game parlay with legs from other games in the same bet,
-# which FanDuel calls SGP+ and DraftKings SGPx, as in "an NBA SGP or SGPx". sgp_plus = true
-# says so, and the tool then lists up to three of those to look up as well. Every leg counts
+# which FanDuel and BetMGM call SGP+ and DraftKings SGPx, as in "an NBA SGP or SGPx".
+# sgp_plus = true says so, and the tool then lists up to three of those to look up as well. Every leg counts
 # towards legs or min_legs, whichever game it is from: check that the app shows the boost
 # before you place one. It works beside parlays = true on a profit boost too.
 [[promotion]]

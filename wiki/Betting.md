@@ -4,9 +4,9 @@ This guide covers promotions, market prices, the private bet log and backtests. 
 
 ## Promotions
 
-`sportstools promos` values each promotion you hold at FanDuel or DraftKings and picks the
-bet that makes the most of it. You enter your promotions in `promos.toml`, by hand or with
-the web app's **Add a promotion** form (see "Web app" below):
+`sportstools promos` values each promotion you hold at FanDuel, DraftKings or BetMGM and
+picks the bet that makes the most of it. You enter your promotions in `promos.toml`, by hand
+or with the web app's **Add a promotion** form (see "Web app" below):
 
 ```bash
 cp promos.example.toml promos.toml    # then replace the examples with your own
@@ -128,8 +128,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   boost, says so: a boost for same-game parlays alone says it in place of "none fits", and
   one that takes any parlay says it beside the parlay across games it recommends
   ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)).
-- **SGP+ and SGPx.** FanDuel's SGP+ and DraftKings' SGPx put a same-game parlay and legs from
-  other games in one bet. For a boost with `sgp_plus = true`, or with "It also takes SGP+ or
+- **SGP+ and SGPx.** FanDuel's and BetMGM's SGP+ and DraftKings' SGPx put a same-game parlay
+  and legs from other games in one bet. For a boost with `sgp_plus = true`, or with "It also takes SGP+ or
   SGPx" ticked on the Promotions page, the report lists up to three after the same-game
   parlays, numbered on from them, each built on another game's same-game parlay. Where all
   of those worth taking have a moneyline beside a spread from that game, which an app may
@@ -316,7 +316,7 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   promotion form asks for it too. When the game has kicked off, the report says so. Part of
   a name that fits two players, or both teams, is not guessed at: the report names the bets
   it fits. It also shows what the books pay for the same bet without the boost, and the
-  hedge when your other book prices the other side.
+  hedge when the book it goes to prices the other side.
 - **Early Win**, which FanDuel and DraftKings both run, pays a moneyline as a win once its
   team leads by a margin at any point in the game, overtime included, or wins at the end.
   FanDuel's "10 up to win" is `kind = "early_win"` with `margin = 10`; DraftKings' margin
@@ -332,7 +332,7 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   one with 80%. A team whose fair chance is under 6% or over 94% is left out. Beside a play
   on a team under 20%, with or without a hedge, the report says the figure may be a little
   high, and under 10% that only 87 team-games were measured there. The hedge is the other
-  team's moneyline at your other book: when the team leads and loses, both are paid, so
+  team's moneyline at the book it goes to: when the team leads and loses, both are paid, so
   what the hedge locks in is the least it ends with, and the report says when the best play
   with a hedge loses money on average. A promotion for another sport says why it is not
   valued there, and its prices are not read; `promos --list` shows its sport. The
@@ -389,9 +389,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   book's prices with its margin removed. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
 - **Best play** has the highest expected value. **With a hedge** has the most profit that
-  is locked in by betting the other side at your other book, with the chance of a push
+  is locked in by betting the other side at another of your books, with the chance of a push
   counted, and it can be a different bet; for an Early Win, whose hedge locks in about
-  nothing, it has the highest expected value with the hedge. Parlays get no hedge.
+  nothing, it has the highest expected value with the hedge. A FanDuel promotion is hedged at
+  DraftKings, and a DraftKings one at FanDuel. Parlays get no hedge, and nor does a BetMGM
+  promotion, because BetMGM's terms count hedging with bonus funds as abuse. No hedge is sent
+  to BetMGM either. Where the plays of two BetMGM promotions are on both sides of a game, each
+  says so, and not to place both: the same terms count that as abuse too. A smart bet and the
+  bets in your log are not compared with them.
 - A bonus bet you would win from a promotion counts at 70% of its face value unless the
   promotion sets `bonus_bet_value`. `bets report` measures what your own bonus bets
   returned and were worth at the close ([Bet log](#bet-log)), to replace the 70% once
@@ -440,7 +445,7 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
     report also gives the fair chance and the expected value with the same share taken
     from every price, so you can see how much the choice moves them. Nothing has been
     fitted to choose between the two for futures.
-  - No hedge is worked out: one bet at your other book cannot cover every way a futures
+  - No hedge is worked out: one bet at another book cannot cover every way a futures
     bet loses. The report says so.
   - The report says when the bet settles: once the competition is decided, no sooner than
     the start of the event that decides it. Until then the stake is held back under your
@@ -474,8 +479,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   name them reads none: if a bonus bet's best play looks poor, name them with a game or two.
   Each line is valued with the main spread or total at the same number, at every book that
   shows it in either, each book once, so one book's main line counts for another book's
-  alternate. A hedge is looked for at the other book among its main and alternate lines, at
-  the longest price. A parlay boost's parlays across games can take an alternate line as a
+  alternate. A hedge is looked for among the main and alternate lines of the book it goes to,
+  at the longest price. A parlay boost's parlays across games can take an alternate line as a
   leg; its same-game parlays stay on each game's moneyline, main spread and main total.
   Alternate lines are where whole numbers, which can push, are most often offered: see the
   next point.
@@ -531,8 +536,8 @@ at the book first. Every time is shown in Eastern time.
 
 ## Smart bets
 
-`sportstools smart-bets` lists the FanDuel and DraftKings prices that pay more than the
-fair price, largest edge first, with a stake for each:
+`sportstools smart-bets` lists the FanDuel, DraftKings and BetMGM prices that pay more than
+the fair price, largest edge first, with a stake for each:
 
 ```bash
 uv run sportstools smart-bets                                  # stakes as a share of a bankroll
@@ -547,7 +552,7 @@ With made-up prices and `--bankroll 2000`:
 
 ```
 Smart bets for the NFL at Thu Dec 10, 4:00 PM EST
-1 price at FanDuel and DraftKings beats the fair price by 1% or more, in 1 upcoming game.
+1 price at FanDuel, DraftKings and BetMGM beats the fair price by 1% or more, in 1 upcoming game.
 Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00 on one game. Together they come to $2.93.
 
 1. Dallas Cowboys moneyline +195 at FanDuel
@@ -556,10 +561,11 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
      Estimated edge: 1.1%, or $1.14 for each $100 staked.
      Stake: $2.93, which is 25% of the Kelly amount.
      DraftKings has the same bet at +180.
+     BetMGM has the same bet at +175.
 ```
 
 - **Fair chance** is the same consensus the promotions use: the average, across the books
-  that show the same line, of each book's prices with its margin removed. Your own two
+  that show the same line, of each book's prices with its margin removed. Your own
   books are part of that average. A line counts only when at least four books price it.
 - **Edge** is the expected profit for each dollar staked if the fair chance is right. It is
   a small estimate. Most posted prices lose money on average, so a list with nothing on it
@@ -649,8 +655,8 @@ confidential.
 
 ## Pennsylvania markets list
 
-`pa-markets.toml` lists the markets offered in Pennsylvania at FanDuel and DraftKings, as
-confirmed in the apps or listed ahead of that. `promos`, `smart-bets` and the web app
+`pa-markets.toml` lists the markets offered in Pennsylvania at FanDuel, DraftKings and
+BetMGM, as confirmed in the apps or listed ahead of that. `promos`, `smart-bets` and the web app
 recommend a bet or a hedge only in a market on the list, at that book and for that sport,
 and say which markets they left out. The fair chance still uses every book's prices. The
 list comes with the repository and holds no personal data, so edit it in place:
@@ -666,8 +672,8 @@ note = "Where and when you checked."  # optional
 `markets` takes The Odds API's market keys, so a player prop such as `player_points`
 goes on the list the same way. A competition's futures go on it with the competition's
 key as the sport and `outrights` as the market, as in
-`sport = "americanfootball_nfl_super_bowl_winner"`. It comes with these markets, at both
-books: the game lines of the NFL, college football, the NBA, college basketball, the NHL,
+`sport = "americanfootball_nfl_super_bowl_winner"`. It comes with these markets, at all
+three books: the game lines of the NFL, college football, the NBA, college basketball, the NHL,
 the Premier League and La Liga, and the winner of a boxing or MMA fight; alternate spreads
 and totals and the title futures of the four football and basketball competitions; the
 NFL props the same-game parlays use, the NBA's points, rebounds, assists, threes and
@@ -675,7 +681,7 @@ points-rebounds-assists, and the NHL's anytime goalscorer. Each entry's note say
 them have been confirmed in the book's app and which are listed ahead of that, to cover
 everything the books offer there. Pennsylvania's rules let the Gaming Control Board
 approve the NFL's moneyline, spread and total as wagers on professional games (58 Pa.
-Code § 1401a.6), but neither book publishes its list of Pennsylvania wagers, so check a
+Code § 1401a.6), but no book publishes its list of Pennsylvania wagers, so check a
 market in the book's app before you rely on it, take out any it does not offer, and add
 others as you see them. A market that is not on the list is never read, which also
 saves credits, with one exception: a college game's spreads, which a same-game parlay
@@ -1440,9 +1446,9 @@ uv run sportstools futures americanfootball_nfl_super_bowl_winner   # which book
 ```
 
 The second reads the competition at the books a fair chance is averaged over, and says for
-each whether it prices the whole field, part of it or none of it, with FanDuel and
-DraftKings first. It recommends nothing. `--refresh` reads again instead of reusing prices
-from the last ten minutes.
+each whether it prices the whole field, part of it or none of it, with FanDuel,
+DraftKings and BetMGM first. It recommends nothing. `--refresh` reads again instead of
+reusing prices from the last ten minutes.
 
 ### Checking the estimate for a line with one side
 

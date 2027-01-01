@@ -25,17 +25,16 @@ from sportstools.odds.models import (
     Outcome,
 )
 
-# A fair chance from fewer books than this is thin: a consensus of the owner's own books
-# and one or two others says little about the market. The smart bets leave such a line
-# out, and the promotions report warns about it.
+# A fair chance from fewer books than this is thin: the owner's own books alone say little
+# about the market. The smart bets leave such a line out, and the promotions report warns
+# about it.
 TRUSTED_BOOKS = 4
 
-# The books a fair chance is averaged over: the owner's two, and eight more that are read
+# The books a fair chance is averaged over: the owner's three, and seven more that are read
 # only for their prices. The keys are The Odds API's, from its bookmaker list. Ten is the
 # most that costs the same as one region, and Pinnacle joins without paying for a second.
 CONSENSUS_BOOKS = (
     *OWNER_BOOKS,
-    "betmgm",
     "betonlineag",
     "betrivers",
     "circasports",

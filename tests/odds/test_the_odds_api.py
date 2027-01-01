@@ -343,7 +343,7 @@ def test_a_different_question_is_not_answered_from_the_cache(api: FakeOddsApi) -
     client.odds(SPORT, ["h2h"], OWNER_BOOKS)
     client.odds(SPORT, ["h2h"], [FANDUEL])
     client.odds(SPORT, ["h2h", "spreads"], OWNER_BOOKS)
-    client.odds(SPORT, ["spreads", "h2h"], [DRAFTKINGS, FANDUEL])
+    client.odds(SPORT, ["spreads", "h2h"], tuple(reversed(OWNER_BOOKS)))
 
     assert len(api.requests) == 3
 

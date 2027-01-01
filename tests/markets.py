@@ -1,11 +1,12 @@
 """A made-up Pennsylvania markets list, so no test rests on the one in the repository.
 
-It has every sport and market the tests read, at both books. A test of the list itself
-writes its own.
+It has every sport and market the tests read, at each of the owner's books. A test of the
+list itself writes its own.
 """
 
 from pathlib import Path
 
+from sportstools.odds.models import OWNER_BOOKS
 from sportstools.odds.pa_markets import PaMarkets
 
 SPORTS = (
@@ -26,7 +27,7 @@ MARKETS = (
     "player_rush_yds",
     "player_points",
 )
-BOOKS = ("fanduel", "draftkings")
+BOOKS = OWNER_BOOKS
 
 EVERYTHING = PaMarkets(
     frozenset((book, sport, market) for book in BOOKS for sport in SPORTS for market in MARKETS)

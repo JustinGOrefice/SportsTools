@@ -59,7 +59,7 @@ TUESDAY = datetime(2026, 12, 22, 18, 0, tzinfo=UTC)
 # Made-up bankroll rules.
 RULES = "budget = 2000\nmax_stake = 10\nloss_limit = 500\n"
 
-OTHER_BOOKS = ("betmgm", "betrivers", "pinnacle", "lowvig")
+OTHER_BOOKS = ("betonlineag", "betrivers", "pinnacle", "lowvig")
 EVEN = 1.91
 # What FanDuel pays on the first side of a market it prices better than the rest: +106.
 BETTER = 2.06

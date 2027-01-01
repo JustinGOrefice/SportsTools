@@ -255,8 +255,8 @@ def refusal(*problems: str) -> str:
         ({"amount": "ten"}, ["Amount, in dollars: a number of dollars, more than 0."]),
         ({"amount": -5}, ["Amount, in dollars: a number of dollars, more than 0."]),
         (
-            {"book": "betmgm", "expires": "soon"},
-            ["Book: FanDuel or DraftKings.", "Day it expires: a day, such as 2026-12-20."],
+            {"book": "betrivers", "expires": "soon"},
+            ["Book: FanDuel, DraftKings or BetMGM.", "Day it expires: a day, such as 2026-12-20."],
         ),
         ({"expires": "T19:00"}, ["Day it expires: a day, such as 2026-12-20."]),
         (

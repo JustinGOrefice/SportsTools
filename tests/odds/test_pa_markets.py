@@ -52,7 +52,7 @@ def test_a_note_is_kept_out_of_the_list_and_an_empty_file_lists_nothing() -> Non
 @pytest.mark.parametrize(
     ("text", "problem"),
     [
-        (entry(("betmgm",), NFL, ("h2h",)), "entry 1: books.0: Input should be"),
+        (entry(("betrivers",), NFL, ("h2h",)), "entry 1: books.0: Input should be"),
         (entry((), NFL, ("h2h",)), "entry 1: books: name at least one"),
         (entry(("fanduel",), NFL, ()), "entry 1: markets: name at least one"),
         (entry(("fanduel",), NFL, ("h2h", "h2h")), "entry 1: markets: a name is given twice"),

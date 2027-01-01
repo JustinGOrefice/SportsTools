@@ -72,7 +72,7 @@ EASTERN = ZoneInfo("America/New_York")
 # Three days before the fake games kick off, and six hours after their prices were seen.
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
 
-OTHER_BOOKS = ("betmgm", "betrivers", "pinnacle", "lowvig")
+OTHER_BOOKS = ("betonlineag", "betrivers", "pinnacle", "lowvig")
 
 PROMOS = """
 [[promotion]]
@@ -727,7 +727,8 @@ def test_the_smart_bets_page_says_what_the_command_line_says(
     assert lines == command_line("smart-bets")
     assert len(odds_api.requests) == 1
     assert page["summary"][0] == (
-        "1 price at FanDuel and DraftKings beats the fair price by 1% or more, in 1 upcoming game."
+        "1 price at FanDuel, DraftKings and BetMGM beats the fair price by 1% or more, in 1 "
+        "upcoming game."
     )
     # The stakes come from the made-up bankroll rules, with the made-up log counted in.
     assert "on a bankroll of $" in page["summary"][1]
@@ -1082,8 +1083,8 @@ def test_the_pages_read_only_the_markets_on_the_pennsylvania_list(
     )
     assert smart["summary"][1] == (
         "Left out, because your Pennsylvania markets list (pa-markets.toml) does not have "
-        "them for the NFL: spreads and totals at FanDuel, h2h, spreads and "
-        "totals at DraftKings."
+        "them for the NFL: spreads and totals at FanDuel; h2h, spreads and totals at "
+        "DraftKings; h2h, spreads and totals at BetMGM."
     )
     assert promos["prices"]["read"] is True
 
@@ -1112,8 +1113,8 @@ def test_with_no_market_on_the_list_the_smart_bets_page_has_nothing_to_read(
     assert page["summary"] == [
         (
             "None of the markets asked for is on your Pennsylvania markets list for the NFL at "
-            "FanDuel or DraftKings, so no prices were read. Add a market to pa-markets.toml once "
-            "you have seen it offered there in Pennsylvania."
+            "FanDuel, DraftKings or BetMGM, so no prices were read. Add a market to "
+            "pa-markets.toml once you have seen it offered there in Pennsylvania."
         )
     ]
 
