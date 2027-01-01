@@ -132,8 +132,23 @@ reaches a stand-in for the bucket.
   `< /dev/null` or nohup; without it, nothing is removed there, with a warning. `exec -T`
   reads the input in the command's place and passes on only its end, so one it cannot
   read, as under nohup, warns too rather than being an error.
-- **Updates:** `git pull && docker compose up -d --build` in `SportsTools/deploy`. A change
-  to `deploy/caddy/` also needs `docker compose restart caddy` in NoNews's `deploy/`.
+- **Updates,** in `SportsTools/deploy`:
+
+  ```bash
+  git pull && docker compose pull --ignore-buildable && docker compose build --pull && docker compose up -d
+  ```
+
+  The pull brings the newest release of rclone 1, which copies the backups off the server,
+  and the build starts from the newest images of the Python and Node versions in the
+  `Dockerfile`, security fixes included. Only the last command starts anything again, and it
+  runs only once the ones before it went through, so a download or a build that fails leaves
+  everything running as it was. A change to `deploy/caddy/` also needs
+  `docker compose restart caddy` in NoNews's `deploy/`.
+- **Old images:** an update leaves the image it replaced on the disk. To clear those built
+  for SportsTools, once the new one runs:
+  `docker image prune --filter label=com.docker.compose.project=sportstools`. It leaves
+  NoNews's images and any with a tag, such as one you tagged to go back to. Don't add `-a`,
+  which takes the tagged ones too.
 - **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.
 - **A lost device:** make a new CA in a new folder, copy its `client-ca.pem` over the old
   one on the server, run `docker compose restart caddy` in NoNews's `deploy/`, and give each

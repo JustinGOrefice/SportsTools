@@ -1854,6 +1854,17 @@ The owner chose that day to keep the bankroll rules read-only in the app, so the
 are how they change. The checks were run on made-up files, and the steps have not yet been
 tried on the server.
 
+An update of the server refreshes its container images too since 2026-12-31
+([#405](https://github.com/JustinGOrefice/SportsTools/issues/405)). Until then it never
+pulled a newer rclone, nor made sure of the newest Python and Node. The
+[Hosting guide](wiki/Hosting.md)'s command now pulls and builds first, and starts anything
+again only once both went through. CI's `Deploy test` runs that pull and build. Dependabot
+raises uv in the `Dockerfile` and tells of a new major version of rclone, and the owner
+merges those, as updates to GitHub Actions: an image is new code beside the owner's data,
+and Claude's review skips Dependabot's pull requests. Python and Node are raised by hand,
+with the versions the rest of the project uses. The command has not yet been run on the
+server.
+
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, and the owner's bet log and bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their

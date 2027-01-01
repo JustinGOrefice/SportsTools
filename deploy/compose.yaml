@@ -1,7 +1,10 @@
 # SportsTools on the NoNews server, behind NoNews's Caddy, which serves https and lets in only
 # a device with one of the owner's client certificates (caddy/sportstools.caddy). Setup and
-# updates are in wiki/Hosting.md. Run from this folder:
+# updates are in wiki/Hosting.md. Run from this folder, to start it:
 #   docker compose up -d --build
+# and to update it, with the newest images under the tags named here and in the Dockerfile:
+#   git pull && docker compose pull --ignore-buildable \
+#     && docker compose build --pull && docker compose up -d
 # Settings and secrets go in deploy/.env (start from .env.example; git ignores .env), and
 # the off-server bucket's in deploy/offsite.env (start from offsite.env.example).
 

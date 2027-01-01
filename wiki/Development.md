@@ -34,7 +34,8 @@ each pull request, and a ruleset blocks the merge while it reports a warning or 
 alert of medium or higher. `main` is protected: changes go through a pull request, the
 checks must pass, and pull requests are squash-merged. Dependabot opens weekly pull
 requests. Minor and patch updates merge themselves once CI passes; majors wait for review,
-and so do updates to actions.
+and so do updates to actions and container images. It leaves the `Dockerfile`'s Python and
+Node alone: raise them by hand, with the versions the rest of the project uses.
 
 Claude reviews each pull request ([claude-review.yml](https://github.com/JustinGOrefice/SportsTools/blob/main/.github/workflows/claude-review.yml)).
 It comments inline on each problem it finds, or approves the pull request if it finds
