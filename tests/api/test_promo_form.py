@@ -55,6 +55,14 @@ BOOST = {
     "games": ["Chiefs"],
 }
 
+NIGHT = {
+    "kind": "king_of_the_court",
+    "stake": 5,
+    "pool": 1000000,
+    "kickoff_from": "2026-12-15",
+    "kickoff_to": "2026-12-15",
+}
+
 # The Add a promotion form, whose boxes the page's refusals name.
 PROMO_FORM = Path(__file__).parents[2] / "web" / "src" / "PromoForm.tsx"
 MODELS = Path(models.__file__)
@@ -394,6 +402,26 @@ def refusal(*problems: str) -> str:
         (
             {"kind": "early_win", "margin": 10, "max_stake": 25, "markets": []},
             ['markets: Early Win is on moneylines alone: markets = ["h2h"]'],
+        ),
+        ({"kind": "king_of_the_court", "stake": 5, "pool": 1000000}, ["Fill in Day of the games."]),
+        (
+            NIGHT | {"pool": 0, "entrants": 1.5},
+            [
+                "Bonus bets shared out, in dollars: a number of dollars, more than 0.",
+                "People who enter: a whole number, 1 or more.",
+            ],
+        ),
+        (
+            NIGHT | {"kickoff_to": "2026-12-20"},
+            ["Day of the games is one day: King of the Court is for one night."],
+        ),
+        (
+            NIGHT | {"games": ["Celtics"]},
+            ["King of the Court goes to the leader of the whole night, so it names no teams."],
+        ),
+        (
+            NIGHT | {"sport": "americanfootball_nfl"},
+            ['sport: King of the Court is on the NBA alone: sport = "basketball_nba"'],
         ),
         (
             {"markets": ["outrights"], "sport": " ", "kickoff_to": "2026-12-13"},

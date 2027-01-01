@@ -19,6 +19,7 @@ from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, KeptPrices, credit_
 from sportstools.promos.models import (
     AnyPromotion,
     BoostedPrice,
+    KingOfTheCourt,
     ParlayBoost,
     ProfitBoost,
     PromoFileError,
@@ -250,7 +251,11 @@ def read_cost(
 def read_promo_prices(
     active: Sequence[AnyPromotion], source: OddsSource, now: datetime, offered: PaMarkets
 ) -> dict[str, list[Event]]:
-    """The prices the active promotions need, by sport."""
+    """The prices the active promotions need, by sport.
+
+    A King of the Court goes to the leader of a whole night, so the games of it already under
+    way are kept too, without prices: the report says that their players are not counted.
+    """
     prices = {
         sport: source.odds(sport, markets, CONSENSUS_BOOKS)
         for sport, markets in promo_markets(active, offered).items()
@@ -258,6 +263,13 @@ def read_promo_prices(
     for read in game_reads(active, source, now, offered):
         game = source.event_odds(read.sport, read.event_id, read.markets, CONSENSUS_BOOKS)
         prices[read.sport] = with_game(prices.get(read.sport, ()), game)
+    for promotion in active:
+        if not isinstance(promotion, KingOfTheCourt):
+            continue
+        for sport in promotion.sports:
+            for game in source.events(sport):
+                if game.started(now) and promotion.names(game):
+                    prices[sport] = with_game(prices.get(sport, ()), game)
     return prices
 
 
