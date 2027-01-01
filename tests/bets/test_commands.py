@@ -14,15 +14,18 @@ from sportstools.bets.commands import (
     correct_bet,
     featured_markets,
     logged_already,
+    logged_bets,
     on_same_side,
+    smart_bet_in,
     with_blank_notes,
 )
-from sportstools.bets.history import correction, removal
+from sportstools.bets.history import correction, history_path, removal
 from sportstools.bets.log import BetLogError, read_log, write_log
 from sportstools.bets.models import Bet
 from sportstools.config import Settings
 from tests.bets.builders import KICKOFF, NOW, bet, parlay, settled
 from tests.odds.fakes import EVENT_ID, OTHER_EVENT_ID
+from tests.smart_bets.builders import bet as smart_bet
 
 ONCE = "bet #{id} is that bet already: {bet}"
 READ_LEGS = (
@@ -132,6 +135,34 @@ def test_a_bet_placed_with_a_promotion_is_not_one_for_none(placed: dict[str, Any
     # A promotion's bet is known by its note, so one typed in with that note and no mark is it.
     noted = bet(id=4, notes="Sunday boost")
     assert logged_already([noted], fields(bet(notes="Sunday boost", **placed))) == noted
+
+
+def test_a_smart_bet_is_found_in_the_log_read_to_look_for_it(path: Path) -> None:
+    listed = smart_bet(+105, 0.52, EVENT_ID, name="Kansas City Chiefs")
+    add(path, fields(bet(market="h2h", point=None, stake=12.5)))
+    change_note(path, "price moved late")
+
+    found = smart_bet_in(logged_bets(path), listed, NOW)
+    other = smart_bet_in(logged_bets(path), smart_bet(+105, 0.52, EVENT_ID), NOW)
+    add(path, fields(bet(market="h2h", point=None, stake=8)))
+    placed_twice = smart_bet_in(logged_bets(path), listed, NOW)
+
+    assert [(known.id, known.stake) for known in found] == [(1, 12.5)]
+    assert other == []
+    assert sorted((known.id, known.stake) for known in placed_twice) == [(1, 12.5), (2, 8)]
+
+
+def test_a_log_or_a_history_that_cannot_be_read_stops_no_list(path: Path) -> None:
+    missing = logged_bets(path)
+    add(path, fields(bet()))
+    change_note(path, "price moved late")
+    history_path(path).write_text("not a history", encoding="utf-8")
+    without_history = logged_bets(path)
+    path.write_text("not a log", encoding="utf-8")
+    unreadable = logged_bets(path)
+
+    assert [known.notes for known in without_history] == ["price moved late"]
+    assert (missing, unreadable) == ([], [])
 
 
 @pytest.mark.parametrize("note", ["hedge for Sunday bonus", "Bet and get"])

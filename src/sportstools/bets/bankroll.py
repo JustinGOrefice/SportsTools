@@ -12,8 +12,8 @@ be worked out from, and `Standing.cap` cuts any stake down to what the rules all
 
 The rules are the owner's own figures, so `bankroll.toml` is ignored by git, and
 `bankroll.example.toml` shows the settings. Without the file there are no rules:
-`find_rules` gives None, and `smart_bets/rules.py`, which joins the rules to the smart
-bets list, is not used.
+`find_rules` gives None, and `plan_from_rules` in `smart_bets/rules.py`, which joins the
+rules to the smart bets list, is not used.
 """
 
 import tomllib

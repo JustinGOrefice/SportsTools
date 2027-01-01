@@ -152,9 +152,8 @@ code the command line runs, so the two cannot disagree:
   note to a bet logged here changes none of that. A bet logged with a note, as one for a
   promotion is, counts as another bet, and so does a bonus bet or a boosted one: when it is on
   the same side and line at the same book, the form names it, so that you do not log one bet
-  twice. `smart-bets` does not look for its
-  bets in your log, so it can still give one of them a stake. A bet no longer on the list, as
-  when prices were read again since the page loaded, is not logged either, and the page says
+  twice. `smart-bets` gives a bet in your log no new stake either. A bet no longer on the list,
+  as when prices were read again since the page loaded, is not logged either, and the page says
   how to log it yourself.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
   three tabs: the log with its return and closing-line value, the bankroll rules and where
