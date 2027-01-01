@@ -335,7 +335,7 @@ logged twice: under its button the page says whether the bets below were read be
 it, since, or a minute or more after. Look for the bet once it says the last. Promotions and
 Smart bets can stop listing a bet whose answer was lost, as when its game begins. The message
 then goes to the top of the page with the bet's name, and says to look for it on the Bets page.
-It stays there until the page shows the bet in the log, or you leave the page or choose another
+It stays there until the bet is known to be in the log, or you leave the page or choose another
 sport. It goes there too when you check a same-game parlay's price again, since that closes the
 form under it. Logging in or out still says to try again, as a page does, since doing that twice does
 no harm. When the service refuses a form, it says why in its own words, and nothing is in doubt.
