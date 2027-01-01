@@ -1,10 +1,11 @@
 import { useState } from "react";
 import type { SubmitEvent } from "react";
 
-import { paths, post } from "./api";
+import { ApiError, paths, post } from "./api";
 import { Outline, Prose } from "./components";
-import { failure, Field, figure, moment, SPORTS, words } from "./forms";
+import { failure, Field, figure, moment, SPORTS, wasLost, words } from "./forms";
 import type { BetChanged, Settled } from "./types";
+import { LOST_MS } from "./useReport";
 
 // The forms that add a bet to the log and settle one, or change a settled bet's result, as
 // `bets add` and `bets settle` do. The service checks every value and says, in the command
@@ -18,7 +19,8 @@ type Sending =
   | { status: "idle" }
   | { status: "sending" }
   | { status: "done"; changed: BetChanged }
-  | { status: "error"; message: string };
+  /** `lost` is when it was sent and its answer lost, if it was: the bet may be in the log. */
+  | { status: "error"; message: string; lost: { sentAt: number; lostAt: number } | null };
 
 const MARKETS: [string, string][] = [
   ["h2h", "Moneyline"],
@@ -87,6 +89,22 @@ const EMPTY: Draft = {
   note: "",
 };
 
+// Whether the bets on the page can show a bet whose answer was lost.
+export const READ_BEFORE =
+  "The bets below were read before you sent this. They are read again once the service answers.";
+export const READ_SINCE =
+  "The bets below have been read again since you sent this. The service may still be at work on it, so they go on being read for a minute.";
+export const READ_LATER = "The bets below were read again a minute or more after you sent this.";
+
+/**
+ * Which of these holds for a bet sent at `sentAt` whose answer was lost at `lostAt`, with the bets
+ * asked for at `readAt`. They can be read while the bet is on its way, as when another is settled.
+ */
+function standing(sentAt: number, lostAt: number, readAt: number | null): string {
+  if (readAt === null || readAt <= sentAt) return READ_BEFORE;
+  return readAt < lostAt + LOST_MS ? READ_SINCE : READ_LATER;
+}
+
 /** The bet as the service takes it, with each field named as `bets add`'s option is. */
 function betBody(draft: Draft): Record<string, unknown> {
   const other = draft.market === "other";
@@ -115,8 +133,13 @@ function betBody(draft: Draft): Record<string, unknown> {
  * The form that logs a bet you have placed, as `sportstools bets add` does. A game looked
  * up by a team's name is matched to the odds provider's game, which costs no credits, so the
  * bet can get a closing price. `onAdded` reloads the log once it is in.
+ *
+ * The service logs a bet as often as it is sent, so when its answer is lost the form says
+ * whether the bets on the page were read since, and how long after. `readAt` is when they were
+ * asked for. The service can save the bet after its answer is lost, so a look at them only
+ * shows whether it is in once they were read a while later.
  */
-export function AddBet({ onAdded }: { onAdded: () => void }) {
+export function AddBet({ onAdded, readAt }: { onAdded: () => void; readAt: number | null }) {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [sending, setSending] = useState<Sending>({ status: "idle" });
 
@@ -146,6 +169,7 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    const sentAt = performance.now();
     setSending({ status: "sending" });
     post<BetChanged>(paths.bets, betBody(draft)).then(
       (changed) => {
@@ -156,7 +180,9 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
         onAdded();
       },
       (error: unknown) => {
-        setSending({ status: "error", message: failure(error) });
+        const lostAt = error instanceof ApiError ? error.lostAt : null;
+        const lost = lostAt === null ? null : { sentAt, lostAt };
+        setSending({ status: "error", message: failure(error), lost });
       },
     );
   }
@@ -325,6 +351,9 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
             <Prose text={sending.message} />
           </p>
         )}
+        {sending.status === "error" && sending.lost !== null && (
+          <p role="status">{standing(sending.lost.sentAt, sending.lost.lostAt, readAt)}</p>
+        )}
         {sending.status === "done" && (
           <div role="status">
             <Outline items={sending.changed.lines} />
@@ -361,7 +390,8 @@ interface Shown {
  * It sends the version of the bet the page showed, so the service refuses a bet that changed
  * since, such as by settling elsewhere or by a closing price kept. `onSettled` gets what the
  * service said, and `onRefused` gets what it said when it would not record the result, so the
- * page can be read again and say so should the bet have gone from the log. What it said stays
+ * page can be read again and say so should the bet have gone from the log, and whether its
+ * answer was lost, so that the result may be recorded all the same. What it said stays
  * in view here, even when the bet now shows as settled. A change of result refused keeps what
  * was picked and typed. An open bet settled elsewhere meanwhile now shows Change result, which
  * starts from the result it has, as the service's words say: pick its result again.
@@ -377,7 +407,7 @@ export function SettleBet({
   version: string;
   settled: Settled | null;
   onSettled: (changed: BetChanged) => void;
-  onRefused: (message: string) => void;
+  onRefused: (message: string, lost: boolean) => void;
 }) {
   const [result, setResult] = useState("won");
   const [payout, setPayout] = useState("");
@@ -418,7 +448,7 @@ export function SettleBet({
       (error: unknown) => {
         const message = failure(error);
         setSending({ status: "error", message });
-        onRefused(message);
+        onRefused(message, wasLost(error));
       },
     );
   }

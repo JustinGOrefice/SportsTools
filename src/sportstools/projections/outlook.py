@@ -1,8 +1,10 @@
 """Each player's outlook for a week under one league's scoring rules."""
 
 from collections.abc import Iterable, Mapping
+from copy import copy
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Self
 
 from sportstools.projections.base import PointsProjection, ProjectionSource, StatProjection
 from sportstools.projections.baseline import Baseline, BaselineConfig
@@ -150,6 +152,19 @@ class Projector:
         self.source: ProjectionSource = source or Baseline(dataset, config)
         self._spreads: dict[tuple[object, ...], SpreadModel] = {}
         self._averages: dict[tuple[int, int], Mapping[str, StatProjection]] = {}
+        # The season and the week it is, as `in_week` gives them. None when not known.
+        self._now: tuple[int, int] | None = None
+
+    def in_week(self, season: int, week: int) -> Self:
+        """This projector while it is `week`, as Sleeper says, whichever week is asked about.
+        It shares what this one has worked out.
+
+        A game of an earlier week with no score, because the schedule's copy is from before it
+        ended or because it was never played, is then not taken for the next one.
+        """
+        found = copy(self)
+        found._now = (season, week)
+        return found
 
     def season_notes(self, season: int) -> tuple[str, ...]:
         """What to say of every projection for a season: that nflverse has no statistics of it
@@ -312,12 +327,14 @@ class Projector:
 
     def _next_week(self, season: int, week: int) -> int:
         """The first week of the season with a game still to be played, or `week` if the
-        schedule has none."""
+        schedule has none. A week before the one it is has none, whatever the schedule says."""
         return min(
             (
                 game.week
                 for game in self.dataset.schedule.games
-                if game.season == season and not game.played
+                if game.season == season
+                and not game.played
+                and (self._now is None or (game.season, game.week) >= self._now)
             ),
             default=week,
         )
