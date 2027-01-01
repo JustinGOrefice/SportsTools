@@ -4,7 +4,7 @@ Like the start/sit report, everything shown comes from the owner's leagues, so t
 real league data and belongs outside the repository.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from html import escape
 
@@ -47,6 +47,12 @@ NO_MOVE = "No move this week: nobody available clearly beats your bench."
 NO_STASH = (
     f"No move: nobody available is worth at least {STASH_MARGIN:.0f} points more in those "
     "seasons than the player you would drop."
+)
+# The same where somebody is, but only more than players whose games this week have started.
+NO_DROP = (
+    "No move for now: each player of yours you would drop for somebody worth at least "
+    f"{STASH_MARGIN:.0f} points more in those seasons has started his game this week, so he is "
+    "not the drop."
 )
 
 KEEPER_NOTE = (
@@ -312,7 +318,11 @@ class WaiverReport:
     season_notes: Sequence[str] = ()
 
 
-def weeks_label(weeks: Sequence[int]) -> str:
+def weeks_label(weeks: Sequence[int], idle: Collection[int] = ()) -> str:
+    """The weeks a report counts, as "weeks 15 to 17". Each of them is named, as "weeks 14, 16
+    and 17", where one of `idle`, the weeks left that count nothing, falls between them."""
+    if any(weeks[0] < week < weeks[-1] and week not in weeks for week in idle):
+        return named_weeks(weeks)
     if len(weeks) == 1:
         return f"week {weeks[0]}"
     return f"weeks {weeks[0]} to {weeks[-1]}"
@@ -511,7 +521,7 @@ def heading(advice: WaiverAdvice) -> str:
         return "Stashes for later seasons"
     if not advice.weeks:
         return "Waiver targets"
-    return f"Waiver targets for {weeks_label(advice.weeks)}"
+    return f"Waiver targets for {weeks_label(advice.weeks, advice.idle)}"
 
 
 def _target_reasons(target: Target, budget_left: int | None, last_two: int | None) -> list[str]:
@@ -564,7 +574,7 @@ def no_move(advice: WaiverAdvice) -> str:
     if advice.note is not None:
         return advice.note
     if advice.over is not None:
-        return f"{advice.over} {NO_STASH}"
+        return f"{advice.over} {NO_DROP if advice.held else NO_STASH}"
     idle = idle_line(advice.idle)
     return NO_MOVE if idle is None else f"{idle} {NO_MOVE}"
 

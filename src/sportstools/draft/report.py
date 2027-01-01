@@ -78,10 +78,12 @@ LIMITED = (
 
 
 def rank_note(places: Places) -> str:
-    """What ranks the players still there, with the values named as `places` names them."""
+    """What ranks the players still there, with the values named as `places` names them, and
+    how the two differ in the weeks they count."""
     return (
         f"The players still there are ranked by each league's values, as {places.values} "
-        "gives them."
+        "gives them, but with every week up to the league's last counted, whether or not it can "
+        "still bring your team first, second or third place."
     )
 
 

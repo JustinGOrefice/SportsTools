@@ -64,6 +64,15 @@ def without(bracket: Bracket, number: int) -> Bracket:
     return [match for match in deepcopy(bracket) if match["m"] != number]
 
 
+def unsourced(bracket: Bracket) -> Bracket:
+    """The bracket with its first round as it is, and in the later ones neither the teams nor
+    where they come from."""
+    return [
+        match if match["r"] == 1 else {"r": match["r"], "m": match["m"], "p": match.get("p")}
+        for match in bracket
+    ]
+
+
 def record(won: int, lost: int, ties: int = 0, points: int = 1450) -> dict[str, int]:
     return {"wins": won, "losses": lost, "ties": ties, "fpts": points}
 
@@ -157,11 +166,18 @@ def playoff_dataset() -> Dataset:
 
 
 def week_of(
-    fake: FakeSleeper, *, week: int = 15, now: datetime = FRIDAY, dataset: Dataset | None = None
+    fake: FakeSleeper,
+    *,
+    week: int = 15,
+    now: datetime = FRIDAY,
+    dataset: Dataset | None = None,
+    current: int | None = None,
 ) -> tuple[Week, LeagueLineup]:
-    """The week as a command looks at it, and your team's lineup in the made-up league."""
+    """The week as a command looks at it, and your team's lineup in the made-up league.
+    `current` is the week it is, where `week` is a later one that was asked for."""
     client = fake.client()
     user, _, leagues = fetch_leagues(client, "test_manager")
     entry = fetch_lineups(client, user, leagues[:1])[0]
     projector = Projector(dataset or playoff_dataset())
-    return Week(client, user, projector, client.players(), int(SEASON), week, now), entry
+    found = Week(client, user, projector, client.players(), int(SEASON), week, now, current=current)
+    return found, entry

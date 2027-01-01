@@ -49,19 +49,32 @@ def _later(value: PlayerValue) -> float:
     return value.later or 0.0
 
 
-def _reasons(
-    target: PlayerValue, drop: PlayerValue | None, to_reserve: Spot, made: int, counted: str
+def _reasons(  # noqa: PLR0913 - what the rate is an average of is named
+    target: PlayerValue,
+    drop: PlayerValue | None,
+    to_reserve: Spot,
+    made: int,
+    counted: str,
+    *,
+    in_season: bool,
 ) -> tuple[str, ...]:
     """What a move is counted with, what both players are worth in the seasons counted, and
-    who has to move to reserve to make room for it."""
+    who has to move to reserve to make room for it. While the season goes on a player's rate is
+    his projection for the weeks left, and after it what he averaged."""
     name, later = target.outlook.name, _later(target)
     worth = f"{name} is worth {later:.1f} points over a replacement player"
     if drop is not None:
         worth += f", and {drop.outlook.name} {_later(drop):.1f}"
         later -= _later(drop)
+    scores = f"He scores {target.rate:.1f} points in an average game"
+    if in_season:
+        scores = (
+            f"He is projected to score {target.rate:.1f} points in a game he plays, on average "
+            "over the weeks left"
+        )
     plays = (
-        f"He scores {target.rate:.1f} points in an average game, and players of his position "
-        f"and age go on to play {target.seasons or 0.0:.1f} more seasons on average."
+        f"{scores}, and players of his position and age go on to play "
+        f"{target.seasons or 0.0:.1f} more seasons on average."
     )
     found = [f"Over {counted}: {worth} ({later:+.1f}).", plays]
     if to_reserve:
@@ -101,7 +114,8 @@ def find_stashes(  # noqa: PLR0913 - the optional arguments are named
     # these players has moved.
     members -= {player.player_id for spot in reserve_spots for player in spot}
     # A player whose game has kicked off is never the drop, as in the lists during the season.
-    members -= set(started)
+    locked = members.intersection(started)
+    members -= locked
     valued = [value for value in values.values if value.later is not None]
     best = sorted(
         (value for value in valued if value.player_id in pool),
@@ -131,13 +145,18 @@ def find_stashes(  # noqa: PLR0913 - the optional arguments are named
                 weeks=(),
                 adds=None,
                 bid=None,
-                reasons=_reasons(target, drop, to_reserve, made, counted),
+                reasons=_reasons(target, drop, to_reserve, made, counted, in_season=in_season),
                 later=later,
                 stash=True,
                 made=made,
                 to_reserve=to_reserve,
             )
         )
+    held = not targets and any(
+        _later(best[0]) - _later(value) >= STASH_MARGIN
+        for value in valued
+        if best and value.player_id in locked
+    )
     return WaiverAdvice(
         weeks=(),
         targets=tuple(targets),
@@ -149,4 +168,5 @@ def find_stashes(  # noqa: PLR0913 - the optional arguments are named
         later_cap=values.later_cap,
         over=over,
         in_season=in_season,
+        held=held,
     )

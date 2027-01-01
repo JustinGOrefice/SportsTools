@@ -1237,29 +1237,36 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
 - The regular season's games stop counting too once a team can no longer make the playoffs, as the
   owner chose: only once it is out on wins, never because it looks unlikely. As many other teams as
   there are places then have more wins already than it can reach with every result left, those
-  against the median included, a tie as half a win. That is not worked out in a league with
-  divisions, in one whose bracket does not follow its standings, or where the standings do not
-  match the weeks played.
+  against the median included, a tie as half a win. That goes by the week it is, so it holds for a
+  later week that is picked too. It is not worked out in a league with divisions, in one whose
+  bracket does not follow its standings, or where the standings do not match the weeks played.
 - A team with no week left that counts is told why, and outside a dynasty league gets no move. In a
   dynasty league the pickups for later seasons stay, as the owner had said before. They are listed
   as between seasons, `find_stashes`, from the later values `values` shows. That they have no bid,
   that a player whose game has started is not the drop for one and that the reserve spot of a
-  player listed Out or Doubtful makes no room for one are Claude's choices.
+  player listed Out or Doubtful makes no room for one are Claude's choices. Where the games that
+  have started are the only reason that there is no such move, the report says so.
 - `_team_weeks` in `weekly.py` finds the weeks for any team of a league. It reads this week's
   matchups and the winners' bracket, the matchups of a round that is over where the bracket does
   not say who won it yet, and before the playoffs the bracket alone, only once the wins say that
   the team is out. No projection is run for it.
 - A round whose weeks are all over goes to the team with more of Sleeper's points, whether or not
-  Sleeper has moved on or filled its bracket in. A tie, or points that are missing, keep both teams
-  in, and so does any round not over yet, however far behind a team is. Claude's choice.
+  Sleeper has moved on or filled its bracket in. The commissioner's correction (`custom_points`)
+  counts in their place where there is one, as it does in the reviews. A tie, or points that are
+  missing, keep both teams in, and so does any round not over yet, however far behind a team is.
+  Claude's choice.
 - Where it cannot be told every week counts, but this one when Sleeper lists no game for the team
   in it: with no bracket, one that names no team yet, results still missing from the standings, or
   a team that may have a bye Sleeper has yet to name.
 - In a league that re-seeds, a team still in is followed by the seeds where they can be read. Where
-  they cannot, as with divisions, only a team that lost a match on the way to the title, or that is
-  in none and cannot have a bye, is out. This does not rest on the chance at the title, by which
-  `playoffs` can call such a team out while it is still in
+  they cannot, as with divisions, and in any bracket whose later rounds name neither their teams
+  nor where those come from, a team still in counts every round from the first that names it, so
+  both weeks of a bye over two are left out. Only a team that lost a match on the way to the title,
+  or that is in none and cannot have a bye, is out. This does not rest on the chance at the title,
+  by which `playoffs` can call such a team out while it is still in
   ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)).
+- A bracket of a league that re-seeds may name no team on a bye before its first round is over. It
+  still shows who makes the playoffs when the teams it leaves out are the best of the standings.
 - The start/sit calls, the alerts, the matchups, the digest and the playoffs page are as they were.
   So are the draft board and the reviews' worth today, which count every week up to the league's
   last: that these two do is Claude's choice.
@@ -1285,8 +1292,8 @@ How `values` and `trade` go by it. That they do is the owner's choice, and the r
   later values alone, at the same margin of 60 points, with no lineup looked at and nothing
   counted for a spot the trade frees. A player whose game this week has started is not the drop
   for it, as he is not for a waiver move.
-- Each is read once for a league, for both teams of a trade too, and no more projections are run
-  than before.
+- This week's matchups and the winners' bracket are read once for a league, for both teams of a
+  trade too, and no more projections are run than before.
 
 All three were tested with made-up leagues. On 85 of them, of each of Sleeper's league types and
 with teams in, on a bye and out, the values and the trades were those of the version before

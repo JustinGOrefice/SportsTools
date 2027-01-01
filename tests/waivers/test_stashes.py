@@ -13,6 +13,7 @@ from sportstools.values.worth import Ended, LeagueValues, PlayerValue
 from sportstools.waivers.pool import Spot, reserve_spots
 from sportstools.waivers.report import (
     NO_BID,
+    NO_DROP,
     NO_STASH,
     OUT_NO_BID,
     OUT_STASHES_NOTE,
@@ -251,6 +252,46 @@ def test_a_player_whose_game_has_started_is_not_the_drop() -> None:
 
 def test_with_nobody_to_drop_and_no_open_spot_there_is_no_move() -> None:
     assert moves(find(free(2), mine=())) == []
+
+
+def test_no_move_is_laid_to_the_games_that_have_started_only_where_they_are_why() -> None:
+    everyone = [PASSER.player_id, STARTER.player_id, SCRUB.player_id]
+    waiting = find(free(1), started=everyone, in_season=True)
+    # Passer, worth more than the free agent, is the one who has yet to play.
+    partly = find(free(1), started=everyone[1:], in_season=True)
+    # Nobody here is worth 60 points more than Scrub.
+    poor = find(free(1, first=62.0), started=everyone, in_season=True)
+    nobody = find([], started=everyone, in_season=True)
+    moving = find(free(1), started=[SCRUB.player_id], in_season=True)
+
+    without = (waiting, partly, poor, nobody)
+    said = [no_move(advice) for advice in without]
+    listed = [moves(advice) for advice in without]
+
+    assert listed == [[], [], [], []]
+    assert said == [
+        f"{OVER} {NO_DROP}",
+        f"{OVER} {NO_DROP}",
+        f"{OVER} {NO_STASH}",
+        f"{OVER} {NO_STASH}",
+    ]
+    assert moving.held is False
+    assert NO_DROP == (
+        "No move for now: each player of yours you would drop for somebody worth at least 60 "
+        "points more in those seasons has started his game this week, so he is not the drop."
+    )
+
+
+def test_during_the_season_a_stash_s_points_a_game_are_his_projection() -> None:
+    between = find(free(1)).targets[0].reasons
+    during = find(free(1), in_season=True).targets[0].reasons
+
+    rest = "and players of his position and age go on to play 4.2 more seasons on average."
+    assert f"He scores 10.0 points in an average game, {rest}" in between
+    assert (
+        "He is projected to score 10.0 points in a game he plays, on average over the weeks "
+        f"left, {rest}"
+    ) in during
 
 
 def test_of_two_worth_the_same_the_one_who_scores_less_is_dropped() -> None:

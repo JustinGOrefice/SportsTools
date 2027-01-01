@@ -224,17 +224,16 @@ def _counted(analysis: TradeAnalysis) -> str:
     seasons once no week counts."""
     if analysis.ended is not None:
         return f"counted over {seasons_label(analysis.ended.season, analysis.later_cap)}"
-    if analysis.played is None:
-        return f"counted over {weeks_label(analysis.weeks)}"
     if not analysis.weeks:
         return (
             "with no week of this season left to count: a player in it has played in week "
             f"{analysis.played}, the last one"
         )
-    return (
-        f"counted over {weeks_label(analysis.weeks)}, because a player in it has played in "
-        f"week {analysis.played}"
-    )
+    idle = (*analysis.yours.idle, *analysis.theirs.idle)
+    counted = f"counted over {weeks_label(analysis.weeks, idle)}"
+    if analysis.played is None:
+        return counted
+    return f"{counted}, because a player in it has played in week {analysis.played}"
 
 
 def verdict_line(analysis: TradeAnalysis) -> str:

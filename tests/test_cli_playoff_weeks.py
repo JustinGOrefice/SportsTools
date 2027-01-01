@@ -18,17 +18,21 @@ from sportstools.config import Settings
 from sportstools.lineup import playoffs_report
 from sportstools.lineup.playoffs import EVERY_WEEK, Out, TeamWeeks
 from sportstools.lineup.report import html_prose
-from sportstools.projections.models import Schedule
+from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.models import RESEEDED, TWO_WEEK_ROUNDS
 from sportstools.waivers.report import (
     INTRO,
+    NO_DROP,
+    NO_STASH,
     OUT_NO_BID,
     OUT_STASHES_NOTE,
     STASHES_INTRO,
     idle_line,
     later_only,
+    no_move,
     no_moves,
+    roster_locked,
 )
 from sportstools.waivers.targets import WaiverAdvice
 from sportstools.weekly import (
@@ -54,6 +58,7 @@ from tests.playoff_league import (
     playoff_league,
     record,
     swapped,
+    unsourced,
     week_of,
     without,
 )
@@ -91,10 +96,15 @@ def friday(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def counted(
-    fake: FakeSleeper, team: int = 1, *, week: int = 15, now: datetime = FRIDAY
+    fake: FakeSleeper,
+    team: int = 1,
+    *,
+    week: int = 15,
+    now: datetime = FRIDAY,
+    current: int | None = None,
 ) -> TeamWeeks:
     """Which of the weeks from `week` on count for a team of the made-up league."""
-    context, entry = week_of(fake, week=week, now=now)
+    context, entry = week_of(fake, week=week, now=now, current=current)
     rosters = context.client.rosters(LEAGUE_ID)
     mine = next(roster for roster in rosters if roster.roster_id == team)
     return _team_weeks(context, entry.league, rosters, mine, _ahead(context, entry.league))
@@ -164,7 +174,12 @@ def test_a_bye_week_counts_nothing_and_the_weeks_after_it_count() -> None:
     assert found == expected
 
 
-def test_both_weeks_of_a_bye_in_a_round_over_two_count_nothing() -> None:
+# A league that re-seeds and has divisions, so that its seeds cannot be read.
+UNREAD_SEEDS = {"playoff_seed_type": RESEEDED, "divisions": 2}
+
+
+@pytest.mark.parametrize("seeding", [{}, UNREAD_SEEDS], ids=["drawn", "seeds not read"])
+def test_both_weeks_of_a_bye_in_a_round_over_two_count_nothing(seeding: dict[str, int]) -> None:
     # Rounds in weeks 12 and 13, 14 and 15, and 16 and 17, after 11 weeks of games.
     records = {team: record(11 - team, team) for team in range(1, 9)}
     fake = six(
@@ -172,6 +187,7 @@ def test_both_weeks_of_a_bye_in_a_round_over_two_count_nothing() -> None:
         records=records,
         playoff_week_start=12,
         playoff_round_type=TWO_WEEK_ROUNDS,
+        **seeding,
     )
 
     first = counted(fake, week=12, now=FRIDAY - 3 * WEEK)
@@ -266,6 +282,34 @@ def test_without_a_game_for_third_place_the_points_put_a_semifinal_s_loser_out()
     assert (level, unread) == (everyone | {3: NO_PLACE}, everyone)
 
 
+def test_the_commissioner_s_correction_decides_a_round_that_is_over() -> None:
+    fake = four(without(FOUR, 4), points={15: scores(4, 2)})
+    for side in fake.routes[f"{LEAGUE}/matchups/15"]:
+        if side["roster_id"] == 1:
+            # Team 1 lost to team 4 by 100 to 120, and was given 30 points more.
+            side["custom_points"] = 130.0
+
+    found = each(fake, (1, 4), now=MONDAY)
+
+    assert found == {1: EVERY_WEEK, 4: NO_PLACE}
+
+
+@pytest.mark.parametrize("seeding", [0, RESEEDED], ids=["drawn", "re-seeding"])
+def test_a_final_that_does_not_say_who_plays_in_it_puts_no_team_still_in_out(seeding: int) -> None:
+    options: dict[str, Any] = {"playoff_seed_type": seeding, "points": {15: scores(1, 2)}}
+    with_third = four(unsourced(FOUR), **options)
+    final_alone = four(without(unsourced(FOUR), 4), **options)
+
+    during = each(final_alone, range(1, 9))
+    over = each(final_alone, range(1, 9), now=MONDAY)
+    third = each(with_third, range(1, 9), now=MONDAY)
+
+    expected = by_team({EVERY_WEEK: (1, 2, 3, 4), NO_PLACE: (5, 6, 7, 8)})
+    assert during == expected
+    assert over == expected | {3: NO_PLACE, 4: NO_PLACE}
+    assert third == expected
+
+
 def test_a_final_or_a_game_for_third_place_that_is_over_puts_nobody_out() -> None:
     bracket = [
         FOUR[0] | {"w": 1, "l": 4},
@@ -290,8 +334,7 @@ def reseeding(bracket: Bracket = SIX, **options: Any) -> FakeSleeper:
 def unnamed_byes() -> Bracket:
     """The six-team bracket of a league that re-seeds, before its first round is over, with
     neither the teams of the later rounds nor where they come from."""
-    places = [{"r": match["r"], "m": match["m"], "p": match.get("p")} for match in SIX[2:]]
-    return [*SIX[:2], *places]
+    return unsourced(SIX)
 
 
 def test_a_league_that_re_seeds_is_followed_by_its_seeds() -> None:
@@ -519,6 +562,41 @@ def test_a_team_is_not_out_on_wins_where_that_is_not_certain(change: str) -> Non
     assert found == EVERY_WEEK
 
 
+@pytest.mark.parametrize("picked", [13, 14, 15, 16])
+def test_a_team_out_on_wins_is_out_whichever_later_week_is_asked_for(picked: int) -> None:
+    fake = race(13, won(3, 10, 9, 8, 5, 7, 4, 2, played=12))
+
+    found = each(fake, (1, 2), week=picked, now=FRIDAY - 2 * WEEK, current=13)
+
+    assert found == {1: NO_PLAYOFFS, 2: EVERY_WEEK}
+
+
+def six_places(bracket: Bracket, records: dict[int, dict[str, int]]) -> FakeSleeper:
+    """A league that re-seeds, with six playoff places, before week 12."""
+    return playoff_league(bracket, week=12, records=records, playoff_seed_type=RESEEDED)
+
+
+def test_a_bracket_that_names_no_bye_yet_still_says_who_is_out_on_wins() -> None:
+    # Team 2 leads and team 1 is last. Three games are left, and team 7 is sixth with 6 wins.
+    records = won(1, 10, 9, 8, 7, 7, 6, 2, played=11)
+    first_round = [
+        {"r": 1, "m": 1, "t1": 4, "t2": 7},
+        {"r": 1, "m": 2, "t1": 5, "t2": 6},
+    ]
+    later = unsourced(SIX)[2:]
+    other = [first_round[0] | {"t2": 8}, first_round[1]]
+    when: dict[str, Any] = {"week": 12, "now": FRIDAY - 3 * WEEK}
+
+    found = each(six_places([*first_round, *later], records), (1, 2, 7, 8), **when)
+    # Team 8 stands in the place the standings give team 7, so they do not say who gets in.
+    unsure = each(six_places([*other, *later], records), (1, 2, 7, 8), **when)
+
+    expected = by_team({NO_PLAYOFFS: (1, 8), EVERY_WEEK: (2, 7)})
+    told = set(unsure.values())
+    assert found == expected
+    assert told == {EVERY_WEEK}
+
+
 def test_before_the_playoffs_the_bracket_is_read_only_once_the_wins_say_a_team_is_out() -> None:
     fake = race(13, won(3, 10, 9, 8, 5, 7, 4, 2, played=12))
     context, entry = week_of(fake, week=13, now=FRIDAY - 2 * WEEK)
@@ -546,6 +624,25 @@ def test_once_the_last_results_are_in_the_bracket_says_who_is_out() -> None:
     assert found == {1: BYE, 3: EVERY_WEEK, 7: NO_PLACE}
     # A bracket read before Sleeper filled it from the last results says nothing yet.
     assert unread == {1: EVERY_WEEK, 3: EVERY_WEEK, 7: EVERY_WEEK}
+
+
+def test_a_bracket_from_before_the_last_results_says_nothing_of_a_later_week_either() -> None:
+    # The same Monday, with week 15 asked for. Sleeper pairs nobody in it yet.
+    behind = six(swapped(SIX, 1, 8), week=14, pairs={15: []})
+    now = MONDAY - WEEK
+
+    found = each(behind, (1, 3, 7), now=now, current=14)
+
+    assert found == {1: EVERY_WEEK, 3: EVERY_WEEK, 7: EVERY_WEEK}
+
+
+def test_the_last_results_say_who_is_out_where_the_bracket_names_no_bye() -> None:
+    fake = reseeding(unnamed_byes(), week=14)
+
+    found = each(fake, range(1, 9), week=14, now=MONDAY - WEEK)
+
+    expected = by_team({BYE: (1, 2), EVERY_WEEK: (3, 4, 5, 6), NO_PLACE: (7, 8)})
+    assert found == expected
 
 
 # Leagues the rule leaves alone.
@@ -698,6 +795,21 @@ def test_a_team_out_on_wins_gets_no_move_while_the_regular_season_goes_on() -> N
     assert (advice.note, advice.targets) == (line, ())
 
 
+def test_picking_a_later_week_gives_a_team_out_on_wins_no_move(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "current_time", lambda: FRIDAY - 2 * WEEK)
+    records = won(3, 10, 9, 8, 5, 7, 4, 2, played=12)
+
+    found = []
+    for picked in ("13", "15", "16"):
+        waivers(race(13, records), settings, "--week", picked)
+        found.append(section(capsys.readouterr().out)[1:])
+
+    line = no_moves(Out.PLAYOFFS)
+    assert found == [[f"  {line}"]] * 3
+
+
 def test_a_dynasty_team_out_on_wins_gets_stashes_before_the_playoffs_begin() -> None:
     fake = race(13, won(3, 10, 9, 8, 5, 7, 4, 2, played=12), type=2)
     fake.routes["/players/nfl"]["201"]["age"] = 22
@@ -802,6 +914,69 @@ def test_a_stash_uses_an_open_reserve_spot_before_a_drop() -> None:
     assert (target.player.name, target.drop, moved) == ("Wire Wonder", None, ["Hurt Runner"])
 
 
+def test_once_every_player_has_played_a_stash_is_said_to_wait_for_a_drop() -> None:
+    worth, nobody = advice_for(dynasty(), now=MONDAY), advice_for(missed(type=2), now=MONDAY)
+
+    said, plain = no_move(worth), no_move(nobody)
+
+    line = later_only(Out.PLACES, "the seasons from 2027 on")
+    assert (worth.targets, nobody.targets) == ((), ())
+    # On Friday the first league has a stash worth more than 1,200 points.
+    assert said == f"{line} {NO_DROP}"
+    assert plain == f"{line} {NO_STASH}"
+
+
+def test_an_open_roster_spot_goes_to_a_stash_before_a_drop() -> None:
+    fake = dynasty()
+    # Without Last Man the bench has an open spot.
+    fake.routes[ROSTERS][0]["players"].remove("109")
+
+    advice = advice_for(fake)
+
+    first = pairs_of(advice)[0]
+    assert (advice.open_spots, first) == (1, ("Wire Wonder", None))
+
+
+def test_a_team_that_is_out_is_told_who_locks_its_roster() -> None:
+    fake = dynasty(reserve_slots=1)
+    # Hurt Runner is fit again and still on the reserve list.
+    hurt = fake.routes[ROSTERS][0]["reserve"][0]
+    fake.routes["/players/nfl"][hurt]["injury_status"] = None
+    context, entry = week_of(fake)
+    assert entry.lineup is not None
+
+    advice = team_waivers(context, entry, {})
+
+    locked = roster_locked(entry.lineup.reserve)
+    assert advice is not None
+    assert advice.caution == locked
+
+
+def test_a_player_locked_in_his_slot_is_not_moved_to_reserve_for_a_stash() -> None:
+    fake = dynasty(reserve_slots=2)
+    # Rush Carrier starts, and the game of his team, Dallas, is Thursday night's.
+    fake.routes["/players/nfl"]["102"]["injury_status"] = "IR"
+    dataset = playoff_dataset()
+    games = [
+        replace(found, kickoff=FRIDAY - timedelta(hours=11))
+        if found.week == 15 and found.home == "KC"
+        else found
+        for found in dataset.schedule.games
+    ]
+    thursday = replace(dataset, schedule=Schedule(games))
+
+    def moved(chosen: Dataset) -> list[str]:
+        context, entry = week_of(fake, dataset=chosen)
+        advice = team_waivers(context, entry, {})
+        assert advice is not None
+        return [player.name for target in advice.targets for player in target.to_reserve]
+
+    before, after = moved(dataset), moved(thursday)
+
+    assert before == ["Rush Carrier"]
+    assert after == []
+
+
 @pytest.mark.parametrize("status", ["Out", "Doubtful"])
 def test_a_status_that_covers_one_week_makes_no_room_for_a_stash(status: str) -> None:
     fake = dynasty(reserve_slots=2, reserve_allow_out=1, reserve_allow_doubtful=1)
@@ -828,6 +1003,16 @@ def test_waivers_ask_sleeper_for_this_week_s_games_and_the_bracket_alone() -> No
 
     assert playoffs == out == {f"{LEAGUE}/matchups/15", BRACKET}
     assert not without_any
+
+
+def test_a_round_still_to_come_is_not_asked_for_where_the_schedule_ends_before_it() -> None:
+    fake = six()
+    dataset = playoff_dataset()
+    games = [found for found in dataset.schedule.games if found.week <= 15]
+
+    requests = asked(fake, dataset=replace(dataset, schedule=Schedule(games)))
+
+    assert requests == {f"{LEAGUE}/matchups/15", BRACKET}
 
 
 def test_the_app_and_the_page_say_what_the_command_says(

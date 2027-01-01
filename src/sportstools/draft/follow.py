@@ -1,11 +1,12 @@
 """The drafts of the owner's leagues that are not over, read from Sleeper (#333).
 
 A league's values are worked out once: for a draft held before its season begins, by the
-forecast in `preseason.py`, and after that as `sportstools values` works them out at the time.
-Each draft is then read again as often as it is followed: its picks, its traded picks and its
-status. Snake and linear drafts are followed, full drafts and a dynasty league's rookie drafts
-alike. An auction draft, or any other whose picks go in no set order, is named and left out,
-as the draft review leaves an auction out.
+forecast in `preseason.py`, and after that as `sportstools values` works them out at the time, but
+with every week up to the league's last counted, whether or not it can still bring the owner's
+team a place that counts. Each draft is then read again as often as it is followed: its picks, its
+traded picks and its status. Snake and linear drafts are followed, full drafts and a dynasty
+league's rookie drafts alike. An auction draft, or any other whose picks go in no set order, is
+named and left out, as the draft review leaves an auction out.
 """
 
 from collections.abc import Mapping, Sequence

@@ -252,6 +252,13 @@ class Week:
     # Reads what is known of the players before a season, which only a draft held before one
     # needs. Unless one is given, nothing is known of them.
     history: Callable[[int], PastSeasons] = PastSeasons
+    # The week it is, where `week` may be a later one that was asked for. None: `week` itself.
+    current: int | None = None
+
+    @property
+    def this_week(self) -> int:
+        """The week it is, whichever later one is looked at."""
+        return self.week if self.current is None else self.current
 
     @property
     def shown(self) -> int | None:
@@ -1184,7 +1191,7 @@ def _season_finishes(
     if final is not None:
         return final
     records = {roster.roster_id: _record(roster) for roster in rosters}
-    left = _weeks_left(context, league, records)
+    left = _weeks_left(context.week, league, records)
     if isinstance(left, str) or not left:
         return None
     weeks = _LeagueWeeks(context, league, rosters, names)
@@ -2270,9 +2277,12 @@ class _LeagueWeeks:
         return [(first, second) for first, second in games.values()]
 
     def points(self, roster_id: int, week: int) -> float | None:
-        """Sleeper's points for a team in a week. None where it gives none."""
+        """The points that decide a team's week: the commissioner's correction where there is
+        one, or else Sleeper's points. None where it gives neither."""
         found = self._matchups_in(week).get(roster_id)
-        return found.points if found is not None else None
+        if found is None:
+            return None
+        return found.points if found.custom_points is None else found.custom_points
 
     def has_game(self, roster_id: int, week: int) -> bool:
         """Whether Sleeper pairs a team with another in a week."""
@@ -2398,21 +2408,21 @@ def _record(roster: Roster) -> Record:
     return Record(found.wins, found.losses, found.ties, found.points_for)
 
 
-def _weeks_left(context: Week, league: League, records: Mapping[int, Record]) -> range | str:
-    """The regular season's weeks still to play, or why they cannot be told.
+def _weeks_left(week: int, league: League, records: Mapping[int, Record]) -> range | str:
+    """The regular season's weeks still to play from `week` on, or why they cannot be told.
 
     Sleeper adds a week's results to its standings once the week is over, so the games the
-    standings hold say whether this week is still to play.
+    standings hold say whether `week` is still to play.
     """
     settings = league.settings
     per_week = _results_a_week(settings)
-    done = (context.week - (settings.start_week or 1)) * per_week
+    done = (week - (settings.start_week or 1)) * per_week
     last = (settings.playoff_week_start or 0) - 1
     counted = {record.wins + record.losses + record.ties for record in records.values()}
     if counted == {done}:
-        return range(context.week, last + 1)
+        return range(week, last + 1)
     if counted == {done + per_week}:
-        return range(context.week + 1, last + 1)
+        return range(week + 1, last + 1)
     return playoffs_report.RACE_UNEVEN
 
 
@@ -2445,6 +2455,24 @@ def _race_reason(
     return None
 
 
+def _follows_standings(
+    league: League, records: Mapping[int, Record], bracket: Sequence[BracketMatch]
+) -> bool:
+    """Whether the bracket names the teams the standings put in it, seeded as they rank them, so
+    that the two together say who makes the playoffs.
+
+    A league that re-seeds may name no team on a bye until its first round is over. Its bracket
+    follows the standings when the teams it leaves out are the best of them (`_reseeded_order`).
+    """
+    teams, byes = _bracket_places(bracket)
+    if not teams:
+        return False
+    if _race_reason(league, records, bracket) is None:
+        return True
+    unnamed = _Bracket.of(league, bracket).reseeds and not byes
+    return unnamed and not isinstance(_reseeded_order(league, records, bracket), str)
+
+
 def _race(
     context: Week,
     league: League,
@@ -2457,7 +2485,7 @@ def _race(
     None once the regular season's games are all played.
     """
     records = {roster_id: _record(roster) for roster_id, roster in weeks.rosters.items()}
-    left = _weeks_left(context, league, records)
+    left = _weeks_left(context.week, league, records)
     if isinstance(left, str):
         return left
     if not left:
@@ -2732,6 +2760,26 @@ class _Bracket:
         but not filled."""
         return {team for match in self.path for team in match.teams}
 
+    @property
+    def says_who_plays(self) -> bool:
+        """Whether each match after the first round names, for both its sides, the team or the
+        match that team comes from."""
+        return all(
+            (match.team1 is not None or match.team1_from is not None)
+            and (match.team2 is not None or match.team2_from is not None)
+            for match in self.path
+            if match.round_number > 1
+        )
+
+    def weeks_from_first(self, team: int) -> frozenset[int]:
+        """The weeks of each round from the first one it names a team in: all that is known of a
+        team still in, when whom it may meet later cannot be followed. The rounds before that one
+        are its bye."""
+        first = min(match.round_number for match in self.path if team in match.teams)
+        return frozenset(
+            week for number, weeks in self.weeks.items() if number >= first for week in weeks
+        )
+
 
 def _team_weeks(
     context: Week,
@@ -2749,7 +2797,8 @@ def _team_weeks(
     place, and every such week counts in full, however unlikely the team is to get there. A
     bye, a game for a lower place, one in the bracket of the teams that missed the playoffs and
     a week with no game count nothing. The regular season's weeks count until the team can no
-    longer make the playoffs on wins (`_misses_on_wins`), and from then on nothing does.
+    longer make the playoffs on wins (`_misses_on_wins`), and from then on nothing does, a later
+    week that is asked for included.
 
     A week counts when it cannot be told: when the results or the bracket cannot be read, or
     the bracket does not say who plays (`_place_weeks`). Then this week alone counts nothing
@@ -2761,9 +2810,13 @@ def _team_weeks(
     start = league.settings.playoff_week_start
     if roster is None or league.is_guillotine or not start:
         return EVERY_WEEK
-    if context.week < start and _final(league, rosters) is None:
-        missed = _misses_on_wins(context, league, rosters, roster.roster_id)
-        return TeamWeeks(out=Out.PLAYOFFS if missed else None)
+    if _final(league, rosters) is None:
+        if context.this_week < start and _misses_on_wins(
+            context, league, rosters, roster.roster_id
+        ):
+            return TeamWeeks(out=Out.PLAYOFFS)
+        if context.week < start:
+            return EVERY_WEEK
     idle = {context.week} if _no_playoff_game(context, league, roster) else set()
     try:
         found = _place_weeks(context, league, rosters, roster.roster_id)
@@ -2795,16 +2848,17 @@ def _misses_on_wins(
 ) -> bool:
     """Whether a team can no longer make its league's playoffs on wins, with regular-season
     games left: as many other teams as there are places already have more wins than it can
-    reach by winning every result left to it.
+    reach by winning every result left to it. The results left are those from the week it is,
+    whichever later one is looked at.
 
     Only where that is certain. In a league with divisions, or whose bracket does not follow
-    the standings, who gets in is not known (`_race_reason`), nor is it where Sleeper's
+    the standings, who gets in is not known (`_follows_standings`), nor is it where Sleeper's
     standings do not match the weeks played so far or it has no bracket to check them by. The
     bracket is read only once the wins say that the team is out.
     """
     settings = league.settings
     records = {found.roster_id: _record(found) for found in rosters}
-    left, spots = _weeks_left(context, league, records), settings.playoff_teams
+    left, spots = _weeks_left(context.this_week, league, records), settings.playoff_teams
     if isinstance(left, str) or not spots or settings.divisions:
         return False
     most = records[roster_id].won + len(left) * _results_a_week(settings)
@@ -2814,8 +2868,7 @@ def _misses_on_wins(
         bracket = context.client.winners_bracket(league.league_id)
     except SleeperNotFoundError:
         return False
-    named, _ = _bracket_places(bracket)
-    return bool(named) and _race_reason(league, records, bracket) is None
+    return _follows_standings(league, records, bracket)
 
 
 def _place_weeks(  # noqa: PLR0911 - one return for each way it can and cannot be told
@@ -2829,9 +2882,12 @@ def _place_weeks(  # noqa: PLR0911 - one return for each way it can and cannot b
     (`_known_duel`), so no projection is needed. A team that has lost a match on the way to the
     title (`has_lost`) is followed from it alone. For any other the regular season's results have
     to be all in, so that the bracket is the final one. Before the playoffs begin it has to follow
-    them too (`_race_reason`), since it may have been read before the last of them. In a league
-    that re-seeds in a way that cannot be followed, a team in no match is out unless it may have a
-    bye Sleeper has yet to name (`_may_have_bye`), and nothing is told of a team still in.
+    them too (`_follows_standings`), since it may have been read before the last of them.
+
+    Where the re-seeding cannot be followed, or a later round names neither its teams nor where
+    they come from, a team still in has every round from the first that names it
+    (`weeks_from_first`), and a team in no match is out unless it may have a bye Sleeper has yet
+    to name (`_may_have_bye`).
     Raises SleeperNotFoundError when Sleeper has no bracket, or no games, to read.
     """
     found = context.client.winners_bracket(league.league_id)
@@ -2846,9 +2902,11 @@ def _place_weeks(  # noqa: PLR0911 - one return for each way it can and cannot b
         return place_weeks(odds, third, bracket.weeks, roster_id)
     records = {roster.roster_id: _record(roster) for roster in rosters}
     if _final(league, rosters) is None or (
-        not in_playoffs(league, context.week) and _race_reason(league, records, found) is not None
+        not in_playoffs(league, context.this_week)
+        and not _follows_standings(league, records, found)
     ):
         return None
+    followed = bracket.says_who_plays
     if bracket.reseeds:
         order = _reseeded_order(league, records, found)
         if not isinstance(order, str):
@@ -2857,8 +2915,9 @@ def _place_weeks(  # noqa: PLR0911 - one return for each way it can and cannot b
             except ValueError:
                 return None
             return place_weeks(odds, third, bracket.weeks, roster_id)
-        if roster_id in bracket.teams:
-            return None
+        followed = False
+    if not followed and roster_id in bracket.teams:
+        return bracket.weeks_from_first(roster_id)
     if _may_have_bye(league, roster_id, bracket.path, bracket.weeks, weeks):
         return None
     return place_weeks(odds, third, bracket.weeks, roster_id)

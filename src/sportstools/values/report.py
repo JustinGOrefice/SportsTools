@@ -322,7 +322,7 @@ def covers_line(values: LeagueValues) -> str:
             why = f"Your team {out}, so nothing of {season} counts."
         seasons = seasons_label(season, values.later_cap)
         return f"Values for {seasons}, with {values.teams} teams. {why}"
-    covers = f"Values for {weeks_label(values.weeks)}"
+    covers = f"Values for {weeks_label(values.weeks, values.idle)}"
     if values.counts_later and values.later_cap is None:
         covers += " and the seasons after this one"
     elif values.counts_later and values.later_cap is not None:

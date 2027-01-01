@@ -1521,17 +1521,21 @@ Synthetic League (2026), week 15: Synthetic Squad
   - Before the playoffs every week counts until your team can no longer make them on wins: until as
     many other teams as there are places already have more wins than yours can reach by winning
     every game left, those against the median included, with a tie as half a win. A team that is
-    only unlikely to make them is not out. In a league with divisions, or whose bracket does not
-    follow its standings, that is not worked out.
+    only unlikely to make them is not out. One that is out is out whichever later week you look at.
+    In a league with divisions, or whose bracket does not follow its standings, that is not worked
+    out.
   - When no week left counts, the report says why, "Your team can no longer play for first, second
     or third place" or "Your team can no longer make the playoffs", and suggests no move. In a
     dynasty league it lists stashes for the seasons to come instead, by the same rules as in one
     renewed for the next season (below): up to five, each adding at least 60 points after this
-    season, with no bid. A player whose game this week has started is not the drop for one.
+    season, with no bid. A player whose game this week has started is not the drop for one, and
+    when that leaves nobody to drop, the report says so.
   - Your team's games come from Sleeper's bracket and this week's matchups. Once every game of a
-    round is over, the points decide who is left, before Sleeper moves on to the next week. After
-    a tie both teams count as still in. Where the bracket cannot be read, or does not say who
-    plays, every week counts but this one when Sleeper lists no game for your team in it.
+    round is over, the points decide who is left, before Sleeper moves on to the next week, with
+    the commissioner's correction where there is one. After a tie both teams count as still in.
+    Where the bracket does not say who plays in a later round, a team that is still in counts every
+    round from the first that names it. Where the bracket cannot be read, every week counts but
+    this one when Sleeper lists no game for your team in it.
   - The start/sit calls, the alerts, the matchups, the playoffs and the digest do not go by this
     rule, so a game for fifth place still gets its start/sit calls. Nor do the draft board and
     [the reviews'](#review) worth today, which count every week up to the league's last.
@@ -2326,7 +2330,8 @@ full drafts and a dynasty league's rookie drafts alike. For each it shows how ma
 been made, who is on the clock, your next pick and how many picks away it is, your picks so
 far, the latest picks, and the best players still there. Before the season begins they are
 ranked by [a forecast of it](#the-forecast-before-a-season), rookies included, and after that by
-the league's values as `sportstools values` gives them.
+the league's values as `sportstools values` gives them, but with every week up to the league's last
+counted.
 
 ```bash
 uv run sportstools draft                 # each draft as it stands now

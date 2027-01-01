@@ -794,6 +794,17 @@ def test_a_week_that_counts_nothing_for_a_team_is_said_with_why() -> None:
     ]
 
 
+def test_a_week_between_two_that_counts_for_neither_team_is_left_out_by_name() -> None:
+    weeks = (week(4.0, 14), week(4.0, 16), week(4.0, 17))
+    yours, theirs = side(weeks=weeks, idle=(15,)), rival(weeks=weeks, idle=(15,))
+
+    both = lead_lines(report(analysis(weeks=(14, 16, 17), yours=yours, theirs=theirs)))
+    one = lead_lines(report(analysis(weeks=(14, 15, 16, 17), yours=yours)))
+
+    assert both[0] == "A trade with Rival Squad, counted over weeks 14, 16 and 17."
+    assert one[0] == "A trade with Rival Squad, counted over weeks 14 to 17."
+
+
 def test_cover_is_said_over_the_weeks_that_count_for_each_team() -> None:
     quiet: dict[str, Any] = {"joins": (), "leaves": ()}
     later = (week(0.0, 17, cover=-0.6, **quiet), week(0.0, 18, cover=-0.4, **quiet))

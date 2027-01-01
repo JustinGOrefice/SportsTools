@@ -21,6 +21,7 @@ from sportstools.trades.report import ended_line, no_verdict
 from sportstools.trades.report import ended_note as trade_note
 from sportstools.values.report import covers_line, ended_note, idle_line, nothing_left
 from sportstools.values.worth import Ended, LeagueValues
+from sportstools.waivers.report import no_moves
 from sportstools.weekly import (
     ONLY_DYNASTY,
     player_values,
@@ -30,6 +31,7 @@ from sportstools.weekly import (
     trade_teams,
 )
 from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
+from tests.draft.builders import with_draft
 from tests.fakes import LEAGUE_ID, FakeSleeper, guillotine_json
 from tests.playoff_league import (
     BRACKET,
@@ -248,6 +250,31 @@ def test_a_team_out_on_wins_has_no_values_while_the_regular_season_goes_on() -> 
     assert (unsure.weeks, unsure.idle) == ((13, 14, 15, 16), ())
 
 
+@pytest.mark.parametrize("picked", [14, 16])
+def test_picking_a_later_week_gives_a_team_out_on_wins_no_values_and_no_trade(picked: int) -> None:
+    records = won(3, 10, 9, 8, 5, 7, 4, 2, played=12)
+    when: dict[str, Any] = {"week": picked, "now": FRIDAY - 2 * WEEK, "current": 13}
+
+    found = values_of(race(13, records), **when)
+    teams = trade_teams(*week_of(race(13, records), **when))
+
+    nothing, refused = nothing_left(Out.PLAYOFFS), no_verdict(Out.PLAYOFFS)
+    assert found == nothing
+    assert teams.over == refused
+
+
+def test_a_bye_between_two_weeks_that_count_is_left_out_of_the_weeks_named() -> None:
+    # Week 14's games are over and in the standings, and Sleeper has not moved on to week 15.
+    when: dict[str, Any] = {"week": 14, "now": MONDAY - WEEK}
+
+    found = values_of(six(week=14), **when)
+
+    assert isinstance(found, LeagueValues)
+    covers = covers_line(found)
+    assert (found.weeks, found.idle) == ((14, 16, 17), (15,))
+    assert covers == "Values for weeks 14, 16 and 17, with 8 teams."
+
+
 def test_a_dynasty_team_that_is_out_has_the_later_values_it_had(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -325,6 +352,27 @@ def test_leagues_without_playoffs_and_those_that_cut_a_team_count_as_before(
 
 
 # What must not change: the draft board and the reviews read every week.
+
+
+def test_the_draft_board_counts_every_week_and_says_where_values_do_not(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = six()
+    with_draft(fake)
+
+    drafting = run(fake, settings, "draft", "--top", "1")
+    board = capsys.readouterr().out
+    valuing = run(fake, settings, "values", "--top", "1")
+    values = capsys.readouterr().out
+
+    assert (drafting, valuing) == (0, 0)
+    assert "  Values for weeks 15 to 17, with 8 teams." in board
+    assert "  Values for weeks 16 to 17, with 8 teams." in values
+    assert (
+        "The players still there are ranked by each league's values, as `sportstools values` "
+        "gives them, but with every week up to the league's last counted, whether or not it can "
+        "still bring your team first, second or third place."
+    ) in board
 
 
 @pytest.mark.parametrize("kind", [0, 2])
@@ -483,6 +531,32 @@ def test_a_re_seeding_league_s_trade_follows_the_seeds() -> None:
 
 
 # The web app.
+
+
+def test_the_app_tells_a_team_out_on_wins_so_in_each_week_it_offers(tmp_path: Path) -> None:
+    fake = partner(race(13, won(3, 10, 9, 8, 5, 7, 4, 2, played=12)), 3)
+    recorder = ReviewRecorder(fake, playoff_dataset())
+    recorder.now = FRIDAY - 2 * WEEK
+    client = make_client(make_engine(recorder, make_settings(tmp_path)))
+
+    def shown(page: str, week: int) -> dict[str, Any]:
+        answer = client.get(f"/api/leagues/{LEAGUE_ID}/{page}", params={"week": week})
+        found: dict[str, Any] = answer.json()
+        return found
+
+    weeks = set(shown("waivers", 13)["weeks"])
+    said = {
+        (
+            shown("waivers", week)["waivers"]["no_move"],
+            shown("values", week)["skipped"],
+            shown("trade", week)["refused"],
+        )
+        for week in (13, 15, 16)
+    }
+
+    expected = {(no_moves(Out.PLAYOFFS), nothing_left(Out.PLAYOFFS), no_verdict(Out.PLAYOFFS))}
+    assert weeks >= {13, 15, 16}
+    assert said == expected
 
 
 def test_the_app_says_what_the_commands_say(tmp_path: Path) -> None:

@@ -367,6 +367,9 @@ class WaiverAdvice:
     over: str | None = None
     # Whether that is so while the league's season goes on.
     in_season: bool = False
+    # Whether there is no move then only because each player it would drop has started his game
+    # this week.
+    held: bool = False
     # Why the moves may have to wait, said above them.
     caution: str | None = None
     # In a league that cuts a team each week, the week its last two teams play, when the

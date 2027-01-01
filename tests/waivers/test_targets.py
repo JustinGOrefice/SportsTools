@@ -2394,6 +2394,29 @@ def test_the_week_s_injury_report_is_read_though_the_week_counts_nothing() -> No
     assert found == pytest.approx([0.0, 9.0])
 
 
+@pytest.mark.parametrize("idle", [(), (15,)])
+def test_a_drop_goes_by_this_week_s_games_though_the_week_counts_nothing(
+    idle: tuple[int, ...],
+) -> None:
+    starter, spare = player("Starter", "WR", 8.0), player("Spare", "WR", 2.0)
+    wire = player("Wire", "WR", 15.0)
+    # He is worth least, and his game kicked off an hour ago.
+    locked = player("Locked", "WR", 1.0, kickoff=BEFORE - timedelta(hours=1))
+    each = [starter, locked, spare, wire]
+    later = [next_week(found) for found in each]
+
+    advice = find_targets(
+        one_receiver_team(starter, [locked, spare]),
+        ["Wire"],
+        weeks(each, later, later),
+        BEFORE,
+        idle=idle,
+    )
+
+    found = targets(advice)
+    assert found == [("Wire", "Spare")]
+
+
 def test_a_pickup_who_would_start_only_in_a_week_that_counts_nothing_is_cover_alone() -> None:
     starter, spare = player("Starter", "RB", 10.0), player("Spare", "RB", 6.0)
     each = [starter, spare]

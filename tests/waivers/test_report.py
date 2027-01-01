@@ -31,6 +31,7 @@ from sportstools.waivers.report import (
     describe_move,
     dynasty_note,
     footnotes_for,
+    heading,
     html_section,
     idle_line,
     intro,
@@ -187,6 +188,9 @@ def test_the_text_report_prints_the_notes_it_was_given() -> None:
 def test_the_weeks_a_report_covers() -> None:
     assert weeks_label([15]) == "week 15"
     assert weeks_label([15, 17]) == "weeks 15 to 17"
+    # A week between them that counts nothing is left out by name, and one before them need not be.
+    between, before = weeks_label([14, 16, 17], [15]), weeks_label([16, 17], [14, 15])
+    assert (between, before) == ("weeks 14, 16 and 17", "weeks 16 to 17")
 
 
 def test_a_move_is_described_with_its_drop() -> None:
@@ -470,6 +474,8 @@ def test_the_weeks_that_count_nothing_for_a_team_are_named_above_its_moves() -> 
     ]
     assert above == f"{line} {INTRO}"
     assert f"  {line}\n  Waiver targets for week 15\n" in text
+    named = heading(replace(advice, weeks=(14, 16, 17), idle=(15,)))
+    assert named == "Waiver targets for weeks 14, 16 and 17"
     assert none == f"{line} {NO_MOVE}"
 
 

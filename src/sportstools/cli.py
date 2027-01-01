@@ -802,6 +802,7 @@ def week_context(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on
         over=over,
         ahead=chosen.ahead,
         history=past_reader(settings),
+        current=chosen.first,
     )
 
 
