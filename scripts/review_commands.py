@@ -13,8 +13,8 @@ answers a command in one of three ways:
   a mode that refuses whatever is neither allowed by them nor read-only.
 - Everything else is refused, and Claude is told which forms are allowed.
 
-A page is allowed on the sites listed here, the official documentation of what the project uses,
-and refused on any other. Claude Code opens some sites without being told to, ones where anyone
+A page is allowed if it is in the official documentation of what the project uses, listed here,
+and refused if not. Claude Code opens some sites without being told to, ones where anyone
 can post among them, so a rule in the workflow would not be enough.
 
 Should this script fail, the workflow's hook refuses the command or the page.
@@ -39,50 +39,69 @@ UNFIT = re.compile(r"\n\s*#|\\\s|/proc/|[^\S \t\n]|[\x00-\x08\x0e-\x1f\x7f\u200b
 LONGEST = 9_900
 
 # A command up to its next quoted text, character or operator. What the shell would replace
-# ($ and backticks), a comment and a here-document match nothing outside single quotes.
+# ($ and backticks), a comment, a group, and a file to read from or write to match nothing
+# outside quotes. Only errors may be sent on: into what the command prints, or nowhere.
 PIECE = re.compile(
-    r"""(?P<text> '[^']*' | "(?:[^"\\$`]|\\.)*" | \\. | >& | [^'"\\$`#<|&;\n] )
+    r"""(?P<text> \ 2>(?:&1|/dev/null)(?![^\ |&;\n])
+      | '[^']*' | "(?:[^"\\$`]|\\.)*" | \\. | [^'"\\$`\#<>()|&;\n] )
       | (?P<next> [|&;\n] )""",
     re.VERBOSE | re.DOTALL,
 )
-
-# Where a command's errors go: into what it prints, or nowhere.
 ERRORS = re.compile(r" 2>(?:&1|/dev/null)$")
 
 # What may start a command, or a part of one after a pipe or `&&`.
 READERS = "cat cut diff echo find grep head ls nl pwd rg sed sort stat tail tr true uniq wc"
 
-# Official documentation only, by the whole address: none where anyone can post, such as GitHub.
-SITES = (
-    "caddyserver.com",
-    "cli.github.com",
-    "code.claude.com",
-    "cryptography.io",
-    "developer.mozilla.org",
-    "docs.astral.sh",
-    "docs.docker.com",
-    "docs.github.com",
-    "docs.polars.io",
-    "docs.pytest.org",
-    "docs.python.org",
-    "fastapi.tiangolo.com",
-    "mypy.readthedocs.io",
-    "nflreadpy.nflverse.com",
-    "oxc.rs",
-    "pydantic.dev",
-    "react.dev",
-    "sqlite.org",
-    "starlette.dev",
-    "testing-library.com",
-    "uvicorn.dev",
-    "vite.dev",
-    "vitest.dev",
-    "www.python-httpx.org",
-    "www.typescriptlang.org",
+# What may follow the ones that can do more than read what they are given: run a program, write
+# a file, or read files that only another file names. Each argument comes after a \0 here.
+FILE = r"\0(?!-)[^\0]*"
+ARGUMENTS = {
+    "echo": r"(?:\0[^\0*?\[]*)*",
+    "find": r"(?:\0(?!-(?:exec|ok|del|rm|fprint|fls|files0))[^\0]*)*",
+    "grep": r"(?:\0(?!--(?:filter|pager|view|save|config|decompress))[^\0]*)*",
+    "rg": r"(?:\0(?!--(?:pre|hostname|search-zip)|-[a-zA-Z]*z)[^\0]*)*",
+    "sed": rf"\0-n\0\d+(?:,\d+)?p(?:{FILE})*",
+    "sort": rf"(?:\0-(?:[bdfghiMnrRsuVz]+|[kt][^\0]*)|{FILE})*",
+    "tail": r"(?:\0(?!-[a-zA-Z0-9]*[fF]|--(?:f|pid|retry))[^\0]*)*",
+    "uniq": r"(?:\0-[cdiu]+)*",
+    "wc": rf"(?:\0-[clmwL]+|{FILE})*",
+}
+
+# Official documentation only. Where a site also has pages that others can fill, such as a forum,
+# a search or a playground, it is the part that has none. A * stands for one name.
+PAGES = (
+    "caddyserver.com/docs/",
+    "cli.github.com/manual/",
+    "code.claude.com/docs/",
+    "cryptography.io/en/",
+    "developer.mozilla.org/en-US/docs/",
+    "docs.astral.sh/",
+    "docs.docker.com/",
+    "docs.github.com/en/",
+    "docs.polars.io/",
+    "docs.pytest.org/en/",
+    "docs.python.org/3/",
+    "fastapi.tiangolo.com/",
+    "mypy.readthedocs.io/en/",
+    "nflreadpy.nflverse.com/",
+    "oxc.rs/docs/",
+    "pydantic.dev/docs/",
+    "react.dev/",
+    "sqlite.org/*.html",
+    "starlette.dev/",
+    "testing-library.com/docs/",
+    "uvicorn.dev/",
+    "vite.dev/",
+    "vitest.dev/",
+    "www.python-httpx.org/",
+    "www.typescriptlang.org/docs/",
 )
-# Up to the first slash there is nothing but the site, so that no two readers of the address can
-# take it for different ones.
-PAGE = re.compile(rf"https://(?:{'|'.join(re.escape(site) for site in SITES)})(?:/\S*)?")
+# Nothing after that leads back up, and before it there is only the site, so that no two readers
+# of an address can take it for different ones.
+PAGE = re.compile(
+    rf"https://(?:{'|'.join(re.escape(page).replace(r'\*', r'[\w-]+') for page in PAGES)})"
+    r"(?:(?!\.\.|%2[eE]|\\)\S)*"
+)
 
 
 def writes(number: int) -> re.Pattern[str]:
@@ -110,10 +129,11 @@ def refusal(number: int) -> str:
         f"This review may not run that. From gh, only these, exactly: {'; '.join(gh)}. "
         "The text goes in single quotes, with '\\'' for an apostrophe, and nothing follows it. "
         f"Otherwise only commands that read files in the working directory: {READERS}; with no "
-        "$ in them, no wc --files0-from, no pattern after echo, and no backtick, # or < outside "
-        "single quotes. In all of them: no line that starts with #, no backslash before a space "
-        "or a new line, no /proc/, only plain spaces, no invisible characters, and "
-        f"{LONGEST} characters at most."
+        "$ in them, no backtick, #, <, > or parenthesis outside quotes (2>&1 and 2>/dev/null are "
+        "fine), and no option that runs a program, writes, follows a file or reads a list of "
+        "files; sed only as sed -n '1,400p'. In all of them: no line that starts with #, no "
+        "backslash before a space or a new line, no /proc/, only plain spaces, no invisible "
+        f"characters, and {LONGEST} characters at most."
     )
 
 
@@ -134,21 +154,14 @@ def parts(command: str) -> list[str] | None:
     return [ERRORS.sub("", part.strip()) for part in found if part.strip()]
 
 
-def leaves(words: list[str]) -> bool:
-    """Whether a command looks outside the working directory in a way Claude Code lets through:
-    wc with the files to read named in a file, and echo with a pattern for file names."""
-    reader, *rest = words
-    return (reader == "wc" and any(word.startswith("--f") for word in rest)) or (
-        reader == "echo" and any(set(word) & set("*?[") for word in rest)
-    )
-
-
 def reading(part: str, number: int) -> bool:
     """Whether one part of a command only reads what the review may see."""
     if part in reads(number):
         return True
-    words = shlex.split(part)
-    return words[0] in READERS.split() and not leaves(words)
+    program, *arguments = shlex.split(part)
+    may_follow = ARGUMENTS.get(program, r"(?:\0[^\0]*)*")
+    given = "".join(f"\0{argument}" for argument in arguments)
+    return program in READERS.split() and re.fullmatch(may_follow, given) is not None
 
 
 def decide(command: str, number: int) -> bool | None:
@@ -167,7 +180,7 @@ def decide(command: str, number: int) -> bool | None:
 def judge(event: dict[str, Any], number: int) -> tuple[bool | None, str]:
     """The answer to a command or a page, and what Claude is told if it is refused."""
     if event["tool_name"] == "WebFetch":
-        told = f"This review may open pages only on https:// and these sites: {', '.join(SITES)}."
+        told = f"This review may open only pages under https:// and one of: {', '.join(PAGES)}"
         return PAGE.fullmatch(event["tool_input"]["url"]) is not None, told
     return decide(event["tool_input"]["command"], number), refusal(number)
 

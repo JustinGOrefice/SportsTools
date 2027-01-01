@@ -61,7 +61,13 @@ def test_allows_a_comment_and_an_approval_with_their_text_in_single_quotes(
         'grep -n "it\'s" README.md && ls tests; pwd',
         "find . -name '*.py' 2>/dev/null",
         "ls src\nls tests",
-        "wc -l src/*.py; echo ---; wc --lines README.md",
+        "wc -l src/*.py; echo ---; echo 'a > b'",
+        "sort -t, -k2,2n scores.csv | uniq -c | sort -rn | tail -n +3",
+        "find . \\( -name '*.ts' -o -name '*.tsx' \\) -newer README.md",
+        "grep -rnE '(a|b) -> c' --include='*.py' --exclude-dir=node_modules . 2>/dev/null | head",
+        "rg -n --glob '*.py' total src | cut -c1-80",
+        "sed -n '12p' README.md AGENTS.md",
+        "ls nowhere 2>/dev/null || ls",
     ],
 )
 def test_leaves_reading_to_claude_code(script: ModuleType, command: str) -> None:
@@ -122,10 +128,38 @@ def test_leaves_reading_to_claude_code(script: ModuleType, command: str) -> None
         "ls \\\n&& env",
         "ls \\\n  | head",
         "ls \\ && env",
-        # Names of files that Claude Code doesn't check.
+        # Readers that would run a program, write, wait, or read what another file names.
         "wc --files0-from=list",
         "ls | wc '--f'=list",
+        "sort --files0-from=list",
+        "sort --compress-program=env README.md",
+        "sort -o notes.txt README.md",
+        "sort -ro notes.txt README.md",
+        "sort README.md -T/tmp",
+        "uniq README.md notes.txt",
+        "find . -name README.md -exec env ';'",
+        "find . -delete",
+        "find . -fprint notes.txt",
+        "find -files0-from list",
+        "grep --filter='*:env' total src",
+        "rg --pre env total src",
+        "rg -uz total src",
+        "sed -i 's/a/b/' README.md",
+        "sed -n '1e env' README.md",
+        "sed -n 'w notes.txt' README.md",
+        "sed -n '1p' README.md -i",
+        "tail -f README.md",
+        "tail -n5f README.md",
         "echo /etc/*",
+        # Files to write to or read from, and programs in their place.
+        "echo total > notes.txt",
+        "ls >> notes.txt",
+        "ls >& notes.txt",
+        "ls 2> notes.txt",
+        "ls 2>/dev/nullx",
+        "cat >(env)",
+        "cat AGENTS.md >(env)",
+        "cat <(env)",
         # What the shell would replace, and ways to hide it from a reader of quotes.
         "echo $HOME",
         'echo "$HOME"',
@@ -159,7 +193,8 @@ def test_has_an_answer_to_every_command(script: ModuleType) -> None:
     "url",
     [
         "https://docs.python.org/3/library/re.html#re.fullmatch",
-        "https://uvicorn.dev",
+        "https://docs.pytest.org/en/stable/how-to/fixtures.html",
+        "https://sqlite.org/lang_select.html#orderby",
         "https://uvicorn.dev/settings/?q=limit",
         "https://docs.github.com/en/actions",
     ],
@@ -176,7 +211,17 @@ def test_allows_a_page_of_the_official_documentation(script: ModuleType, url: st
         "https://github.com/someone/else",
         "https://raw.githubusercontent.com/someone/else/main/README.md",
         "https://huggingface.co/docs",
+        # What others can fill on the same sites, and ways up to it.
+        "https://sqlite.org/forum/forummain",
+        "https://sqlite.org/search?s=d&q=total",
+        "https://docs.pytest.org/_/api/v3/search/?q=total",
+        "https://docs.pytest.org/en/../_/api/v3/search/?q=total",
+        "https://docs.pytest.org/en/%2E%2e/_/api/v3/search/?q=total",
+        "https://docs.pytest.org/en/..\\_/api/v3/search/?q=total",
+        "https://caddyserver.com/api/packages",
+        "https://developer.mozilla.org/en-US/play",
         # Other sites that look like one of the list.
+        "https://uvicorn.dev",
         "https://uvicorn.dev.example.com/",
         "https://docs.uvicorn.dev/",
         "https://uvicornXdev/",
@@ -196,7 +241,7 @@ def test_allows_a_page_of_the_official_documentation(script: ModuleType, url: st
 def test_refuses_every_other_page(script: ModuleType, url: str) -> None:
     allowed, told = script.judge({"tool_name": "WebFetch", "tool_input": {"url": url}}, NUMBER)
     assert allowed is False
-    assert "docs.python.org" in told
+    assert told.startswith("This review may open only pages under https:// and one of: caddy")
 
 
 def answer(command: str) -> str:
@@ -242,8 +287,8 @@ def test_the_workflow_allows_and_names_the_same(script: ModuleType) -> None:
         f"gh pr comment {NUMBER} --body '<text>'",
         f"gh pr review {NUMBER} --approve --body '<text>'",
     }
-    sites = prompt.split("on these sites only:")[1].split(". ")[0]
-    assert sites.replace(",", " ").split() == list(script.SITES)
+    pages = " ".join(prompt.split()).split("under these addresses only: ")[1].split(". ")[0]
+    assert pages.replace(",", " ").split() == [f"https://{page}" for page in script.PAGES]
 
 
 def test_the_workflow_keeps_what_would_go_missing_without_a_sign() -> None:
