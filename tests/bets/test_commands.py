@@ -8,7 +8,16 @@ from typing import Any
 import pytest
 
 from sportstools.bets.closing import targets
-from sportstools.bets.commands import OPTIONS, add_bet, featured_markets, logged_already
+from sportstools.bets.commands import (
+    OPTIONS,
+    add_bet,
+    correct_bet,
+    featured_markets,
+    logged_already,
+    on_same_side,
+    with_earlier_notes,
+)
+from sportstools.bets.history import correction, removal
 from sportstools.bets.log import BetLogError, read_log, write_log
 from sportstools.bets.models import Bet
 from sportstools.config import Settings
@@ -35,6 +44,18 @@ def add(path: Path, values: dict[str, Any], once: str | None = None) -> str:
         bankroll_file=folder / "bankroll.toml",
     )
     return add_bet(path, values, settings, NOW, fields=OPTIONS, once=once)
+
+
+def change_note(path: Path, note: str) -> None:
+    """Correct the note of the one bet in the log."""
+    folder = path.parent
+    settings = Settings(
+        sleeper_username=None,
+        cache_dir=folder / "cache",
+        bets_file=path,
+        bankroll_file=folder / "bankroll.toml",
+    )
+    correct_bet(path, 1, {"notes": note}, settings, NOW, fields=OPTIONS)
 
 
 @pytest.fixture
@@ -66,6 +87,7 @@ def test_a_settled_bet_is_in_the_log_too() -> None:
         {"selection": "Dallas Cowboys"},
         {"point": -7.5},
         {"notes": "Another promotion"},
+        {"notes": None},
     ],
 )
 def test_a_bet_on_another_side_or_for_another_promotion_is_not_that_bet(
@@ -76,21 +98,41 @@ def test_a_bet_on_another_side_or_for_another_promotion_is_not_that_bet(
     assert logged_already([logged], fields(logged, **change)) is None
 
 
-@pytest.mark.parametrize("note", ["", "price moved late"])
-def test_a_bet_for_no_promotion_is_found_whatever_note_it_has_in_the_log(note: str) -> None:
-    logged = bet(id=4, notes=note)
+def test_a_bet_is_still_found_once_its_note_is_changed() -> None:
+    logged, other = bet(id=4), bet(id=3, point=-7.5)
+    renamed = bet(id=4, notes="price moved late")
+    gone = bet(id=2)
+    changes = [correction(logged, "", NOW), removal(gone, "a mistake", NOW)]
 
-    assert logged_already([bet(id=3, point=-7.5), logged], fields(logged, notes="")) == logged
+    log = with_earlier_notes([other, renamed], changes)
+
+    # The bets come first as they are, and one removed is not among them.
+    assert log == [other, renamed, logged]
+    found = logged_already(log, fields(logged))
+    assert found == logged
+    under_its_note = logged_already(log, fields(renamed))
+    assert under_its_note == renamed
 
 
-@pytest.mark.parametrize("marks", [{"bonus_bet": True}, {"boost": 30}])
-def test_a_bet_logged_for_a_promotion_is_not_one_for_none(marks: dict[str, Any]) -> None:
-    promoted = bet(notes="Sunday boost", **marks)
-    unnoted = bet(**marks)
+@pytest.mark.parametrize("note", ["hedge for Sunday bonus", "Bet and get"])
+def test_an_open_bet_on_the_same_side_is_found_whatever_its_note(note: str) -> None:
+    promoted = bet(id=4, notes=note)
+    line, over = bet(id=3, point=-7.5), settled("won", id=2)
 
-    assert logged_already([promoted], fields(bet())) is None
-    # With no note, there is no promotion to say it is for.
-    assert logged_already([unnoted], fields(bet())) == unnoted
+    same = on_same_side([line, over, promoted], fields(bet()))
+
+    assert same == promoted
+    # It is for a promotion, so it is not the bet for none.
+    alike = logged_already([promoted], fields(bet()))
+    assert alike is None
+
+
+def test_a_bet_is_added_once_though_its_note_was_changed_since(path: Path) -> None:
+    add(path, fields(bet()), once=ONCE)
+    change_note(path, "price moved late")
+
+    with pytest.raises(BetLogError, match="bet #1 is that bet already"):
+        add(path, fields(bet()), once=ONCE)
 
 
 def test_a_parlay_is_found_by_its_legs() -> None:

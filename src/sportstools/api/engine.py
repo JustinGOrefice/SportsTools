@@ -50,7 +50,9 @@ from sportstools.bets.commands import (
     read_closes,
     remove_bet,
     settle_bet,
+    with_earlier_notes,
 )
+from sportstools.bets.history import read_history
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.models import Bet
 from sportstools.bets.report import pick
@@ -914,12 +916,18 @@ class Engine:
         return reports.promos_page(report, state, self._logged_bets())
 
     def _logged_bets(self) -> list[Bet]:
-        """The bets in the log, to say which of those recommended are in it. Empty when it
-        cannot be read, which stops no recommendation: logging a bet then says why."""
+        """The bets in the log, to say which of those recommended are in it, with the notes
+        they had before (`with_earlier_notes`). Empty when it cannot be read, which stops no
+        recommendation: logging a bet then says why."""
+        path = self.settings.bets_file
         try:
-            return read_log(self.settings.bets_file, missing_ok=True)
+            bets = read_log(path, missing_ok=True)
         except BetLogError:
             return []
+        try:
+            return with_earlier_notes(bets, read_history(path))
+        except BetLogError:
+            return bets
 
     def read_promo_prices(self) -> reports.PromosPage:
         """Read the prices the active promotions need, then answer as `promos` does.
@@ -1201,7 +1209,7 @@ class Engine:
         )
         if report is None:
             return reports.smart_bets_unread(now, state, sport, sports, markets)
-        return reports.smart_bets_page(report, state, sports)
+        return reports.smart_bets_page(report, state, sports, log)
 
     def read_smart_bet_prices(self, sport: str = NFL) -> reports.SmartBetsPage:
         """Read the prices the smart bets look through for one sport, then answer as

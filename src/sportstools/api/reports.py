@@ -35,6 +35,7 @@ from sportstools.bets.commands import (
     logged_already,
     names,
     next_up,
+    on_same_side,
     player_to_name,
     to_match,
 )
@@ -96,6 +97,11 @@ NO_MARKET_TO_READ = "There are no prices to read for this sport."
 # What the form under a smart bet says when the list gives no stake to start from: a limit
 # leaves nothing for the bet, or with no bankroll rules its stake is a share of a bankroll.
 NO_STAKE = "The list gives no stake in dollars for this bet, so fill in the one you placed."
+# What it says of an open bet on the same side whose note says it is for something else.
+SAME_SIDE = (
+    'Bet #{id} in your log is on the same side and line at the same book, with the note "{note}". '
+    "If it is this bet, do not log it again."
+)
 REUSED = (
     f"Prices under {ODDS_MAX_AGE / 60:g} minutes old are reused, so reading again now "
     "costs nothing."
@@ -1395,17 +1401,17 @@ def promos_missing(notice: str, now: datetime) -> PromosPage:
 
 
 def smart_bets_page(
-    report: SmartBetReport, state: PriceState, sports: Sequence[str]
+    report: SmartBetReport, state: PriceState, sports: Sequence[str], log: Sequence[Bet] = ()
 ) -> SmartBetsPage:
     """The bets that beat the fair price in one sport, from prices already read, with the
-    `sports` to choose from."""
+    `sports` to choose from and the owner's `log`."""
     return SmartBetsPage(
         heading=smart_bets_report.title(report),
         sport=report.sport,
         sports=sports_out(sports),
         summary=smart_bets_report.summary(report),
         bets=sections(smart_bets_report.sections(report)),
-        to_log=[smart_bet_out(bet, report.generated) for bet in report.bets],
+        to_log=[smart_bet_out(bet, report.generated, log) for bet in report.bets],
         notes=smart_bets_report.footnotes(report),
         prices=prices_out(state, report.generated),
     )
@@ -1413,22 +1419,30 @@ def smart_bets_page(
 
 def smart_bet_in(log: Sequence[Bet], bet: SmartBet, now: datetime) -> int | None:
     """The number of a smart bet in the owner's `log`. None when it is not there."""
-    # Any stake will do: the log knows a bet whatever was staked on it, and this one has none yet.
-    values = {"placed": now, **smart_play(bet).logged_as(), "stake": 1.0}
-    there = logged_already(log, values)
+    there = logged_already(log, _to_find(bet, now))
     return None if there is None else there.id
 
 
-def smart_bet_out(bet: SmartBet, now: datetime) -> ToLogOut:
+def _to_find(bet: SmartBet, now: datetime) -> dict[str, object]:
+    """A smart bet as the log's fields, to look for it there. Any stake will do: the log knows
+    a bet whatever was staked on it, and the list may give this one none."""
+    return {"placed": now, **smart_play(bet).logged_as(), "stake": 1.0}
+
+
+def smart_bet_out(bet: SmartBet, now: datetime, log: Sequence[Bet]) -> ToLogOut:
     """A smart bet, with what the form that logs it starts from. It is named with its game and
     when that starts, since two games can have the same total, or the same teams."""
     play = smart_play(bet)
+    says = play.says() if play.stake else [*play.says(), NO_STAKE]
+    other = None if bet.logged is not None else on_same_side(log, _to_find(bet, now))
+    if other is not None:
+        says.append(SAME_SIDE.format(id=other.id, note=other.notes))
     return ToLogOut(
         bet=f"{play.name} ({game(bet.leg, now.tzinfo)})",
         version=play.version,
         odds=f"{play.odds:+d}",
         stake=f"{play.stake:.2f}" if play.stake else "",
-        says=play.says() if play.stake else [*play.says(), NO_STAKE],
+        says=says,
         logged=None if bet.logged is None else _logged_as(bet.logged),
     )
 

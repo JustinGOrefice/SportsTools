@@ -971,8 +971,7 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
 
 def logged_already(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | None:
     """The bet in the log that is the one `values` describe: the same side of the same game,
-    or a parlay of the same legs, at the same book and for the same promotion, or none
-    (`_same_purpose`).
+    or a parlay of the same legs, at the same book with the same note.
 
     Its odds and its stake can differ, since the owner may give them another way the second
     time. So can when its games start, and whether the book shows its line as the main one or
@@ -989,24 +988,44 @@ def logged_already(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | N
         (
             bet
             for bet in bets
-            if _same_purpose(bet, wanted)
-            and (_side_taken(bet) == side or (_legs_missing(bet) and _in_words(bet) == words))
+            if _side_taken(bet) == side or (_legs_missing(bet) and _in_words(bet) == words)
         ),
         None,
     )
 
 
-def _same_purpose(bet: Bet, wanted: Bet) -> bool:
-    """Whether a bet in the log is for what the one `wanted` is for, by their notes.
+def with_earlier_notes(bets: Sequence[Bet], changes: Iterable[Change]) -> list[Bet]:
+    """The bets in the log, and after them each one again with every other note the log's
+    history says it had, for `logged_already`.
 
-    A bet for a promotion is noted with its name, so one on the same side for another is
-    another bet. One for none, as a smart bet is, has no note. The owner can add one to it, so
-    it is the same bet whatever the note in the log says, unless that bet was also placed with
-    a boost or as a bonus bet, as one for a promotion is.
+    The note a bet was logged with says what it was for, so a bet the owner has added a note to
+    since is still the one a page lists.
     """
-    if bet.notes == wanted.notes:
-        return True
-    return not wanted.notes and bet.boost is None and not bet.bonus_bet
+    had: dict[int, set[str]] = {}
+    for row in earlier_rows(changes):
+        had.setdefault(row.id, set()).add(row.notes)
+    return [
+        *bets,
+        *(
+            bet.model_copy(update={"notes": note})
+            for bet in bets
+            for note in sorted(had.get(bet.id, set()) - {bet.notes})
+        ),
+    ]
+
+
+def on_same_side(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | None:
+    """The first open bet in the log on the side `values` describe, at the same book, whatever
+    its note: it may be the same bet typed in with a note, or one placed for a promotion."""
+    note = {"notes": values["notes"]}
+    return next(
+        (
+            bet
+            for bet in bets
+            if bet.is_open and logged_already([bet.model_copy(update=note)], values) is not None
+        ),
+        None,
+    )
 
 
 def _legs_missing(bet: Bet) -> bool:
@@ -1015,24 +1034,24 @@ def _legs_missing(bet: Bet) -> bool:
 
 
 def _in_words(bet: Bet) -> tuple[object, ...]:
-    """What a parlay is on by its words alone, with the book it is at.
+    """What a parlay is on by its words alone, with the book it is at and its note.
 
     Its game is known by its day, since it can move to another time of the day after the
     parlay was typed in, and two teams meet once in a day.
     """
     day = None if bet.kickoff is None else _day(bet.kickoff)
-    return (bet.book, bet.is_parlay, bet.event, day, bet.selection)
+    return (bet.book, bet.is_parlay, bet.notes, bet.event, day, bet.selection)
 
 
 def _side_taken(bet: Bet) -> tuple[object, ...]:
     """What a bet is on, by its game, its side and its line, or its legs' if it is a parlay,
-    with the book it is at.
+    with the book it is at and its note.
 
     A game keeps its id when it moves to another time, which can change the order of a
     parlay's legs, so they count in any order.
     """
     sides = [_on(pick) for pick in (bet.legs if bet.is_parlay else (bet,))]
-    return (bet.book, bet.is_parlay, *sorted(sides, key=repr))
+    return (bet.book, bet.is_parlay, bet.notes, *sorted(sides, key=repr))
 
 
 def _on(pick: Bet | Leg) -> tuple[object, ...]:
@@ -1067,11 +1086,14 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
 
     With `once`, a bet in the log already (`logged_already`) is not added again, as when a
     button is pressed twice, and is refused in those words. `{id}` stands for the number of
-    the one there and `{bet}` for the bet in a line.
+    the one there and `{bet}` for the bet in a line. One whose note was changed since is known
+    by the note it had.
     """
     bets = read_log(path, missing_ok=True)
-    if once is not None and (there := logged_already(bets, values)) is not None:
-        raise BetLogError(once.format(id=there.id, bet=pick(there)))
+    if once is not None:
+        there = logged_already(with_earlier_notes(bets, read_history(path)), values)
+        if there is not None:
+            raise BetLogError(once.format(id=there.id, bet=pick(there)))
     bet = _new_bet({"id": next_id(bets, history_ids(path)), **values}, odds_entered=True)
     warning = _over_the_rules(bet, bets, settings, now)
     write_log(path, [*bets, bet])

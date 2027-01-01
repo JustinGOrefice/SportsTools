@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from sportstools.api.engine import PLAY_NOT_KEPT, SMART_BET_CHANGED, Engine
 from sportstools.api.reports import NO_STAKE, NOT_READ, REUSED, SmartBetLogIn
+from sportstools.bets.history import history_path
 from sportstools.bets.log import BetLogError, read_log, write_log
 from sportstools.bets.models import Bet
 from sportstools.config import Settings
@@ -679,27 +680,54 @@ def test_a_note_added_to_a_bet_logged_here_does_not_offer_it_again(
     assert notes == ["price moved late"]
 
 
-def test_a_bonus_bet_logged_for_a_promotion_is_another_bet(
+def test_a_history_that_cannot_be_read_does_not_hide_the_bets_in_the_log(
     client: TestClient, settings: Settings
+) -> None:
+    (form,) = read_page(client, NBA)["to_log"]
+    press(client, NBA, form)
+    history_path(settings.bets_file).write_text("not a history", encoding="utf-8")
+
+    (after,) = page_of(client, NBA)["to_log"]
+
+    assert after["logged"] == "This bet is in your log, as bet #1."
+
+
+@pytest.mark.parametrize(
+    ("note", "bonus", "left"),
+    [
+        ("Sunday bonus", True, "10.00"),
+        ("hedge for Sunday bonus", False, "6.00"),
+        ("typed by hand", False, "6.00"),
+    ],
+)
+def test_a_bet_on_the_same_side_with_a_note_is_named_for_the_owner_to_decide(
+    client: TestClient, settings: Settings, note: str, bonus: bool, left: str
 ) -> None:
     (form,) = read_page(client, NFL)["to_log"]
     game = GAMES[NFL]
-    bonus = logged_bet(
+    noted = logged_bet(
+        id=4,
         event_id=game.event_id,
         market=game.market,
         selection=game.side,
         point=None,
-        bonus_bet=True,
-        notes="Sunday bonus",
+        stake=4,
+        bonus_bet=bonus,
+        notes=note,
     )
-    write_log(settings.bets_file, [bonus])
+    write_log(settings.bets_file, [noted])
 
     (after,) = page_of(client, NFL)["to_log"]
     response = press(client, NFL, form)
 
-    # None of the owner's own money is on it, so the listed bet keeps its form and its stake.
-    assert (after["logged"], after["stake"]) == (None, "10.00")
+    # It is another bet, whose money counts on the game as any open bet's does.
+    assert (after["logged"], after["stake"]) == (None, left)
+    assert after["says"][-1] == (
+        "Bet #4 in your log is on the same side and line at the same book, with the note "
+        f'"{note}". If it is this bet, do not log it again.'
+    )
     assert response.status_code == 200, response.text
+    assert all("in your log" not in line for line in form["says"])
 
 
 def test_two_presses_at_once_log_one_bet(engine: Engine, settings: Settings) -> None:
