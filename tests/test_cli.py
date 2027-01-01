@@ -1260,11 +1260,21 @@ def test_waivers_move_a_player_by_his_out_tag_only_for_a_pickup_yet_to_play(
 
     to_play, played = shown("Out", "DET"), shown("Out", "KC", "MIA")
     lasting = shown("IR", "KC", "MIA")
+    # Rush Carrier, a starter, plays on Monday, so his spot could be had but for the tag.
+    starter = show_waivers(
+        SUNDAY_NIGHT,
+        {"102": "Out"},
+        on_bench="203",
+        dataset=week_15_with_a_monday("KC", "MIA"),
+        reserve_allow_out=1,
+    )
 
     assert "    1. Add Wire Wonder (WR, DET), move Last Man (WR, DAL) [Out] to reserve" in to_play
     assert "    1. Add Wire Wonder (WR, DET), drop Deep Reserve (TE, MIA): " in played
     assert "to reserve first" not in played
     assert "    1. Add Wire Wonder (WR, DET), move Last Man (WR, DAL) [IR] to reserve" in lasting
+    assert "    1. Add Wire Wonder (WR, DET), drop Last Man (WR, DAL): " in starter
+    assert "to reserve first" not in starter
 
 
 def test_waivers_say_that_sleeper_locks_a_roster_with_nobody_moved_to_reserve(
@@ -1278,12 +1288,83 @@ def test_waivers_say_that_sleeper_locks_a_roster_with_nobody_moved_to_reserve(
     assert fit[1] == (
         "  Hurt Runner is on reserve and no longer qualifies for it, so Sleeper locks your roster: "
         "nobody can be added or claimed until he comes off it. These moves do not count the roster "
-        "spot he takes then."
+        "room that coming off reserve takes."
     )
     assert fit[3].startswith("    1. Add Wire Wonder (WR, DET), drop ")
     assert not any("to reserve first" in line for line in fit)
     assert hurt[1] == "  Waiver targets for weeks 15 to 17"
     assert "move Last Man (WR, DAL) [IR] to reserve first: " in hurt[2]
+
+
+def test_waivers_say_that_the_roster_is_locked_when_no_move_is_listed(
+    show_waivers: ShowWaivers,
+) -> None:
+    """On Sunday night nobody on the bench can be dropped, and a locked roster leaves the open
+    reserve spot unused, so nothing is left to list."""
+    fit, hurt = (
+        show_waivers(SUNDAY_NIGHT, {"107": status, "109": "IR"}, on_bench="203").split("\n")
+        for status in ("", "IR")
+    )
+
+    assert fit[1] == (
+        "  Hurt Runner is on reserve and no longer qualifies for it, so Sleeper locks your roster: "
+        "nobody can be added or claimed until he comes off it. No move this week: with your roster "
+        "as it is, nobody available clearly beats your bench."
+    )
+    assert "move Last Man (WR, DAL) [IR] to reserve first: " in hurt[2]
+
+
+TAG_GOES = (
+    " by an injury tag for one week, which should go early on the Wednesday after it, about when a "
+    "claim for a pickup who has already played can first run. Unless a new tag lets him stay "
+    "there, Sleeper then locks your roster: "
+)
+
+
+def test_waivers_say_that_the_tag_of_a_player_on_reserve_goes_before_a_late_claim(
+    show_waivers: ShowWaivers,
+) -> None:
+    """On Sunday night, where the pickup listed has played: Wire Wonder, for DET."""
+    played, to_play = (
+        show_waivers(
+            SUNDAY_NIGHT,
+            {"109": "Out"},
+            on_reserve="109",
+            on_bench="203",
+            dataset=week_15_with_a_monday(*monday),
+            reserve_allow_out=1,
+        )
+        for monday in (("KC", "MIA"), ("DET",))
+    )
+
+    assert f"  Last Man is on reserve{TAG_GOES}" in played
+    assert "Add Wire Wonder (WR, DET), move Hurt Runner (RB, SEA) [IR] to reserve first" in played
+    assert "Add Wire Wonder (WR, DET), move Hurt Runner (RB, SEA) [IR] to reserve first" in to_play
+    assert "locks your roster: " not in to_play
+
+
+def test_waivers_say_that_a_move_s_one_week_tag_goes_before_the_claim_of_another_move(
+    show_waivers: ShowWaivers,
+) -> None:
+    """Sore Catcher, who plays for BUF on Monday, borrows the spot, and the claim for Wire Wonder,
+    who has played, comes once it is gone. Alone he brings no such line."""
+
+    def shown(catcher: str) -> str:
+        return show_waivers(
+            SUNDAY_NIGHT,
+            {"109": "Out", "204": catcher},
+            on_bench="203",
+            dataset=week_15_with_a_monday("KC", "MIA"),
+            reserve_allow_out=1,
+        )
+
+    both, alone = shown(""), shown("Out")
+
+    assert f"  Last Man goes to reserve in the moves below{TAG_GOES}" in both
+    assert "    1. Add Sore Catcher (WR, BUF), move Last Man (WR, DAL) [Out] to reserve" in both
+    assert "    2. Add Wire Wonder (WR, DET), drop Deep Reserve (TE, MIA): " in both
+    assert "    1. Add Wire Wonder (WR, DET), drop Deep Reserve (TE, MIA): " in alone
+    assert "locks your roster: " not in alone
 
 
 @pytest.mark.parametrize(
@@ -1300,7 +1381,7 @@ def test_waivers_say_that_a_player_on_reserve_loses_last_week_s_tag_on_wednesday
 
     line = (
         "  Last Man is on reserve by an injury tag for one week, which should go early on the "
-        "Wednesday after it. "
+        "Wednesday after it. Unless a new tag lets him stay there, Sleeper then locks your roster: "
     )
     assert (line in shown) is warned
     assert "Sleeper locks your roster: " not in shown

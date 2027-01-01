@@ -743,7 +743,8 @@ def test_a_renewed_league_s_stashes_say_that_a_player_on_reserve_locks_the_roste
 
     assert (shown.code, shown.err) == (0, "")
     listed = shown.league(DYNASTY)
-    assert f"{no_draft('2027')} Hurt Runner is on reserve and no longer qualifies for it" in listed
+    wait = no_draft("2027")
+    assert f"  {wait}\n  Hurt Runner is on reserve and no longer qualifies for it, " in listed
     assert "    1. Add Sore Catcher (WR, BUF) [Out], drop " in listed
     assert "to reserve first" not in listed
 
@@ -1020,6 +1021,24 @@ def test_before_a_draft_with_no_date_a_renewed_keeper_league_lists_its_pickups_w
 
     assert (shown.code, shown.err) == (0, "")
     assert shown.league(KEEPER).split("\n")[:4] == [f"  {no_date('2027')}", *KEEPER_PICKUP]
+
+
+def test_a_renewed_league_s_pickups_say_both_that_they_may_wait_and_that_its_roster_is_locked(
+    run: Run,
+) -> None:
+    fake = keeper_sleeper(PRESEASON)
+    renew(fake)
+    hold_draft(fake, "pre_draft", offseason_adds=0, start_time=None)
+    fake.routes["/players/nfl"]["107"]["injury_status"] = None
+
+    shown = run(fake, "waivers", data=with_2027(season_dataset()))
+
+    assert (shown.code, shown.err) == (0, "")
+    draft, lock, *rest = shown.league(KEEPER).split("\n")
+    wait = no_date("2027")
+    assert draft == f"  {wait}"
+    assert "  Hurt Runner is on reserve and no longer qualifies for it, so Sleeper locks" in lock
+    assert rest[:3] == KEEPER_PICKUP
 
 
 def test_while_its_draft_is_under_way_a_renewed_keeper_league_suggests_no_move(run: Run) -> None:

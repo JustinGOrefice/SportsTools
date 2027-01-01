@@ -7,7 +7,7 @@ from sportstools.lineup.report import html_prose
 from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.model import UsageModel
-from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
+from sportstools.sleeper.lineup import LeagueLineup, LineupPlayer, TeamLineup
 from sportstools.sleeper.models import League
 from sportstools.waivers.pool import Spot
 from sportstools.waivers.report import (
@@ -20,7 +20,9 @@ from sportstools.waivers.report import (
     LAST_WEEK_BID,
     MODEL_ROLE_NOTE,
     NO_MOVE,
+    NO_MOVE_LOCKED,
     ROLE_NOTE,
+    ROOM_NOT_COUNTED,
     TeamWaivers,
     WaiverReport,
     chance_range,
@@ -395,38 +397,79 @@ def test_the_html_section_without_a_drop_or_a_budget() -> None:
     assert "Most added on Sleeper" not in section
 
 
-def test_the_lines_on_a_roster_that_locks_name_who_is_on_reserve() -> None:
-    listed = team_lineup([], [player(name, "RB", None) for name in ("Kept", "Hurt", "Sore")]).bench
+def listed(status: str | None, *names: str) -> tuple[LineupPlayer, ...]:
+    players = [player(name, "RB", None, injury_status=status) for name in names]
+    return team_lineup([], players).bench
 
-    locked = [roster_locked(listed[:count]) for count in (1, 3)]
-    soon = [roster_will_lock(listed[:count]) for count in (1, 2)]
 
-    assert locked == [
+def test_the_line_on_a_locked_roster_names_who_is_on_reserve() -> None:
+    lines = [roster_locked(listed(None, *names)) for names in (("Kept",), ("Kept", "Hurt", "Sore"))]
+
+    assert lines == [
         (
             "Kept is on reserve and no longer qualifies for it, so Sleeper locks your roster: "
-            "nobody can be added or claimed until he comes off it. These moves do not count the "
-            "roster spot he takes then."
+            "nobody can be added or claimed until he comes off it."
         ),
         (
             "Kept, Hurt and Sore are on reserve and no longer qualify for it, so Sleeper locks "
-            "your roster: nobody can be added or claimed until they come off it. These moves do "
-            "not count the roster spots they take then."
+            "your roster: nobody can be added or claimed until they come off it."
         ),
     ]
-    assert soon == [
+
+
+def test_the_line_on_a_roster_that_will_lock_names_who_is_or_goes_there_and_when() -> None:
+    """The Wednesday is Sleeper's for a player listed Out alone. In a league that lets a Doubtful
+    player there and not one listed Out, being ruled out again does not let him stay."""
+    kept, both = listed("Out", "Kept"), listed("Out", "Kept", "Hurt")
+    doubtful = listed("Doubtful", "Sore")
+
+    lines = [
+        roster_will_lock(kept),
+        roster_will_lock(both),
+        roster_will_lock(doubtful),
+        roster_will_lock(kept, doubtful, played=True),
+        roster_will_lock((), both, played=True),
+    ]
+
+    week = "by an injury tag for one week, which should go"
+    late = ", about when a claim for a pickup who has already played can first run"
+    his, their = (
+        f"Unless a new tag lets {whom} stay there, Sleeper then locks your roster: nobody can be "
+        f"added or claimed until {until} off reserve."
+        for whom, until in (("him", "he comes"), ("them", "they come"))
+    )
+    assert lines == [
+        f"Kept is on reserve {week} early on the Wednesday after it. {his}",
+        f"Kept and Hurt are on reserve {week} early on the Wednesday after it. {their}",
+        f"Sore is on reserve {week} soon after it. {his}",
         (
-            "Kept is on reserve by an injury tag for one week, which should go early on the "
-            "Wednesday after it. Unless he is ruled out again, Sleeper then locks your roster: "
-            "nobody can be added or claimed until he comes off reserve. These moves do not count "
-            "the roster spot he takes then."
+            "Kept is on reserve and Sore goes to reserve in the moves below "
+            f"{week} soon after it{late}. {their}"
         ),
         (
-            "Kept and Hurt are on reserve by an injury tag for one week, which should go early on "
-            "the Wednesday after it. Unless they are ruled out again, Sleeper then locks your "
-            "roster: nobody can be added or claimed until they come off reserve. These moves do "
-            "not count the roster spots they take then."
+            f"Kept and Hurt go to reserve in the moves below {week} early on the Wednesday after "
+            f"it{late}. {their}"
         ),
     ]
+
+
+def test_a_roster_that_locks_is_said_above_the_moves_and_where_there_are_none() -> None:
+    line = roster_locked(listed(None, "Kept"))
+    some = replace(borrowing(), lock=line)
+    none = replace(some, targets=())
+
+    text, without = (render_text(report(advice)).split("\n") for advice in (some, none))
+    section, empty = (html_section(LEAGUE, advice).split("\n") for advice in (some, none))
+
+    above, alone = f"{line} {ROOM_NOT_COUNTED}", f"{line} {NO_MOVE_LOCKED}"
+    shown = [html_prose(f"{above} {INTRO}"), html_prose(alone)]
+    assert text[1:3] == [f"  {above}", "  Waiver targets for week 15"]
+    # Somebody may beat the bench who would only need a reserve spot, which no move uses then.
+    assert without[1] == f"  {alone}"
+    assert [section[1], empty[1]] == [f'<p class="soft">{shown[0]}</p>', f"<p>{shown[1]}</p>"]
+    assert NO_MOVE_LOCKED == (
+        "No move this week: with your roster as it is, nobody available clearly beats your bench."
+    )
 
 
 def test_the_html_section_says_first_who_goes_to_reserve() -> None:

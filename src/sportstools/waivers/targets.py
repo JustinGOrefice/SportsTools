@@ -360,6 +360,9 @@ class WaiverAdvice:
     over: str | None = None
     # Why the moves may have to wait, said above them.
     caution: str | None = None
+    # That Sleeper locks the team's roster, or soon will, for a player on its reserve list. Said
+    # above the moves, and in place of them where there are none.
+    lock: str | None = None
     # In a league that cuts a team each week, the week its last two teams play, when the
     # week looked at is the league's last because of it: the bid then says so.
     last_two: int | None = None

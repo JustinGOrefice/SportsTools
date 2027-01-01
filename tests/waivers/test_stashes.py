@@ -311,6 +311,14 @@ def test_the_report_says_when_there_is_no_stash() -> None:
     )
 
 
+def test_a_roster_that_locks_is_said_where_there_is_no_stash_too() -> None:
+    advice = replace(find([]), lock="Sleeper locks your roster.")
+
+    shown = no_move(advice)
+
+    assert shown == f"{OVER} Sleeper locks your roster. {NO_STASH}"
+
+
 def test_a_league_with_a_budget_is_told_why_there_is_no_bid() -> None:
     assert NO_BID == (
         "No bid is suggested, because a bid goes by the points a move adds in a season's weeks, "

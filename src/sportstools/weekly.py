@@ -87,6 +87,7 @@ from sportstools.sleeper import SleeperClient, SleeperNotFoundError
 from sportstools.sleeper.lineup import (
     UNKNOWN_SLOT,
     LeagueLineup,
+    LineupPlayer,
     TeamLineup,
     build_lineup,
     fetch_lineups,
@@ -544,26 +545,37 @@ def team_waivers(
         priority=priority(rosters, mine),
         weights=weights,
     )
+    # A pickup listed who has played has to wait, so the tags gone by then count for the line.
+    played = any(target.player.player_id in started for target in advice.targets)
+    moving = [player for target in advice.targets for player in target.to_reserve]
     return replace(
         advice,
-        caution=_cautions(caution, _reserve_lock(league, lineup, gone)),
+        caution=caution,
+        lock=_reserve_lock(league, lineup, brief if played else gone, moving=moving, played=played),
         last_two=_last_two(context, league, rosters),
     )
 
 
-def _reserve_lock(league: League, lineup: TeamLineup, lapsed: Collection[str] = ()) -> str | None:
+def _reserve_lock(
+    league: League,
+    lineup: TeamLineup,
+    lapsed: Collection[str] = (),
+    *,
+    moving: Iterable[LineupPlayer] = (),
+    played: bool = False,
+) -> str | None:
     """That Sleeper locks the team's roster, or soon will, for a player on its reserve list: one
-    who no longer qualifies, or else one of `lapsed`, whose one-week status is gone by the week
-    the moves are for. None where nobody is so."""
+    who no longer qualifies, or else one of `lapsed`, whose one-week status is gone before a claim
+    for a pickup listed can run. The players `moving` there in the moves listed count with those
+    on it. `played` says whether one of those pickups has played this week, and so has to wait.
+    None where nobody is so."""
     if locking := unqualified(league, lineup):
         return roster_locked(locking)
-    leaving = [player for player in lineup.reserve if player.player_id in lapsed]
-    return roster_will_lock(leaving) if leaving else None
-
-
-def _cautions(*lines: str | None) -> str | None:
-    """What is said above a team's moves, or None where there is nothing to say."""
-    return " ".join(line for line in lines if line) or None
+    staying, going = (
+        [player for player in players if player.player_id in lapsed]
+        for players in (lineup.reserve, moving)
+    )
+    return roster_will_lock(staying, going, played=played) if staying or going else None
 
 
 def _guillotine_rosters(context: Week, league: League) -> Sequence[Roster] | None:
@@ -729,7 +741,7 @@ def _stashes(
         reserve_spots=reserve_spots(league, lineup, later=values.later(), between_seasons=True),
         budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
     )
-    return replace(advice, caution=_cautions(caution, _reserve_lock(league, lineup)))
+    return replace(advice, caution=caution, lock=_reserve_lock(league, lineup))
 
 
 def returning(context: Week, pool: Iterable[str]) -> dict[str, Return]:
