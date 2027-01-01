@@ -1,9 +1,11 @@
 """`scripts/review_commands.py`: which commands Claude's review of a pull request may run, and
-which web pages it may open. No command here is run and no page opened."""
+which web pages it may open, and that the workflow which uses it gives the same ones. No command
+here is run and no page opened."""
 
 import importlib.util
 import itertools
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -11,7 +13,9 @@ from types import ModuleType
 
 import pytest
 
-SCRIPT = Path(__file__).parents[1] / "scripts" / "review_commands.py"
+ROOT = Path(__file__).parents[1]
+SCRIPT = ROOT / "scripts" / "review_commands.py"
+WORKFLOW = ROOT / ".github" / "workflows" / "claude-review.yml"
 NUMBER = 12
 
 
@@ -276,3 +280,51 @@ def test_answers_in_claude_codes_form() -> None:
     assert refused["permissionDecision"] == "deny"
     assert "gh pr review 12 --approve --body '<text>'" in refused["permissionDecisionReason"]
     assert answer("ls") == ""
+
+
+def test_the_workflow_allows_and_names_the_same(script: ModuleType) -> None:
+    """The rules are what lets Claude read the pull request, and the prompt is where it
+    learns the forms, so all three have to agree."""
+    workflow = re.sub(
+        r"\$\{\{ github\.event\.pull_request\.number \}\}",
+        str(NUMBER),
+        WORKFLOW.read_text(encoding="utf-8"),
+    )
+    tools = re.search(r'--allowedTools "([^"]*)"', workflow)
+    assert tools is not None
+    rules = [rule for rule in tools[1].split(",") if rule.startswith("Bash")]
+    assert rules == [f"Bash({command})" for command in script.reads(NUMBER)]
+    assert f"review_commands.py {NUMBER} || exit 2" in workflow
+
+    prompt = workflow.split("prompt: |")[1].split("claude_args:")[0]
+    named = re.findall(r"`(gh [^`]*)`", prompt)
+    assert set(named) == {
+        *script.reads(NUMBER),
+        f"gh pr comment {NUMBER} --body '<text>'",
+        f"gh pr review {NUMBER} --approve --body '<text>'",
+    }
+    pages = " ".join(prompt.split()).split("under these addresses only: ")[1].split(". ")[0]
+    assert pages.replace(",", " ").split() == [f"https://{page}" for page in script.PAGES]
+
+
+def test_the_workflow_keeps_what_would_go_missing_without_a_sign() -> None:
+    """Claude doesn't review a change to the workflow, and its reviews look the same without
+    these."""
+    workflow = WORKFLOW.read_text(encoding="utf-8")
+    missing = [
+        line
+        for line in (
+            "run: find . -type l -delete\n",
+            'repos/$GITHUB_REPOSITORY/contents/scripts/review_commands.py"\n',
+            '"PreToolUse": [{"matcher": "Bash|WebFetch", "hooks"',
+            "python3 ${{ runner.temp }}/review_commands.py ",
+            '"blockReadsOutsideWorkingDirectories": true',
+            "git remote set-url origin https://github.com/${{ github.repository }}.git",
+            "--permission-mode dontAsk\n",
+            '--tools "Bash,Read,Grep,Glob,WebFetch"\n',
+            "--setting-sources user\n",
+            '--allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(',
+        )
+        if workflow.count(line) != 1
+    ]
+    assert missing == []
