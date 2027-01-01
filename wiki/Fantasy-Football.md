@@ -136,7 +136,9 @@ chances, from each team's best lineup of the week.
   league Sleeper lists as complete. `playoffs` gives no chance there, and says "This league
   cuts the lowest score each week, so it has no playoffs. Its last two teams play in week
   15.", or played once the season is over. While your team has no players yet, as before the
-  draft, it says "This team has no players." in place of that, as in any league.
+  draft, it says "This team has no players." in place of that, as in any league. Once the
+  season is over every report goes by that first, since Sleeper can show a team without
+  players then.
 
 ## Projections
 

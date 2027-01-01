@@ -30,6 +30,7 @@ from sportstools.lineup.alerts import (
     render_text,
     season_over,
     team_alerts,
+    why_empty,
     why_over,
 )
 from sportstools.lineup.guillotine import CUT
@@ -559,6 +560,31 @@ def test_a_team_with_nobody_to_start_that_is_not_cut_has_no_players() -> None:
     # Before the draft no team has players, and none is cut.
     before = LeagueLineup(guillotine(status="pre_draft"), nobody)
     assert team_alerts(before, None, WEEK).skipped == NO_PLAYERS
+
+
+@pytest.mark.parametrize(
+    ("found", "week", "expected"),
+    [
+        (guillotine(status="complete", last_chopped_leg=15), 15, LISTED_COMPLETE),
+        (complete(playoff_week_start=15), 15, LISTED_COMPLETE),
+        (league(playoff_week_start=13, playoff_teams=4), 15, season_over(14)),
+        # Still to be played, and before the draft.
+        (league(playoff_week_start=15), 15, None),
+        (guillotine(status="pre_draft"), 1, None),
+        # In play, so Sleeper has cut the team.
+        (guillotine(), 15, CUT),
+    ],
+    ids=["guillotine", "listed complete", "last week over", "in play", "before the draft", "cut"],
+)
+def test_a_team_without_players_is_told_the_season_is_over_before_that_it_has_none(
+    found: League, week: int, expected: str | None
+) -> None:
+    """Sleeper can show a team without players once its league is over (#396)."""
+    nobody = team_lineup([("QB", None), ("RB", None)])
+
+    assert why_empty(found, nobody, week) == expected
+    skipped = team_alerts(LeagueLineup(found, nobody), None, replace(WEEK, week=week)).skipped
+    assert skipped == (expected or NO_PLAYERS)
 
 
 def test_the_alerts_count_a_league_s_weeks_from_the_rosters_given() -> None:

@@ -12,6 +12,7 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.lineup.alerts import LISTED_COMPLETE, NO_PLAYERS
 from sportstools.projections.models import Dataset
 from sportstools.projections.sources import BASELINE
 from sportstools.promos.models import PENNSYLVANIA
@@ -26,6 +27,7 @@ from tests.fakes import (
     LEAGUE_ID,
     USER_ID,
     FakeSleeper,
+    cut_roster_json,
     kicking_off,
     league_json,
     set_week,
@@ -331,6 +333,74 @@ def test_once_the_league_s_season_is_over_there_is_no_digest(
     store(settings).save_device(PHONE, FRIDAY)
 
     code = run(sleeper, settings, "--send")
+
+    assert code == 0
+    assert capsys.readouterr().out == f"{NOTHING}\n"
+    assert push_service.requests == []
+
+
+def add_league(sleeper: FakeSleeper, status: str) -> None:
+    """Give the user a second league, Sleeper listing it with `status`, where no team has a
+    player."""
+    other = "800000000000000077"
+    found = league_json(league_id=other, name="Empty League", status=status)
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"].append(found)
+    sleeper.routes[f"/league/{other}"] = found
+    sleeper.routes[f"/league/{other}/users"] = sleeper.routes[f"/league/{LEAGUE_ID}/users"]
+    sleeper.routes[f"/league/{other}/rosters"] = [
+        cut_roster_json(1, USER_ID) | {"league_id": other},
+        cut_roster_json(2) | {"league_id": other},
+    ]
+    sleeper.routes[f"/league/{other}/matchups/15"] = []
+    sleeper.routes[f"/league/{other}/winners_bracket"] = []
+
+
+def test_a_finished_league_with_an_empty_team_is_left_out_of_the_notification(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Sleeper can show a team without players once its league is over (#396)."""
+    add_league(sleeper, "complete")
+    store(settings).save_device(PHONE, FRIDAY)
+
+    assert run(sleeper, settings, "--send") == 0
+
+    whole, short = capsys.readouterr().out.split(AS_SENT)
+    assert f"Empty League: {LISTED_COMPLETE}\n" in whole
+    assert short.startswith(f"\n{TITLE}\n{SHORT}\n")
+    assert "Empty League" not in short
+    assert len(push_service.requests) == 1
+
+
+def test_an_empty_team_in_a_league_still_to_be_played_keeps_its_line(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    add_league(sleeper, "pre_draft")
+    store(settings).save_device(PHONE, FRIDAY)
+
+    assert run(sleeper, settings, "--send") == 0
+
+    whole, short = capsys.readouterr().out.split(AS_SENT)
+    assert f"Empty League: {NO_PLAYERS}\n" in whole
+    assert "Empty League: no players\n" in short
+    assert len(push_service.requests) == 1
+
+
+def test_with_an_empty_team_in_a_finished_league_alone_there_is_no_digest(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    add_league(sleeper, "complete")
+    store(settings).save_device(PHONE, FRIDAY)
+
+    code = run(sleeper, settings, "--league", "Empty League", "--send")
 
     assert code == 0
     assert capsys.readouterr().out == f"{NOTHING}\n"

@@ -587,6 +587,31 @@ def test_once_the_final_is_decided_its_winner_is_named(
     assert TABLE_LEAD not in out
 
 
+@pytest.mark.parametrize("players", [True, False], ids=["with players", "without"])
+def test_a_finished_league_s_winner_is_named_whether_or_not_your_team_has_players(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    players: bool,
+) -> None:
+    """Sleeper can show a team without players once its league is over (#396)."""
+    for found in (
+        sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0],
+        sleeper.routes[f"/league/{LEAGUE_ID}"],
+    ):
+        found["status"] = "complete"
+    sleeper.routes[BRACKET] = [FINAL[0] | {"w": 2, "l": 1}]
+    if not players:
+        lists = {"starters": [], "players": [], "reserve": []}
+        sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0] |= lists
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert "  Rival Manager won the title.\n" in out
+    assert playoffs_report.NO_PLAYERS not in out
+
+
 def test_a_week_without_games_is_refused_without_offering_another(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
