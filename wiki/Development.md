@@ -116,7 +116,8 @@ scripts/            `serve.sh`, which builds and runs the web app, `phone-cert.s
                     `narrow_win_prop.py`, `early_win.py`, `college_same_game.py`,
                     `nba_same_game.py`, `rookie_picks.py`, `draft_forecast.py`,
                     `check_reseeding.py`, `kicker_pull.py`, `kicker_spread.py`,
-                    `alternate_pushes.py`, `night_leader.py`)
+                    `alternate_pushes.py`, `night_leader.py`,
+                    `quarterback_later.py`)
 .github/            CI workflows, Dependabot, issue and PR templates, rulesets
 ```
 ## Wiki and project rules

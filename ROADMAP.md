@@ -13,13 +13,11 @@ issues" below has the detail. A pull request that finishes, adds or unblocks an 
 changes this list too.
 
 **Ready to build.** #365 was found on 2026-12-28 by a sweep of this file, the code and past pull
-requests, and #390 and #392 on 2026-12-31 while building others:
+requests:
 
 | Item | What to do |
 |------|------------|
 | Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit, or listed Out or Doubtful, but still on the reserve list counts is for the owner, with the figures |
-| The best pickup missing on Sunday night and Monday ([#392](https://github.com/JustinGOrefice/SportsTools/issues/392)) | Let `waivers` drop a player whose game has started for a pickup who has played himself, since that claim waits for the league's clear day. On a full roster whose players have all played it lists no move now |
-| A team still in told it is out of the title race ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)) | In `playoffs`, call a team out only once it has lost on the way to the title or is not in the bracket, where the bracket names neither the teams of a later round nor where they come from. The weeks that count in `waivers`, `values` and `trade` do so already (#366). Not known to have happened in a real league |
 
 **Needs the owner first**
 
@@ -38,7 +36,7 @@ requests, and #390 and #392 on 2026-12-31 while building others:
 |------|------|
 | After week 18, about 2027-01-12 | Fit the usage model's settings again with the script kept for it, and look at what Sleeper's public state gives ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) |
 | With that fit | Put right the two reasons the chance to win a matchup runs a little high, as the owner chose on 2026-12-27: a usage decay of the receivers' own, and spreads that run between the five-point steps. The code for both was built on 2026-12-28 (#356) and is not in use, and a trial run gives a first idea of the figures ([#336](https://github.com/JustinGOrefice/SportsTools/issues/336); Phase 7, "Fitting the usage model's settings again") |
-| From February 2027 | Fit the rookie picks, the age curves, the kickers' spread (`scripts/kicker_spread.py`) and the draft board's forecast (`scripts/draft_forecast.py`) again with the 2026 season ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)) |
+| After week 18 too | Fit the rookie picks, the age curves, the kickers' spread (`scripts/kicker_spread.py`) and the draft board's forecast (`scripts/draft_forecast.py`) again with the 2026 season ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)). The owner moved this up from February on 2026-12-31. With it, as the owner chose that day, try counting each yearly step of the age curves by the games played, both the growth and the games, at every position, since quarterbacks' later values run low with two quarterback slots. Take it only if it brings that league closer and misses by more, beyond chance, in neither size of league ([#403](https://github.com/JustinGOrefice/SportsTools/issues/403); "Player values") |
 | When a dynasty league is renewed | Check whether adds are open before its draft has a date ([#293](https://github.com/JustinGOrefice/SportsTools/issues/293)) |
 | When the 2027 schedule is out | Try week 1 on it ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) |
 | August 2027 | "The yearly re-read" of terms, licences and rules |
@@ -719,9 +717,6 @@ What the waiver engine leaves out:
 - The roster spot that a player already on reserve takes once he no longer qualifies. Sleeper
   locks the roster until he comes off it, and a line above the moves says so (below), but a move
   can still say that a roster spot is open.
-- A drop whose own game has started, for a pickup who has played too. His claim runs once nobody is
-  locked, but nobody who has played is named as a drop before Sleeper's week moves on, so until then
-  such a pickup can be missing from the list.
 - Every player on the reserve list, in every week, one listed Out or Doubtful among them. On the
   bench such a player counts as playing again from the next week on, so once he is moved to
   reserve as a list says, the next list can give the same pickup more points and a higher bid.
@@ -1291,8 +1286,8 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
   both weeks of a bye over two are left out. Only a team that lost a match on the way to the title,
   or that is in none and cannot have a bye, is out. One that Sleeper gave a game in the first
   round's weeks cannot have one, whichever later week is picked. This does not rest on the chance
-  at the title, by which `playoffs` can call such a team out while it is still in
-  ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)).
+  at the title, by which `playoffs` called such a team out while it was still in, until
+  [#390](https://github.com/JustinGOrefice/SportsTools/issues/390) was fixed.
 - A bracket of a league that re-seeds may name no team on a bye before its first round is over. It
   still shows who makes the playoffs when the teams it leaves out are the best of the standings.
 - The start/sit calls, the alerts, the matchups, the digest and the playoffs page are as they were.
@@ -1337,6 +1332,42 @@ All three were tested with made-up leagues. On 85 of them, of each of Sleeper's 
 with teams in, on a bye and out, the values and the trades were those of the version before
 wherever every week counts for the teams in them, and the later values and the reviews' worth
 today were everywhere. No result from a real league is recorded here.
+
+On 2026-12-31 a pickup who has played this week could drop a player who has played too
+([#392](https://github.com/JustinGOrefice/SportsTools/issues/392)). Before, nobody whose game had
+started was named as a drop, so from Sunday night until Sleeper's week moved on a full roster whose
+players had all played got no move, and one with a few still to play got a drop dearer than it had
+to be. How it works:
+
+- A pickup whose own game this week has started is on waivers until the league's clear day, in
+  Sleeper's example early on the Wednesday, as the rules above on a pickup who has played take it.
+  Nobody is locked then, so for him a player whose game has started can be the drop too. A player
+  ruled out by injury, or with no projection, still never is.
+- The drop is made when the claim runs, so he plays for the team this week: the move counts from
+  next week on, for the pickup and the drop alike, and changes nothing in this week's lineup. That
+  holds for a drop yet to play as well, whom a move for such a pickup took out of this week's lineup
+  before.
+- The move's reasons say so: "His game this week has started, so he is on waivers until your
+  league's clear day, often early on the Wednesday after this week's games. This is a claim for
+  then, and Scrub is dropped then too, so both count from next week on." With an open spot and no
+  drop the reason is as it was.
+- A move below such a claim is counted with its drop still on the team this week, so it cannot
+  start in a slot he is locked in. No two moves name the same drop, as before, and each bid is still
+  worked out from the whole budget, at most half of it outside the league's last week.
+- For a pickup yet to play the rule is as it was: nobody whose game has started is the drop. Among
+  the free agents looked at, one yet to play no longer counts against one who has played with as
+  many points, since the second can drop somebody the first cannot.
+- The settings that look to say whether a league holds those who have played until a clear day
+  (`waiver_day_of_week` and `daily_waivers`) are still not read, as above.
+- The list of stashes for a dynasty team with no week left that counts (`waivers/stashes.py`) still
+  never drops a player whose game has started, as #392 named only `targets.py`. That is
+  [#425](https://github.com/JustinGOrefice/SportsTools/issues/425), filed and not built.
+- The issue also raised Sleeper's `bench_lock`: where it is off, a bench player who has played
+  could perhaps be the drop for any pickup. It is not documented, the issue leaves it to settle
+  first, and it is not built.
+- Made-up teams in the tests: a full roster whose players have all played gets on Sunday night the
+  move it gets on Friday, with the drop made on the clear day. No result from a real league is
+  recorded here.
 
 ### Phase 4: Web app
 
@@ -7790,8 +7821,10 @@ rest of the starters 6.6 and 41.2.
 
 Still to do:
 
-- Quarterbacks' later values still run low: on 2005-2015 the top half of the starters were said to
-  add 108 points in five seasons, and added 165 in the games they played (35 before the spread).
+- Quarterbacks' later values run low in a league with two quarterback slots, and may with one. What
+  was found is below. On 2026-12-31 the owner chose to change nothing until the age curves are fitted
+  again with the 2026 season, and to try the steps by the games played then
+  ([#403](https://github.com/JustinGOrefice/SportsTools/issues/403)).
 - A pick takes no roster spot in the figures, and the rookie taken with it will. Late picks are
   worth 30 to 50 points each now where they were worth next to nothing, so several of them in one
   trade add up to more than a full roster could use. The notes under the picks say so.
@@ -7799,6 +7832,161 @@ Still to do:
   some regression to the mean. Fitting each season ahead from now instead overshot the top
   half of the starters on 2016-2020 (134.5 projected against 114.0), so the step is carried
   from season to season.
+
+Quarterbacks' later values were measured again on 2026-12-31
+([#403](https://github.com/JustinGOrefice/SportsTools/issues/403)), with
+`scripts/quarterback_later.py`. They were on record here as a third too low: the top half of the
+starters said to add 108 points in five seasons, and adding 165 in the games they played. No value
+in use changed. The figures are for that top half, valued at week 8 at half a point a catch. Ranges
+are 90%, with players and seasons drawn again, and are of what was added less what was said. What
+was added is counted over two replacement players: the one of the week a player was valued, and
+each later season's own.
+
+- **With two quarterback slots the values are low. With one it is not clear.** With the curves
+  fitted again before each season, so that none saw the season it valued, from the season-long rate:
+
+  | League | Valued in | Said | Added, over the week's | Added, over each season's own |
+  | --- | --- | --- | --- | --- |
+  | 12 teams, one QB slot | 2010 to 2020 | 108 | 165 (-14 to +132) | 131 (-25 to +70) |
+  | | 2010 to 2015 | 98 | 214 (+32 to +205) | 141 (-21 to +101) |
+  | 8 teams, two QB slots | 2010 to 2020 | 113 | 197 (+14 to +153) | 167 (+2 to +105) |
+  | | 2010 to 2015 | 104 | 242 (+56 to +221) | 166 (-1 to +121) |
+
+  The first row is the figure on record. It is of 2010 to 2020, and not of 2005 to 2015 as this file
+  said, since before 2010 no age has enough quarterbacks for a curve. With 12 teams 2010 and 2011
+  hold 69% of that gap, and 68% of the one over each season's own. With 8 teams they hold 53% and
+  38%, and without them the gaps are still 48 (-9 to +99) and 41 (-7 to +87).
+- **2016 to 2020 alone is too short to tell.** With the curves fitted to 2015:
+
+  | Valued from | League | Said | Added, over the week's | Added, over each season's own |
+  | --- | --- | --- | --- | --- |
+  | Season-long rate | 12 teams, one QB slot | 126 | 107 (-80 to +51) | 118 (-55 to +44) |
+  | | 8 teams, two QB slots | 129 | 143 (-50 to +82) | 168 (-26 to +110) |
+  | Usage model's rate | 12 teams, one QB slot | 98 | 124 (-32 to +80) | 110 (-33 to +54) |
+  | | 8 teams, two QB slots | 102 | 139 (-21 to +97) | 147 (-10 to +106) |
+
+  Each row is 30 or 40 player-seasons of 15 to 23 men, and three of them added 34% to 54% of it.
+  The tool starts from the usage model's rate. That model was fitted on 2013 to 2019, so in its rows
+  only the age curves are held out.
+- **Four of the 40 ranges drawn for quarterbacks with those curves are clear of zero, all with 8
+  teams and all low.** Ten were drawn for each rate and league. Starters of 29 or older added more
+  than was said by 60 (+11 to +111) and 53 (+10 to +99) from the usage model's rate, and by 45 (+2
+  to +90) over each season's own from the season-long one. The top half over three seasons added 40
+  more (+6 to +81) over each season's own, from the usage model's rate. A few would be clear by
+  chance, but then about as many high as low.
+- **The curves in use say a little less still.** They were fitted to 2025 and so have seen these
+  seasons, which should flatter them. From the usage model's rate, valued in 2016 to 2020, they say
+  90 with 12 teams, where 124 (-19 to +84) and 110 (-24 to +61) were added, and 93 with 8, where 139
+  (-7 to +105) and 147 (0 to +117) were. Over three seasons, valued to 2022, they are low by 41 (+5
+  to +77) and 46 (+11 to +89) with 8 teams, and by 38 (+4 to +74) and 29 (0 to +63) with 12.
+- **With 12 teams the other positions are low from that rate too. With 8 it falls on quarterbacks
+  more than on backs and receivers.** With 12 teams, over the week's replacement player and with the
+  curves fitted to 2015, running backs were said to add 160 and added 191 (-24 to +87), receivers
+  123 and 172 (-1 to +103) and tight ends 88 and 147 (-27 to +156). By the curves in use receivers
+  are 65 low there (+15 to +119). With 8 teams, over each season's own and fitted to 2015, backs
+  (155 and 157) and receivers (106 and 110) are level, tight ends 53 low (-41 to +145) and
+  quarterbacks 45 low.
+- **What that does to a trade.** By the curves in use, a starting quarterback added 14 more than the
+  starters elsewhere said to add within 60 points of him with 12 teams (-28 to +60), and 19 more
+  with 8 (-19 to +58). Over each season's own it is 2 (-36 to +51) and 38 (-7 to +90).
+- **Where the gap on record came from.** Of its 57 points with 12 teams, 42 are the replacement
+  quarterback, who scored 13.6 points a game in 2006 to 2010 and 18.0 in 2016 to 2020, while the
+  other positions' moved by about half a point. The chance to play on is 14 and the games played 12.
+  The rate carried forward was too low, for 67, and the spread around it too wide, for -78. Those
+  two go together, since the spread is fitted as the whole miss. The rate is low because each yearly
+  step counts a man with one game in relief as much as a starter: a quarterback's next season is
+  0.90 of this one that way and 0.97 by the games played, and the other positions' differ by 0.02 to
+  0.04. With 8 teams the 84 points split much alike: 39, 17, 14, 83 and -69. On 2016 to 2020, fitted
+  to 2015, the replacement player is 8 with 12 teams, the rate 55 and the spread -96.
+- **No correction came closer by more than chance.** Each was fitted to 2015 and tried on 2016 to
+  2020 from the season-long rate. The miss is the root of the mean square, over all the quarterbacks
+  valued, with the range of how much more it is. Here what was added is over the replacement player
+  of the week valued:
+
+  | Tried | 12 teams: said (107 added) | Miss | 8 teams: said (143 added) | Miss |
+  | --- | --- | --- | --- | --- |
+  | As it is | 126 | 85 | 129 | 89 |
+  | All of them times 1.35, or 1.54 with 8 teams | 170 | 98 (0 to +27) | 200 | 107 (0 to +38) |
+  | All of them times 1.82, or 1.96 with 8 teams | 229 | 126 (+11 to +71) | 254 | 132 (+10 to +75) |
+  | A factor of its own from 29 on | 162 | 92 (-2 to +17) | 193 | 101 (-3 to +28) |
+  | A wider spread | 165 | 98 (+1 to +27) | 192 | 110 (+5 to +40) |
+  | Steps by the games played, the growth alone | 201 | 106 (0 to +44) | 210 | 106 (-3 to +38) |
+  | Steps by the games played, growth and games | 173 | 96 (-2 to +26) | 181 | 97 (-4 to +22) |
+  | The rise in scoring taken out of the curve | 98 | 82 (-13 to +5) | 102 | 89 (-8 to +6) |
+
+  The first pair of factors puts the starters of 2000 to 2014 right in total over each season's own
+  replacement player, and the second pair over the week's. In the games a player is expected to
+  play, the tool gives more weight to those who scored more. With the growth alone by games that
+  says more points than were kept, so the row after it also counts every player's games alike. From
+  the usage model's rate that one said 133 with 12 teams and 139 with 8, where 124 and 139 were
+  added, and missed by as much as now. It would go for every position: with 12 teams backs from 178
+  to 202 where 182 was added, receivers from 145 to 164 where 168 was, and the first rookie pick
+  from 275 to 286. Fitting each season ahead from now said too much. That was scratch code that is
+  not kept.
+- **Over the longer run they bring the total nearer with 8 teams, and miss by about as much.** Each
+  was fitted before every season from 2010 to 2020, from the season-long rate. The steps are by the
+  growth and the games, at every position, and the factor is the one for each season's own
+  replacement player. In each pair the first is over the week's and the second over each season's
+  own. The trades are as many as the values now call at an edge of 60, with no range drawn:
+
+  | League | Tried | Said | Added | Miss | Trades that paid off |
+  | --- | --- | --- | --- | --- | --- |
+  | 12 teams | As it is | 108 | 165, 131 | 106.0, 84.5 | 69.1%, 73.0% |
+  | | One factor | 152 | | 104.2 (-10 to +10), 89.6 (-3 to +15) | 71.9%, 72.5% |
+  | | Steps by the games played | 154 | | 103.5 (-11 to +9), 88.9 (-4 to +15) | 72.1%, 73.8% |
+  | 8 teams | As it is | 113 | 197, 167 | 115.3, 95.5 | 63.9%, 67.5% |
+  | | One factor | 183 | | 111.6 (-16 to +11), 100.0 (-7 to +19) | 70.1%, 71.9% |
+  | | Steps by the games played | 163 | | 109.8 (-14 to +4), 95.5 (-7 to +10) | 68.8%, 71.5% |
+
+  With 12 teams both say 20 or so too much over each season's own, where the values now say as much
+  too little.
+- **On 2016 to 2020 a factor costs trades with 12 teams, and stashes with 8.** From either rate and
+  over either replacement player, 1.35 with 12 teams leaves 3 to 5 in 100 fewer trades paying off.
+  With 8 teams 1.54 changes them by -2 to +3 in 100: from the usage model's rate they are level over
+  the week's (70.1% against 69.8%) and more over each season's own (72.1% against 68.9%). Its
+  stashes there pay off 3 to 4 in 100 less often. The steps at every position change both shares by
+  less than 2 in 100, over the week's. A factor also misses by more than the steps do for
+  quarterbacks, in all twelve comparisons made here and over the longer run, with no range drawn.
+- **The draft board says too much on its own count, and that count explains only part of it.** Its
+  later seasons are fitted to what a player added with nothing for a game he misses, and its check
+  below counts the same way. The values count the games he played. With the board fitted on that
+  instead, and nothing else changed, it says 98 with 12 teams of the quarterbacks it had put
+  highest, who added 82, and 117 with 8, where they added 90. So it is still 16 and 27 too high,
+  where it was 24 and 35: the count is a third of the miss with 12 teams and under a quarter with 8.
+  What is left is within chance (-49 to +25, and -60 to +12). Some of it may be that the check is on
+  the players the board put highest. On the top half by last season's rate the board fitted that way
+  says 83 where 102 was added (-20 to +58), and 119 where 114 was (-52 to +45). The rest is not
+  explained. Its drafts start in 2014, too, after the seasons that hold the most of the values' gap.
+
+```bash
+uv run python scripts/quarterback_later.py                # the gap, its parts, the ranges
+uv run python scripts/quarterback_later.py --rate usage   # from the usage model's rate
+uv run python scripts/quarterback_later.py --corrections  # what was tried, and the rookie picks
+uv run python scripts/quarterback_later.py --draft-board  # beside the draft board's
+```
+
+**How often to fit the curves again.** Asked by the owner on 2026-12-31 and measured that day, on the
+starters at the four positions valued at week 8 of 2016 to 2020, five seasons on. Each season was
+valued by curves fitted to the season before it, as a fit each year gives, and by older and newer
+ones. Newer is a fit with the whole of the season he is valued in, which is more than a fit in the
+middle of it could have. The miss is the root of the mean square over each later season's own
+replacement player, with the 90% range of how much more it is than with a fit each year:
+
+| The fit ends | 8 teams, two QB slots: miss | 12 teams, one QB slot: miss |
+| --- | --- | --- |
+| With the season valued | 127.4 (-1.0 to +0.6) | 135.9 (-0.7 to +0.7) |
+| The season before, as now | 127.6 | 135.9 |
+| Two seasons before | 127.6 (-1.0 to +1.0) | 135.9 (-0.7 to +0.8) |
+| Three seasons before | 127.6 (-1.1 to +1.3) | 136.2 (-0.8 to +2.0) |
+
+So a fit more often than each season would not make the values closer. The curves rest on every season
+since 1999, and one more moves a starter's value by 3 points on average. Each player's own projection,
+which the values start from, is worked out again every week. This was scratch code that is not kept.
+
+The next fit was planned from February 2027, and the owner moved it up to the middle of January that
+day. It reads regular seasons alone, and the 2026 one ends on 2027-01-10. The code took a season as
+finished from February, and now does from January 12 (`SEASON_OVER_DAY` in `values/fit.py`): every
+regular season since 1999 had ended by January 9, and week 18's Sunday is the 10th at the latest.
 
 What a player will score in a season yet to begin was fitted on 2026-12-27, in
 `draft/forecast.py`, with `scripts/draft_forecast.py` to fit and check it
@@ -8017,7 +8205,7 @@ is built:
   10th, so their days and times are not known yet. Sleeper should leave week 18 about
   2027-01-12. Its public state is to be looked at then, and again in the offseason, to record
   what week it gives, when its leagues move on to 2027 and whether a renewed dynasty league has
-  its rosters at once, which its values and trades take as given. From February the rookie
+  its rosters at once, which its values and trades take as given. From then the rookie
   picks' figures, like the age curves, the kickers' spread and the draft board's forecast, can be
   fitted again with the 2026 season
   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)).
@@ -8049,8 +8237,9 @@ filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355
 #361 (#372), #362 (#374), #363 (#373), #364 (#375), #368 (#380, #383), the push in the promotions
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
 before a drop, and #366 (#409), the playoff weeks that count for a team, all filed on 2026-12-28,
-#377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished league,
-and #410 (#416), a one-week injury tag's room on a playoff bye, both filed on 2026-12-31. Two
+#377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished
+league, #410 (#416), a one-week injury tag's room on a playoff bye, and #390 (#420), a team still
+in told it is out of the title race, the last three filed on 2026-12-31. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -8058,7 +8247,7 @@ review's issue, #33, is closed.
 
 | Issue | Merged | Left | Parked, or waiting for the owner |
 |-------|--------|------|-----------------------------------|
-| [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238); a dynasty league's rookie picks in its values and in the trade analyzer (#243); worth today, and draft day against today, in the draft and trade reviews, with players already rostered left out of a carried-over draft's places (#253, #257); the next rookie draft's picks counted where the standings say they are likely to fall, until its order is set (#273); a rookie taken in a rookie draft who has yet to play counting his pick's worth (#275); snap counts taken from 2013 and the 2002-2007 supplemental picks left out of the rookie fit (#279); a pick found in a trade by the name it is listed under (#284); in a guillotine league, each later week weighted by the chance the team is still in the league then, in the values and the trade analyzer (#306); a player on injured reserve counted in the values and the trade analyzer from the week he may return, at the chance that he is back by each week, as the waiver wire counts him (#321); team defences projected and valued, this season only (#335); individual defenders projected and valued, with age curves of their own (#337); a spread around the rate a player is expected to score at in each later season, with rookie picks on the same scale and a stash margin of 60 points in place of 17 (#352); a small spread of the kickers' own (#357) | Nothing to build. The yearly fit with the 2026 season, from February 2027 | Nothing now. Tackles on kicks and punts stay in the tackles of team defences and individual defenders, and a week whose snap counts are not out counts the defenders with statistics, as the owner chose on 2026-12-26. Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
+| [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238); a dynasty league's rookie picks in its values and in the trade analyzer (#243); worth today, and draft day against today, in the draft and trade reviews, with players already rostered left out of a carried-over draft's places (#253, #257); the next rookie draft's picks counted where the standings say they are likely to fall, until its order is set (#273); a rookie taken in a rookie draft who has yet to play counting his pick's worth (#275); snap counts taken from 2013 and the 2002-2007 supplemental picks left out of the rookie fit (#279); a pick found in a trade by the name it is listed under (#284); in a guillotine league, each later week weighted by the chance the team is still in the league then, in the values and the trade analyzer (#306); a player on injured reserve counted in the values and the trade analyzer from the week he may return, at the chance that he is back by each week, as the waiver wire counts him (#321); team defences projected and valued, this season only (#335); individual defenders projected and valued, with age curves of their own (#337); a spread around the rate a player is expected to score at in each later season, with rookie picks on the same scale and a stash margin of 60 points in place of 17 (#352); a small spread of the kickers' own (#357) | Nothing to build. The yearly fit with the 2026 season, after week 18, about 2027-01-12 | Nothing now. Tackles on kicks and punts stay in the tackles of team defences and individual defenders, and a week whose snap counts are not out counts the defenders with statistics, as the owner chose on 2026-12-26. Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
 | [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181), with the tests on Windows a required check (#225); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); removing a bet logged by mistake, which the command line asks about first, removing it only on `y` or `yes` then Enter, or with `--yes`, changing a settled bet's result, correcting a bet's details, matching it to its game and naming its player, each keeping the earlier row in the log's history (#213, #217, #218, #221, #228, #229); logging a bet the promotions recommend, or its hedge, from the Promotions page (#239); the pre-kickoff alert (#196, #208), whose alerts with no game last until the week's last kickoff, are kept as sent across restarts and reach a device turned on mid-week, and which sends a notification again to any device whose push service could not take it (#214, #215, #224); the weekly digest (#201), which follows the same rules for each device (#224); and the player list's daily fetch (#209); a device sent nothing while its push service asks it to wait, by the watches, `digest --send` and Send a test alike (#281); a main spread's or total's line corrected keeping its closing price, and `bets player` asking the reason on a settled bet (#283); Send a test and `digest --send` held back no longer than a push service's wait, since the watches keep the wait's end and not their next try (#301); the Matchup and Playoffs tabs' chances for a guillotine league (#304, #305) | A league's own page on a phone, and an iPhone | A look by the owner at both. A job that refreshes the projections is not needed, as the owner chose on 2026-12-26, since commands rebuild them once nflverse's data is 6 hours old. The owner settled two more on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177), which counts injury cover since #263 and no longer hangs on a team that lists a player twice, which no Sleeper roster does (#310); in a guillotine league, told by Sleeper's league type, the weeks it has left and the chance to survive the week's cut and to be the last team left, in place of the matchup and playoff odds, best ball included (#303, #304, #305, #307); the draft assistant's command (#334) and its page in the web app (#343), and the forecast its board ranks rookies and veterans by before a season (#331) | Where others draft players, on the draft board, if a provider permits it; the daily fantasy optimizer; Yahoo leagues through its documented API, as ESPN's is undocumented | Prop lines as projection input need a paid plan of The Odds API, since checking them needs past props, which only paid plans have ("Decisions", 2026-12-24). The daily fantasy optimizer waits for the owner to accept the reading of the rules on #11, and Yahoo leagues for the owner's word on its terms, read in a comment on #10, both on 2026-12-26. The weekly brief is not needed, as the owner chose that day, since the weekly digest (#201) covers it |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer: read on 2026-12-26 in a comment on the issue, all but DraftKings' help page on CSV files; the yearly re-read before each season | Sleeper's written answer on its documented API, which the owner is to ask for ("Read again on 2026-12-27"). Whether the owner accepts the reading of the fantasy contest rules, and whether a lineup this tool suggests counts as a third-party tool under DraftKings' terms, which its text does not answer. The yearly re-read is tracked in "The yearly re-read" under "Legal and compliance", as the owner chose on 2026-12-26 |
@@ -8071,8 +8260,9 @@ review's issue, #33, is closed.
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2); what putting them right needs, built and not in use: a usage decay for each position, three other shapes of spread, and the scripts that try them, with a trial run (#356) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
 | [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures, and whether one listed Out or Doubtful does there, as he does on the bench |
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
-| [#390](https://github.com/JustinGOrefice/SportsTools/issues/390) | Nothing yet | Where the bracket names neither the teams of a later round nor where they come from, a team called out of the title race only when it is known to be | Nothing |
-| [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | Nothing yet | A player whose game has started named as the drop for a pickup who has played himself, with the move said to be a claim for the league's clear day | Nothing |
+| [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | A player whose game has started named as the drop for a pickup who has played himself, the move said to be a claim for the league's clear day and counted from next week on (#422) | Nothing | Whether a player whose game has started can be the drop for a pickup yet to play where the league's `bench_lock` is off, which the issue leaves to settle first and which is not built: that rule is kept as it was |
+| [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and how much of the draft board's miss the other way is its count, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | The steps by the games played, tried with the fit after week 18, about 2027-01-12, and taken only if they bring the league with two quarterback slots closer and miss by more, beyond chance, in neither size of league | Nothing until that fit: the owner chose on 2026-12-31 to change no value before it |
+| [#425](https://github.com/JustinGOrefice/SportsTools/issues/425) | Nothing yet | For a dynasty team with no week left that counts, a player who has played named as the drop for a stash who has played, as #392 does in `targets.py`; `stashes.py` never names one | Whether to build it, as it was filed on 2026-12-31 and not picked up |
 
 ## Other features worth building
 
