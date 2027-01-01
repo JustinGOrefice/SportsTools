@@ -702,6 +702,17 @@ def test_a_team_out_on_wins_gets_no_move_while_the_regular_season_goes_on() -> N
     assert (advice.note, advice.targets) == (line, ())
 
 
+def test_a_dynasty_team_out_on_wins_gets_stashes_before_the_playoffs_begin() -> None:
+    fake = race(13, won(3, 10, 9, 8, 5, 7, 4, 2, played=12), type=2)
+    fake.routes["/players/nfl"]["201"]["age"] = 22
+
+    advice = advice_for(fake, week=13, now=FRIDAY - 2 * WEEK)
+
+    line = later_only(Out.PLAYOFFS, "the seasons from 2027 on")
+    found = [(target.player.name, target.stash, target.gain) for target in advice.targets]
+    assert (advice.over, found) == (line, [("Wire Wonder", True, 0.0)])
+
+
 def dynasty(**options: Any) -> FakeSleeper:
     """`missed` as a dynasty league, with free agents young enough to be worth a stash."""
     fake = missed(type=2, **options)

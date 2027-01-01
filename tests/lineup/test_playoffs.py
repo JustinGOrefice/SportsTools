@@ -12,6 +12,7 @@ from sportstools.lineup.playoffs import (
     Duel,
     TitleOdds,
     best_against_worst,
+    has_lost,
     last_playoff_week,
     last_week,
     league_weeks,
@@ -628,6 +629,22 @@ def test_a_final_that_is_over_leaves_its_weeks_to_the_teams_that_played_it() -> 
     found = [place_weeks(odds, None, {1: (15,), 2: (16, 17)}, team) for team in (1, 2, 3)]
 
     assert found == [NO_WEEK, {15, 16, 17}, {16, 17}]
+
+
+def test_only_a_match_whose_teams_are_set_can_be_lost() -> None:
+    def home_loses(weeks: tuple[int, ...], first: int, second: int) -> float:
+        return 0.0
+
+    path = title_path(six_teams())
+    odds = title_odds(path, WEEKS, home_loses)
+    even = title_odds(path, WEEKS, lower_wins)
+
+    lost = [team for team in range(1, 8) if has_lost(odds, team)]
+    open_still = [team for team in range(1, 8) if has_lost(even, team)]
+
+    # Teams 1 and 2 lose too, but to a team the bracket does not name yet.
+    assert lost == [3, 4]
+    assert open_still == []
 
 
 def test_the_game_for_third_place_is_found_by_its_place() -> None:

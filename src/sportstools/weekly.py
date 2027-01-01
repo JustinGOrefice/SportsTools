@@ -39,6 +39,7 @@ from sportstools.lineup.playoffs import (
     FINAL_WEEK,
     Duel,
     Out,
+    has_lost,
     last_playoff_week,
     last_week,
     place_weeks,
@@ -2767,10 +2768,10 @@ def _place_weeks(  # noqa: PLR0911 - one return for each way it can and cannot b
     A round whose weeks are all over goes to the team Sleeper's points put ahead, whether or
     not Sleeper has filled its bracket in since, and any other may go either way
     (`_known_duel`), so no projection is needed. A team that has lost a match on the way to the
-    title is followed from it alone. For any other the bracket has to be the final one, once
-    the regular season's results are all in, and before the playoffs begin it has to follow
-    them (`_race_reason`), since it may have been read before the last of them. In a league that
-    re-seeds in a way that cannot be followed, a team in no match is out unless it may have a
+    title (`has_lost`) is followed from it alone. For any other the regular season's results have
+    to be all in, so that the bracket is the final one. Before the playoffs begin it has to follow
+    them too (`_race_reason`), since it may have been read before the last of them. In a league
+    that re-seeds in a way that cannot be followed, a team in no match is out unless it may have a
     bye Sleeper has yet to name (`_may_have_bye`), and nothing is told of a team still in.
     Raises SleeperNotFoundError when Sleeper has no bracket, or no games, to read.
     """
@@ -2782,11 +2783,7 @@ def _place_weeks(  # noqa: PLR0911 - one return for each way it can and cannot b
     weeks = _LeagueWeeks(context, league, rosters, {})
     duel = _known_duel(weeks)
     odds = title_odds(bracket.path, bracket.weeks, duel)
-    lost = any(
-        roster_id in match.match.teams and match.winning.get(roster_id, 0.0) == 0.0
-        for match in odds.matches
-    )
-    if lost:
+    if has_lost(odds, roster_id):
         return place_weeks(odds, third, bracket.weeks, roster_id)
     records = {roster.roster_id: _record(roster) for roster in rosters}
     if _final(league, rosters) is None or (

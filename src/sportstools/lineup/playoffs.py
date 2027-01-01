@@ -231,12 +231,26 @@ def third_place(bracket: Iterable[BracketMatch]) -> BracketMatch | None:
     return next((match for match in bracket if match.place == THIRD_PLACE), None)
 
 
+def _both_set(match: BracketMatch) -> bool:
+    return len(match.teams) == 2  # noqa: PLR2004 - both sides of a match
+
+
+def has_lost(odds: TitleOdds, team: int) -> bool:
+    """Whether a team has lost a match on the way to the title. Only a match whose two teams
+    Sleeper has set counts, since in a bracket that re-seeds who meets whom is not known before
+    then."""
+    return any(
+        _both_set(found.match) and team in found.match.teams and found.winning.get(team, 0.0) <= 0
+        for found in odds.matches
+    )
+
+
 def _may_play_for_third(odds: TitleOdds, third: BracketMatch, team: int) -> bool:
     """Whether a team may play in the game for third place: it is in it, or while Sleeper has
     yet to set both its teams, it may lose in the round before the final."""
     if team in third.teams:
         return True
-    if len(third.teams) == 2:  # noqa: PLR2004 - both sides of a match
+    if _both_set(third):
         return False
     before = odds.final.match.round_number - 1
     return any(
