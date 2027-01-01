@@ -114,6 +114,15 @@ def test_each_weekly_page_answers_from_last_season_s_games(path: str, client: Te
     assert page["notes"].count(NOTE) == (0 if path == ALERTS else 1)
 
 
+def test_the_digest_s_page_says_first_what_its_figures_rest_on(client: TestClient) -> None:
+    page = client.get("/api/digest").json()
+
+    assert (page["season"], page["week"]) == (SEASON, 1)
+    assert page["title"] == "Week 1: 1 change to make, 1 lineup alert"
+    assert page["warnings"] == [NOTE]
+    assert [league["league_id"] for league in page["leagues"]] == [LEAGUE_ID]
+
+
 @pytest.fixture
 def opening_night(recorder: Recorder, nflverse: NflverseServer) -> None:
     """The morning after the season's first game, whose statistics are not out."""

@@ -162,11 +162,12 @@ reaches a stand-in for the bucket.
   `deploy/.env` as step 3 says, then update.
 - **Weekly digest:** `digest-watch` runs `digest --watch` on the server and sends each
   week's digest 3 hours before its first kickoff, with the key and to the devices the lineup
-  alerts use. `docker compose logs digest-watch` shows each. It names your leagues, and only
-  root on the server can read it. The store in the volume keeps which weeks' digests were
-  sent, and each device a digest is owed to, so an update, which starts it again, never
-  sends one twice, and sends a device owed it the digest alone. It is held to 768 MB,
-  twice the most it was measured to use, as it builds the projections.
+  alerts use. `docker compose logs digest-watch` shows each as it was sent, which is shorter
+  than the digest a tap on it opens in the app. It names your leagues, and only root on the
+  server can read it. The store in the volume keeps which weeks' digests were sent, and each
+  device a digest is owed to, so an update, which starts it again, never sends one twice, and
+  sends a device owed it the digest alone. It is held to 768 MB, twice the most it was
+  measured to use, as it builds the projections.
 - **Player list:** `refresh-watch` runs `refresh --watch` on the server and fetches
   Sleeper's player list each day at 11:40 AM Eastern, before the lineup alerts' check for
   the 1 PM games, as [The player list](Fantasy-Football#the-player-list-before-the-1-pm-games) says. The
@@ -382,6 +383,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/notice` | The notice under every page, which answers without a session |
 | `/api/overview` | The Leagues page |
 | `/api/alerts` | What needs fixing in each league's lineup |
+| `/api/digest` | This week's digest, whole, which its notification says in fewer words, or why there is none |
 | `/api/leagues/{league_id}/lineup` | One league's recommended lineup |
 | `/api/leagues/{league_id}/matchup` | The chance to win one league's matchup |
 | `/api/leagues/{league_id}/waivers` | One league's waiver targets |
@@ -404,8 +406,8 @@ under `/api`, described at `/api/openapi.json`:
 
 The Leagues page, the alerts, the exposure and a league's lineup, matchup, waivers, trade
 and values take `?week=15` for a later week, and answer 404 for a week that is over, with
-a `review` link to that week's review; the playoffs always look ahead from the week it is
-now. Once the regular season is over, all of them answer 404 with a link to the season's
+a `review` link to that week's review; the playoffs and the digest always look from the week
+it is now. Once the regular season is over, all of them answer 404 with a link to the season's
 review, but for a dynasty league's trade, values and waivers, with no `week` and no `weeks`
 to pick. Its trade and values count the seasons to come. Until the league is renewed, its
 waivers say only that moves open again in the next season's league, and then they give what

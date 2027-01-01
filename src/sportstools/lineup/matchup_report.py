@@ -413,6 +413,26 @@ def headline(outlook: MatchupOutlook) -> list[str]:
     return [*lines, _other_score(other), *round_total(outlook)]
 
 
+def brief(team: TeamMatchup) -> str | None:
+    """The first line of `headline`, or of `survival_headline`, in a few words, as the digest's
+    notification has room for: the chance to win the matchup, the round when that is over two
+    weeks, or to survive the week's cut, as set and with the start/sit changes. In a best-ball
+    league the chance is for this week alone, and says so in such a round (`cautions`). None
+    where the chance is left out."""
+    found: MatchupOutlook | SurvivalOutlook
+    if team.survival is not None:
+        what, found = "survive", team.survival
+    elif team.outlook is not None:
+        what, found = "win" if team.outlook.other is None else "round", team.outlook
+        if found.best_ball is not None and found.best_ball.round_weeks:
+            what = "win this week"
+    else:
+        return None
+    if found.recommended is None or found.recommended_chance is None:
+        return f"{what} {percent(found.chance)}"
+    return f"{what} {percent(found.chance)} → {percent(found.recommended_chance)}"
+
+
 def describe_swap(swap: Swap, chance: float, goal: str = "win") -> str:
     """A swap that raises the chance to `goal`, such as "win" or "survive the cut", and what
     it costs."""

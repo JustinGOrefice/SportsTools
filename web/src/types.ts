@@ -586,6 +586,26 @@ export interface AlertsPage {
   notes: string[];
 }
 
+/** One league's part of the weekly digest. */
+export interface DigestLeague {
+  league_id: string;
+  name: string;
+  text: string;
+}
+
+/** The weekly digest, whole, as `sportstools digest` prints it. */
+export interface DigestPage {
+  season: number;
+  week: number;
+  generated: string;
+  /** The notification's title. Null when there is no digest, and `about` says why. */
+  title: string | null;
+  about: string;
+  warnings: string[];
+  leagues: DigestLeague[];
+  notes: string[];
+}
+
 /** Where the page's prices stand. Opening a page never reads prices; only the button does. */
 export interface Prices {
   /** Whether the page holds prices. */

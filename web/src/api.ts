@@ -163,6 +163,7 @@ export function post<T>(path: string, body?: unknown): Promise<T> {
 export const paths = {
   overview: "/api/overview",
   alerts: "/api/alerts",
+  digest: "/api/digest",
   settings: "/api/settings",
   notice: "/api/notice",
   login: LOGIN,

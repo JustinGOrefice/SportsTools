@@ -85,6 +85,13 @@ describe("parse", () => {
     expect(parse("#/alerts?week=0")).toEqual({ page: "alerts" });
   });
 
+  it("reads the digest page, with the week of the notification that opened it", () => {
+    expect(parse("#/digest")).toEqual({ page: "digest" });
+    // The address a tap on the notification opens (src/sportstools/push/digest.py).
+    expect(parse("#/digest?week=16")).toEqual({ page: "digest", week: 16 });
+    expect(parse("#/digest?week=19")).toEqual({ page: "digest" });
+  });
+
   it("reads the exposure page, with the week it asks for", () => {
     expect(parse("#/exposure")).toEqual({ page: "exposure" });
     expect(parse("#/exposure?week=16")).toEqual({ page: "exposure", week: 16 });
@@ -206,6 +213,7 @@ describe("parse", () => {
     "#/leagues/8001/values/40",
     "#/exposure/more",
     "#/alerts/more",
+    "#/digest/more",
     "#/draft/more",
     "#/settings/more",
     "#/trades",
@@ -284,6 +292,7 @@ describe("parse", () => {
     expect(parse(links.exposure(16))).toEqual({ page: "exposure", week: 16 });
     expect(parse(links.alerts())).toEqual({ page: "alerts" });
     expect(parse(links.alerts(16))).toEqual({ page: "alerts", week: 16 });
+    expect(parse(links.digest)).toEqual({ page: "digest" });
     expect(parse(links.draft())).toEqual({ page: "draft" });
     expect(parse(links.draft(30))).toEqual({ page: "draft", top: 30 });
     expect(parse(links.settings)).toEqual({ page: "settings" });

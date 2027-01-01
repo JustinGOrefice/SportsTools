@@ -26,6 +26,7 @@ LEAGUE_PAGES = ("lineup", "waivers", "values", "trade", "matchup", "playoffs")
 PAGES = [
     "/api/overview",
     "/api/alerts",
+    "/api/digest",
     "/api/exposure",
     *(f"/api/leagues/{LEAGUE_ID}/{page}" for page in LEAGUE_PAGES),
 ]
