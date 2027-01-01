@@ -22,7 +22,11 @@ Tests run against synthetic data in Sleeper's, nflverse's and The Odds API's for
 league data and provider responses are never committed. The web app's tests run against a
 made-up league too, and never reach the service. The integration tests are skipped
 unless asked for. The ones for The Odds API are also skipped without `ODDS_API_KEY`, and
-one of them costs one credit.
+one of them costs one credit. CI runs nflverse's alone, each Tuesday
+([nflverse.yml](https://github.com/JustinGOrefice/SportsTools/blob/main/.github/workflows/nflverse.yml)).
+A failure there blocks no merge and shows in the Actions tab. Run the ones for Sleeper and
+The Odds API by hand. GitHub turns a public repository's weekly runs off after 60 days with
+no activity in it, and the Actions tab turns them on again.
 
 Every check runs again in CI, which also audits the locked dependencies of both the Python
 package and the web app, and reviews the dependencies a pull request adds. CI runs on Linux,
