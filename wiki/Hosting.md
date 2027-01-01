@@ -30,7 +30,9 @@ key, the password's hash and the key for notifications with its contact address,
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
 a request without a certificate, or with one from another CA, is refused, and a backup
-reaches a stand-in for the bucket.
+reaches a stand-in for the bucket. So is a request that gives another site's name in the
+handshake and this one's after it. Caddy refuses those by itself where a site asks for client
+certificates, as long as NoNews's Caddyfile does not set `strict_sni_host insecure_off`.
 
 ## First setup
 
