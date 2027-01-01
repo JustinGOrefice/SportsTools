@@ -159,6 +159,13 @@ def family(market_key: str) -> str:
     return _MAIN_ALTERNATES.get(market_key) or market_key.removesuffix(ALTERNATE)
 
 
+def alternates(market_family: str) -> str:
+    """The market of a family's lines at other numbers than the main one: "alternate_totals"
+    for "totals", and "player_points_alternate" for "player_points". `family` undoes it."""
+    named = {main: alternate for alternate, main in _MAIN_ALTERNATES.items()}
+    return named.get(market_family, market_family + ALTERNATE)
+
+
 def alternate_line(market_key: str) -> bool:
     """Whether a market is a game's alternate spreads or totals, and not a player's."""
     return market_key in _MAIN_ALTERNATES

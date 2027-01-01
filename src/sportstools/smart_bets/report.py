@@ -36,15 +36,21 @@ from sportstools.smart_bets.finder import (
 )
 from sportstools.smart_bets.rules import StakePlan
 
+KELLY_NOTE = (
+    "A stake is a fraction of the Kelly amount, because the full amount assumes the fair "
+    "chance is exactly right. Bets on one game tend to win or lose together, so they "
+    "share one maximum stake."
+)
+
+BY_HAND_NOTE = "Every bet is placed by you, by hand, in your own account, while in Pennsylvania."
+
 NOTES = (
     "The edges are small estimates. Most posted prices lose money on average, and a list "
     "with nothing on it is the usual result.",
     "A fair chance is the average across the books read, with each book's margin removed. "
     "It is an estimate, and prices move: check the price in the app before you bet.",
-    "A stake is a fraction of the Kelly amount, because the full amount assumes the fair "
-    "chance is exactly right. Bets on one game tend to win or lose together, so they "
-    "share one maximum stake.",
-    "Every bet is placed by you, by hand, in your own account, while in Pennsylvania.",
+    KELLY_NOTE,
+    BY_HAND_NOTE,
 )
 
 # Shown with every list, an empty one included.

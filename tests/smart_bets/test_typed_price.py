@@ -1,0 +1,583 @@
+"""Judging a price typed in by the other books' prices. Every game and price here is made up."""
+
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import datetime, timedelta
+
+import pytest
+
+from sportstools.bets.models import BetsError
+from sportstools.odds.consensus import family_chances, one_sided_chance
+from sportstools.odds.models import BookOdds, Event, Market, Outcome
+from sportstools.odds.pa_markets import PaMarkets
+from sportstools.odds.the_odds_api import NFL
+from sportstools.promos.plays import smart_play
+from sportstools.promos.report import at_least
+from sportstools.smart_bets.finder import SmartBet
+from sportstools.smart_bets.typed_price import (
+    OPTIONS,
+    Judged,
+    Typed,
+    TypedBet,
+    TypedPriceError,
+    Unjudged,
+    Why,
+    judge,
+    needs_more_lines,
+    typed_bet,
+    worth_at,
+)
+from tests.markets import EVERYTHING
+from tests.promos.builders import (
+    KICKOFF,
+    NOW,
+    UPDATED,
+    KnownPushes,
+    alternate_spreads,
+    alternate_totals,
+    book,
+    event,
+    moneyline,
+    points,
+    price,
+    spread,
+    total,
+)
+from tests.smart_bets.builders import OTHER_BOOKS, market_books
+
+NOTHING = PaMarkets(frozenset())
+
+
+def typed(market: str = "spreads", **values: str | None) -> Typed:
+    given: dict[str, str | None] = {"game": "home", "odds": "-110", "point": "-3.5"} | values
+    return Typed("fanatics", market, **given)
+
+
+def read(given: Typed, games: Sequence[Event] | None = None, now: datetime = NOW) -> TypedBet:
+    listed = [event()] if games is None else games
+    return typed_bet(given, OPTIONS, lambda _: listed, now)
+
+
+def bet_on(market: str = "spreads", odds: float = -110, **values: object) -> TypedBet:
+    """A bet on the home team at -3.5, or as given."""
+    fields: dict[str, object] = {"name": "Home Team", "point": -3.5} | values
+    return TypedBet(event(), "fanatics", market, odds=odds, **fields)
+
+
+def passer(name: str = "Over", odds: float = -110, **values: object) -> TypedBet:
+    fields: dict[str, object] = {"point": 24.5, "player": "Star Scorer"} | values
+    return bet_on("player_points", odds, name=name, **fields)
+
+
+def judged(game: Event, bet: TypedBet, offered: PaMarkets = EVERYTHING) -> Judged:
+    return judge(game, bet, offered, NOW)
+
+
+def the_bet(found: Judged) -> SmartBet:
+    assert found.bet is not None
+    return found.bet
+
+
+def each_of(books: Sequence[str], *markets: Market) -> list[BookOdds]:
+    return [book(key, *markets) for key in books]
+
+
+# What is typed in, before a price is read.
+
+
+def test_a_price_typed_in_is_on_its_game_and_its_side() -> None:
+    later = event(event_id="game-2", kickoff=KICKOFF + timedelta(days=7))
+
+    found = read(typed(odds="+102"), [later, event()])
+
+    assert found.event.event_id == "game-1"
+    assert (found.market, found.name, found.point, found.odds) == (
+        "spreads",
+        "Home Team",
+        -3.5,
+        102,
+    )
+    assert found.price == pytest.approx(2.02)
+
+
+def test_the_side_can_be_the_other_team_in_the_game_named() -> None:
+    assert read(typed(pick="away", point="+3.5")).name == "Away Team"
+
+
+def test_the_day_picks_a_later_game_of_the_team() -> None:
+    later = event(event_id="game-2", kickoff=KICKOFF + timedelta(days=7))
+
+    found = read(typed(kickoff="2026-12-20"), [event(), later])
+
+    assert found.event.event_id == "game-2"
+
+
+@pytest.mark.parametrize(
+    ("market", "pick", "point", "player"),
+    [
+        ("alternate_spreads", None, "-3.5", None),
+        ("totals", "OVER", "44.5", None),
+        ("alternate_totals", "under", "+44.5", None),
+        ("h2h", None, None, None),
+        ("player_points", "over", "24.5", "Star Scorer"),
+        ("player_points_alternate", "over", "24.5", "Star Scorer"),
+        ("player_anytime_td", "yes", None, "Star Scorer"),
+        ("spreads", None, "0", None),
+    ],
+)
+def test_a_line_is_asked_for_in_its_main_market(
+    market: str, pick: str | None, point: str | None, player: str | None
+) -> None:
+    found = read(typed(market, pick=pick, point=point, player=player))
+
+    main = {"alternate_spreads": "spreads", "alternate_totals": "totals"}
+    assert found.market == main.get(market, market.removesuffix("_alternate"))
+    assert found.point == (None if point is None else float(point))
+
+
+def test_a_minus_sign_copied_from_an_app_is_one() -> None:
+    found = read(typed(odds="\N{MINUS SIGN}115", point="\N{MINUS SIGN}3.5"))
+
+    assert (found.odds, found.point) == (-115, -3.5)
+
+
+@pytest.mark.parametrize(
+    ("given", "why"),
+    [
+        (typed(odds="105"), "--odds needs its sign, as the app shows it: +105 or -105"),
+        (typed(odds="evens"), "--odds is American odds, such as -110 or +150, not evens"),
+        (typed(odds=" "), "--odds is American odds, such as -110 or +150, not nothing"),
+        (typed(odds="nan"), "--odds is American odds, such as -110 or +150, not nan"),
+        (typed(odds="+50"), "--odds is +100 or longer, or -100 or shorter"),
+        (typed(odds="+100001"), "at most 100,000 either way, not +100001"),
+        (typed(point=None), "a spread needs its line: add --point, such as -6.5"),
+        (typed(point="3.5"), "a spread's line needs its sign, as the app shows it: +3.5 or -3.5"),
+        (typed(point="three"), "--point is a number, such as -6.5, not three"),
+        (typed("totals", pick="over", point=None), "a total needs its line: add --point"),
+        (typed("totals", pick="over", point="-44.5"), "the line of a total is above 0, not -44.5"),
+        (typed("totals"), "a total is over or under: name its side with --pick"),
+        (typed("h2h"), "a moneyline has no line, so leave --point out"),
+        (
+            typed("player_points", pick="home", player="Star Scorer"),
+            "a player prop is over or under, or yes or no: name its side with --pick",
+        ),
+        (
+            typed("player_points", pick="over", point=None, player="Star Scorer"),
+            "an over or under on a player needs its line: add --point, such as 24.5",
+        ),
+        (
+            typed("player_points", pick="over", point="24.5"),
+            "a player prop needs its player: name them with --player",
+        ),
+        (
+            typed("player_points", pick="over", point="24.5", player="..."),
+            "a player prop needs its player",
+        ),
+        (
+            typed("player_anytime_td", pick="yes", player="Star Scorer"),
+            "a yes or no has no line, so leave --point out",
+        ),
+        (typed(player="Star Scorer"), "a moneyline, a spread or a total is on no player"),
+        (typed("passing yards"), "passing yards is none of them"),
+        (typed("parlay"), "this checks one bet on one game"),
+        (typed("outrights"), "outrights is none of them"),
+        (typed(" "), "Nothing is none of them"),
+        (typed(kickoff="Sunday"), "--kickoff is a day, such as 2026-12-13, not Sunday"),
+        (typed(game=" "), "name the game by one of its teams, with --game"),
+    ],
+)
+def test_what_is_missing_or_wrong_is_said_before_the_games_are_listed(
+    given: Typed, why: str
+) -> None:
+    def games(_: str) -> Sequence[Event]:
+        raise AssertionError("the games were listed")
+
+    with pytest.raises(TypedPriceError) as refused:
+        typed_bet(given, OPTIONS, games, NOW)
+
+    assert why in str(refused.value)
+
+
+def test_a_game_that_is_not_listed_or_has_started_is_refused() -> None:
+    wrong_day = typed(kickoff="2026-12-14")
+    started = KICKOFF + timedelta(hours=1)
+    refusals = []
+    for given, now in (
+        (typed(game="Nowhere"), NOW),
+        (typed(game="team"), NOW),
+        (wrong_day, NOW),
+        (typed(), started),
+        (typed(kickoff="2026-12-13"), started),
+        (typed(pick="Nowhere"), NOW),
+    ):
+        with pytest.raises(BetsError) as refused:
+            read(given, now=now)
+        refusals.append(str(refused.value))
+
+    assert refusals == [
+        "no listed game has a team called Nowhere. Check the name and --sport.",
+        "team fits more than one team: Away Team, Home Team. Say which.",
+        "no listed game with a team called home kicks off on 2026-12-14. Check --kickoff, or "
+        "leave it out for the next game.",
+        "Away Team at Home Team has kicked off, and the other books' prices on it are in-play "
+        "prices now, so none can be checked. For a later game, give its day with --kickoff.",
+        "Away Team at Home Team has kicked off, and the other books' prices on it are in-play "
+        "prices now, so none can be checked.",
+        "Nowhere does not pick one side of Away Team at Home Team. Name one of the teams.",
+    ]
+
+
+# What it is worth.
+
+
+def test_the_fair_chance_is_the_other_books_alone() -> None:
+    own = book("fanatics", spread(+200, -300))
+    game = event(*each_of(OTHER_BOOKS, spread(-110, -110)), own)
+
+    found = the_bet(judged(game, bet_on(odds=+105)))
+
+    assert found.leg.chance.books == 4
+    assert found.leg.probability == pytest.approx(0.5)
+    assert found.leg.price == pytest.approx(2.05)
+    assert found.edge == pytest.approx(0.025)
+
+
+@pytest.mark.parametrize(("books", "enough"), [(3, False), (4, True)])
+def test_a_stake_needs_four_books_beside_its_own(books: int, enough: bool) -> None:
+    own = book("fanduel", spread(-110, -110))
+    game = event(*each_of(OTHER_BOOKS[:books], spread(-110, -110)), own)
+
+    found = judged(game, replace(bet_on(odds=+110), book="fanduel"))
+
+    assert the_bet(found).leg.chance.books == books
+    assert found.enough_books is enough
+    assert found.worth_a_stake is enough
+
+
+@pytest.mark.parametrize(("odds", "worth"), [(+101, False), (+102, True), (+103, True)])
+def test_an_edge_of_one_percent_is_worth_a_stake(odds: float, worth: bool) -> None:
+    game = event(*each_of(OTHER_BOOKS, spread(-110, -110)))
+
+    found = judged(game, bet_on(odds=odds))
+
+    assert found.worth_a_stake is worth
+    assert at_least(worth_at(the_bet(found))) == "+102"
+
+
+def test_only_the_number_typed_in_counts() -> None:
+    game = event(
+        *each_of(OTHER_BOOKS, spread(-110, -110, -6.5)),
+        book("fanduel", alternate_spreads((-3.0, -160, 140), (-10.5, 150, -175))),
+    )
+
+    found = judged(game, bet_on(point=-5.5))
+
+    assert found.bet is None
+    assert found.unjudged == Unjudged(Why.NO_LINE, points=(-6.5, -3.0))
+
+
+def test_the_nearest_numbers_of_a_spread_are_of_the_same_side() -> None:
+    game = event(*each_of(OTHER_BOOKS, spread(-110, -110, -6.5)))
+
+    found = judged(game, bet_on(name="Away Team", point=7.5))
+
+    assert found.unjudged == Unjudged(Why.NO_LINE, points=(6.5,))
+
+
+def test_an_under_too_few_books_price_is_judged_by_the_over() -> None:
+    """Three books price the line with both sides, and two more show its over alone."""
+    main = points("Star Scorer", 24.5, -110, -110)
+    lower = points("Star Scorer", 22.5, -130, +106)
+    alone = points("Star Scorer", 24.5, +105, key="player_points_alternate")
+    game = event(*each_of(OTHER_BOOKS[:3], main), *each_of(("fanduel", "betmgm"), lower, alone))
+    estimate = one_sided_chance(book("fanduel", lower, alone), alone, alone.outcomes[0])
+
+    found = judged(game, passer("Under"))
+
+    assert estimate is not None
+    chance = the_bet(found).leg.chance
+    assert found.from_over
+    assert (chance.books, chance.estimated) == (5, 2)
+    assert chance.probability == pytest.approx(1 - (3 * 0.5 + 2 * estimate) / 5)
+
+
+def test_an_under_enough_books_price_is_judged_by_its_own_prices() -> None:
+    main = points("Star Scorer", 24.5, -110, -110)
+    alone = points("Star Scorer", 24.5, +105, key="player_points_alternate")
+    lower = points("Star Scorer", 22.5, -130, +106)
+    game = event(*each_of(OTHER_BOOKS, main), book("fanduel", lower, alone))
+
+    found = judged(game, passer("Under"))
+
+    assert not found.from_over
+    assert the_bet(found).leg.chance.books == 4
+
+
+def test_an_over_is_never_judged_by_the_under() -> None:
+    game = event(*each_of(OTHER_BOOKS[:2], points("Star Scorer", 24.5, -110, -110)))
+
+    found = judged(game, passer("Over"))
+
+    assert not found.from_over
+    assert the_bet(found).leg.chance.books == 2
+
+
+def yes(american: float) -> Market:
+    return Market(
+        "player_anytime_td", UPDATED, (Outcome("Yes", price(american), None, "Star Scorer"),)
+    )
+
+
+def test_a_market_with_one_side_gives_only_what_its_prices_imply() -> None:
+    game = event(book("fanduel", yes(+120)), book("betmgm", yes(+100)))
+    typed_in = bet_on("player_anytime_td", +130, name="Yes", point=None, player="Star Scorer")
+
+    found = judged(game, typed_in)
+
+    assert found.unjudged is not None
+    assert found.unjudged.why is Why.ONE_SIDE
+    assert found.unjudged.implied == pytest.approx((1 / 2.2, 0.5))
+
+
+def test_a_line_too_far_out_to_estimate_gives_only_what_its_prices_imply() -> None:
+    main = points("Star Scorer", 24.5, -110, -110)
+    far = points("Star Scorer", 39.5, +900, key="player_points_alternate")
+    game = event(*each_of(OTHER_BOOKS, main, far))
+
+    over = judged(game, passer(odds=+1000, point=39.5))
+    under = judged(game, passer("Under", odds=-900, point=39.5))
+
+    assert over.unjudged is not None
+    assert (over.unjudged.why, over.unjudged.implied) == (Why.ONE_SIDE, pytest.approx((0.1,)))
+    # The books show its over alone, so they imply nothing of the under itself.
+    assert under.unjudged == Unjudged(Why.ONE_SIDE)
+
+
+def test_a_market_no_other_book_has_cannot_be_judged() -> None:
+    game = event(book("fanatics", spread(-110, -110)), book("fanduel", moneyline(-150, 130)))
+
+    assert judged(game, bet_on()).unjudged == Unjudged(Why.NO_MARKET)
+
+
+def test_a_game_that_kicked_off_as_it_was_read_cannot_be_judged() -> None:
+    game = event(*each_of(OTHER_BOOKS, spread(-110, -110)), kickoff=NOW - timedelta(minutes=1))
+
+    assert judged(game, bet_on()).unjudged == Unjudged(Why.STARTED)
+
+
+@pytest.mark.parametrize("name", ["star scorer", "Star Scorer Jr.", "Scorer", "STAR"])
+def test_a_player_is_found_however_the_name_is_written(name: str) -> None:
+    """Two of the books write his suffix, and they are four books of one player."""
+    game = event(
+        *each_of(OTHER_BOOKS[:2], points("Star Scorer", 24.5, -110, -110)),
+        *each_of(OTHER_BOOKS[2:], points("Star Scorer Jr", 24.5, -110, -110)),
+    )
+
+    found = judged(game, passer(player=name))
+
+    assert the_bet(found).leg.chance.books == 4
+    assert found.typed.player == "Star Scorer"
+
+
+def test_the_books_own_spelling_is_the_one_logged() -> None:
+    game = event(
+        *each_of(OTHER_BOOKS, points("Star Scorer", 24.5, -110, -110)),
+        book("draftkings", points("Star Scorer Jr.", 24.5, -110, -110)),
+    )
+
+    found = judged(game, replace(passer(), book="draftkings"))
+
+    assert the_bet(found).leg.outcome.description == "Star Scorer Jr."
+
+
+def test_a_name_that_fits_two_players_or_none_says_which_there_are() -> None:
+    game = event(
+        book("fanduel", points("Star Scorer", 24.5, -110, -110)),
+        book("betmgm", points("Second Scorer", 14.5, -110, -110)),
+    )
+    both = ("Second Scorer", "Star Scorer")
+
+    two = judged(game, passer(player="scorer")).unjudged
+    nobody = judged(game, passer(player="Someone Else")).unjudged
+
+    assert two == Unjudged(Why.TWO_PLAYERS, names=both)
+    assert nobody == Unjudged(Why.NO_PLAYER, names=both)
+
+
+def test_a_father_and_a_son_are_told_apart_by_the_whole_name() -> None:
+    game = event(
+        book(
+            "fanduel",
+            Market(
+                "player_points",
+                UPDATED,
+                tuple(
+                    outcome
+                    for name, line in (("Star Scorer", 24.5), ("Star Scorer Jr", 9.5))
+                    for outcome in points(name, line, -110, -110).outcomes
+                ),
+            ),
+        )
+    )
+
+    assert the_bet(judged(game, passer(player="star scorer"))).leg.outcome.point == 24.5
+    assert judged(game, passer(player="Scorer")).unjudged is not None
+
+
+def test_a_push_makes_the_price_worth_taking_longer() -> None:
+    game = event(*each_of(OTHER_BOOKS, spread(-110, -110, -3.0)))
+    pushes = KnownPushes({("spreads", 3.0): 0.1})
+    bet = bet_on(odds=+104, point=-3.0)
+
+    counted = judge(game, bet, EVERYTHING, NOW, pushes)
+
+    found = the_bet(counted)
+    assert found.push_chance == 0.1
+    assert found.edge == pytest.approx(0.02 * 0.9)
+    assert worth_at(found) == pytest.approx((1 + 0.01 / 0.9) / 0.5)
+    # By the game's own spread, as the smart bets ask for it.
+    assert pushes.asked == [(NFL, "spreads", -3.0, -3.0)]
+
+
+@pytest.mark.parametrize("odds", [-104, +100, +104, +117])
+@pytest.mark.parametrize("push", [0.0, 0.05, 0.1])
+def test_the_price_worth_taking_is_the_shortest_that_gets_a_stake(odds: float, push: float) -> None:
+    """Just there, and one shorter is not."""
+    game = event(*each_of(OTHER_BOOKS, spread(-112, -104, -3.0)))
+    pushes = KnownPushes({("spreads", 3.0): push})
+    bet = bet_on(odds=odds, point=-3.0)
+    least = float(at_least(worth_at(the_bet(judge(game, bet, EVERYTHING, NOW, pushes)))))
+
+    there = judge(game, replace(bet, odds=least), EVERYTHING, NOW, pushes)
+    short = judge(game, replace(bet, odds=least - 1), EVERYTHING, NOW, pushes)
+
+    assert there.worth_a_stake
+    assert not short.worth_a_stake
+
+
+def test_the_age_is_that_of_the_oldest_price_counted() -> None:
+    old, older = UPDATED - timedelta(minutes=5), UPDATED - timedelta(hours=1)
+    counted = replace(spread(-110, -110), updated=old)
+    another_line = replace(spread(-110, -110, -7.5), updated=older)
+    game = event(
+        *each_of(OTHER_BOOKS, spread(-110, -110)),
+        book("fanduel", counted),
+        book("betmgm", another_line),
+        book("fanatics", replace(spread(-110, -110), updated=older)),
+    )
+
+    assert the_bet(judged(game, bet_on())).leg.updated == old
+
+
+# Where it is logged, and who pays more.
+
+
+@pytest.mark.parametrize(
+    ("own", "market"),
+    [
+        ((), "spreads"),
+        ((spread(-110, -110),), "spreads"),
+        ((spread(-110, -110, -7.0),), "alternate_spreads"),
+        ((spread(-110, -110, -7.0), alternate_spreads((-3.5, -180, 150))), "alternate_spreads"),
+        ((moneyline(-150, 130),), "spreads"),
+    ],
+)
+def test_a_line_is_logged_in_the_market_its_own_book_has_it_in(
+    own: tuple[Market, ...], market: str
+) -> None:
+    game = event(*each_of(OTHER_BOOKS, spread(-110, -110)), book("draftkings", *own))
+
+    found = the_bet(judged(game, replace(bet_on(), book="draftkings")))
+
+    assert found.leg.market == market
+    assert smart_play(found).logged_as()["market"] == market
+
+
+def test_another_of_the_owners_books_that_pays_more_is_named() -> None:
+    game = event(
+        *each_of(OTHER_BOOKS, spread(-110, -110)),
+        book("fanduel", spread(+101, -125)),
+        book("draftkings", alternate_spreads((-3.5, +104, -130))),
+        book("betmgm", spread(-118, -104)),
+        # Not one of the owner's three, so it is never named as a place to bet.
+        book("betrivers", spread(+120, -145)),
+    )
+
+    longer = judged(game, bet_on(odds=-105)).longer
+
+    assert longer is not None
+    assert (longer.book, longer.market, longer.price) == (
+        "draftkings",
+        "alternate_spreads",
+        price(104),
+    )
+    assert judged(game, bet_on(odds=+104)).longer is None
+    assert judged(game, bet_on(odds=-105), NOTHING).longer is None
+
+
+def test_the_same_odds_in_rounded_decimals_do_not_pay_more() -> None:
+    """The provider gives -105 as 1.95 or 1.96, and the app's -105 pays 1.952."""
+    rounded = Market(
+        "spreads", UPDATED, (Outcome("Home Team", 1.9525, -3.5), Outcome("Away Team", 1.87, 3.5))
+    )
+    game = event(*each_of(OTHER_BOOKS, spread(-110, -110)), book("fanduel", rounded))
+
+    assert judged(game, bet_on(odds=-105)).longer is None
+
+
+# When the lines at other numbers are read too.
+
+
+def test_other_lines_are_read_for_a_spread_unless_every_other_book_has_the_number() -> None:
+    same = each_of(OTHER_BOOKS, spread(-110, -110))
+    split = [*same, book("fanduel", spread(-105, -115, -4.0))]
+    own = [*same, book("fanatics", spread(-105, -115, -4.0))]
+
+    assert not needs_more_lines(event(*same), bet_on())
+    assert needs_more_lines(event(*split), bet_on())
+    assert not needs_more_lines(event(*own), bet_on())
+
+
+def test_other_lines_are_read_for_a_total_as_for_a_spread() -> None:
+    books = [*each_of(OTHER_BOOKS, total(-110, -110)), book("fanduel", total(-110, -110, 45.0))]
+    over = bet_on("totals", name="Over", point=44.5)
+
+    assert needs_more_lines(event(*books), over)
+    assert not needs_more_lines(event(*books[:-1]), over)
+
+
+@pytest.mark.parametrize(("books", "more"), [(3, True), (4, False)])
+def test_other_lines_are_read_for_a_player_when_too_few_books_have_the_number(
+    books: int, more: bool
+) -> None:
+    game = event(
+        *each_of(OTHER_BOOKS[:books], points("Star Scorer", 24.5, -110, -110)),
+        book("fanduel", points("Star Scorer", 25.5, -110, -110)),
+        book("fanatics", points("Star Scorer", 24.5, -110, -110)),
+    )
+
+    assert needs_more_lines(game, passer()) is more
+    assert needs_more_lines(game, passer("Under")) is more
+
+
+def test_other_lines_are_not_read_where_they_would_not_help() -> None:
+    props = event(*each_of(OTHER_BOOKS[:2], points("Star Scorer", 24.5, -110, -110)))
+
+    assert not needs_more_lines(event(*market_books()), bet_on("h2h", point=None))
+    assert not needs_more_lines(event(book("fanatics", spread(-110, -110))), bet_on())
+    assert not needs_more_lines(props, passer(player="Someone Else"))
+    assert not needs_more_lines(event(), passer())
+
+
+def test_an_alternate_total_counts_with_the_main_ones() -> None:
+    game = event(
+        *each_of(OTHER_BOOKS[:3], total(-110, -110, 45.0)),
+        *each_of(("fanduel",), total(-110, -110, 44.5), alternate_totals((45.0, +102, -124))),
+    )
+    over = bet_on("totals", name="Over", point=45.0)
+    everyone = family_chances([game], ["totals"])
+
+    found = the_bet(judged(game, over))
+
+    assert found.leg.chance.books == 4
+    assert found.leg.chance in everyone.values()

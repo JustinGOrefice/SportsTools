@@ -1,8 +1,9 @@
 """The `sportstools bets` commands.
 
 Each one returns the text to print, so the command line stays a thin layer: it prints
-the text, or the error. Only `add --game`, `link`, `leg` and `close` read from the odds
-provider, and only `close` costs credits.
+the text, or the error. Only `add --game`, `link`, `leg`, `close` and `check` read from the
+odds provider, and only `close` and `check` cost credits. `check` judges a price before it is
+bet, and is run by the command line itself (`cli.run_check_price`): it only reads the log.
 """
 
 import argparse
@@ -277,7 +278,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "needs. It is kept with the earlier row",
     )
 
-    for add_action in (_add_edit, _add_remove, _add_matching):
+    for add_action in (_add_check, _add_edit, _add_remove, _add_matching):
         add_action(actions, shared)
 
     close = actions.add_parser(
@@ -349,6 +350,65 @@ _CLEARED: dict[str, dict[str, object]] = {
     "boost-cap": {"boost_cap": None},
     "note": {"notes": ""},
 }
+
+
+def _add_check(
+    actions: argparse._SubParsersAction[argparse.ArgumentParser], shared: argparse.ArgumentParser
+) -> None:
+    """Add `bets check`, whose options are those of `bets add`, so that the bet checked can be
+    logged by the same words."""
+    check = actions.add_parser(
+        "check",
+        parents=[shared],
+        help="say what a price in a sportsbook's app is worth by the other books' prices, and "
+        "what to stake on it, before you place the bet. It logs nothing",
+    )
+    check.add_argument("--book", required=True, choices=LOG_BOOKS)
+    _game_options(check, "the bet", "which picks another than the team's next one")
+    check.add_argument(
+        "--market",
+        required=True,
+        help="h2h (moneyline), spreads, totals, or a player prop by the odds provider's name for "
+        "it, such as player_pass_yds. A line at another number than the main one is in the same "
+        "market",
+    )
+    check.add_argument(
+        "--pick",
+        help="the side: a team, over, under, yes or no. A moneyline or a spread is on the team "
+        "named with --game unless this names the other",
+    )
+    check.add_argument("--player", metavar="NAME", help="for a player prop: the player's name")
+    # The line and the odds are read as text, so that a sign left out is asked for.
+    check.add_argument(
+        "--point", metavar="LINE", help="the line: -6.5 for a spread, 44.5 for a total"
+    )
+    check.add_argument(
+        "--odds", required=True, help="American odds as the app shows them, sign and all: -110"
+    )
+    check.add_argument("--sport", default=NFL, help="the odds provider's name for the sport")
+    check.add_argument(
+        "--bankroll",
+        type=float,
+        metavar="DOLLARS",
+        help="the money you have for betting now, for a stake in dollars when there are no "
+        "bankroll rules. With rules, it can only lower their budget",
+    )
+    check.add_argument(
+        "--max-stake",
+        type=float,
+        metavar="DOLLARS",
+        help="the most to stake on one game. With bankroll rules, it can only lower theirs",
+    )
+    check.add_argument(
+        "--cost",
+        action="store_true",
+        help="show what the check would cost in credits, and stop. It reads no prices",
+    )
+    check.add_argument(
+        "--refresh",
+        action="store_true",
+        help="read the prices again, which costs credits, instead of reusing recent ones",
+    )
 
 
 def _add_edit(
@@ -483,7 +543,9 @@ def _add_matching(
     )
 
 
-def _game_options(parser: argparse.ArgumentParser, what: str) -> None:
+def _game_options(
+    parser: argparse.ArgumentParser, what: str, day: str = "which a bet placed a while ago needs"
+) -> None:
     parser.add_argument(
         "--game",
         required=True,
@@ -493,7 +555,7 @@ def _game_options(parser: argparse.ArgumentParser, what: str) -> None:
     parser.add_argument(
         "--kickoff",
         metavar="DAY",
-        help="the day of the game, 2026-12-13, which a bet placed a while ago needs",
+        help=f"the day of the game, 2026-12-13, {day}",
     )
 
 

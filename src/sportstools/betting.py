@@ -14,7 +14,14 @@ from sportstools.bets.log import read_log
 from sportstools.bets.models import Bet
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS, alternate_line
-from sportstools.odds.models import FEATURED_MARKETS, OWNER_BOOKS, SPREADS, Event, OddsSource
+from sportstools.odds.models import (
+    FEATURED_MARKETS,
+    OWNER_BOOKS,
+    SPREADS,
+    Event,
+    OddsError,
+    OddsSource,
+)
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import (
     NBA,
@@ -49,7 +56,9 @@ from sportstools.smart_bets.finder import (
 )
 from sportstools.smart_bets.pushes import LazyPushes
 from sportstools.smart_bets.report import SmartBetReport
-from sportstools.smart_bets.rules import StakePlan, plan_for_budget, plan_from_rules
+from sportstools.smart_bets.rules import StakePlan, games_of, plan_for_budget, plan_from_rules
+from sportstools.smart_bets.typed_price import TypedBet, judge, needs_more_lines
+from sportstools.smart_bets.typed_report import TypedCheck
 
 logger = logging.getLogger(__name__)
 
@@ -582,6 +591,133 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
         uncounted_parlays=tuple(bet.id for bet in uncounted if bet.is_parlay),
         log_error=log_error,
     )
+
+
+@dataclass(frozen=True)
+class _TypedPrices:
+    """The game a price typed in is on, with the other books' prices on it."""
+
+    event: Event
+    # Whether the lines at other numbers than the main one were read with it.
+    more_lines: bool = False
+
+
+def check_typed(  # noqa: PLR0913 - what is looked up beside the prices is by keyword
+    typed: TypedBet,
+    plan: StakePlan,
+    source: OddsSource,
+    now: datetime,
+    offered: PaMarkets,
+    *,
+    kept: KeptPrices | None = None,
+    pushes: LazyPushes | None = None,
+    log: Iterable[Bet] = (),
+    in_log: Callable[[SmartBet], Sequence[Bet]] | None = None,
+) -> TypedCheck:
+    """Read the other books' prices for a price typed in, and say what it is worth.
+
+    The main market is read first, and the lines at other numbers only when
+    `needs_more_lines` says they would help, so a check costs 2 credits at most. `kept` is what
+    the source would reuse at no cost. When the second read fails, the answer comes from the
+    first and says so.
+
+    `log` is the bets in the owner's log, each once, for the open ones on the game, and `in_log`
+    gives the bet as it is there, as `smart_bet_report` takes it. One that is there gets no
+    stake. The stake is held to `plan` as a smart bet's is.
+    """
+    event, missed = _typed_prices(typed, source, kept)
+    judged = judge(event, typed, offered, now, pushes)
+    bet = judged.bet
+    if bet is not None:
+        if in_log is not None and (known := in_log(bet)):
+            bet = replace(bet, logged=known[0].id)
+        if judged.worth_a_stake and plan.limits is not None:
+            (bet,) = size_stakes([bet], plan.limits)
+        judged = replace(judged, bet=bet)
+    sport, game = typed.event.sport, typed.event.event_id
+    uncounted, part_counted = _not_counted(plan, sport, now)
+    unmatched = [each.id for each in (*uncounted, *part_counted) if game not in games_of(each)]
+    return TypedCheck(
+        now,
+        judged,
+        plan,
+        listed=typed.book not in OWNER_BOOKS
+        or bet is None
+        or offered.offers(typed.book, sport, bet.leg.market),
+        on_game=tuple(each for each in log if each.is_open and game in games_of(each)),
+        unmatched=tuple(sorted(unmatched)),
+        missed=missed,
+        push_error=None if pushes is None else pushes.error,
+        usage=source.usage(),
+    )
+
+
+def typed_cost(typed: TypedBet, kept: KeptPrices | None) -> int:
+    """What checking a price typed in would cost now, at most, in credits. It calls nothing."""
+    more = typed.more_lines
+    second = 0 if more is None else credit_cost((more,), CONSENSUS_BOOKS)
+    held = _kept_prices(typed, kept)
+    if held is None:
+        return credit_cost((typed.market,), CONSENSUS_BOOKS) + second
+    if more is None or held.more_lines or not needs_more_lines(held.event, typed):
+        return 0
+    sport, game = typed.event.sport, typed.event.event_id
+    if kept is not None and kept.holds_event(sport, game, (more,), CONSENSUS_BOOKS, ODDS_MAX_AGE):
+        return 0
+    return second
+
+
+def _typed_prices(
+    typed: TypedBet, source: OddsSource, kept: KeptPrices | None
+) -> tuple[Event, str | None]:
+    """The game with the prices that judge a bet typed in, and why its lines at other numbers
+    could not be read, when they were asked for and failed."""
+    sport, game, market = typed.event.sport, typed.event.event_id, typed.market
+    found = _kept_prices(typed, kept)
+    if found is None and market in FEATURED_MARKETS:
+        # Every game of the sport for the one credit that this game alone would cost.
+        found = _TypedPrices(_its_game(source.odds(sport, (market,), CONSENSUS_BOOKS), typed))
+    elif found is None:
+        found = _TypedPrices(source.event_odds(sport, game, (market,), CONSENSUS_BOOKS))
+    more = typed.more_lines
+    if more is None or found.more_lines or not needs_more_lines(found.event, typed):
+        return found.event, None
+    try:
+        others = source.event_odds(sport, game, (more,), CONSENSUS_BOOKS)
+    except OddsError as error:
+        return found.event, str(error)
+    return _merged(found.event, others), None
+
+
+def _kept_prices(typed: TypedBet, kept: KeptPrices | None) -> _TypedPrices | None:
+    """The prices on the game read in the last ten minutes, in any answer that holds the bet's
+    main market. None when there is none.
+
+    They are taken from the kept answers themselves, which call nothing. Asked of the source
+    again, an answer for three markets that turned ten minutes old in between would be read
+    anew for three credits.
+    """
+    if kept is None:
+        return None
+    sport, game, market = typed.event.sport, typed.event.event_id, typed.market
+    if market in FEATURED_MARKETS:
+        rest = sorted(FEATURED_MARKETS - {market})
+        for markets in ((market, *rest), *((market, other) for other in rest), (market,)):
+            if kept.holds(sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE):
+                return _TypedPrices(_its_game(kept.odds(sport, markets, CONSENSUS_BOOKS), typed))
+        return None
+    more = typed.more_lines
+    for markets in (*([(market, more)] if more else []), (market,)):
+        if kept.holds_event(sport, game, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE):
+            event = kept.event_odds(sport, game, markets, CONSENSUS_BOOKS)
+            return _TypedPrices(event, more_lines=len(markets) > 1)
+    return None
+
+
+def _its_game(events: Sequence[Event], typed: TypedBet) -> Event:
+    """The game of a bet typed in among those read, or without prices when it is not there."""
+    game = typed.event.event_id
+    return next((event for event in events if event.event_id == game), typed.event)
 
 
 def _not_counted(plan: StakePlan, sport: str, now: datetime) -> tuple[list[Bet], list[Bet]]:
