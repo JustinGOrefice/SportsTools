@@ -5620,6 +5620,14 @@ bets logged that way, and the list says that `bets leg` matches a parlay's leg. 
 named whatever kickoff it was logged with: at first it was dropped once that kickoff passed,
 as a bet on one game is.
 
+Until 2026-12-31 a bankroll left under the maximum stake lowered that maximum too. The money on
+open bets is out of the bankroll left already, so it came off its game's room twice, and the next
+bet on the game got too small a stake or none
+([#417](https://github.com/JustinGOrefice/SportsTools/issues/417)). Now only the rules,
+or a lower `--max-stake` for one run, set the maximum for a bet and for a game, and the bankroll
+left holds the whole list by its own limit. The list names that maximum, which can be more than
+the bankroll left.
+
 The Smart bets page shows the list's notes as `smart-bets` prints them, so it names `--game`,
 `bets link` and `bets leg` where the Bets page has Match to its game and Match leg. Naming
 the forms there is left out: Match to its game is offered only to a bet that matching gives
@@ -8030,7 +8038,10 @@ owner, checked on 2026-12-31. "What's next" at the top has the short list. Merge
 deployed: Phase 4 records what went to the server.
 
 Closed since the table was last refreshed on 2026-12-25: #388 (#389), the weekly digest's
-short notification, filed on 2026-12-31, and before it #76 (#323), #270 (#277), #290
+short notification, #402 (#408), a sport on the Smart bets page and logging from it, #404 (#406),
+what the app says when it cannot reach the service, #405 (#407), updates to the server's container
+images, #415 (#421), `smart-bets` and a bet already in the log, and #417 (#424), money on a game
+counted twice, all filed on 2026-12-31, and before them #76 (#323), #270 (#277), #290
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
 (#330) and #333 (#334), the last five filed and closed on 2026-12-26, #332 (#343) and #331 (#344),
