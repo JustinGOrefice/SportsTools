@@ -14,7 +14,7 @@ the same chances expected them to have come back for 183 of those games, and the
 182.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from sportstools.projections.models import Placement, Schedule
@@ -85,3 +85,23 @@ def expected_return(
         last = max(chances.values())
         chances |= {game_week: last for game_week in allowed if game_week > max(chances)}
     return Return(placed.week, allowed[0], chances)
+
+
+def kept(chances: Sequence[float], spare: int, count: int) -> tuple[float, ...]:
+    """The chance that each of a team's `count` players worth least, the least first, is still
+    on its roster once its players on injured reserve who come back have taken their spots.
+
+    Each of those players comes back at his chance in `chances`, on his own. He takes one of the
+    `spare` open roster spots, and once they are gone the player worth least goes to make room
+    for him. So the player at place `n`, counted from 0, stays while no more than `spare + n` of
+    them are back.
+    """
+    # The chance that exactly so many of them are back, by how many.
+    back = [1.0]
+    for chance in chances:
+        back = [
+            (back[many] if many < len(back) else 0.0) * (1.0 - chance)
+            + (back[many - 1] * chance if many > 0 else 0.0)
+            for many in range(len(back) + 1)
+        ]
+    return tuple(min(sum(back[: max(spare, 0) + place + 1]), 1.0) for place in range(count))

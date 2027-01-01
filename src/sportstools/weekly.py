@@ -586,6 +586,7 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
         later_cap=context.later_cap,
         # The team's own players on injured reserve count from the week each may return too.
         returns=returning(context, wanted),
+        roster_limit=len(league.roster_slots.starting) + league.roster_slots.bench,
         past=past_claims(
             league_transactions(context.client, league, [context.week]), context.players
         ),
