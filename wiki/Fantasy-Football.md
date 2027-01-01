@@ -16,9 +16,12 @@ every 30 seconds. `--refresh`
 fetches everything again except the player list. If the player list is due to be fetched
 again and Sleeper cannot give it, or answers with something that is not a player list, a
 copy up to a week old is used instead, and `start-sit` says so. Such an answer is never
-kept. `sportstools refresh` fetches the player list again once the last fetch is a day old.
-`refresh --watch` does so each day at a set time, while the other commands leave the fetch
-to it, as
+kept. The cache is what holds the list to one fetch a day, so while it cannot be written, as
+on a full disk, the list is not fetched, and a list the cache had no room for is not fetched
+again for a day. The copy up to a week old is used then too, and with none the command stops
+and says why. `sportstools refresh` fetches the player list again once the last fetch is a
+day old. `refresh --watch` does so each day at a set time, while the other commands leave
+the fetch to it, as
 [The player list, before the 1 PM games](#the-player-list-before-the-1-pm-games) describes.
 Set `SPORTSTOOLS_CACHE_DIR` to keep the cache somewhere else. The old `SPORTS_TOOLS_*`
 setting names are still accepted during the rename. If only the old `sports-tools` cache or
@@ -447,7 +450,7 @@ committed or posted anywhere.
   every player shown as able to play does play. A player listed as out is still not
   started, but the call says his status is out of date, so check it before kickoff. The
   same warning shows when the list's age is not known, or when an older copy is used
-  because Sleeper could not give it. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
+  because a new one could not be had. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
   change the 24-hour limit. When the projections were built from nflverse's data more
   than an hour before, the report says when too. Rosters and lineups are read again
   within minutes, so their age is not shown.
