@@ -1,5 +1,9 @@
 """The stake limits the bankroll rules allow, worked out from made-up rules and bets."""
 
+import random
+from collections import Counter
+from dataclasses import replace
+
 import pytest
 
 from sportstools.bets.bankroll import BankrollRules, Standing, standing
@@ -20,6 +24,12 @@ RULES = BankrollRules(budget=500, max_stake=25, loss_limit=100)
 # A week of its own, to tell a spent budget from a loss limit that is reached.
 SMALL = BankrollRules(budget=50, max_stake=25, loss_limit=50, loss_period="week")
 LAST_MONTH = NOW.replace(month=11)
+# With $30 open on a game, $20 is left in the bankroll and $10 of the game's maximum.
+TIGHT = BankrollRules(budget=50, max_stake=40, loss_limit=50)
+THIRD_EVENT_ID = "a third game"
+GAMES = (EVENT_ID, OTHER_EVENT_ID, THIRD_EVENT_ID)
+# A stake is rounded down to the cent, so a limit it is held to can have under a cent left.
+CENT = 0.010001
 
 
 def standing_with(*bets: Bet, rules: BankrollRules = RULES) -> Standing:
@@ -153,8 +163,147 @@ def test_the_figures_for_one_run_never_raise_the_rules() -> None:
     assert plan.limits == StakeLimits(budget=500.0, max_stake=25.0, loss_room=100.0)
 
 
-def test_a_budget_for_one_run_below_the_maximum_stake_holds_it_too() -> None:
-    assert plan_from_rules(standing_with(), budget=10.0).limits == StakeLimits(10.0, 10.0, 100.0)
+def test_money_on_a_game_comes_off_its_room_once_when_little_is_left_in_the_bankroll() -> None:
+    plan = plan_from_rules(standing_with(bet(stake=30), rules=TIGHT))
+
+    assert plan.limits == StakeLimits(20.0, 40.0, 20.0, {EVENT_ID: 30.0})
+    (small,) = size_stakes([smart_bet(+106, 0.53, EVENT_ID)], plan.limits)
+    assert small.stake == Stake(0.43, pytest.approx(0.433, abs=0.001))
+    (large,) = size_stakes([smart_bet(+100, 0.90, EVENT_ID)], plan.limits, fraction=1.0)
+    assert large.stake == Stake(10.0, pytest.approx(16.0), "game")
+
+
+def test_two_bets_on_a_game_share_its_room_and_the_list_shares_the_bankroll() -> None:
+    plan = plan_from_rules(standing_with(bet(stake=30), rules=TIGHT))
+    games = (EVENT_ID, EVENT_ID, OTHER_EVENT_ID, THIRD_EVENT_ID)
+
+    assert plan.limits is not None
+    sized = size_stakes([smart_bet(+100, 0.90, game) for game in games], plan.limits, fraction=0.5)
+
+    assert [item.stake for item in sized] == [
+        Stake(8.0, pytest.approx(8.0)),
+        Stake(2.0, pytest.approx(8.0), "game"),
+        Stake(8.0, pytest.approx(8.0)),
+        Stake(2.0, pytest.approx(8.0), "budget"),
+    ]
+
+
+def test_a_game_with_more_than_the_maximum_stake_on_it_gets_nothing() -> None:
+    now = standing_with(bet(stake=45), rules=BankrollRules(budget=60, max_stake=40, loss_limit=60))
+
+    plan = plan_from_rules(now)
+
+    assert plan.limits == StakeLimits(15.0, 40.0, 15.0, {EVENT_ID: 45.0})
+    (sized,) = size_stakes([smart_bet(+100, 0.90, EVENT_ID)], plan.limits)
+    assert sized.stake == Stake(0.0, pytest.approx(3.0), "game")
+
+
+@pytest.mark.parametrize(
+    ("elsewhere", "left", "wanted"),
+    [(30, 40.0, 16.0), (10, 60.0, 24.0)],
+    ids=["at the maximum stake", "above it"],
+)
+def test_a_bankroll_left_at_or_above_the_maximum_stake_sets_the_stakes_it_always_did(
+    elsewhere: int, left: float, wanted: float
+) -> None:
+    rules = BankrollRules(budget=100, max_stake=40, loss_limit=100)
+    now = standing_with(bet(stake=30), bet(stake=elsewhere, event_id=OTHER_EVENT_ID), rules=rules)
+
+    plan = plan_from_rules(now)
+
+    on_games = {EVENT_ID: 30.0, OTHER_EVENT_ID: float(elsewhere)}
+    assert plan.limits == StakeLimits(left, 40.0, left, on_games)
+    listed = [smart_bet(+100, 0.90, game) for game in (EVENT_ID, THIRD_EVENT_ID)]
+    sized = size_stakes(listed, plan.limits, fraction=0.5)
+    assert [item.stake for item in sized] == [
+        Stake(10.0, pytest.approx(wanted), "game"),
+        Stake(wanted, pytest.approx(wanted)),
+    ]
+
+
+def test_a_maximum_stake_for_one_run_lowers_a_game_s_maximum_and_a_budget_does_not() -> None:
+    now = standing_with(bet(stake=30), rules=TIGHT)
+    wager = smart_bet(+100, 0.90, EVENT_ID)
+
+    lower = plan_from_rules(now, max_stake=35.0)
+    less = plan_from_rules(now, budget=6.0)
+
+    assert lower.limits == StakeLimits(20.0, 35.0, 20.0, {EVENT_ID: 30.0})
+    (sized,) = size_stakes([wager], lower.limits, fraction=1.0)
+    assert sized.stake == Stake(5.0, pytest.approx(16.0), "game")
+    # The $6 holds the list. The game still has $10 of its $40.
+    assert less.limits == StakeLimits(6.0, 40.0, 20.0, {EVENT_ID: 30.0})
+    first, second = size_stakes([wager, wager], less.limits, fraction=1.0)
+    assert first.stake == Stake(4.8, pytest.approx(4.8))
+    assert second.stake == Stake(1.2, pytest.approx(4.8), "budget")
+
+
+def made_up_bets(rng: random.Random) -> tuple[list[Bet], Counter[str], int]:
+    """Up to four open bets, with the owner's own money on each game and in all."""
+    bets: list[Bet] = []
+    on_game: Counter[str] = Counter()
+    at_risk = 0
+    for _ in range(rng.randint(0, 4)):
+        games = rng.sample(GAMES, rng.choice((1, 1, 2)))
+        amount, bonus = rng.randint(1, 50), rng.random() < 0.2
+        if len(games) == 1:
+            bets.append(bet(stake=amount, bonus_bet=bonus, event_id=games[0]))
+        else:
+            bets.append(parlay(*games, stake=amount, bonus_bet=bonus))
+        if not bonus:
+            at_risk += amount
+            on_game.update(dict.fromkeys(games, amount))
+    return bets, on_game, at_risk
+
+
+def test_no_limit_is_passed_and_no_room_the_rules_leave_is_withheld() -> None:
+    rng = random.Random(417)  # noqa: S311 - made-up bets, not a secret
+    reasons: Counter[str | None] = Counter()
+    for _ in range(300):
+        budget = rng.randint(20, 200)
+        most, loss_limit = rng.randint(5, budget), rng.randint(10, budget)
+        rules = BankrollRules(budget=budget, max_stake=most, loss_limit=loss_limit)
+        bets, on_game, at_risk = made_up_bets(rng)
+        # The figures given for one run, if any.
+        run_budget = rng.choice((None, rng.randint(5, 200)))
+        run_most = rng.choice((None, rng.randint(1, 60)))
+
+        plan = plan_from_rules(standing_with(*bets, rules=rules), run_budget, run_most)
+
+        bankroll = min(budget - at_risk, run_budget or budget)
+        loss_room = loss_limit - at_risk
+        most = min(most, run_most or most)
+        assert (plan.limits is None) == (min(bankroll, loss_room) <= 0)
+        if plan.limits is None:
+            continue
+        listed = [
+            smart_bet(+100, rng.uniform(0.52, 0.99), rng.choice(GAMES))
+            for _ in range(rng.randint(1, 6))
+        ]
+        # The first is on the list a second time, as a bet in the log already.
+        logged = replace(listed[0], logged=1)
+        sized = size_stakes([logged, *listed], plan.limits, fraction=rng.choice((0.25, 1.0)))
+        assert sized[0] == logged
+        stakes = [(item.leg.event.event_id, item.stake) for item in sized if item.stake]
+        assert len(stakes) == len(listed)
+        total = sum(stake.amount for _, stake in stakes)
+        new_on = {game: sum(stake.amount for on, stake in stakes if on == game) for game in GAMES}
+        assert total <= min(bankroll, loss_room) + 1e-6
+        for game in GAMES:
+            assert new_on[game] <= max(most - on_game[game], 0) + 1e-6
+        for game, stake in stakes:
+            # What each limit still leaves, with the whole list placed.
+            left = {
+                "max_stake": most - stake.amount,
+                "game": most - on_game[game] - new_on[game],
+                "budget": bankroll - total,
+                "loss_limit": loss_room - total,
+            }
+            # A bet gets what it wants, or the limit it names has nothing left.
+            short = stake.wanted - stake.amount if stake.held_by is None else left[stake.held_by]
+            assert short < CENT
+            reasons[stake.held_by] += 1
+    assert set(reasons) == {None, "max_stake", "game", "budget", "loss_limit"}
 
 
 @pytest.mark.parametrize(

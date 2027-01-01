@@ -5620,6 +5620,14 @@ bets logged that way, and the list says that `bets leg` matches a parlay's leg. 
 named whatever kickoff it was logged with: at first it was dropped once that kickoff passed,
 as a bet on one game is.
 
+Until 2026-12-31 a bankroll left under the maximum stake lowered that maximum too. The money on
+open bets is out of the bankroll left already, so it came off its game's room twice, and the next
+bet on the game got too small a stake or none
+([#417](https://github.com/JustinGOrefice/SportsTools/issues/417)). Now only the rules,
+or a lower `--max-stake` for one run, set the maximum for a bet and for a game, and the bankroll
+left holds the whole list by its own limit. The list names that maximum, which can be more than
+the bankroll left.
+
 The Smart bets page shows the list's notes as `smart-bets` prints them, so it names `--game`,
 `bets link` and `bets leg` where the Bets page has Match to its game and Match leg. Naming
 the forms there is left out: Match to its game is offered only to a bet that matching gives
