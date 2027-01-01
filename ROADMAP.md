@@ -25,7 +25,6 @@ requests:
 |------|----------------|
 | Sleeper's written answer on reading its documented API ([#11](https://github.com/JustinGOrefice/SportsTools/issues/11)) | An email to Sleeper, which the owner has a draft of. Its terms ask for written consent and do not say whether the API documentation is that. Reading goes on meanwhile, as the owner chose on 2026-12-27. "Read again on 2026-12-27" under "Phase 0 findings" has what was found and what follows a refusal |
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
-| nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
 | A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
@@ -8259,7 +8258,6 @@ review's issue, #33, is closed.
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2); what putting them right needs, built and not in use: a usage decay for each position, three other shapes of spread, and the scripts that try them, with a trial run (#356) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
 | [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures, and whether one listed Out or Doubtful does there, as he does on the bench |
-| [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | A player whose game has started named as the drop for a pickup who has played himself, the move said to be a claim for the league's clear day and counted from next week on (#422) | Nothing | Whether a player whose game has started can be the drop for a pickup yet to play where the league's `bench_lock` is off, which the issue leaves to settle first and which is not built: that rule is kept as it was |
 | [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and how much of the draft board's miss the other way is its count, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | The steps by the games played, tried with the fit after week 18, about 2027-01-12, and taken only if they bring the league with two quarterback slots closer and miss by more, beyond chance, in neither size of league | Nothing until that fit: the owner chose on 2026-12-31 to change no value before it |
 | [#425](https://github.com/JustinGOrefice/SportsTools/issues/425) | Nothing yet | For a dynasty team with no week left that counts, a player who has played named as the drop for a stash who has played, as #392 does in `targets.py`; `stashes.py` never names one | Whether to build it, as it was filed on 2026-12-31 and not picked up |
@@ -9053,6 +9051,30 @@ The link comes from DynastyProcess's player id table, which `nflreadpy` reads wi
 the data. That licence puts its conditions on passing a work on, and the table is only
 downloaded and used on the owner's machine: it is never committed or redistributed.
 
+nflverse's snap counts are "provided by Pro Football Reference", by [nflreadr's page for
+them](https://nflreadr.nflverse.com/reference/load_snap_counts.html), and that is one of
+Sports Reference's sites, which are ruled out as a source themselves ("Ruled out for these
+needs"). On 2027-01-01 the owner chose to go on using the snap counts, on nflverse's licence
+([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)). What was read on
+2026-12-28 follows. It is a reading of the text, not legal advice:
+
+- [Sports Reference's terms](https://www.sports-reference.com/termsofuse.html), last updated
+  2023-05-19, bar using material from its sites for training or prompting artificial
+  intelligence models, including to support "machine learning methods used to predict,
+  classify, label, or score inputs into the models". They also bar automated collection
+  without written permission, and a database that competes with theirs.
+- They welcome "sharing, using, modifying, repackaging, or publishing data found on individual
+  SRL webpages", with credit, "whether for commercial or non-commercial purposes".
+- They are written for people who use the site, and do not say whether they reach someone who
+  gets the data from another publisher.
+- nflverse publishes its data under CC BY 4.0, which covers only rights that nflverse has
+  "authority to license". None of its pages that were read mentions permission from Pro
+  Football Reference. Its `nflverse-pfr` repository was not read.
+
+So whether Sports Reference's terms reach this use stays unanswered, and neither nflverse nor
+Sports Reference was asked. Whether the draft picks in nflverse's player table, which the
+rookie values use, come from the same site was not checked.
+
 ### Odds providers
 
 | Provider | Free quota | FanDuel and DraftKings | Other books for a consensus | Player props | Terms and limits |
@@ -9558,6 +9580,12 @@ Settled by the owner on 2026-12-31:
 
 | Where a player's chance of leading a King of the Court night comes from ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)) | The night's points, rebounds and assists lines, at a credit a game, and not box scores alone, as Claude recommended |
 | What a share of its pool is worth ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)) | The pool over the people taken to have backed that player: 80,000 entered, each player backed as often as he leads, and players under a 2.5% chance left out, as Claude recommended ("King of the Court" in Phase 5) |
+
+Settled by the owner on 2027-01-01:
+
+| Decision | Choice |
+|----------|--------|
+| Whether to go on using nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Yes, on nflverse's licence, and not ask nflverse or Sports Reference first, or stop using them. "Projection sources" has what the terms say and what stays unanswered |
 
 Still open:
 
