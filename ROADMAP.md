@@ -3426,6 +3426,12 @@ before the 1 PM games reads injury statuses minutes old:
 - On the server, `refresh-watch` runs it from the same image and volume, held to 256 MB,
   with no settings of its own.
 
+Since 2027-01-01 an answer with no player in it that can be read, such as an empty object or
+an error sent with status 200, is never kept, by the watch or by any other command
+([#433](https://github.com/JustinGOrefice/SportsTools/issues/433)). The last good copy, up to
+a week old, is used in its place. Before, such an answer could replace that copy for a day.
+Whether Sleeper ever sends one is not known.
+
 It was tested with made-up players and a stand-in for Sleeper. Whether Sleeper's list shows
 the game-day inactives by 11:40 has not been checked: comparing the noon alert with the
 news on a Sunday would say.
