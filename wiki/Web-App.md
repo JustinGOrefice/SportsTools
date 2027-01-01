@@ -134,7 +134,28 @@ code the command line runs, so the two cannot disagree:
   Under each promotion, **Remove** takes it out of the file once you have used it, with
   the comment lines just above it, after asking. Neither reads prices.
 - **Smart bets.** What `smart-bets` prints with its defaults, with the stakes held to your
-  bankroll rules when your rules file exists.
+  bankroll rules when your rules file exists. It opens on the NFL. **Sport** shows the NBA,
+  the NHL, college football or college basketball instead, each only while your
+  [Pennsylvania markets list](Betting#pennsylvania-markets-list) has its moneylines, spreads
+  or totals. Each sport has its own prices and its own cost, which the button says, and
+  choosing one reads nothing. Out of season a sport has no games to list, and the page says
+  so. How often a whole-number line pushes has been measured for the NFL only, so the page
+  says that another sport's edges on such lines are a little high. Player props are read
+  with `smart-bets --props`, not here.
+
+  Under each bet, **Log this bet** opens a form with the odds and the stake listed, for you
+  to change to what the sportsbook's app gave you. Place the bet in the app first: the form
+  only adds it to your bet log. It is matched to its game, so it can get a closing price,
+  and its stake counts at once toward what the other bets on the list can be. A bet already
+  in your log is not logged again, and the page says which number it has. It gets no new
+  stake, so what your bankroll rules leave goes to the bets you have not placed yet. Adding a
+  note to a bet logged here changes none of that. A bet logged with a note, as one for a
+  promotion is, counts as another bet, and so does a bonus bet or a boosted one: when it is on
+  the same side and line at the same book, the form names it, so that you do not log one bet
+  twice. `smart-bets` does not look for its
+  bets in your log, so it can still give one of them a stake. A bet no longer on the list, as
+  when prices were read again since the page loaded, is not logged either, and the page says
+  how to log it yourself.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
   three tabs: the log with its return and closing-line value, the bankroll rules and where
   they stand, and the year's record. The log can be narrowed to the open bets. **Add a bet**
@@ -229,7 +250,8 @@ measures the spread of past projections.
 
 **Opening a page never spends credits of The Odds API.** The Promotions and Smart bets
 pages show the prices last read, by either the app or the command line, for up to 24
-hours, with when they were read and each price's own age. Only the "Read prices" button
+hours, with when they were read and each price's own age. Choosing another sport on the
+Smart bets page is free too. Only the "Read prices" button
 reads new ones, and on the Bets page only the two buttons that read closing prices. Each
 button says what the read costs in credits before you press it, and prices under 10
 minutes old are reused at no cost, as on the command line. Before any prices are read,
@@ -238,8 +260,8 @@ the Promotions page lists your promotions as you entered them.
 The service reads your leagues, your promotions, your bet log and your bankroll rules. It
 changes none of them but the bet log and the promotions file. It changes the bet log only
 when you add, match, name the player of, settle, correct or remove a bet or read closing
-prices on the Bets page, or log a bet on the Promotions page, as the `bets` commands
-would, keeping the row of a bet as it was in the log's history when you match it to its
+prices on the Bets page, or log a bet on the Promotions or Smart bets page, as the `bets`
+commands would, keeping the row of a bet as it was in the log's history when you match it to its
 game, name its player, correct it, change its result or remove it, and the promotions file
 only when you add a promotion or remove one on the Promotions page. It cannot change a
 lineup, make a waiver claim or place a bet: those stay with Sleeper and you. The pages

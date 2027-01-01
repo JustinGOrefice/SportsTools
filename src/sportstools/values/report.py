@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from sportstools.lineup.guillotine import BEST_BALL_LATER
+from sportstools.lineup.playoffs import Out
 from sportstools.lineup.report import describe
 from sportstools.places import COMMANDS, Places
 from sportstools.projections.models import POSITIONS
@@ -27,7 +28,12 @@ from sportstools.values.pick_report import (
 )
 from sportstools.values.picks import TeamPicks, ordinal
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue
-from sportstools.waivers.report import rests_on_later_cuts, still_in_line, weeks_label
+from sportstools.waivers.report import (
+    no_game_in,
+    rests_on_later_cuts,
+    still_in_line,
+    weeks_label,
+)
 
 # How many of the league's most valuable players are listed, unless asked for another number.
 DEFAULT_TOP = 20
@@ -163,20 +169,44 @@ def kept_line(ended: int) -> str:
 
 
 def ended_note(ended: Ended, cap: int | None) -> str:
-    """How a dynasty league's values count the seasons to come once its own is over."""
-    games = f"from his games before week {ended.week}"
-    if ended.week > season_games(ended.season):
-        games += (
-            ", because many starters are rested in the season's last week. That week's games "
-            "count again from the next season's week 1"
-        )
+    """How a dynasty league's values count the seasons to come once its own is over, or once no
+    week left of it counts for your team."""
+    if ended.out is not None:
+        when = f"Where your team in a dynasty league {ended.out}"
+        rate = "is projected to score in a game he plays, on average over the weeks left"
+        following = "after this one"
+    else:
+        when = f"Where a dynasty league's {ended.season} season is over"
+        rate = f"scores in an average game, from his games before week {ended.week}"
+        following = "from here"
+        if ended.week > season_games(ended.season):
+            rate += (
+                ", because many starters are rested in the season's last week. That week's games "
+                "count again from the next season's week 1"
+            )
     return (
-        f"Where a dynasty league's {ended.season} season is over, the values count "
-        f"{seasons_label(ended.season, cap)} and nothing of {ended.season}. Per game is what a "
-        f"player scores in an average game, {games}. Seasons is how many seasons he is "
-        "expected to play from here, from how long players at his position and age kept "
+        f"{when}, the values count {seasons_label(ended.season, cap)} and nothing of "
+        f"{ended.season}. Per game is what a player {rate}. Seasons is how many seasons he is "
+        f"expected to play {following}, from how long players at his position and age kept "
         "playing. Later is what he is expected to add over the replacement player in the "
         f"seasons counted: his points a game, {_CARRIED} {_NO_AGE}"
+    )
+
+
+def nothing_left(out: Out) -> str:
+    """Why there are no values for a team with no week left that counts, outside a dynasty
+    league."""
+    return f"Your team {out}, so nothing is left this season for a player to be worth."
+
+
+def idle_line(values: LeagueValues) -> str | None:
+    """That the weeks left in which your team has no game in its league's playoffs, such as one
+    of its bye, are not counted. None where there is none."""
+    if not values.idle:
+        return None
+    return (
+        f"Your team has {no_game_in(values.idle)}, so nobody's points then are counted, and a "
+        "value is what a player is worth to you."
     )
 
 
@@ -203,7 +233,8 @@ class TeamValues:
     # The ids of the players on the user's team, and on any team in the league.
     mine: frozenset[str] = frozenset()
     taken: frozenset[str] = frozenset()
-    # Why nothing is left to count: the league's season is over and it has none after it.
+    # Why nothing is left to count: the league's season is over, or no week left of it counts for
+    # the team, and the league has none after it.
     over: str | None = None
     # This week's outlooks, by player id, which say why a player has no value. Empty once no
     # week is left to count.
@@ -285,12 +316,13 @@ def covers_line(values: LeagueValues) -> str:
     """Which weeks and seasons the values cover, and how many teams the league has: in a
     league that cuts a team each week, how many are left."""
     if values.ended is not None:
-        season = values.ended.season
-        return (
-            f"Values for {seasons_label(season, values.later_cap)}, with {values.teams} teams. "
-            f"This league's {season} season is over, so nothing of it counts."
-        )
-    covers = f"Values for {weeks_label(values.weeks)}"
+        season, out = values.ended.season, values.ended.out
+        why = f"This league's {season} season is over, so nothing of it counts."
+        if out is not None:
+            why = f"Your team {out}, so nothing of {season} counts."
+        seasons = seasons_label(season, values.later_cap)
+        return f"Values for {seasons}, with {values.teams} teams. {why}"
+    covers = f"Values for {weeks_label(values.weeks, values.idle)}"
     if values.counts_later and values.later_cap is None:
         covers += " and the seasons after this one"
     elif values.counts_later and values.later_cap is not None:
@@ -324,11 +356,16 @@ def weights_line(values: LeagueValues, *, best_ball: bool = False) -> str | None
 
 
 def lead_lines(values: LeagueValues, *, best_ball: bool = False) -> list[str]:
-    """What the values cover, the replacement player at each position, and in a league that
-    cuts a team each week how its later weeks count, as `weights_line` says, which `best_ball`
-    says the league is."""
-    weighted = weights_line(values, best_ball=best_ball)
-    return [covers_line(values), replacement_line(values), *([weighted] if weighted else [])]
+    """What the values cover, and why they leave a week out where they do, the replacement
+    player at each position, and in a league that cuts a team each week how its later weeks
+    count, as `weights_line` says, which `best_ball` says the league is."""
+    lines = (
+        covers_line(values),
+        idle_line(values),
+        replacement_line(values),
+        weights_line(values, best_ball=best_ball),
+    )
+    return [line for line in lines if line is not None]
 
 
 def yours(team: TeamValues, values: LeagueValues) -> list[PlayerValue]:
@@ -351,7 +388,7 @@ def unvalued_line(team: TeamValues, values: LeagueValues) -> str | None:
 def why_unvalued(ended: Ended | None, left_out: Sequence[PlayerOutlook | None]) -> str:
     """Why the players left out have no value, as in "2 with no projection": that they have no
     NFL team, where that is why, or that among the reasons where it is why for only some."""
-    if ended is not None:
+    if ended is not None and ended.out is None:
         return (
             f"no games to go by, no slot to start in, or no NFL team and no game in {ended.season}"
         )

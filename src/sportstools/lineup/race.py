@@ -123,6 +123,11 @@ def games_left(team: int, weeks: Sequence[RaceWeek]) -> int:
     return played + sum(1 for week in weeks if week.median)
 
 
+def past_reach(records: Mapping[int, Record], team: int, most: float) -> int:
+    """How many other teams already have more wins than `most`, the most a team can reach."""
+    return sum(record.won > most for other, record in records.items() if other != team)
+
+
 def settled(
     records: Mapping[int, Record], weeks: Sequence[RaceWeek], places: int
 ) -> dict[int, bool]:
@@ -136,10 +141,9 @@ def settled(
     found: dict[int, bool] = {}
     for team in records:
         catch = sum(1 for other in records if other != team and most[other] >= least[team])
-        ahead = sum(1 for other in records if other != team and least[other] > most[team])
         if catch < places:
             found[team] = True
-        elif ahead >= places:
+        elif past_reach(records, team, most[team]) >= places:
             found[team] = False
     return found
 

@@ -633,6 +633,32 @@ def test_two_promotions_on_the_same_bet_are_each_logged(
     ]
 
 
+def test_a_note_changed_to_another_promotion_s_leaves_the_first_one_s_bet_to_log(
+    client: TestClient, settings: Settings
+) -> None:
+    like_it = BONUS_BET.replace("Sunday bonus bet", "Another bonus bet")
+    settings.promos_file.write_text(BONUS_BET + like_it, encoding="utf-8")
+    page = read_page(client)
+    first = next(play for play in page["plays"] if play["promotion"] == "Sunday bonus bet")
+    press(client, first)
+    (kept,) = client.get("/api/bets").json()["bets"]
+    change = {"version": kept["version"], "note": "Another bonus bet"}
+
+    corrected = client.post("/api/bets/1/edit", json=change, headers=FROM_APP)
+    after = client.get("/api/promos").json()["plays"]
+    again = press(client, first)
+
+    assert corrected.status_code == 200, corrected.text
+    said = {play["promotion"]: play["logged"] for play in after if play["kind"] == "play"}
+    assert said == {
+        "Sunday bonus bet": None,
+        "Another bonus bet": "This bet is in your log, as bet #1.",
+    }
+    assert again.status_code == 200, again.text
+    notes = [bet.notes for bet in read_log(settings.bets_file)]
+    assert notes == ["Another bonus bet", "Sunday bonus bet"]
+
+
 def test_a_promotion_on_fewer_markets_than_the_others_is_logged_from_the_same_prices(
     client: TestClient, settings: Settings
 ) -> None:

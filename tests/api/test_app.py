@@ -1447,6 +1447,7 @@ def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:
         "/api/promos/log",
         "/api/smart-bets",
         "/api/smart-bets/prices",
+        "/api/smart-bets/log",
         "/api/bets",
         "/api/bets/{bet_id}/link",
         "/api/bets/{bet_id}/leg",

@@ -12,15 +12,14 @@ The short answer to what to work on, checked against the open issues on 2026-12-
 issues" below has the detail. A pull request that finishes, adds or unblocks an item here
 changes this list too.
 
-**Ready to build.** #365 and #366 were found on 2026-12-28 by a sweep of this file, the code and past
-pull requests, and #390 and #392 on 2026-12-31 while building others:
+**Ready to build.** #365 was found on 2026-12-28 by a sweep of this file, the code and past pull
+requests, and #390 and #392 on 2026-12-31 while building others:
 
 | Item | What to do |
 |------|------------|
 | Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit, or listed Out or Doubtful, but still on the reserve list counts is for the owner, with the figures |
 | The best pickup missing on Sunday night and Monday ([#392](https://github.com/JustinGOrefice/SportsTools/issues/392)) | Let `waivers` drop a player whose game has started for a pickup who has played himself, since that claim waits for the league's clear day. On a full roster whose players have all played it lists no move now |
-| A team still in told it is out of the title race ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)) | In a league that re-seeds over three rounds or more, call a team out only once it has lost on the way to the title or is not in the bracket. Not known to have happened in a real league |
-| Playoff weeks with no game ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | Stop `waivers` suggesting bids for a bye week, or for a team that is out. How a consolation game and the playoff weeks still ahead count is for the owner |
+| A team still in told it is out of the title race ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)) | In `playoffs`, call a team out only once it has lost on the way to the title or is not in the bracket, where the bracket names neither the teams of a later round nor where they come from. The weeks that count in `waivers`, `values` and `trade` do so already (#366). Not known to have happened in a real league |
 
 **Needs the owner first**
 
@@ -31,7 +30,7 @@ pull requests, and #390 and #392 on 2026-12-31 while building others:
 | nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Whether to go on using them on nflverse's licence, ask first, or stop. The issue has what the terms say. Better settled before the usage model's fit after week 18, whose trial run gave them more weight |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
-| A league's own page, the start/sit page and the weekly digest's short notification with its page ([#388](https://github.com/JustinGOrefice/SportsTools/issues/388)) on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
+| A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
 
 **Waiting for a date or an event**
 
@@ -1243,6 +1242,101 @@ of a suspended player, a holdout or a player listed NA lasts was not measured. H
   with nobody on the team so listed, the text was that of the version before. It was on 600 more
   when the rules on a pickup who has played and on a locked roster came in, none of them with a
   player on reserve who no longer qualifies. No result from a real league is recorded here.
+
+On 2026-12-31 `waivers`, `values` and `trade` began to count only the weeks that may still bring
+a team first, second or third place
+([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)). Before, they read neither
+the matchups nor the bracket, so `waivers` told a team on a bye, or already out, to bid and to
+drop players for weeks that decide nothing. The rule, and how `waivers` goes by it:
+
+- The rule is the owner's, for every league with playoffs: those three places are paid, and
+  "otherwise they dont matter". A week of the playoffs counts in full while the team may, as far as
+  is known, play in it a match on the way to the title or the game for third place, the match whose
+  place (`p`) is 3 in Sleeper's bracket. That is so however unlikely the team is to get there:
+  weighing each week by the chance that it is still playing then, as in a guillotine league, was
+  the choice set aside.
+- So a bye, a game for fifth place, one in the bracket of the teams that missed the playoffs and a
+  week with no game count nothing. A team that lost in the round before the final still counts the
+  weeks of the game for third place, where the bracket has one.
+- The regular season's games stop counting too once a team can no longer make the playoffs, as the
+  owner chose: only once it is out on wins, never because it looks unlikely. As many other teams as
+  there are places then have more wins already than it can reach with every result left, those
+  against the median included, a tie as half a win. That goes by the week it is, so it holds for a
+  later week that is picked too. It is not worked out in a league with divisions, in one whose
+  bracket does not follow its standings, or where the standings do not match the weeks played.
+- A team with no week left that counts is told why, and outside a dynasty league gets no move. In a
+  dynasty league the pickups for later seasons stay, as the owner had said before. They are listed
+  as between seasons, `find_stashes`, from the later values `values` shows. That they have no bid,
+  that a player whose game has started is not the drop for one and that the reserve spot of a
+  player listed Out or Doubtful makes no room for one are Claude's choices. Where the one player
+  cheap enough to drop has started his game, and there is no move for that reason, the report says
+  so.
+- `_team_weeks` in `weekly.py` finds the weeks for any team of a league. It reads this week's
+  matchups and the winners' bracket, the matchups of a round that is over where the bracket does
+  not say who won it yet, and those of the first round so far for a team in none of its matches
+  that may have a bye. Before the playoffs it reads the bracket alone, only once the wins say that
+  the team is out. No projection is run for it.
+- A round whose weeks are all over goes to the team with more of Sleeper's points, whether or not
+  Sleeper has moved on or filled its bracket in. The commissioner's correction (`custom_points`)
+  counts in their place where there is one, as it does in the reviews. A tie, or points that are
+  missing, keep both teams in, and so does any round not over yet, however far behind a team is.
+  Claude's choice.
+- Where it cannot be told every week counts, but this one when Sleeper lists no game for the team
+  in it: with no bracket, one that names no team yet, results still missing from the standings, or
+  a first round with a side nobody is in yet, for a team in none of its matches. A team that may
+  have a bye Sleeper has yet to name counts every round after the first.
+- In a league that re-seeds, a team still in is followed by the seeds where they can be read. Where
+  they cannot, as with divisions, and in any bracket whose later rounds name neither their teams
+  nor where those come from, a team still in counts every round from the first that names it, so
+  both weeks of a bye over two are left out. Only a team that lost a match on the way to the title,
+  or that is in none and cannot have a bye, is out. One that Sleeper gave a game in the first
+  round's weeks cannot have one, whichever later week is picked. This does not rest on the chance
+  at the title, by which `playoffs` can call such a team out while it is still in
+  ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)).
+- A bracket of a league that re-seeds may name no team on a bye before its first round is over. It
+  still shows who makes the playoffs when the teams it leaves out are the best of the standings.
+- The start/sit calls, the alerts, the matchups, the digest and the playoffs page are as they were.
+  So are the draft board and the reviews' worth today, which count every week up to the league's
+  last: that these two do is Claude's choice.
+- On your team's bye in the league's playoffs a move could still use the reserve spot of a player
+  listed Out or Doubtful (#367), though his tag covers none of the weeks the pickup counts in. The
+  owner chose that day to have that fixed
+  ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)). For room on reserve his tag now
+  has to cover the first week the pickup can play in that counts, so the weeks that count nothing
+  are passed over (`idle` in `waivers/tags.py`). That holds in the week before the bye as well, once
+  its games are over and the standings have the results, before which the bye is not known. Without
+  it the move names a drop, or is not listed. The line on a roster that locks goes by this week, as
+  at any other time, since a claim made during the bye can run while the tag holds. Both are
+  Claude's choices.
+- A bid for a move that adds nothing this season is $1. Where the lineup had no points to set it
+  against, it was half of the budget left, or all of it in the league's last week.
+
+How `values` and `trade` go by it. That they do is the owner's choice, and the rest is Claude's:
+
+- `values` counts the weeks that count for the owner's team, for every player and the replacement
+  player alike, so on a bye a value is what a player is worth to that team. The page names the
+  weeks counted and says which is left out.
+- A team with no week left that counts gets no values outside a dynasty league, and the reason in
+  place of a table of zeros. In a dynasty league it gets those of the seasons after this one
+  alone, laid out as between seasons (`worth.later_alone`).
+- What a player is worth after this season is the same whichever weeks count, in `values`, in a
+  trade and in the later values the waiver wire takes. His points a game still come from every
+  week left, up to the league's last.
+- In `trade` each team counts its own weeks, in its points, its drops and its pickups, and the
+  page says what is left out for either. The values beside the trade are the owner's team's.
+- Outside a dynasty league a trade for a team that is out gets the reason and no verdict. One with
+  such a team gets its verdict for the owner's team, and "nothing that counts" for the other.
+- In a dynasty league a team that is out, either of the two, is judged as between seasons: on the
+  later values alone, at the same margin of 60 points, with no lineup looked at and nothing
+  counted for a spot the trade frees. A player whose game this week has started is not the drop
+  for it, as he is not for a waiver move.
+- This week's matchups and the winners' bracket are read once for a league, for both teams of a
+  trade too, and no more projections are run than before.
+
+All three were tested with made-up leagues. On 85 of them, of each of Sleeper's league types and
+with teams in, on a bye and out, the values and the trades were those of the version before
+wherever every week counts for the teams in them, and the later values and the reviews' worth
+today were everywhere. No result from a real league is recorded here.
 
 ### Phase 4: Web app
 
@@ -2688,8 +2782,8 @@ What the digest works out, and when it is sent, stay as they were. The rest is C
 - What is measured is characters. Beside the league's name a line is meant to take 60 or fewer: a
   usual one takes about 50, where the whole digest's takes about 175, and the longest of the
   made-up ones takes 68. A name over 24 characters is cut at its end, or in its middle where two
-  leagues would then read alike. How many lines a phone shows is up to the phone, and the short
-  form has not been seen on a real phone yet.
+  leagues would then read alike. How many lines a phone shows is up to the phone. The owner
+  saw one on an Android phone on 2026-12-31: it fit, and a tap opened the page.
 - The Weekly digest page works the digest out when it is opened, with the same function, and says
   when that was. On three made-up leagues of 12 teams it took 3 seconds in week 12 and 8 in
   week 5, about as long as the pages of its reports together, nearly all of it the chances at the
@@ -5483,7 +5577,7 @@ Since 2026-12-17 ([#80](https://github.com/JustinGOrefice/SportsTools/issues/80)
   unless `--max-credits` allows it, as `promos` does since #49. A prop's fair chance is
   the consensus where four books price both sides, and otherwise the one-sided estimate of
   Phase 5 (#50), with its warning. Props are read on the command line only; the web page
-  reads the main markets, as before.
+  reads the main markets, of the sport chosen there since #402, below.
 - An NFL spread or total on a whole number can push. `smart_bets/pushes.py` takes the
   chance from nflverse's results: the share of games that landed on the line, among the
   games whose closing line was nearest to it, at least 400 of them, from the 2015 season
@@ -5531,6 +5625,19 @@ The Smart bets page shows the list's notes as `smart-bets` prints them, so it na
 the forms there is left out: Match to its game is offered only to a bet that matching gives
 a closing price, while `bets link` matches a bet that is not a parlay whatever its market,
 such as one logged under a first-half total, and the list then counts it on its game.
+
+Until 2026-12-31 that page read the NFL alone, and a bet on it had to be typed in again
+under Add a bet. Since then ([#402](https://github.com/JustinGOrefice/SportsTools/issues/402))
+the owner can choose the NFL, the NBA, the NHL, college football or college basketball there,
+each offered only while the Pennsylvania markets list has a main market for it. The page opens
+on the NFL, each sport shows its own prices and cost, and choosing one reads nothing. Under
+each bet, **Log this bet** works as on the Promotions page: the service works the list out
+again from the prices it keeps, so a bet no longer listed, or in the log already, is not
+logged. A bet in the log gets no new stake on the page, so what the bankroll rules leave goes
+to the bets not placed yet. `smart-bets` does not look for its bets in the log, and can still
+give one of them a stake. The chance of a push has been counted for the NFL only, and the list
+says so for the other sports. It is tested with made-up prices, and has not been run against
+real ones for a sport other than the NFL.
 
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,
@@ -7576,6 +7683,10 @@ later seasons start from, stay his projection in full. The values mark him with 
 his chance to be back by the last week shown. The trade analyzer shows the same value, but its
 lineups still count a player on injured reserve on either team as out, and say so.
 
+Since 2026-12-31 the values leave out the weeks that can no longer bring the owner's team first,
+second or third place ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)), as
+Phase 3 records with the waiver wire's.
+
 Later values came to count how far a player may score from his expected rate on 2026-12-27
 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), in `values/ages.py` and
 `values/worth.py`. Until then a later season counted only what his expected rate adds, so a player
@@ -7920,8 +8031,9 @@ short notification, filed on 2026-12-31, and before it #76 (#323), #270 (#277), 
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
 #361 (#372), #362 (#374), #363 (#373), #364 (#375), #368 (#380, #383), the push in the promotions
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
-before a drop, all filed on 2026-12-28, #377 (#379), the first publish of the wiki, and #396
-(#398), the digest's line for a finished league, filed on 2026-12-31. Two
+before a drop, and #366 (#409), the playoff weeks that count for a team, all filed on 2026-12-28,
+#377 (#379), the first publish of the wiki, and #396 (#398), the digest's line for a finished league,
+and #410 (#416), a one-week injury tag's room on a playoff bye, both filed on 2026-12-31. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -7941,9 +8053,8 @@ review's issue, #33, is closed.
 | [#293](https://github.com/JustinGOrefice/SportsTools/issues/293) | Before a renewed league's draft has a date, its moves are listed, with a line that the draft has no date set yet: stashes in a dynasty league between seasons, pickups from week 1 otherwise (#300). This rests on Sleeper's help pages alone, so the owner reopened the issue on 2026-12-25 for the check #300 did not make | What Sleeper's drafts call gives for a draft before it has a date, and the comment on `start_time` once that is known. The cache holds one drafts answer, for a complete draft with a start time, so it does not show this | Both checks need the owner's account at the next renewal: the renewed league's drafts answer and transactions before a date is set, and whether the Sleeper app offers an add then. If adds stay closed until a date is set, `_draft_wait` is to close them again, as before #300, which is Claude's suggestion |
 | [#336](https://github.com/JustinGOrefice/SportsTools/issues/336) | The links between two players in one game, ruled out as the cause (#330); the reasons found, with `scripts/matchup_lean.py`: receivers projected high run too high, and starters miss further than their spreads say, which the start/sit calls hide (#348; "Other features", item 2); what putting them right needs, built and not in use: a usage decay for each position, three other shapes of spread, and the scripts that try them, with a trial run (#356) | Putting both right with the usage model's fit after week 18, as the owner chose on 2026-12-27 (Phase 7, "Fitting the usage model's settings again") | Nothing until the figures of that fit are in, when changing a setting is the owner's decision |
 | [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures, and whether one listed Out or Doubtful does there, as he does on the bench |
-| [#366](https://github.com/JustinGOrefice/SportsTools/issues/366) | Nothing yet | A bye week that counts nothing in `waivers`, and a team that is out told so | Whether a consolation game counts, and whether playoff weeks still ahead are weighed by the chance the team is still playing then, in `waivers` alone or in `values` and `trade` too |
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
-| [#390](https://github.com/JustinGOrefice/SportsTools/issues/390) | Nothing yet | In a league that re-seeds over three rounds or more, whose seeds cannot be read and whose bracket names no sources for a middle round, a team called out only when it is known to be | Nothing |
+| [#390](https://github.com/JustinGOrefice/SportsTools/issues/390) | Nothing yet | Where the bracket names neither the teams of a later round nor where they come from, a team called out of the title race only when it is known to be | Nothing |
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | Nothing yet | A player whose game has started named as the drop for a pickup who has played himself, with the move said to be a claim for the league's clear day | Nothing |
 
 ## Other features worth building
@@ -8520,6 +8631,10 @@ rough order of value for the effort:
    A dynasty league's rookie picks can be named and count since 2026-12-23
    ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), as "Player values" records
    too.
+
+   Since 2026-12-31 each team counts only the weeks that may still bring it first, second or
+   third place ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)), as Phase 3
+   records.
 
    Left out so far: waiver budget, which has no value yet. The command was first run against the
    owner's leagues on 2026-12-23, for trades with rookie picks in them.
@@ -9224,6 +9339,11 @@ Settled by the owner on 2026-12-31:
 | What a push leaves of each promotion ([#368](https://github.com/JustinGOrefice/SportsTools/issues/368)) | As the table of promotions in Phase 5 has it, as Claude proposed |
 | Whether a player listed Out or Doubtful goes to an open reserve spot before a drop is named ([#367](https://github.com/JustinGOrefice/SportsTools/issues/367)) | Yes, like one on injured reserve, where the league's settings let him: no drop is named. The owner chose this over Claude's recommendation, to mention the spot and still name and count the drop, knowing that the spot is gone by the team's next game for 50% of those listed Out and 66% of those listed Doubtful, against none on injured reserve, so that many pickups look better than they are |
 | Whether suspended, holdout and NA players do too ([#367](https://github.com/JustinGOrefice/SportsTools/issues/367)) | Yes, by the same rule, as Claude proposed. How long their spots last was not measured. When a one-week tag counts, who moves first and what a locked bench or roster does are Claude's choices, for them all (Phase 3) |
+| Which games of the playoffs count ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | First, second and third place alone, in every league, since those are paid and "otherwise they dont matter". A bye, a game for a lower place and one in the bracket of the teams that missed the playoffs count nothing. A dynasty league's pickups for later seasons stay |
+| How a playoff week still ahead counts ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | In full while the team can still play for a place that counts, as Claude recommended, and not at the chance that it is still playing then |
+| Whether a player listed Out or Doubtful makes room on a playoff bye ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)) | No, unless his tag still holds in the first week after it that counts, as Claude proposed |
+| Whether that holds in `waivers` alone ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | No, in `values` and `trade` as well, where Claude had recommended `waivers` alone |
+| Whether a regular-season game counts once a team can no longer make the playoffs ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | No, as Claude recommended: "stop counting them once we're out", which is only once it is out on wins, never because it looks unlikely. How that is told, and what a team that is out is shown, are Claude's choices (Phase 3) |
 | Whether a backup or a watch that is overdue also sends a notification ([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)) | Yes, to the phone. Which watch sends it, when, and what counts as overdue are Claude's choices ("Whether the backups and the watches still run" in Phase 4) |
 | Whether the Settings page marks the lineup alerts and the weekly digest while every device's push service refuses their notifications | Yes, as Claude recommended. How it is done is Claude's choice ("Whether the backups and the watches still run" in Phase 4) |
 | Whether the Settings page flags them too when the last phone was dropped, and says how to turn it back on | Yes, as Claude recommended, as a pull request of its own. Turning notifications off yourself does not flag them. How it is done, and what makes the buttons work on a phone that was dropped, are Claude's choices (the same part of Phase 4) |

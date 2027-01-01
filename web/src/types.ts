@@ -187,8 +187,8 @@ export interface TradeSide {
 
 /** A trade's worth to both teams in it, as `sportstools trade` prints it. */
 export interface Trade {
-  /** Who the trade is with and over which weeks, who changes hands, and in a league that cuts
-   * a team each week how each team's later weeks count. */
+  /** Who the trade is with and over which weeks, who changes hands, which weeks count nothing for
+   * a team, and in a league that cuts a team each week how each team's later weeks count. */
   lead: string[];
   /** Whether it is worth making for you, and why. */
   verdict: string;
@@ -207,7 +207,8 @@ export interface TradePage {
   week: number | null;
   weeks: number[];
   current_week: number | null;
-  /** Which seasons a trade counts, once no week of the league's season is left. Null before. */
+  /** Which seasons a trade counts, once no week of the league's season is left that counts for
+   * your team. Null before. */
   counted: string | null;
   /** Your players, any of whom a trade can give. Null when you have no team in the league. */
   yours: TradePlayer[] | null;
@@ -237,9 +238,9 @@ export interface RookiePicks {
 
 /** A league's player values, as `sportstools values` lists them. */
 export interface Values {
-  /** Which weeks and seasons they cover and how many teams the league has, then the
-   * replacement player at each position, and in a league that cuts a team each week how its
-   * later weeks count. */
+  /** Which weeks and seasons they cover and how many teams the league has, which weeks left count
+   * nothing for your team, the replacement player at each position, and in a league that cuts a
+   * team each week how its later weeks count. */
   lead: string[];
   yours_title: string;
   /** Your players that have a value. */
@@ -264,7 +265,8 @@ export interface ValuesPage {
   current_week: number | null;
   /** How many of the league's most valuable players the address asks for. */
   top: number;
-  /** Null when you have no team in the league, or nothing is left to count: `skipped` says so. */
+  /** Null when you have no team in the league, or nothing is left to count for it: `skipped` says
+   * so. */
   values: Values | null;
   skipped: string | null;
   notes: string[];
@@ -636,8 +638,23 @@ export interface SameGamePair {
   logged: string | null;
 }
 
-/** A bet recommended for a promotion, with what the form that logs it starts from. */
-export interface Play {
+/** A bet a report lists, with what the form that logs it starts from. */
+export interface ToLog {
+  /** The bet in words, without its price. */
+  bet: string;
+  /** Sent back with the bet, so one no longer listed is not logged. */
+  version: string;
+  /** The report's odds and stake, each as the text of its box. The stake is "" when it gives none. */
+  odds: string;
+  stake: string;
+  /** What the form says above its boxes. */
+  says: string[];
+  /** That the bet is in the log already, in place of the form, or null when it is not. */
+  logged: string | null;
+}
+
+/** A bet recommended for a promotion, to log. */
+export interface Play extends ToLog {
   /** Where the promotion it is for is in the page's `promotions`. */
   section: number;
   /** Which of the lines right under that card's first the form goes beneath. */
@@ -645,17 +662,6 @@ export interface Play {
   promotion: string;
   /** The best play, the hedge, or the bet the hedge is for when that is another one. */
   kind: "play" | "first" | "hedge";
-  /** The bet in words, without its price. */
-  bet: string;
-  /** Sent back with the bet, so one no longer recommended is not logged. */
-  version: string;
-  /** The report's odds and stake, each as the text of its box. */
-  odds: string;
-  stake: string;
-  /** What the form says above its boxes. */
-  says: string[];
-  /** That the bet is in the log already, in place of the form, or null when it is not. */
-  logged: string | null;
 }
 
 /** Why a promotion's play has no form to log it, and where to say so. */
@@ -699,10 +705,21 @@ export interface PromoChanged {
   lines: Item[];
 }
 
+/** A sport the Smart bets page can show: what the service is asked for it by, and its name. */
+export interface Sport {
+  key: string;
+  name: string;
+}
+
 export interface SmartBetsPage {
   heading: string;
+  /** The sport the page is about, and those to choose from, itself included. */
+  sport: string;
+  sports: Sport[];
   summary: string[];
   bets: Item[];
+  /** What the form under each of `bets` starts from, in the same order. */
+  to_log: ToLog[];
   notes: string[];
   prices: Prices;
 }

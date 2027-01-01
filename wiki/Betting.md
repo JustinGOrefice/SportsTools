@@ -542,7 +542,7 @@ shows stakes in dollars that stay inside them, and the two flags can only lower 
 With made-up prices and `--bankroll 2000`:
 
 ```
-Smart bets at Thu Dec 10, 4:00 PM EST
+Smart bets for the NFL at Thu Dec 10, 4:00 PM EST
 1 price at FanDuel and DraftKings beats the fair price by 1% or more, in 1 upcoming game.
 Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00 on one game. Together they come to $2.93.
 
@@ -593,7 +593,9 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   many. `scripts/alternate_pushes.py` measures that way of counting on past seasons. The fair
   price and the stake are the same with or without a push; only the edge shrinks. The results
   are read only when such a line could make the list, and kept for a day. If they cannot be
-  read, the list says so and each such edge is a little high.
+  read, the list says so and each such edge is a little high. The chance has been measured
+  for the NFL only, so a list for another sport that has such a line says that its edge is a
+  little high.
 - **Player props** are read with `--props`, one game at a time, which costs a credit for
   each market in each game, so the command says what the read would cost first:
 
@@ -613,7 +615,8 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   little high.
 - `--min-edge 2` lists only edges of 2% or more. `--markets h2h` reads only moneylines:
   each market read costs one credit, and prices are reused for ten minutes unless you
-  pass `--refresh`. `--sport` reads another sport by its key at The Odds API.
+  pass `--refresh`. `--sport` reads another sport by its key at The Odds API. The web app's
+  Smart bets page has the NFL, the NBA, the NHL, college football and college basketball.
 
 The tool only reports. You place every bet yourself, and prices move, so check the price
 at the book first. Bet only what you can afford to lose: 1-800-GAMBLER is free and
