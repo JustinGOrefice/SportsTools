@@ -510,6 +510,130 @@ def test_a_free_agent_whose_game_has_started_adds_nothing_this_week() -> None:
     )
 
 
+TONIGHT = AFTER + timedelta(hours=6)
+
+
+def played_team(
+    free: list[PlayerOutlook], bench: list[PlayerOutlook] | None = None
+) -> tuple[TeamLineup, list[WeekOutlooks]]:
+    """A full team of one receiver and a bench whose games have all kicked off, with the `free`
+    agents, over this week and the next."""
+    starter = player("Starter", "WR", 8.0)
+    bench = bench if bench is not None else [player("Scrub", "WR", 1.0)]
+    everyone = [starter, *bench, *free]
+    return one_receiver_team(starter, bench), weeks(everyone, [next_week(p) for p in everyone])
+
+
+def test_a_pickup_who_has_played_can_drop_a_player_who_has_played_too() -> None:
+    """The case of #392: nobody is left to play, and his claim waits for the league's clear
+    day, when nobody is locked, so the drop is made then and counts from next week on."""
+    lineup, every = played_team([player("Wire", "WR", 15.0)])
+
+    friday = find_targets(lineup, ["Wire"], every, BEFORE)
+    sunday = find_targets(lineup, ["Wire"], every, AFTER)
+
+    assert targets(friday) == targets(sunday) == [("Wire", "Scrub")]
+    target = sunday.targets[0]
+    assert [week.gain for week in target.weeks] == [0.0, pytest.approx(7.0)]
+    assert "Dropping Scrub costs your lineup nothing in these weeks." in target.reasons
+    assert target.reasons[-1] == (
+        "His game this week has started, so he is on waivers until your league's clear day, "
+        "often early on the Wednesday after this week's games. This is a claim for then, and "
+        "Scrub is dropped then too, so both count from next week on."
+    )
+
+
+def test_a_pickup_yet_to_play_still_drops_nobody_who_has_played() -> None:
+    """He can be added now, when those who have played are locked."""
+    lineup, every = played_team([player("Wire", "WR", 15.0, kickoff=TONIGHT)])
+
+    assert find_targets(lineup, ["Wire"], every, AFTER).targets == ()
+
+
+def test_a_pickup_with_an_open_spot_who_has_played_only_adds_nothing_this_week() -> None:
+    lineup, every = played_team([player("Wire", "WR", 15.0)])
+
+    target = find_targets(lineup, ["Wire"], every, AFTER, open_spots=1).targets[0]
+
+    assert target.drop is None
+    assert target.reasons[-1] == (
+        "His game this week has started, so he adds nothing until next week."
+    )
+
+
+def test_the_drop_for_a_claim_on_the_clear_day_plays_for_the_team_this_week() -> None:
+    """Dropping Starter, yet to play, would cost his 8 points this week if he went now."""
+    starter = player("Starter", "WR", 8.0, kickoff=TONIGHT)
+    wire = player("Wire", "WR", 15.0)
+    every = weeks([starter, wire], [next_week(starter), next_week(wire)])
+
+    target = find_targets(one_receiver_team(starter), ["Wire"], every, AFTER).targets[0]
+
+    assert (target.player.name, target.drop and target.drop.name) == ("Wire", "Starter")
+    assert [week.gain for week in target.weeks] == [0.0, pytest.approx(7.0)]
+
+
+def test_a_move_below_a_claim_on_the_clear_day_is_counted_with_its_drop_still_there() -> None:
+    """Move 1 drops Starter once the week is over. This week he is still locked in the receiver's
+    slot, so Able, yet to play, cannot start in it, and next week Wire does: Able is only cover."""
+    starter = player("Starter", "WR", 8.0)
+    spare = player("Spare", "WR", 1.0, kickoff=TONIGHT)
+    wire = player("Wire", "WR", 30.0)
+    able = player("Able", "WR", 20.0, kickoff=TONIGHT)
+    this_week = [starter, spare, wire, able]
+    every = weeks(this_week, [*map(next_week, (starter, wire, able)), next_week(spare, 9.0)])
+
+    found = find_targets(one_receiver_team(starter, [spare]), ["Wire", "Able"], every, AFTER)
+
+    assert targets(found) == [("Wire", "Starter"), ("Able", "Spare")]
+    wire_move, able_move = found.targets
+    assert [week.gain for week in wire_move.weeks] == [0.0, pytest.approx(21.0)]
+    assert [week.gain for week in able_move.weeks] == [0.0, 0.0]
+
+
+def test_two_claims_on_the_clear_day_never_drop_the_same_player() -> None:
+    """Each bid is still worked out from the whole budget, at most half of it."""
+    bench = [player("Scrub", "WR", 1.0), player("Spare", "WR", 2.0)]
+    lineup, every = played_team([player("Wire", "WR", 15.0), player("Next", "WR", 12.0)], bench)
+
+    found = find_targets(lineup, ["Wire", "Next"], every, AFTER, budget_left=100)
+
+    assert targets(found) == [("Wire", "Scrub"), ("Next", "Spare")]
+    bids = [target.bid for target in found.targets]
+    assert all(bid is not None and 0 < bid.amount <= 50 for bid in bids)
+
+
+def test_a_player_ruled_out_whose_game_has_started_is_never_the_drop() -> None:
+    """Not even for a claim on the clear day."""
+    lineup, every = played_team(
+        [player("Wire", "WR", 15.0)], [player("Sore", "WR", 1.0, injury_status="Out")]
+    )
+
+    # Sore is projected for the fewest points, so he would go first.
+    assert targets(find_targets(lineup, ["Wire"], every, AFTER)) == [("Wire", "Starter")]
+
+
+def test_free_agents_yet_to_play_do_not_hide_one_who_has_played() -> None:
+    """Five receivers yet to play would each add more with nobody dropped, but they can drop only
+    Passer, who costs more than they add. Done, who has played, can drop Scrub once the week is
+    over."""
+    passer = player("Passer", "QB", 18.0, kickoff=TONIGHT)
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    later = [player(f"Later {rank}", "WR", 15.5, kickoff=TONIGHT) for rank in range(MAX_TARGETS)]
+    done = player("Done", "WR", 15.0)
+    this_week = [passer, starter, scrub, *later, done]
+    lineup = team_lineup([("QB", passer), ("WR", starter)], [scrub])
+
+    found = find_targets(
+        lineup,
+        [*(item.player_id for item in later), "Done"],
+        weeks(this_week, [next_week(item) for item in this_week]),
+        AFTER,
+    )
+
+    assert targets(found) == [("Done", "Scrub")]
+
+
 def test_a_free_agent_ruled_out_by_injury_is_not_a_target() -> None:
     starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
     sore = player("Sore", "WR", 30.0, injury_status="Out")

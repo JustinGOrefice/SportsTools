@@ -13,12 +13,11 @@ issues" below has the detail. A pull request that finishes, adds or unblocks an 
 changes this list too.
 
 **Ready to build.** #365 was found on 2026-12-28 by a sweep of this file, the code and past pull
-requests, and #390 and #392 on 2026-12-31 while building others:
+requests, and #390 on 2026-12-31 while building others:
 
 | Item | What to do |
 |------|------------|
 | Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit, or listed Out or Doubtful, but still on the reserve list counts is for the owner, with the figures |
-| The best pickup missing on Sunday night and Monday ([#392](https://github.com/JustinGOrefice/SportsTools/issues/392)) | Let `waivers` drop a player whose game has started for a pickup who has played himself, since that claim waits for the league's clear day. On a full roster whose players have all played it lists no move now |
 | A team still in told it is out of the title race ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)) | In `playoffs`, call a team out only once it has lost on the way to the title or is not in the bracket, where the bracket names neither the teams of a later round nor where they come from. The weeks that count in `waivers`, `values` and `trade` do so already (#366). Not known to have happened in a real league |
 
 **Needs the owner first**
@@ -719,9 +718,6 @@ What the waiver engine leaves out:
 - The roster spot that a player already on reserve takes once he no longer qualifies. Sleeper
   locks the roster until he comes off it, and a line above the moves says so (below), but a move
   can still say that a roster spot is open.
-- A drop whose own game has started, for a pickup who has played too. His claim runs once nobody is
-  locked, but nobody who has played is named as a drop before Sleeper's week moves on, so until then
-  such a pickup can be missing from the list.
 - Every player on the reserve list, in every week, one listed Out or Doubtful among them. On the
   bench such a player counts as playing again from the next week on, so once he is moved to
   reserve as a list says, the next list can give the same pickup more points and a higher bid.
@@ -1337,6 +1333,39 @@ All three were tested with made-up leagues. On 85 of them, of each of Sleeper's 
 with teams in, on a bye and out, the values and the trades were those of the version before
 wherever every week counts for the teams in them, and the later values and the reviews' worth
 today were everywhere. No result from a real league is recorded here.
+
+On 2026-12-31 a pickup who has played this week could drop a player who has played too
+([#392](https://github.com/JustinGOrefice/SportsTools/issues/392)). Before, nobody whose game had
+started was named as a drop, so from Sunday night until Sleeper's week moved on a full roster whose
+players had all played got no move, and one with a few still to play got a drop dearer than it had
+to be. How it works:
+
+- A pickup whose own game this week has started is on waivers until the league's clear day, in
+  Sleeper's example early on the Wednesday, as the rules above on a pickup who has played take it.
+  Nobody is locked then, so for him a player whose game has started can be the drop too. A player
+  ruled out by injury, or with no projection, still never is.
+- The drop is made when the claim runs, so he plays for the team this week: the move counts from
+  next week on, for the pickup and the drop alike, and changes nothing in this week's lineup. That
+  holds for a drop yet to play as well, whom a move for such a pickup took out of this week's lineup
+  before.
+- The move's reasons say so: "His game this week has started, so he is on waivers until your
+  league's clear day, often early on the Wednesday after this week's games. This is a claim for
+  then, and Scrub is dropped then too, so both count from next week on." With an open spot and no
+  drop the reason is as it was.
+- A move below such a claim is counted with its drop still on the team this week, so it cannot
+  start in a slot he is locked in. No two moves name the same drop, as before, and each bid is still
+  worked out from the whole budget, at most half of it outside the league's last week.
+- For a pickup yet to play the rule is as it was: nobody whose game has started is the drop. Among
+  the free agents looked at, one yet to play no longer counts against one who has played with as
+  many points, since the second can drop somebody the first cannot.
+- The settings that look to say whether a league holds those who have played until a clear day
+  (`waiver_day_of_week` and `daily_waivers`) are still not read, as above.
+- The issue also raised Sleeper's `bench_lock`: where it is off, a bench player who has played
+  could perhaps be the drop for any pickup. It is not documented, the issue leaves it to settle
+  first, and it is not built.
+- Made-up teams in the tests: a full roster whose players have all played gets on Sunday night the
+  move it gets on Friday, with the drop made on the clear day. No result from a real league is
+  recorded here.
 
 ### Phase 4: Web app
 
@@ -8055,7 +8084,7 @@ review's issue, #33, is closed.
 | [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures, and whether one listed Out or Doubtful does there, as he does on the bench |
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
 | [#390](https://github.com/JustinGOrefice/SportsTools/issues/390) | Nothing yet | Where the bracket names neither the teams of a later round nor where they come from, a team called out of the title race only when it is known to be | Nothing |
-| [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | Nothing yet | A player whose game has started named as the drop for a pickup who has played himself, with the move said to be a claim for the league's clear day | Nothing |
+| [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | A player whose game has started named as the drop for a pickup who has played himself, the move said to be a claim for the league's clear day and counted from next week on (#422) | Nothing | Whether a player whose game has started can be the drop for a pickup yet to play where the league's `bench_lock` is off, which the issue leaves to settle first and which is not built: that rule is kept as it was |
 
 ## Other features worth building
 

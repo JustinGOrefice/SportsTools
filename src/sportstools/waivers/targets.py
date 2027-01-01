@@ -14,8 +14,12 @@ started is locked, and one ruled out by injury is not started.
 
 The drop for a target is the player whose loss costs the lineup least once the target is
 on the team. Among players who cost nothing, it is the one projected for the fewest points.
-A player the tool cannot judge is never the drop: one with no projection, one ruled out by
-injury, or one whose game has started.
+A player the tool cannot judge is never the drop: one with no projection, or one ruled out by
+injury. Nor is one whose game has started, as he is locked, except for a target whose own game
+this week has started. He is on waivers until the league's clear day, after this week, when
+nobody is locked, so his move is a claim for then, its drop is made then too, and neither
+changes this week's lineup: the move counts from next week on, and a move below it is counted
+with that drop still on the team this week.
 
 Nobody is dropped while the team has room for the target: first in its open roster spots, and
 then in the spots that open when one of its players moves to an open reserve spot
@@ -1212,9 +1216,12 @@ class _Roster:
         A free agent is left out when enough others at his position are projected for at
         least as many points in every week, and are worth at least as much after this
         season, because each of them adds at least as much to any lineup. One who has played
-        this week does not count against one who has not, as he may need a drop where the other
-        needs none. Players ruled out by injury are left out, as when they return is unknown,
-        except those on injured reserve with a chance to come back in these weeks.
+        this week does not count against one who has not where a spot is gone by the time he
+        can be claimed (`brief`), as he may need a drop where the other needs none. Nor does one
+        yet to play count against one who has played: that claim waits for the league's clear
+        day, so a player who has played can be its drop, and the drop plays this week. Players
+        ruled out by injury are left out, as when they return is unknown, except those on
+        injured reserve with a chance to come back in these weeks.
         """
         by_position: dict[str | None, list[tuple[tuple[float, ...], str]]] = defaultdict(list)
         for player_id in pool:
@@ -1227,18 +1234,19 @@ class _Roster:
         shortlist = []
         for group in by_position.values():
             group.sort(key=lambda item: (-sum(item[0]), item[1]))
-            kept: list[tuple[tuple[float, ...], float, bool]] = []
+            kept: list[tuple[tuple[float, ...], float, bool, bool]] = []
             for points, player_id in group:
                 later = self.later.get(player_id, 0.0)
-                played = player_id in self.played
+                played, waits = player_id in self.played, self.waits(player_id)
                 better = sum(
                     later_then >= later
                     and (played or not played_then)
+                    and (waits_then or not waits)
                     and all(theirs >= his for theirs, his in zip(other, points, strict=True))
-                    for other, later_then, played_then in kept
+                    for other, later_then, played_then, waits_then in kept
                 )
                 if better < MAX_TARGETS:
-                    kept.append((points, later, played))
+                    kept.append((points, later, played, waits))
                     shortlist.append(player_id)
         return shortlist
 
