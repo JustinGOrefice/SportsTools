@@ -203,6 +203,20 @@ def test_a_part_of_a_cent_won_is_rounded_down_and_one_lost_is_rounded_up() -> No
     assert behind.cap(83.70) == StakeCap(83.69, BUDGET)
 
 
+@pytest.mark.parametrize("wins", [2, 10])
+def test_each_win_is_rounded_down_as_the_book_may_have_paid_it(wins: int) -> None:
+    rules = BankrollRules(budget=100, max_stake=100, loss_limit=100)
+    lost = settled("lost", id=99, stake=25)
+
+    def left(**paid: float) -> Standing:
+        won = [settled("won", id=n, odds=-115, stake=10, **paid) for n in range(1, wins + 1)]
+        return standing(rules, [*won, lost], NOW.replace(hour=20))
+
+    # Each pays $8.69565 at its odds, and the book paid $8.69.
+    assert left() == left(payout=18.69)
+    assert left().available == round(100 - 25 + 8.69 * wins, 2)
+
+
 def test_a_part_of_a_cent_in_a_rule_allows_nothing_more() -> None:
     rules = BankrollRules(budget=500.009, max_stake=10.019, loss_limit=100.005)
 

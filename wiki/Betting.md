@@ -994,9 +994,9 @@ that is over them. If gambling is a problem for you or someone you know, call
 
 What the rules leave is worked out to the cent. A stake of exactly that is within them, and
 one a cent higher is over. A win logged without its payout counts at its odds, which seldom
-come to whole cents, so the total of your settled bets is rounded down here: a profit to the
-cent below, and a loss to the cent above. It can be a cent away from the total in
-`bets report`. Settling a bet with `--payout` counts what the book really paid.
+come to whole cents, so each such win is rounded down to the cent here. The total of your
+settled bets can then be up to a cent lower for each of them than in `bets report`. Settling
+a bet with `--payout` counts what the book really paid.
 
 ### Backups
 

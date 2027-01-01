@@ -211,13 +211,14 @@ def standing(rules: BankrollRules, bets: Iterable[Bet], now: datetime) -> Standi
             at_risk += bet.cash_staked
             still_open.append(bet)
             continue
+        # A win without a payout in the log counts at its odds, which seldom come to whole
+        # cents, and the log does not say which way the book rounded it. So each is rounded
+        # down: a stake is never allowed on a cent that may not be there.
+        profit = whole_cents(profit)
         settled_profit += profit
         if bet.counted_on >= start:
             period_profit += profit
-    # A win without a payout in the log counts at its odds, which seldom come to whole cents,
-    # and the log does not say which way the book rounded it. So each sum is rounded down, a
-    # profit to less and a loss to more: a stake is never allowed on a cent that may not be
-    # there. It is done once and here, so that the figures the bankroll page shows add up.
-    settled_profit, period_profit = whole_cents(settled_profit), whole_cents(period_profit)
+    # Sums of whole cents, which floats can leave a hair off.
+    settled_profit, period_profit = to_cents(settled_profit), to_cents(period_profit)
     period_loss = -period_profit if period_profit < 0.0 else 0.0
     return Standing(rules, settled_profit, at_risk, start, period_loss, tuple(still_open))
