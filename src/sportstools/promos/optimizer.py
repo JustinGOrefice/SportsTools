@@ -39,14 +39,20 @@ from sportstools.odds.consensus import (
     fair_chances,
     family,
     family_chances,
+    line,
     opposite,
     selection,
 )
-from sportstools.odds.maths import Hedge, MarginMethod, american_from_decimal
+from sportstools.odds.maths import (
+    Hedge,
+    MarginMethod,
+    american_from_decimal,
+    fair_probabilities,
+)
 from sportstools.odds.models import BOOK_NAMES, SPREADS, Event, Market, Outcome
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
-from sportstools.promos import early_win, sgp_plus, valuation
+from sportstools.promos import early_win, night_leader, sgp_plus, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
     DEFAULT_BONUS_BET_VALUE,
@@ -56,6 +62,7 @@ from sportstools.promos.models import (
     BoostedPrice,
     DepositMatch,
     EarlyWin,
+    KingOfTheCourt,
     NoSweat,
     ParlayBoost,
     ParlayInsurance,
@@ -228,6 +235,29 @@ EARLY_WIN_OUT_OF_RANGE = (
     f"{early_win.HIGHEST_CHANCE:.0%}, past the chances Early Win was measured at."
 )
 
+# Why a King of the Court has no hedge.
+KING_NO_HEDGE = (
+    "No hedge is worked out: the reward turns on who leads the night and not on this bet, so "
+    "betting the other side would lock nothing in."
+)
+# What it says when no book read has a line to work the chances of leading out from.
+KING_NO_LINES = (
+    "No book read prices both sides of a points, rebounds and assists line for that night yet, "
+    "so no player's chance of leading it can be worked out. Books add them on the day."
+)
+# What it says beside its play, since every player is taken to be worth about the same.
+KING_ANY_PLAYER = (
+    "Whoever you pick is worth about the same on average, since a likelier leader has more people "
+    "sharing the pool, so this is the cheapest qualifying bet and not a call on who will lead. "
+    "Any player below will do: a likely one pays little and more often, a long shot pays a lot "
+    "and seldom."
+)
+# And when some of the night's games cannot be counted.
+KING_STARTED = (
+    "{games} of that night's games {have} already started, and the players in {them} are not "
+    "counted, so every chance of leading here is too high."
+)
+
 # Why a futures bet has no hedge, as a parlay has none.
 FUTURES_NO_HEDGE = (
     "No hedge is worked out for a futures bet: its market has many outcomes, so no one bet "
@@ -264,6 +294,22 @@ class Option:
 
 
 @dataclass(frozen=True)
+class Contender:
+    """A player who could lead a King of the Court's night."""
+
+    player: str
+    # His chance of having the night's most points, rebounds and assists.
+    chance: float
+    # What each person who backed him is likely to be paid if he leads, in bonus bets.
+    share: float
+    # The cheapest bet on him that qualifies, in the market read. None when the book has none
+    # inside the promotion's limits.
+    leg: Leg | None = None
+    # What that bet is worth on average, without the reward.
+    bet_value: float = 0.0
+
+
+@dataclass(frozen=True)
 class Recommendation:
     """The best use of a promotion at current prices, with and without a hedge.
 
@@ -286,6 +332,8 @@ class Recommendation:
     # For a parlay boost: same-game parlays to look up at the book, whose price the tool
     # cannot see. See `sportstools.promos.same_game`.
     same_game: tuple[SameGameParlay, ...] = ()
+    # For a King of the Court: the players likely enough to lead the night, likeliest first.
+    contenders: tuple[Contender, ...] = ()
 
     @property
     def worth_using(self) -> bool:
@@ -325,8 +373,13 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
             for event in events.get(sport, ())
             if not event.started(now) and promotion.names(event)
         ]
-        if isinstance(promotion, BoostedPrice):
-            found = _boosted_game(promotion, events, now, method, offered, pushes)
+        if isinstance(promotion, BoostedPrice | KingOfTheCourt):
+            # These two look at the night's games themselves, those under way among them.
+            found = (
+                _boosted_game(promotion, events, now, method, offered, pushes)
+                if isinstance(promotion, BoostedPrice)
+                else _king(promotion, games, events, now, method, offered)
+            )
             recommendations.append(_with_unknown_pushes(found))
             continue
         sports = promotion.valued_sports
@@ -870,6 +923,105 @@ def _early_win(
     if hedged is None and offered is not None:
         no_hedge = _hedge_unlisted(promotion, promotion.markets, offered)
     return Recommendation(promotion, unhedged, hedged, remarks, no_hedge)
+
+
+def expected_figures(
+    games: Iterable[Event], method: MarginMethod = "power"
+) -> dict[tuple[str, str], float]:
+    """The points, rebounds and assists the books expect of each player, by his game and name.
+
+    Each book that prices both sides of a line on him gives a figure: its line, moved by how
+    far its fair chance leans to one side. The books are averaged, and may show different
+    lines. A book with several lines counts once, by the one priced nearest to even.
+    """
+    found: dict[tuple[str, str], list[float]] = {}
+    for event in games:
+        for book in event.books:
+            market = book.market(night_leader.POINTS_REBOUNDS_ASSISTS)
+            nearest: dict[str, tuple[float, float]] = {}
+            for outcome in market.outcomes if market else ():
+                sides = line(market, outcome) if market else None
+                if (
+                    outcome.name != "Over"
+                    or outcome.description is None
+                    or outcome.point is None
+                    or sides is None
+                ):
+                    continue
+                fair = fair_probabilities([side.price for side in sides], method)
+                over = fair[sides.index(outcome)]
+                lean = (abs(over - 0.5), night_leader.expected_from(outcome.point, over))
+                nearest[outcome.description] = min(lean, nearest.get(outcome.description, lean))
+            for player, (_, figure) in nearest.items():
+                found.setdefault((event.event_id, player), []).append(figure)
+    return {player: sum(figures) / len(figures) for player, figures in found.items()}
+
+
+def _king(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passed on whole
+    promotion: KingOfTheCourt,
+    games: Sequence[Event],
+    events: Mapping[str, Sequence[Event]],
+    now: datetime,
+    method: MarginMethod,
+    offered: PaMarkets | None,
+) -> Recommendation:
+    """The cheapest bet that qualifies for a King of the Court, and who could lead the night.
+
+    Every player with a line that night is in the running, whichever book prices him. Each
+    likely enough to lead is a contender, with his cheapest bet at the promotion's book. The
+    play is the contender worth most: what his share is worth, which is the same for each of
+    them as long as the people entered back players as often as they lead, less what the bet
+    gives away. `games` are the night's still to start, and `events` also has those under way,
+    whose players cannot be counted, and the report says so.
+    """
+    sports, market = promotion.sports, promotion.markets
+    left_out = offered.unlisted(promotion.book, sports, market) if offered else []
+    if left_out:
+        return _nothing_to_read(promotion, left_out)
+    expected = expected_figures(games, method)
+    if not expected:
+        return Recommendation(promotion, remarks=(KING_NO_LINES,))
+    chances = night_leader.lead_chances(list(expected.values()))
+    legs: dict[tuple[str, str], Leg] = {}
+    for leg in _legs(promotion, games, family_chances(games, market, method), offered, market):
+        key = (leg.event.event_id, leg.outcome.description or "")
+        held = legs.get(key)
+        if promotion.accepts(leg.price) and (held is None or leg.fair_return > held.fair_return):
+            legs[key] = leg
+    contenders = []
+    best: Option | None = None
+    for key, chance in sorted(zip(expected, chances, strict=True), key=lambda each: -each[1]):
+        if chance < night_leader.LOWEST_CHANCE:
+            break
+        share = night_leader.share(promotion.pool, promotion.entrants, chance)
+        found = legs.get(key)
+        if found is None:
+            contenders.append(Contender(key[1], chance, share))
+            continue
+        reward = chance * share * promotion.bonus_bet_value / 100.0
+        value = valuation.bet_and_get(promotion.stake, found.price, reward).expected_value(
+            found.probability, found.push_chance
+        )
+        alone = promotion.stake * (found.return_with_push - 1.0)
+        contenders.append(Contender(key[1], chance, share, found, alone))
+        if best is None or value > best.expected_value:
+            best = Option((found,), promotion.stake, value)
+    remarks = [KING_ANY_PLAYER] if best else [NO_FIT]
+    started = sum(
+        event.started(now) and promotion.names(event)
+        for sport in sports
+        for event in events.get(sport, ())
+    )
+    if started:
+        have, them = ("has", "it") if started == 1 else ("have", "them")
+        remarks.append(KING_STARTED.format(games=started, have=have, them=them))
+    return Recommendation(
+        promotion,
+        best,
+        remarks=tuple(remarks),
+        no_hedge=KING_NO_HEDGE,
+        contenders=tuple(contenders),
+    )
 
 
 def _futures(found: Recommendation, games: Sequence[Event], method: MarginMethod) -> Recommendation:

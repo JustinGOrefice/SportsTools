@@ -14,6 +14,7 @@ from sportstools.promos.models import (
     BoostedPrice,
     DepositMatch,
     EarlyWin,
+    KingOfTheCourt,
     NoSweat,
     ParlayBoost,
     ParlayInsurance,
@@ -50,6 +51,7 @@ def test_the_example_file_shows_every_kind() -> None:
         ParlayBoost,
         ParlayInsurance,
         EarlyWin,
+        KingOfTheCourt,
     ]
     # The examples are made up, and none of them lapses while the file is being read.
     assert all(entry.name.startswith("Example") for entry in promotions)

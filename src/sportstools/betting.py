@@ -19,6 +19,7 @@ from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, KeptPrices, credit_
 from sportstools.promos.models import (
     AnyPromotion,
     BoostedPrice,
+    KingOfTheCourt,
     ParlayBoost,
     ProfitBoost,
     PromoFileError,
@@ -88,19 +89,19 @@ def boosted_listed(promotion: BoostedPrice, offered: PaMarkets) -> bool:
 
 def main_markets(promotion: AnyPromotion) -> tuple[str, ...]:
     """The markets a promotion reads for every game of a sport at once."""
-    if isinstance(promotion, ProfitBoost | ParlayBoost):
+    if isinstance(promotion, ProfitBoost | ParlayBoost | KingOfTheCourt):
         return promotion.main_markets
     return promotion.markets
 
 
 def prop_markets(promotion: AnyPromotion, sport: str, offered: PaMarkets) -> tuple[str, ...]:
-    """The markets a profit boost or a parlay boost reads in each of its games of `sport`:
-    its player props and alternate lines.
+    """The markets a profit boost, a parlay boost or a King of the Court reads in each of its
+    games of `sport`: its player props and alternate lines.
 
     Only the ones the Pennsylvania markets list has at the promotion's book for the sport.
     Every other kind reads none.
     """
-    if not isinstance(promotion, ProfitBoost | ParlayBoost):
+    if not isinstance(promotion, ProfitBoost | ParlayBoost | KingOfTheCourt):
         return ()
     return tuple(
         market for market in promotion.prop_markets if offered.offers(promotion.book, sport, market)
@@ -260,7 +261,11 @@ def read_cost(
 def read_promo_prices(
     active: Sequence[AnyPromotion], source: OddsSource, now: datetime, offered: PaMarkets
 ) -> dict[str, list[Event]]:
-    """The prices the active promotions need, by sport."""
+    """The prices the active promotions need, by sport.
+
+    A King of the Court goes to the leader of a whole night, so the games of it already under
+    way are kept too, without prices: the report says that their players are not counted.
+    """
     prices = {
         sport: source.odds(sport, markets, CONSENSUS_BOOKS)
         for sport, markets in promo_markets(active, offered).items()
@@ -268,6 +273,13 @@ def read_promo_prices(
     for read in game_reads(active, source, now, offered):
         game = source.event_odds(read.sport, read.event_id, read.markets, CONSENSUS_BOOKS)
         prices[read.sport] = with_game(prices.get(read.sport, ()), game)
+    for promotion in active:
+        if not isinstance(promotion, KingOfTheCourt):
+            continue
+        for sport in promotion.sports:
+            for game in source.events(sport):
+                if game.started(now) and promotion.names(game):
+                    prices[sport] = with_game(prices.get(sport, ()), game)
     return prices
 
 

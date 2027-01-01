@@ -22,7 +22,8 @@ type Kind =
   | "parlay_boost"
   | "parlay_insurance"
   | "boosted_price"
-  | "early_win";
+  | "early_win"
+  | "king_of_the_court";
 
 const KINDS: [Kind, string][] = [
   ["bonus_bet", "Bonus bet"],
@@ -34,6 +35,7 @@ const KINDS: [Kind, string][] = [
   ["parlay_insurance", "Parlay insurance"],
   ["boosted_price", "Boosted price"],
   ["early_win", "Early Win"],
+  ["king_of_the_court", "King of the Court"],
 ];
 
 /** The sport a kind is for when the file names none: the NBA for an Early Win, else the NFL. */
@@ -43,6 +45,9 @@ function defaultSport(kind: Kind): string {
 
 /** The kinds that can be used on a futures bet: who wins a competition. */
 const TAKE_FUTURES = new Set<Kind>(["bonus_bet", "profit_boost", "no_sweat"]);
+
+/** The kinds with boxes of their own for their games, in place of a sport, markets and teams. */
+const OWN_GAMES = new Set<Kind>(["boosted_price", "king_of_the_court"]);
 
 /** The kinds that can name player prop markets as well as a game's main ones. */
 const TAKE_PROPS = new Set<Kind>(["profit_boost", "parlay_boost"]);
@@ -151,6 +156,9 @@ interface Draft {
   gameDay: string;
   /** An Early Win's lead, in points. */
   margin: string;
+  /** The bonus bets a King of the Court shares out, and how many people are taken to enter. */
+  pool: string;
+  entrants: string;
 }
 
 const EMPTY: Draft = {
@@ -207,6 +215,8 @@ const EMPTY: Draft = {
   player: "",
   gameDay: "",
   margin: "",
+  pool: "",
+  entrants: "",
 };
 
 /** One name alone, or a list of them, as the file takes a sport or a market. */
@@ -266,6 +276,11 @@ function limits(draft: Draft): Record<string, unknown> {
     return { sport: sportOf(draft), games: list(draft.games), kickoff_to: words(draft.gameDay) };
   }
   const odds = { min_odds: figure(draft.minOdds), max_odds: figure(draft.maxOdds) };
+  if (draft.kind === "king_of_the_court") {
+    // It is for one whole night of the NBA, which is its file default.
+    const night = words(draft.gameDay);
+    return { kickoff_from: night, kickoff_to: night, ...odds };
+  }
   if (TAKE_FUTURES.has(draft.kind) && draft.futures) {
     return { sport: words(draft.competition), markets: ["outrights"], games: list(draft.games), ...odds };
   }
@@ -353,6 +368,13 @@ function offer(draft: Draft): Record<string, unknown> {
     }
     case "early_win":
       return { margin: figure(draft.margin), max_stake: figure(draft.maxStake) };
+    case "king_of_the_court":
+      return {
+        stake: figure(draft.stake),
+        pool: figure(draft.pool),
+        entrants: figure(draft.entrants),
+        bonus_bet_value: figure(draft.bonusBetValue),
+      };
   }
 }
 
@@ -790,6 +812,35 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
             {stakeUpTo}
           </>
         )}
+        {kind === "king_of_the_court" && (
+          <>
+            <Field
+              id="promo-stake"
+              label="Qualifying stake, in dollars"
+              hint="The smallest bet that qualifies, such as 5."
+            >
+              {text("stake", "promo-stake", { hinted: true })}
+            </Field>
+            <Field id="promo-pool" label="Bonus bets shared out, in dollars" hint="The whole pool, such as 1000000.">
+              {text("pool", "promo-pool", { hinted: true })}
+            </Field>
+            <Field
+              id="promo-entrants"
+              label="People who enter"
+              hint="Your own guess. The tool's estimate, if left empty."
+            >
+              {text("entrants", "promo-entrants", { hinted: true })}
+            </Field>
+            {counted}
+            <Field
+              id="promo-night"
+              label="Day of the games"
+              hint="Each of that day's games costs a credit when prices are read."
+            >
+              {text("gameDay", "promo-night", { type: "date", hinted: true })}
+            </Field>
+          </>
+        )}
         {kind === "boosted_price" && (
           <>
             <Field id="promo-odds" label="Boosted odds" hint="As the promotion shows them, such as +130.">
@@ -829,7 +880,7 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
           </>
         )}
 
-        {kind !== "boosted_price" &&
+        {!OWN_GAMES.has(kind) &&
           (futures ? (
             <>
               <Field

@@ -43,12 +43,13 @@ from sportstools.promos.models import (
     BoostedPrice,
     DepositMatch,
     EarlyWin,
+    KingOfTheCourt,
     NoSweat,
     ParlayBoost,
     ParlayInsurance,
     ProfitBoost,
-    Promotion,
 )
+from sportstools.promos.night_leader import LOWEST_CHANCE, POINTS_REBOUNDS_ASSISTS
 from sportstools.promos.optimizer import (
     NO_FIT,
     PARLAY_PUSH,
@@ -95,6 +96,16 @@ EARLY_WIN_NOTE = (
     "games, and a playoff game is valued with the same figure. The model was fitted on "
     "play-by-play from SportsDataverse's ESPN release (Data: SportsDataverse "
     f"(sportsdataverse.org), CC BY 4.0) and closing win chances from {BET_BETTER}"
+)
+
+# Where a King of the Court's chances come from, and what its worth rests on.
+KING_NOTE = (
+    "King of the Court's chances of leading the night come from the books' points, rebounds and "
+    "assists lines for the games still to start, with how far players land from what is expected "
+    "of them fitted on regular-season NBA box scores (Data: SportsDataverse "
+    "(sportsdataverse.org), CC BY 4.0). They could not be checked on past lines. How many people "
+    "share the pool is not known before the games. The likely share rests on the shares reported "
+    "for six nights, so it is a rough guess."
 )
 
 # What an Early Win's play on a long underdog says beside it, and one under a tenth more.
@@ -274,7 +285,7 @@ def landed(found: PushChance, leg: Leg) -> str:
     return f"{found.probability:.1%} {games} ended {ended}."
 
 
-def bonus_bets(promotion: NoSweat | BetAndGet | ParlayInsurance) -> str:
+def bonus_bets(promotion: NoSweat | BetAndGet | ParlayInsurance | KingOfTheCourt) -> str:
     return f"bonus bets (counted at {promotion.bonus_bet_value:g}% of face value)"
 
 
@@ -322,6 +333,12 @@ def _offer(promotion: AnyPromotion) -> str:
             offer = (
                 f"Early Win: a moneyline paid as a win once its team leads by "
                 f"{promotion.margin} points, stake up to {money(promotion.max_stake)}"
+            )
+        case KingOfTheCourt():
+            offer = (
+                f"King of the Court: bet {money(promotion.stake)} on an NBA player, get a share "
+                f"of {money(promotion.pool)} in {bonus_bets(promotion)} if he has the night's "
+                "most points, rebounds and assists"
             )
         case _:  # a bet-and-get, the only kind left
             offer = _bet_and_get_offer(promotion)
@@ -395,11 +412,9 @@ def limits(promotion: AnyPromotion) -> list[str]:
     parts += _parlays_taken(promotion)
     if promotion.futures:
         parts.append(f"a futures bet on who wins {', '.join(promotion.sports)}")
-    elif (
-        not isinstance(promotion, EarlyWin)
-        and promotion.markets != Promotion.model_fields["markets"].default
-    ):
-        # An Early Win is on moneylines alone, as its kind says.
+    elif promotion.markets != type(promotion).model_fields["markets"].default:
+        # An Early Win is on moneylines alone, as its kind says, and a King of the Court reads
+        # one market, so neither lists it.
         parts.append(f"markets: {', '.join(promotion.markets)}")
     if promotion.games:
         named = "outcomes" if promotion.futures else "games"
@@ -413,8 +428,9 @@ def limits(promotion: AnyPromotion) -> list[str]:
 
 def _sports_limit(promotion: AnyPromotion) -> str | None:
     """The sports a promotion is for, as a limit to list: more than one, or one other than
-    its kind's own, the NFL, or the NBA for an Early Win. So a boost for college games alone
-    says so, and an Early Win says which sport decides whether it is valued at all.
+    its kind's own, the NFL, or the NBA for an Early Win or a King of the Court. So a boost for
+    college games alone says so, and an Early Win says which sport decides whether it is valued
+    at all.
     """
     if promotion.futures:
         return None
@@ -557,7 +573,7 @@ def _comes_back(promotion: AnyPromotion) -> str:
             )
         case DepositMatch():
             return "the stake comes back and is counted as not wagered, so the bet is made again"
-        case BetAndGet():
+        case BetAndGet() | KingOfTheCourt():
             return "the stake comes back, and no reward is counted"
         case NoSweat():
             used = "the no-sweat"
@@ -586,6 +602,43 @@ def _early_win_lines(promotion: AnyPromotion, leg: Leg) -> list[str]:
             caution += f" {EARLY_WIN_FEW_MEASURED}"
         lines.append(f"      {caution}")
     return lines
+
+
+def _contender_lines(recommendation: Recommendation) -> list[str]:
+    """For a King of the Court: who could lead the night, what a share then is likely to be,
+    and the cheapest bet that qualifies on each."""
+    promotion = recommendation.promotion
+    if not isinstance(promotion, KingOfTheCourt) or not recommendation.contenders:
+        return []
+    lines = [
+        f"  Who could lead the night, if {promotion.entrants:,} people enter and back each player "
+        "as often as he leads:"
+    ]
+    for each in recommendation.contenders:
+        leads = (
+            f"    {each.player}: leads {each.chance:.1%} of the time, for a share of about "
+            f"{money(each.share)}."
+        )
+        if each.leg is None:
+            bet = f"No {PROP_NAMES[POINTS_REBOUNDS_ASSISTS]} bet on him fits, but another prop may."
+        else:
+            bet = f"Cheapest bet: {_side(each.leg)}, which {_makes_or_costs(each.bet_value)}."
+        lines.append(f"{leads} {bet}")
+    lines.append(
+        f"  Players under {LOWEST_CHANCE:.1%} are left out: how many people back one is not known."
+    )
+    return lines
+
+
+def _side(leg: Leg) -> str:
+    """A prop's side, line and price, for a line that has named its player."""
+    return f"{leg.outcome.name} {leg.outcome.point or 0.0:g} {american(leg.price)}"
+
+
+def _makes_or_costs(value: float) -> str:
+    """What a bet is worth on average by itself, in words."""
+    what = "makes" if round(value, 2) > 0.0 else "costs"
+    return f"{what} {money(abs(value))} on average"
 
 
 def _estimated(chance: FairChance) -> str:
@@ -690,6 +743,8 @@ def _value(promotion: AnyPromotion, option: Option) -> str:
         text += f", which is {option.expected_value / promotion.amount:.0%} of its face value"
     if isinstance(promotion, BetAndGet) and promotion.reward is not None:
         text += f", counting the reward at your own value of {money(promotion.bonus_value)}"
+    if isinstance(promotion, KingOfTheCourt):
+        text += ", counting the chance of a share of the pool"
     return text
 
 
@@ -1479,6 +1534,7 @@ def _section(
         lines += _legs_taken(recommendation)
         lines += [f"    {remark}" for remark in said]
         lines += _hedged(recommendation, now, standing)
+    lines += _contender_lines(recommendation)
     lines += _same_game(recommendation, now)
     if commands:
         lines += how_to_check(recommendation)
@@ -1621,6 +1677,8 @@ def footnotes(report: PromoReport) -> list[str]:
         for recommendation in report.recommendations
     ):
         notes.append(EARLY_WIN_NOTE)
+    if any(recommendation.contenders for recommendation in report.recommendations):
+        notes.append(KING_NOTE)
     if any(leg.push is not None for leg in _played(report)):
         notes.append(RESULTS_NOTE)
     if report.spent is not None:
