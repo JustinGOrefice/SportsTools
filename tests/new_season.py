@@ -7,6 +7,7 @@ is real league data or a real result, and nothing calls an outside service.
 """
 
 import io
+import sys
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from http import HTTPStatus
@@ -50,6 +51,8 @@ INJURIES = "injuries_{}.parquet"
 ROSTERS = "roster_weekly_{}.parquet"
 PLAYERS = "players.parquet"
 TEAM_STATS = "stats_team_week_{}.parquet"
+# The parts of nflreadpy that read a season's files, each with its own current season.
+LOADERS = ("load_stats", "load_snap_counts", "load_injuries", "load_rosters_weekly")
 
 # A player with no games behind him: a rookie on the made-up team's bench.
 ROOKIE = "301"
@@ -104,10 +107,19 @@ class NflverseServer(BaseAdapter):
         """A stand-in has no connection to close."""
 
     def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Have nflreadpy ask this server in place of nflverse's."""
+        """Have nflreadpy ask this server in place of nflverse's, in the new season."""
         session = Session()
         session.mount("https://", self)
         monkeypatch.setattr(get_downloader(), "session", session)
+        nflreadpy_season(monkeypatch, SEASON)
+
+
+def nflreadpy_season(monkeypatch: pytest.MonkeyPatch, season: int) -> None:
+    """Set the season nflreadpy takes to be the current one, whatever day the tests run on. It
+    refuses to ask for files of a later one."""
+    for name in LOADERS:
+        module = sys.modules[f"nflreadpy.{name}"]
+        monkeypatch.setattr(module, "get_current_season", lambda roster=False: season)
 
 
 def gsis(player_id: str) -> str:

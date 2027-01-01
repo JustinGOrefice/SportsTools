@@ -2,9 +2,10 @@
 nflverse's download server stood in for. Nothing here is a real result."""
 
 import json
-import sys
 from pathlib import Path
+from typing import Any
 
+import nflreadpy
 import pytest
 import requests
 
@@ -35,13 +36,13 @@ from tests.new_season import (
     frame,
     injury_row,
     new_season_files,
+    nflreadpy_season,
     opener_stats,
     opening_night_rows,
     schedule_rows,
     team_rows,
 )
 
-LOADERS = ("load_snap_counts", "load_injuries", "load_rosters_weekly")
 NO_NETWORK = requests.exceptions.ConnectionError("Failed to resolve 'github.com'")
 UNREADABLE = b"not a parquet file"
 NEW_FILES = tuple(name.format(SEASON) for name in (SNAPS, INJURIES, ROSTERS))
@@ -55,19 +56,10 @@ NONE_YET = [
 
 @pytest.fixture
 def nflverse(monkeypatch: pytest.MonkeyPatch) -> NflverseServer:
-    """nflverse before the season's first game, with nflreadpy still on the last season."""
+    """nflverse before the season's first game, with nflreadpy already in the season."""
     server = NflverseServer(new_season_files())
     server.install(monkeypatch)
-    nflreadpy_season(monkeypatch, LAST)
     return server
-
-
-def nflreadpy_season(monkeypatch: pytest.MonkeyPatch, season: int) -> None:
-    """Set the season nflreadpy takes to be the current one, whatever day the tests run on. It
-    refuses to ask for some files of a later one."""
-    for name in LOADERS:
-        module = sys.modules[f"nflreadpy.{name}"]
-        monkeypatch.setattr(module, "get_current_season", lambda: season)
 
 
 def load(tmp_path: Path, cache: MemoryCache | None = None) -> Dataset:
@@ -82,9 +74,8 @@ def test_a_season_with_no_statistics_yet_has_its_schedule_and_the_season_before(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    # nflreadpy moves on to the new season on the Thursday after Labor Day. Until then it
-    # refuses to ask for its snap counts, injury reports and rosters, and after that the
-    # server has none of them.
+    # nflreadpy moves on to the new season in the week after Labor Day. Until then it refuses
+    # to ask for its files, and after that the server has none of them.
     nflreadpy_season(monkeypatch, current)
 
     with caplog.at_level("INFO"):
@@ -137,10 +128,8 @@ def test_after_a_game_of_week_1_the_season_before_still_stands_in(
     played: int,
     nflverse: NflverseServer,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    nflreadpy_season(monkeypatch, SEASON)
     nflverse.files[SCHEDULE] = frame(opening_night_rows(played))
 
     with caplog.at_level("INFO"):
@@ -193,10 +182,8 @@ def test_a_dataset_kept_from_before_the_first_game_is_used_until_it_is_too_old(
 def test_the_season_s_other_files_are_warned_about_once_its_statistics_are_out(
     nflverse: NflverseServer,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    nflreadpy_season(monkeypatch, SEASON)
     nflverse.files[SCHEDULE] = frame(opening_night_rows())
     nflverse.files[STATS.format(SEASON)] = frame(opener_stats())
 
@@ -293,6 +280,42 @@ def test_statistics_missing_once_a_game_of_week_2_has_been_played_are_reported(
     assert cache.get(KEY, 60) is None
 
 
+@pytest.fixture
+def refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """nflreadpy still on the last season, as it is from 0.2.0: it does not ask for the new
+    season's player statistics, where the versions before did and were answered 404."""
+    ask = nflreadpy.load_player_stats
+
+    def load_player_stats(seasons: list[int]) -> Any:
+        if SEASON in seasons:
+            raise ValueError(f"Season must be between 1999 and {LAST}")
+        return ask(seasons)
+
+    monkeypatch.setattr(nflreadpy, "load_player_stats", load_player_stats)
+
+
+@pytest.mark.usefixtures("refused")
+def test_statistics_nflreadpy_does_not_ask_for_yet_are_still_to_come(
+    nflverse: NflverseServer, tmp_path: Path
+) -> None:
+    dataset = load(tmp_path)
+
+    assert {log.season for logs in dataset.logs.values() for log in logs} == {LAST}
+    assert len(dataset.logs["101"]) == 14
+    assert {game.season for game in dataset.schedule.games} == {LAST, SEASON}
+    assert STATS.format(SEASON) not in nflverse.asked
+
+
+@pytest.mark.usefixtures("refused")
+def test_statistics_nflreadpy_does_not_ask_for_in_week_2_are_reported(
+    nflverse: NflverseServer, tmp_path: Path
+) -> None:
+    nflverse.files[SCHEDULE] = frame(schedule_rows(played=5))
+
+    with pytest.raises(NflverseError, match="Season must be between"):
+        load(tmp_path)
+
+
 def test_a_season_alone_with_no_statistics_leaves_nothing_to_project_from(
     nflverse: NflverseServer, tmp_path: Path
 ) -> None:
@@ -336,10 +359,8 @@ def test_a_new_season_s_file_that_fails_for_another_reason_is_warned_about(
     failures: dict[str, Failure],
     nflverse: NflverseServer,
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    nflreadpy_season(monkeypatch, SEASON)
     nflverse.failures |= failures
 
     dataset = load(tmp_path)
@@ -352,10 +373,9 @@ def test_a_new_season_s_file_that_fails_for_another_reason_is_warned_about(
 
 
 def test_the_new_season_s_injury_reports_count_once_they_are_out(
-    nflverse: NflverseServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    nflverse: NflverseServer, tmp_path: Path
 ) -> None:
     # Week 1's report comes out before its games.
-    nflreadpy_season(monkeypatch, SEASON)
     nflverse.files[INJURIES.format(SEASON)] = frame([injury_row(SEASON, 1, "101")])
 
     dataset = load(tmp_path)
