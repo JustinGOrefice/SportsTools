@@ -17,6 +17,8 @@ A pickup who has played this week has to wait longer than one who has not. Sleep
 "Waivers for Regular Season & Playoffs" says that a player is locked at his kickoff and stays on
 waivers until the league's clear day, in its example after midnight on Wednesday in Pacific time.
 So for him a tag counts only when it covers the week after this one, the first he can play in.
+Another of its pages, "After Game Waivers & Custom Daily Waivers", says that a league can turn that
+off, and can have waivers on other days. The league is taken to do neither.
 
 The rule here is Claude's choice, and rests on when the player list was fetched: Sleeper's own
 week may move on before or after its tags do, and that has not been measured.

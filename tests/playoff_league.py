@@ -15,7 +15,16 @@ from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.outlook import Projector
 from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups
 from sportstools.weekly import Week
-from tests.fakes import LEAGUE_ID, SEASON, USER_ID, FakeSleeper, log, roster_json, set_week
+from tests.fakes import (
+    LEAGUE_ID,
+    SEASON,
+    USER_ID,
+    FakeSleeper,
+    clock_at,
+    log,
+    roster_json,
+    set_week,
+)
 from tests.test_cli_matchups import FRIDAY
 from tests.test_cli_survival import OTHER_TEAMS
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
@@ -175,7 +184,8 @@ def week_of(
 ) -> tuple[Week, LeagueLineup]:
     """The week as a command looks at it, and your team's lineup in the made-up league.
     `current` is the week it is, where `week` is a later one that was asked for."""
-    client = fake.client()
+    # The player list is as of the same time, since a one-week tag in it is of that week.
+    client = fake.client(clock=clock_at(now))
     user, _, leagues = fetch_leagues(client, "test_manager")
     entry = fetch_lineups(client, user, leagues[:1])[0]
     projector = Projector(dataset or playoff_dataset())

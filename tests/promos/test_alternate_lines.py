@@ -1,4 +1,4 @@
-"""Profit boosts and parlay boosts on a game's alternate spreads and totals.
+"""Promotions on a game's alternate spreads and totals.
 
 Every price here is made up.
 """
@@ -13,7 +13,7 @@ from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos import optimizer
 from sportstools.promos.legs import Leg
-from sportstools.promos.models import AnyPromotion, ProfitBoost
+from sportstools.promos.models import AnyPromotion, BonusBet, NoSweat, ProfitBoost
 from sportstools.promos.optimizer import Recommendation, position, recommend
 from tests.markets import EVERYTHING
 from tests.promos.builders import (
@@ -128,6 +128,50 @@ def test_a_profit_boost_weighs_every_alternate_total_against_the_main_line() -> 
     assert found.unhedged.expected_value == pytest.approx(values[(48.5, 0)])
     # The longest price, the over at 52.5, was weighed and gives the book more.
     assert values[(52.5, 0)] < values[(48.5, 0)]
+
+
+@pytest.mark.parametrize(
+    ("kind", "size"), [("bonus_bet", {"amount": 50}), ("no_sweat", {"max_stake": 50})]
+)
+def test_a_bet_worth_most_at_long_odds_finds_them_among_the_alternate_lines(
+    kind: str, size: dict[str, int]
+) -> None:
+    entry = promotion(kind, **size, markets=["totals", "alternate_totals"])
+    main_only = promotion(kind, **size, markets=["totals"])
+    assert isinstance(entry, BonusBet | NoSweat)
+
+    found = one(entry, [slate_of_totals()])
+    before = one(main_only, [slate_of_totals()])
+
+    # The oracle: each of FanDuel's outcomes, valued at the consensus of its line.
+    values = {
+        (point, side): position(entry, price(american)).expected_value(consensus(point, side)[0])
+        for point, over, under in LINES["fanduel"]
+        for side, american in enumerate((over, under))
+    }
+    leg = only_leg(found)
+    assert (leg.market, leg.outcome.name, leg.outcome.point) == ("alternate_totals", "Over", 52.5)
+    assert max(values, key=values.__getitem__) == (52.5, 0)
+    assert found.unhedged is not None
+    assert before.unhedged is not None
+    assert found.unhedged.expected_value == pytest.approx(values[(52.5, 0)])
+    assert found.unhedged.expected_value > before.unhedged.expected_value
+    # It is hedged on the other side of the same line, and the report says what was read.
+    assert found.hedged is not None
+    assert before.hedged is not None
+    (hedged,) = found.hedged.legs
+    hedge = hedge_leg(found)
+    assert (hedge.book, hedge.outcome.point) == ("draftkings", hedged.outcome.point)
+    assert hedge.outcome.name != hedged.outcome.name
+    assert found.hedged.hedge is not None
+    assert before.hedged.hedge is not None
+    assert found.hedged.hedge.guaranteed > before.hedged.hedge.guaranteed
+    assert found.remarks == (
+        "Its alternate lines (alternate_totals) were priced in 1 of 1 game it covers.",
+    )
+    # Left unnamed, they are not used though another promotion's read brought them.
+    assert only_leg(before).market == "totals"
+    assert before.remarks == ()
 
 
 def test_the_main_line_keeps_its_own_consensus_beside_the_alternates() -> None:

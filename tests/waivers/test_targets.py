@@ -1047,11 +1047,17 @@ MONDAY = AFTER + timedelta(days=1)
 
 
 def monday_search(
-    reserve: list[PlayerOutlook], brief: tuple[str, ...], played: dict[str, float], **to_play: float
+    reserve: list[PlayerOutlook],
+    brief: tuple[str, ...],
+    played: dict[str, float],
+    *,
+    together: bool = False,
+    **to_play: float,
 ) -> list[tuple[str, str | None, list[str]]]:
     """The moves on Monday evening for a team of three receivers with two scrubs and `reserve` on
     the bench, each with his drop and who moves to reserve for him. The free agents, with the
-    points each is projected for, are those who have `played` and those yet `to_play`."""
+    points each is projected for, are those who have `played` and those yet `to_play`. The players
+    of `reserve` open a spot each, or one `together`, as on a team over its limit."""
     tonight = MONDAY + timedelta(hours=2)
     starters = [("WR", player(f"Starter {rank}", "WR", 6.0 + rank)) for rank in range(3)]
     bench = [
@@ -1066,12 +1072,13 @@ def monday_search(
     this_week = [*(replace(item, kickoff=tonight) for _, item in starters), *bench, *free]
     later = [next_week(item) for item in this_week if item.injury_status is None]
     lineup = team_lineup(starters, bench)
+    hurt = lineup.bench[2:]
     found = find_targets(
         lineup,
         [item.player_id for item in free],
         weeks(this_week, later),
         MONDAY,
-        reserve_spots=[(item,) for item in lineup.bench[2:]],
+        reserve_spots=[hurt] if together else [(item,) for item in hurt],
         brief=brief,
     )
     return [
@@ -1111,6 +1118,17 @@ def test_a_pickup_who_has_played_takes_a_spot_that_lasts_before_one_that_does_no
     found = monday_search([kept, out], ("Hurt",), {"First": 70.0, "Second": 60.0})
 
     assert found == [("First", None, ["Kept"]), ("Second", "Scrub", [])]
+
+
+def test_a_spot_that_takes_several_is_gone_with_the_first_of_their_tags() -> None:
+    """On a team over its limit, both have to move to make one spot, and Hurt's tag is for this
+    week alone."""
+    kept = player("Kept", "TE", None, injury_status="IR")
+    out = player("Hurt", "TE", 9.0, injury_status="Out")
+
+    found = monday_search([kept, out], ("Hurt",), {"First": 70.0}, together=True, Later=20.0)
+
+    assert found == [("First", "Scrub", []), ("Later", None, ["Kept", "Hurt"])]
 
 
 def test_better_free_agents_who_have_played_do_not_hide_one_who_needs_no_drop() -> None:

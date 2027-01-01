@@ -76,6 +76,8 @@ BOXES = {
     "point": Box("Line", "a number, such as 29.5"),
     "player": Box("Player"),
     "margin": Box("Lead it needs, in points", "a whole number of points, such as 10"),
+    "pool": Box("Bonus bets shared out, in dollars", DOLLARS),
+    "entrants": Box("People who enter", "a whole number, 1 or more"),
 }
 
 # Where one kind's box for a setting has a label of its own.
@@ -83,11 +85,21 @@ KIND_BOXES = {
     ("deposit_match", "amount"): Box("Bonus, in dollars", DOLLARS),
     ("boosted_price", "games"): Box("Team"),
     ("boosted_price", "kickoff_to"): Box("Day of the game", DAY),
+    ("king_of_the_court", "kickoff_from"): Box("Day of the games", DAY),
+    ("king_of_the_court", "kickoff_to"): Box("Day of the games", DAY),
 }
 
 # Settings one kind's form has no box for, though others have: an Early Win is on moneylines
-# alone, so its form has no markets to tick.
-KIND_NO_BOX = frozenset({("early_win", "markets")})
+# alone, so its form has no markets to tick, and a King of the Court is on a whole night of the
+# NBA, read from one market.
+KIND_NO_BOX = frozenset(
+    {
+        ("early_win", "markets"),
+        ("king_of_the_court", "sport"),
+        ("king_of_the_court", "markets"),
+        ("king_of_the_court", "games"),
+    }
+)
 
 # Where a promotion on a futures bet has a box of its own: the competition is its sport,
 # and the outcomes it may be used on its games.
@@ -148,6 +160,11 @@ WHOLE = {
     models.BOOSTED_NO_GAME: "Fill in Team, for the game the boosted price is on.",
     models.BOOSTED_SPORTS: "A boosted price is on one game, so it names one sport.",
     models.BOOSTED_NO_DAY: "Fill in Day of the game, or Day it expires.",
+    models.KING_NO_NIGHT: "Fill in Day of the games.",
+    models.KING_LONG_NIGHT: "Day of the games is one day: King of the Court is for one night.",
+    models.KING_SOME_GAMES: (
+        "King of the Court goes to the leader of the whole night, so it names no teams."
+    ),
 }
 
 # A value left out, or given as nothing: words with none in them.

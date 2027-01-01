@@ -101,5 +101,5 @@ packages = ["sportstools"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["nflreadpy", "nflreadpy.*"]  # ships without type information
+module = ["nflreadpy", "nflreadpy.*"]  # without type information before 0.2.0
 ignore_missing_imports = true

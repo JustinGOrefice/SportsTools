@@ -33,6 +33,7 @@ from sportstools.waivers.report import (
     no_move,
     no_moves,
     roster_locked,
+    roster_will_lock,
 )
 from sportstools.waivers.targets import WaiverAdvice
 from sportstools.weekly import (
@@ -949,21 +950,49 @@ def test_a_team_that_is_out_is_told_who_locks_its_roster() -> None:
 
     locked = roster_locked(entry.lineup.reserve)
     assert advice is not None
-    assert advice.caution == locked
+    assert (advice.caution, advice.lock) == (None, locked)
+
+
+def on_thursday(home: str) -> Dataset:
+    """The playoffs' data, with the game at `home` in week 15 played on Thursday night."""
+    dataset = playoff_dataset()
+    games = [
+        replace(found, kickoff=FRIDAY - timedelta(hours=11))
+        if found.week == 15 and found.home == home
+        else found
+        for found in dataset.schedule.games
+    ]
+    return replace(dataset, schedule=Schedule(games))
+
+
+def test_a_stash_who_has_played_waits_past_a_tag_that_covers_this_week() -> None:
+    """Hurt Runner is on reserve as Out, which lets him stay there this week. A claim for
+    somebody who has played runs after that tag is gone."""
+    fake = dynasty(reserve_slots=1, reserve_allow_out=1)
+    hurt = fake.routes[ROSTERS][0]["reserve"][0]
+    # Miami plays in weeks 15 and 16. A player whose team has no game keeps his tag.
+    fake.routes["/players/nfl"][hurt] |= {"injury_status": "Out", "team": "MIA"}
+
+    def lock(dataset: Dataset) -> tuple[bool, str | None]:
+        context, entry = week_of(fake, dataset=dataset)
+        advice = team_waivers(context, entry, {})
+        assert advice is not None
+        listed = "Wire Wonder" in {target.player.name for target in advice.targets}
+        return listed, advice.lock
+
+    _, entry = week_of(fake)
+    assert entry.lineup is not None
+    locks = roster_will_lock(entry.lineup.reserve, played=True)
+    before, after = lock(playoff_dataset()), lock(on_thursday("DET"))
+    assert before == (True, None)
+    assert after == (True, locks)
 
 
 def test_a_player_locked_in_his_slot_is_not_moved_to_reserve_for_a_stash() -> None:
     fake = dynasty(reserve_slots=2)
     # Rush Carrier starts, and the game of his team, Dallas, is Thursday night's.
     fake.routes["/players/nfl"]["102"]["injury_status"] = "IR"
-    dataset = playoff_dataset()
-    games = [
-        replace(found, kickoff=FRIDAY - timedelta(hours=11))
-        if found.week == 15 and found.home == "KC"
-        else found
-        for found in dataset.schedule.games
-    ]
-    thursday = replace(dataset, schedule=Schedule(games))
+    dataset, thursday = playoff_dataset(), on_thursday("KC")
 
     def moved(chosen: Dataset) -> list[str]:
         context, entry = week_of(fake, dataset=chosen)

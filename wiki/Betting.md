@@ -21,7 +21,7 @@ which costs credits.
 
 The report and `promos --list` show each promotion's limits beside it. Its sport is among
 them when it covers more than one, or one other than its kind's own: the NFL, or the NBA for
-an Early Win. So a boost for college basketball alone says `sport: basketball_ncaab`.
+an Early Win or a King of the Court. So a boost for college basketball alone says `sport: basketball_ncaab`.
 
 A promotion is over once its `expires` has passed, or once its `kickoff_to` has, since
 none of its games is left to bet on. `promos`, `promos --list` and the web app's
@@ -50,7 +50,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
 ```
 
 - **Kinds.** Bonus bets, profit boosts, no-sweat bets, deposit matches, bet-and-get offers,
-  parlay boosts, parlay insurance, a boosted price on one named bet and Early Win.
+  parlay boosts, parlay insurance, a boosted price on one named bet, Early Win and King of
+  the Court.
   `promos.example.toml` shows the settings for each.
 - **A parlay boost that grows with each leg**, such as 5% on two legs up to 105%, takes
   `boost_by_legs = { 2 = 5, 3 = 10, 4 = 20 }` in place of `boost` and `legs`, as the
@@ -337,6 +338,33 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Neither is kept in the
   repository; `ROADMAP.md` has the figures and the check on seasons the fit did not see
   ([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)).
+- **King of the Court**, which DraftKings runs on some NBA nights, shares a pool of bonus bets
+  between everyone whose qualifying bet was on the player with the night's most points,
+  rebounds and assists together. The bet itself need not win. It is
+  `kind = "king_of_the_court"` with `stake`, the smallest bet that qualifies, `pool`, the
+  bonus bets shared out, and the night, given as both `kickoff_from` and `kickoff_to`. Add
+  `min_odds` where the terms have one.
+  - **Who could lead.** Each player's chance comes from the books' points, rebounds and
+    assists lines, read at a credit for each game of the night. Books add them on the day, so
+    read them then, and before the first game. A game already under way is not counted, nor is
+    a player no book has a line on yet. Either makes every other chance too high and every share
+    too low. The report says when games have started, names those with no lines yet, and says how
+    many players it counted in each of the others. It cannot tell when a game is already over, as
+    the free list of games leaves it out, so a read after the first game can miss one.
+  - **What a share pays** depends on how many people backed the leader, which nobody knows
+    beforehand. The tool takes 80,000 people to enter, or your own `entrants`, and takes them
+    to back each player as often as he leads. So a likely leader pays little and a long shot a
+    lot, and every player is worth about the same on average.
+  - **The best play** is then the qualifying bet that gives the least away, and not a call on
+    who will lead. Under it the report lists each player with a 2.5% chance or more, the share
+    he is likely to pay and the cheapest bet on him, for you to choose a likely small share or
+    an unlikely large one.
+  - **How sure it is.** How far players land from what is expected of them was fitted by
+    `scripts/night_leader.py` on NBA box scores (Data: SportsDataverse (sportsdataverse.org),
+    CC BY 4.0), and the chances held up on 231 nights the fit did not see. They could not be
+    checked on past prop lines. The share is a rough guess, from six nights' reported shares.
+    `ROADMAP.md` has the figures
+    ([#190](https://github.com/JustinGOrefice/SportsTools/issues/190)).
 - **A line with one side.** Books show a player's main line with an over and an under,
   and his other lines, such as "25 points or more", with the over alone. A margin cannot
   be taken out of one price. So a book that shows a boosted price's line that way counts
@@ -432,17 +460,21 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   Pennsylvania markets list has it at the promotion's book, so add it there first (see
   [Odds](#odds)). A parlay boost's `markets` can name player props the same way, read
   the same way; each prop is then a leg the parlay can use.
-- **A profit boost on alternate lines.** Most boosts take any spread or total, alternate
-  lines included. Name `alternate_spreads` and `alternate_totals` in `markets`, beside the
-  main markets, or tick them on the web app's Promotions form. They are read like a player
-  prop: one game at a time, at a credit a market a game, in the games `games` names, or
-  else in every game still to kick off, up to `--max-credits`. Each line is valued with the
-  main spread or total at the same number, at every book that shows it in either, each book
-  once, so one book's main line counts for another book's alternate. A hedge is looked for
-  at the other book among its main and alternate lines, at the longest price. A parlay
-  boost's parlays across games can take an alternate line as a leg; its same-game parlays
-  stay on each game's moneyline, main spread and main total. Alternate lines are where whole
-  numbers, which can push, are most often offered: see the next point.
+- **Alternate lines.** Most boosts take any spread or total, alternate lines included, and a
+  bonus bet or a no-sweat bet is worth most at long odds, which a game's alternate lines
+  often have when its moneyline does not. So a profit boost, a parlay boost, a bonus bet and
+  a no-sweat bet can name `alternate_spreads` and `alternate_totals` in `markets`, beside the
+  main markets, or you can tick them on the web app's Promotions form. They are read like a
+  player prop: one game at a time, at a credit a market a game, in the games `games` names, or
+  else in every game still to kick off, up to `--max-credits`. So a promotion that does not
+  name them reads none: if a bonus bet's best play looks poor, name them with a game or two.
+  Each line is valued with the main spread or total at the same number, at every book that
+  shows it in either, each book once, so one book's main line counts for another book's
+  alternate. A hedge is looked for at the other book among its main and alternate lines, at
+  the longest price. A parlay boost's parlays across games can take an alternate line as a
+  leg; its same-game parlays stay on each game's moneyline, main spread and main total.
+  Alternate lines are where whole numbers, which can push, are most often offered: see the
+  next point.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on the
   line, and the stake comes back. The books' prices leave that out, so for an NFL spread or
   total on a whole number the tool counts the chance of a push before it picks a bet, from
@@ -485,9 +517,10 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   the web app's Promotions page say what credits a read used. The page reads nothing until
   you press its button, so until the list of games has been read it gives the cost of each
   game whose props are read beside the rest.
-- Other kinds search only moneylines, spreads, totals and futures for a promotion's best
-  play, each market a promotion needs costs one credit, and a promotion's own terms still
-  decide what qualifies. Read them before you bet.
+- Player props are for a profit boost or a parlay boost, and alternate lines for those, a bonus
+  bet and a no-sweat bet. The other kinds look for their best play among moneylines, spreads
+  and totals alone. Each market a promotion needs costs one credit, and a promotion's own
+  terms still decide what qualifies. Read them before you bet.
 
 The tool only reports. You place every bet yourself, and prices move, so check the price
 at the book first. Every time is shown in Eastern time.
@@ -817,6 +850,12 @@ repository.
   read the list is still read at its new time. A game moved earlier that has already
   kicked off when the watch sees it gets no closing price. If the list can't be read, the
   watch says so once and goes by the kickoffs in the log.
+
+  A bet that gets no closing price, such as a same-game parlay, an SGP+ or a bet on the
+  first half, has its kickoffs kept up in the same way, and the watch says that no price is
+  read for it. That keeps it under its game in [`exposure`](Fantasy-Football#exposure), which finds a game by
+  its teams and its day. It works for a bet, or a parlay's legs, matched to a game: one in
+  your own words keeps the day you gave.
 
   The watch runs where the log is. For the hosted copy that is the server, where it runs
   on its own with `--props` (Hosting). On a computer, leave it running in a

@@ -23,6 +23,9 @@ kicked off by then is not read. For a day after a kickoff in the log passes with
 read near it, the watch still looks for the game in the list, so one moved later while the
 watch was not looking is read at its new time too. While the list cannot be read, the
 log's kickoffs stand.
+
+The kickoff of a bet that no closing price is read for, such as a same-game parlay, is kept
+up in the same way: the exposure view finds a bet's game by its teams and its day.
 """
 
 from collections.abc import Callable, Collection, Iterable, Sequence
@@ -37,6 +40,7 @@ from sportstools.bets.closing import (
     Pick,
     Target,
     moved,
+    on_games,
     prop_reads,
     rescheduled,
     targets,
@@ -133,6 +137,22 @@ def overdue(bets: Iterable[Bet], now: datetime, lead: timedelta) -> list[Target]
     ]
 
 
+def unpriced(bets: Iterable[Bet], now: datetime) -> list[Target]:
+    """The games of open bets that no closing price is read for, such as those of a same-game
+    parlay, whose kickoff in the log is still to come or passed within `LOOK_BACK`."""
+    found = []
+    for bet in bets:
+        priced = {target.leg for target in targets(bet, now)}
+        found += [
+            target
+            for target in on_games(bet)
+            if target.leg not in priced
+            and (kickoff := target.pick.kickoff) is not None
+            and kickoff > now - LOOK_BACK
+        ]
+    return found
+
+
 def keep_kickoffs(path: Path, moves: Sequence[Move]) -> list[Move]:
     """Write the moves' new kickoffs into the log as it is now, held from its read to its
     write, and give the moves made.
@@ -148,7 +168,7 @@ def keep_kickoffs(path: Path, moves: Sequence[Move]) -> list[Move]:
         current = [
             target
             for bet in bets
-            for target in targets(bet)
+            for target in on_games(bet)
             if (target.bet.id, target.leg) in chosen
         ]
         made = moved(current, kickoffs)
@@ -295,12 +315,13 @@ class Watch:
         """The pending bets and legs whose games the odds provider lists at another time
         than the log has, and the overdue ones whose games it lists later.
 
-        An overdue one is moved only if that brings it back to be read: not a leg of a
-        parlay that another leg's game, started with no close, has left without a closing
-        price.
+        An overdue one is moved only if that brings it back to be read. One that no closing
+        price is read for is moved as well: to any other time while the log has its game still
+        to start, and after that only to a time still to come.
         """
         late = overdue(bets, now, self._lead)
-        sports = {target.sport for target in [*pending, *late]} | self._outage
+        others = unpriced(bets, now)
+        sports = {target.sport for target in [*pending, *late, *others]} | self._outage
         if not sports:
             return []
         listed = self._kickoffs(sports)
@@ -310,7 +331,13 @@ class Watch:
             back = self._pending(rescheduled(bets, [*moves, *later]), now)
             read = {(target.bet.id, target.leg) for target in back}
             moves += [move for move in later if (move.target.bet.id, move.target.leg) in read]
-        return moves
+        found = {(move.target.bet.id, move.target.leg) for move in moves}
+        return moves + [
+            move
+            for move in moved(others, listed)
+            if (move.target.bet.id, move.target.leg) not in found
+            and (move.was > now or move.kickoff > now)
+        ]
 
     def _kickoffs(self, sports: Collection[str]) -> dict[str, datetime]:
         """The kickoff of each game the odds provider lists for these sports, by its id. The
@@ -355,7 +382,12 @@ class Watch:
         else:
             self._unkept |= marks
         if news:
-            self._say(_moved_text(news, now, problem, props=self._props))
+            to_read = {
+                (target.bet.id, target.leg)
+                for bet in rescheduled(bets, moves)
+                for target in targets(bet, now)
+            }
+            self._say(_moved_text(news, now, problem, to_read, props=self._props))
             self._announced = None
         return rescheduled(bets, moves)
 
@@ -509,10 +541,16 @@ def _mark(move: Move) -> Key:
 
 
 def _moved_text(
-    moves: Sequence[Move], now: datetime, problem: BetsError | None, *, props: bool
+    moves: Sequence[Move],
+    now: datetime,
+    problem: BetsError | None,
+    to_read: Collection[tuple[int, int | None]],
+    *,
+    props: bool,
 ) -> str:
     """The games that moved, a line each, and whether the log has their new kickoffs.
-    Player props and alternate lines are read only with `props`."""
+    A closing price is read for the bets and legs in `to_read` alone, by their numbers, and for
+    player props and alternate lines only with `props`."""
     games: dict[tuple[str | None, datetime, datetime], list[Target]] = {}
     for move in moves:
         game = (move.target.pick.event_id, move.was, move.kickoff)
@@ -526,14 +564,17 @@ def _moved_text(
         if kickoff <= now:
             lines.append(f"{line}, and has kicked off. Not read: {names(chosen)}.")
             continue
-        read = [target for target in chosen if props or not target.by_game]
-        left = [target for target in chosen if target not in read]
+        never = [target for target in chosen if (target.bet.id, target.leg) not in to_read]
+        closing = [target for target in chosen if target not in never]
+        read = [target for target in closing if props or not target.by_game]
+        left = [target for target in closing if target not in read]
         lines.append(
             " ".join(
                 [
                     f"{line}.",
                     *([f"Read before the new kickoff: {names(read)}."] if read else []),
                     *([f"Not read without --props: {names(left)}."] if left else []),
+                    *([f"No closing price is read for {names(never)}."] if never else []),
                 ]
             )
         )

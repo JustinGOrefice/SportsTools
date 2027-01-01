@@ -19,14 +19,16 @@
 #   markets   which of "h2h" (moneyline), "spreads" and "totals" it can be used on.
 #             The default is all three, and each one costs a credit when prices are read.
 #             A futures promotion gives ["outrights"] alone: see the example below. An
-#             Early Win is on moneylines alone: ["h2h"], its default
+#             Early Win is on moneylines alone: ["h2h"], its default. A King of the Court
+#             reads its one market by itself: leave it out
 #   games     parts of team names, when it is only for certain games: ["Chiefs"]
 #   kickoff_from, kickoff_to
 #             the first and the last day, or moment, a game may kick off, when it is only
 #             for the games of certain days: kickoff_to = 2026-12-12. This is not expires,
 #             which is when the bet has to be placed by
 #   sport     The Odds API's name for the sport. The default is "americanfootball_nfl",
-#             or "basketball_nba" for an Early Win: see its example.
+#             or "basketball_nba" for an Early Win or a King of the Court: see their
+#             examples.
 #             A promotion that covers several takes a list, and each one costs a credit
 #             for each market: ["mma_mixed_martial_arts", "boxing_boxing"]
 #
@@ -44,6 +46,18 @@ kind = "bonus_bet"
 amount = 25
 expires = 2030-01-06
 terms = "One bet. It cannot be split."
+
+# A bonus bet is worth most at long odds, which a game's alternate lines often have when its
+# moneyline does not. Name "alternate_spreads" and "alternate_totals" to look through them, as
+# a no-sweat bet can too. Each costs a credit for each game read, so name the games.
+[[promotion]]
+name = "Example bonus bet on any line"
+book = "fanduel"
+kind = "bonus_bet"
+amount = 25
+markets = ["h2h", "spreads", "totals", "alternate_spreads", "alternate_totals"]
+games = ["Chiefs"]
+expires = 2030-01-06
 
 # A boost to the winnings of one bet. max_extra is the most the boost can add, if the
 # promotion caps it. For a boost on any player prop, name the prop markets by The Odds
@@ -267,3 +281,20 @@ kind = "early_win"
 margin = 10
 max_stake = 25
 max_odds = 400
+
+# DraftKings' King of the Court: a qualifying bet on an NBA player earns a share of a pool of
+# bonus bets if he has the night's most points, rebounds and assists. Your bet need not win.
+# stake is the smallest bet that qualifies, since the terms seen give no bigger share for a
+# bigger one, and pool the bonus bets shared out. Give the night as both kickoff_from and
+# kickoff_to. entrants is how many people you think will enter: 80,000 unless you give your
+# own. Reading it costs a credit for each game of the night.
+[[promotion]]
+name = "Example King of the Court"
+book = "draftkings"
+kind = "king_of_the_court"
+stake = 5
+pool = 1000000
+min_odds = -200
+kickoff_from = 2030-01-08
+kickoff_to = 2030-01-08
+terms = "Bet cash, not bonus bets. Cashing out voids it."

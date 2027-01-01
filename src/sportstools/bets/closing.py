@@ -34,7 +34,7 @@ from sportstools.odds.consensus import (
     selection,
 )
 from sportstools.odds.maths import american_from_decimal, decimal_from_american, edge
-from sportstools.odds.models import SPREADS, TOTALS, BookOdds, Event, Outcome
+from sportstools.odds.models import OUTRIGHTS, SPREADS, TOTALS, BookOdds, Event, Outcome
 
 # How long before kickoff a price is still read as the closing price.
 CLOSING_WINDOW = timedelta(minutes=60)
@@ -286,6 +286,28 @@ def targets(bet: Bet, now: datetime | None = None) -> list[Target]:
     return [Target(bet)] if matched(bet) else []
 
 
+def on_games(bet: Bet) -> list[Target]:
+    """Every game an open bet is on, by the provider's id for it: its own, or that of each
+    matched leg of a parlay.
+
+    A closing price is read for some of them alone (`targets`), but the log's kickoff of each
+    says which day's game the bet counts on, so each is followed when its game moves. A
+    futures bet is on no game.
+    """
+    if not bet.is_open:
+        return []
+    picks = (
+        [Target(bet, index) for index in range(len(bet.legs))] if bet.is_parlay else [Target(bet)]
+    )
+    return [
+        target
+        for target in picks
+        if target.pick.event_id is not None
+        and target.pick.kickoff is not None
+        and target.pick.market != OUTRIGHTS
+    ]
+
+
 @dataclass(frozen=True)
 class Move:
     """A bet or a leg whose game the odds provider lists at another kickoff than the log
@@ -311,7 +333,11 @@ def moved(wanted: Iterable[Target], kickoffs: Mapping[str, datetime]) -> list[Mo
 
 def rescheduled(bets: Sequence[Bet], moves: Iterable[Move]) -> list[Bet]:
     """The bets with each move's new kickoff, on the bet or on its leg. The moves are ones
-    `moved` found on these bets."""
+    `moved` found on these bets.
+
+    A parlay with every leg in that is listed at its first leg's kickoff, as one logged from
+    the promotions is, is listed at its first leg's new one.
+    """
     changed = {bet.id: bet for bet in bets}
     for move in moves:
         bet, leg = changed[move.target.bet.id], move.target.leg
@@ -322,7 +348,21 @@ def rescheduled(bets: Sequence[Bet], moves: Iterable[Move]) -> list[Bet]:
             legs[leg] = legs[leg].model_copy(update={"kickoff": move.kickoff})
             bet = bet.model_copy(update={"legs": tuple(legs)})
         changed[bet.id] = bet
-    return [changed[bet.id] for bet in bets]
+    return [_first_kickoff_kept(bet, changed[bet.id]) for bet in bets]
+
+
+def _first_kickoff_kept(before: Bet, after: Bet) -> Bet:
+    """`after`, at its first leg's kickoff if `before` was at its own first leg's. The log has
+    a parlay's kickoff to the minute."""
+    if before.kickoff is None or not before.legs or len(before.legs) != before.leg_count:
+        return after
+    old, new = (
+        min(leg.kickoff for leg in bet.legs).replace(second=0, microsecond=0)
+        for bet in (before, after)
+    )
+    if old == new or before.kickoff != old:
+        return after
+    return after.model_copy(update={"kickoff": new})
 
 
 def due(bets: Iterable[Bet], now: datetime, window: timedelta = CLOSING_WINDOW) -> list[Target]:

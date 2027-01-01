@@ -14,6 +14,7 @@ from sportstools.promos.models import (
     BoostedPrice,
     DepositMatch,
     EarlyWin,
+    KingOfTheCourt,
     NoSweat,
     ParlayBoost,
     ParlayInsurance,
@@ -34,6 +35,7 @@ def test_the_example_file_shows_every_kind() -> None:
 
     assert [type(entry) for entry in promotions] == [
         BonusBet,
+        BonusBet,
         ProfitBoost,
         ProfitBoost,
         ProfitBoost,
@@ -50,6 +52,7 @@ def test_the_example_file_shows_every_kind() -> None:
         ParlayBoost,
         ParlayInsurance,
         EarlyWin,
+        KingOfTheCourt,
     ]
     # The examples are made up, and none of them lapses while the file is being read.
     assert all(entry.name.startswith("Example") for entry in promotions)
@@ -321,9 +324,37 @@ def test_a_profit_boost_reads_a_game_s_alternate_lines_one_game_at_a_time() -> N
     assert isinstance(entry, ProfitBoost)
     assert entry.prop_markets == ("alternate_spreads", "alternate_totals")
     assert entry.main_markets == ("spreads", "totals")
-    # Every other kind is held to the main markets, as before.
+
+
+@pytest.mark.parametrize(
+    ("kind", "size"), [("bonus_bet", {"amount": 25}), ("no_sweat", {"max_stake": 25})]
+)
+def test_a_bet_worth_most_at_long_odds_takes_alternate_lines_but_no_props(
+    kind: str, size: dict[str, int]
+) -> None:
+    entry = promotion(kind, **size, markets=["totals", "alternate_totals", "alternate_spreads"])
+
+    assert entry.prop_markets == ("alternate_spreads", "alternate_totals")
+    assert entry.main_markets == ("totals",)
+    # Each costs a credit a game, so a promotion that names no market reads none of them.
+    assert promotion(kind, **size).markets == ("h2h", "spreads", "totals")
     with pytest.raises(PromoFileError, match="only these markets are priced so far"):
-        promotion("no_sweat", max_stake=25, markets=["alternate_totals"])
+        promotion(kind, **size, markets=["player_pass_yds"])
+    with pytest.raises(PromoFileError, match="a futures market is a competition's alone"):
+        promotion(kind, **size, markets=["outrights", "alternate_totals"])
+
+
+@pytest.mark.parametrize(
+    ("kind", "settings"),
+    [
+        ("deposit_match", {"amount": 100, "playthrough": 5}),
+        ("bet_and_get", {"stake": 5, "bonus": 50}),
+        ("parlay_insurance", {"legs": 4, "max_stake": 25}),
+    ],
+)
+def test_every_other_kind_is_held_to_the_main_markets(kind: str, settings: dict[str, int]) -> None:
+    with pytest.raises(PromoFileError, match="priced so far: h2h, outrights, spreads, totals"):
+        promotion(kind, **settings, markets=["alternate_totals"])
 
 
 def test_a_no_sweat_refund_in_bonus_bets_is_discounted() -> None:
@@ -621,7 +652,10 @@ def test_an_empty_file_has_no_promotions() -> None:
         ),
         (
             {"kind": "bonus_bet", "amount": 5, "markets": ["player_pass_yds"]},
-            "markets: only these markets are priced so far: h2h, outrights, spreads, totals",
+            (
+                "markets: only these markets are priced so far: alternate_spreads, "
+                "alternate_totals, h2h, outrights, spreads, totals"
+            ),
         ),
         ({"kind": "bonus_bet", "amount": 5, "markets": []}, "markets: only these markets"),
         (
