@@ -669,6 +669,49 @@ def test_the_smart_bets_page_counts_open_bets_as_the_command_line_does(
     ) in flat(page["bets"])[4]
 
 
+@pytest.mark.parametrize("rules", [RULES.replace("40", "20"), None])
+def test_the_smart_bets_page_and_the_command_line_give_a_logged_bet_no_new_stake(
+    client: TestClient,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    command_line: Any,
+    rules: str | None,
+) -> None:
+    def markets(home: float, over: float, other: float) -> list[dict[str, Any]]:
+        total = [
+            {"name": "Over", "price": over, "point": 44.5},
+            {"name": "Under", "price": other, "point": 44.5},
+        ]
+        return [moneyline_json(home, other), market_json("totals", total)]
+
+    others = [book_json(key, key.title(), markets(1.91, 1.91, 1.91)) for key in OTHER_BOOKS]
+    fanduel = book_json("fanduel", "FanDuel", markets(2.1, 2.09, 1.85))
+    odds_api.routes[ODDS_PATH] = [event_json(bookmakers=[*others, fanduel])]
+    if rules is not None:
+        settings.bankroll_file.write_text(rules, encoding="utf-8")
+
+    def page_lines() -> list[str]:
+        page = client.get("/api/smart-bets").json()
+        return [page["heading"], *page["summary"], *flat(page["bets"]), *page["notes"]]
+
+    first, _ = client.post("/api/smart-bets/prices", headers=FROM_APP).json()["to_log"]
+    listed = {"sport": "americanfootball_nfl", "version": first["version"], "odds": 110}
+
+    logged = client.post("/api/smart-bets/log", json=listed | {"stake": 15}, headers=FROM_APP)
+    page, command = page_lines(), command_line("smart-bets")
+    (kept,) = client.get("/api/bets").json()["bets"]
+    note = {"version": kept["version"], "note": "price moved late"}
+    noted = client.post("/api/bets/1/edit", json=note, headers=FROM_APP)
+    noted_page, noted_command = page_lines(), command_line("smart-bets")
+
+    assert (logged.status_code, noted.status_code) == (200, 200)
+    assert page == command == noted_page == noted_command
+    said_of_stakes = [line for line in command if line.startswith("Stake: ")]
+    nothing_more, left = said_of_stakes
+    assert nothing_more == "Stake: nothing more, because this bet is in your log already."
+    assert left.startswith("Stake: $5.00, because " if rules else "Stake: 0.")
+
+
 def test_a_list_with_nothing_on_it_still_shows_the_helpline(
     client: TestClient, odds_api: FakeOddsApi
 ) -> None:

@@ -1266,6 +1266,17 @@ Synthetic League (2026): Synthetic Squad
   out, and the winner once the final is played, are still named. Until Sleeper names the
   teams on a bye in such a bracket, a team in none of its matches is told that it does not
   yet, since it may have one.
+- Where the bracket names neither the teams of a later round nor where they come from, a
+  team is told that it is out only once it has lost a match on the way to the title or is
+  in none of them. A team still in, with a game to play, on a bye or after a win, gets no
+  title chance, with the reason: in a league that re-seeds whose re-seeding cannot be
+  followed, the one above, and in any other:
+
+  ```
+    Sleeper's bracket does not say who plays in its later rounds, so the chance to win the title is left out.
+  ```
+
+  The winner is still named once the final is played. The digest says the same.
 - `--league` looks at one league and `--source baseline` uses the baseline's projections.
   It has no `--week`: it looks ahead from the week it is now.
 - The output is real league data, other teams included, so it stays out of the
@@ -1543,8 +1554,13 @@ Synthetic League (2026), week 15: Synthetic Squad
     rule, so a game for fifth place still gets its start/sit calls. Nor do the draft board and
     [the reviews'](#review) worth today, which count every week up to the league's last.
 - **The drop** is the player whose loss costs your lineup least over those weeks. With an
-  open roster spot nobody is dropped. A player with no projection, one ruled out by
-  injury and one whose game has started are never suggested as the drop.
+  open roster spot nobody is dropped. A player with no projection and one ruled out by
+  injury are never suggested as the drop. Nor is one whose game has started, as he is locked,
+  except for a pickup whose own game this week has started too. Such a pickup is on waivers until
+  your league's clear day, often early on the Wednesday after the week's games, when nobody is
+  locked. So his move is a claim for then, the drop is made then as well, and the move counts from
+  next week on, for both of them. Its reasons say so, and a move below it is counted with that
+  drop still on your team this week.
 - **An open reserve spot comes before a drop.** A player who could be on reserve, and sits on
   your bench or in your lineup, fills a roster spot. When your league has a reserve spot free,
   moving him there makes room for a pickup. So once your open roster spots are used, a move
@@ -1605,11 +1621,10 @@ Synthetic League (2026), week 15: Synthetic Squad
     played yet. Sleeper's help page "Waivers for Regular Season & Playoffs" says that a player is
     locked at his kickoff and stays on waivers until the league's clear day, in its example after
     midnight on Wednesday in Pacific time. The tag should be gone about then, so a move for him
-    names a drop unless there is other room, or the tag lasts through a bye. Nobody whose own game
-    has started is named as a drop, so such a pickup can be missing from the list until Sleeper
-    moves on to the next week. Look again then. A pickup whose own team has a bye this week is
-    taken to be free to add at once, so he does use the spot, though he first plays after the tag
-    should have gone. That rule is Claude's choice too.
+    names a drop unless there is other room, or the tag lasts through a bye. That drop can be a
+    player whose own game has started, as the claim runs once nobody is locked. A pickup whose
+    own team has a bye this week is taken to be free to add at once, so he does use the spot,
+    though he first plays after the tag should have gone. That rule is Claude's choice too.
   - That is for a league that holds those who have played until a clear day and has no waivers on
     the other days. Sleeper's help page "After Game Waivers & Custom Daily Waivers" says that a
     league can turn the first off and the second on. The tool does not read which yours does.

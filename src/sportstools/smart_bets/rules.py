@@ -6,6 +6,7 @@ back. This turns that standing into the plain figures the stakes are held to, so
 list never suggests a stake beyond the rules.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from sportstools.bets.bankroll import BUDGET, Standing
@@ -45,29 +46,40 @@ def plan_from_rules(
     rules allow and never raise it.
     """
     bankroll = standing.available if budget is None else min(standing.available, budget)
-    most = min(standing.rules.max_stake, bankroll)
+    # A smaller bankroll does not lower the maximum stake. Open bets are out of the bankroll
+    # already, so their money would come off their game's room twice.
+    most = standing.rules.max_stake
     if max_stake is not None:
         most = min(most, max_stake)
-    # The loss limit holds the stakes of the whole list, and so each one of them.
-    if min(most, standing.loss_room) <= 0.0:
+    # The bankroll and the loss limit hold the stakes of the whole list, and so each of them.
+    if min(bankroll, most, standing.loss_room) <= 0.0:
         return StakePlan(withheld=why_no_stake(standing), from_rules=True)
-    # A bonus bet puts none of the owner's money on its game, so it takes no room there.
-    on_games: dict[str, float] = {}
     unmatched, part_matched = [], []
     for bet in standing.open_bets:
         if bet.cash_staked <= 0.0:
             continue
-        games = games_of(bet)
-        for game in games:
-            on_games[game] = on_games.get(game, 0.0) + bet.cash_staked
-        if not games:
+        if not games_of(bet):
             unmatched.append(bet)
         elif bet.is_parlay and len(bet.legs) != bet.leg_count:
             part_matched.append(bet)
-    limits = StakeLimits(bankroll, most, standing.loss_room, on_games)
+    limits = StakeLimits(bankroll, most, standing.loss_room, money_on_games(standing.open_bets))
     return StakePlan(
         limits, from_rules=True, unmatched=tuple(unmatched), part_matched=tuple(part_matched)
     )
+
+
+def money_on_games(bets: Iterable[Bet]) -> dict[str, float]:
+    """The owner's own money on each game the bets are on, by the odds provider's id.
+
+    A bonus bet puts none of it on its game, so it takes no room there.
+    """
+    on_games: dict[str, float] = {}
+    for bet in bets:
+        if bet.cash_staked <= 0.0:
+            continue
+        for game in games_of(bet):
+            on_games[game] = on_games.get(game, 0.0) + bet.cash_staked
+    return on_games
 
 
 def games_of(bet: Bet) -> frozenset[str]:

@@ -45,14 +45,14 @@ from sportstools.bets.commands import (
     featured_markets,
     link_bet,
     log_placed,
+    logged_bets,
     match_leg,
     name_player,
     read_closes,
     remove_bet,
     settle_bet,
-    with_blank_notes,
+    smart_bet_in,
 )
-from sportstools.bets.history import read_history
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.models import Bet
 from sportstools.bets.report import pick
@@ -916,18 +916,9 @@ class Engine:
         return reports.promos_page(report, state, self._logged_bets())
 
     def _logged_bets(self) -> list[Bet]:
-        """The bets in the log, to say which of those recommended are in it, and again without
-        its note each that had none before (`with_blank_notes`). Empty when it cannot be read,
-        which stops no recommendation: logging a bet then says why."""
-        path = self.settings.bets_file
-        try:
-            bets = read_log(path, missing_ok=True)
-        except BetLogError:
-            return []
-        try:
-            return with_blank_notes(bets, read_history(path))
-        except BetLogError:
-            return bets
+        """The bets in the log, to say which of those recommended are in it. Empty when it
+        cannot be read, which stops no recommendation: logging a bet then says why."""
+        return logged_bets(self.settings.bets_file)
 
     def read_promo_prices(self) -> reports.PromosPage:
         """Read the prices the active promotions need, then answer as `promos` does.
@@ -1197,7 +1188,7 @@ class Engine:
                 now,
                 offered,
                 pushes=self._lazy_pushes(now),
-                in_log=lambda bet: reports.smart_bet_in(log, bet, now),
+                in_log=lambda bet: smart_bet_in(log, bet, now),
             )
         except OddsNotKeptError:
             report = None
