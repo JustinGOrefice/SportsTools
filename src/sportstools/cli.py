@@ -1144,9 +1144,10 @@ def add_smart_bets_command(commands: argparse._SubParsersAction[argparse.Argumen
         "--bankroll",
         type=amount("an amount above zero", lambda value: value > 0.0),
         metavar="DOLLARS",
-        help="the money you have set aside for betting. With it, stakes are shown in "
-        "dollars. With bankroll rules in bankroll.toml the stakes come from them, and "
-        "this can only lower the budget",
+        help="the money you have for betting now. With it, stakes are shown in dollars. "
+        "Your own money on open bets in the log counts toward the most to stake on their "
+        "games, and is not taken off this. With bankroll rules in bankroll.toml the stakes "
+        "come from them, and this can only lower the budget",
     )
     smart_bets.add_argument(
         "--max-stake",
@@ -1275,7 +1276,7 @@ def run_smart_bets(
     # Read before the rules read it again, so a bet said to be in it is always counted there.
     log = bets.logged_bets(settings.bets_file)
     try:
-        plan = stake_plan(settings, now, args.bankroll, args.max_stake)
+        plan = stake_plan(settings, now, log.bets, args.bankroll, args.max_stake)
         offered = load_pa_markets(settings.markets_file)
         with odds_source(settings, odds, args.refresh) as source:
             if choices.props or args.cost:
@@ -1300,9 +1301,11 @@ def run_smart_bets(
                 offered,
                 pushes=lazy,
                 in_log=lambda bet: bets.smart_bet_in(log, bet, now),
+                log_error=log.error,
             )
             spent = metered.spent if choices.props else None
-            print(render_smart_bets(replace(report, spent=spent)))
+            missed = bets.history_missed(log, report.bets, now)
+            print(render_smart_bets(replace(report, spent=spent, history_error=missed)))
             return 0
     except (MarketsListError, BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)

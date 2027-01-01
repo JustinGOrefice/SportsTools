@@ -3,7 +3,7 @@ made up, and the answers are checked against the command line's own, line for li
 
 import json
 import shlex
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -38,11 +38,13 @@ from tests.api.builders import (
 from tests.markets import BOOKS, entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
+    EVENT_ID,
     EVENT_ODDS_PATH,
     EVENTS_PATH,
     KICKOFF,
     LAST_UPDATE,
     ODDS_PATH,
+    OTHER_EVENT_ID,
     FakeOddsApi,
     book_json,
     event_json,
@@ -186,6 +188,7 @@ def test_the_page_lists_each_pair_with_its_promotion(client: TestClient) -> None
         "promotion": "Two-leg boost",
         "number": 1,
         "pair": PAIR,
+        "games": [EVENT_ID],
         "version": listed["version"],
         "logged": None,
     }
@@ -508,7 +511,7 @@ def test_an_sgp_plus_is_listed_checked_and_logged_with_its_legs_by_game(
     odds_api.routes[ODDS_PATH] = [game(), other]
 
     first = read_prices(client)["same_game"][0]
-    asked = {"promotion": "SGP+ boost", "pair": first["pair"]}
+    asked = {"promotion": "SGP+ boost", "pair": first["pair"], "games": first["games"]}
     checked = check(client, price="+650", **asked).json()
     response = log(client, odds=650, stake=25, **asked)
 
@@ -521,6 +524,8 @@ def test_an_sgp_plus_is_listed_checked_and_logged_with_its_legs_by_game(
     ids = [leg.event_id for leg in logged.legs]
     # Two legs on one game and one on the other, so it gets no closing price.
     assert sorted(ids.count(each) for each in set(ids)) == [1, 2]
+    # The page has both games, the one with the two legs first.
+    assert first["games"] == [ids[0], ids[2]]
     assert same_game(logged)
     assert SAME_GAME_CLOSE in flat(response.json()["lines"])
     # It is known when the page is loaded again.
@@ -547,6 +552,162 @@ def test_only_the_parlay_logged_is_said_to_be_in_the_log(
     assert placed.status_code == 200
     listed = client.get("/api/promos").json()["same_game"]
     assert [each["logged"] for each in listed] == [None, LOGGED]
+
+
+@pytest.fixture
+def rematch(odds_api: FakeOddsApi) -> Callable[..., None]:
+    """Gives the stand-in two games between the same teams, four days apart, which list a
+    parlay of one name each. The longer price for the under ranks its game's first."""
+
+    def serve(first: float = 2.02, second: float = 2.0, seen: str = LAST_UPDATE) -> None:
+        later = game(second) | {"id": OTHER_EVENT_ID, "commence_time": REMATCH}
+        read = json.dumps([game(first), later]).replace(LAST_UPDATE, seen)
+        odds_api.routes[ODDS_PATH] = json.loads(read)
+        odds_api.routes[EVENTS_PATH] = [
+            event_json(),
+            event_json(OTHER_EVENT_ID, commence_time=REMATCH),
+        ]
+
+    serve()
+    return serve
+
+
+REMATCH = "2026-12-17T18:00:00Z"
+FIRST = {"number": 1, "pair": PAIR, "games": [EVENT_ID]}
+SECOND = {"number": 2, "pair": PAIR, "games": [OTHER_EVENT_ID]}
+
+
+@pytest.mark.usefixtures("rematch")
+def test_two_parlays_of_one_name_are_told_apart_by_their_games(
+    client: TestClient, settings: Settings
+) -> None:
+    """As when two teams meet twice, and both games have the same side and total."""
+    listed = read_prices(client)["same_game"]
+    assert [{name: each[name] for name in FIRST} for each in listed] == [FIRST, SECOND]
+
+    checks = [check(client, **asked).json() for asked in (FIRST, SECOND)]
+    assert [each["version"] for each in checks] == [each["version"] for each in listed]
+
+    placed = log(client, **SECOND)
+
+    assert placed.status_code == 200
+    (bet,) = read_log(settings.bets_file)
+    assert {leg.event_id for leg in bet.legs} == {OTHER_EVENT_ID}
+    after = client.get("/api/promos").json()["same_game"]
+    assert [each["logged"] for each in after] == [None, LOGGED]
+
+
+def test_a_parlay_of_the_same_name_on_another_game_is_neither_checked_nor_logged(
+    client: TestClient,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    recorder: Recorder,
+    rematch: Callable[..., None],
+) -> None:
+    read_prices(client)
+    # Ten minutes on, the prices rank the two the other way round.
+    recorder.now += timedelta(minutes=11)
+    odds_api.now += 11 * 60
+    rematch(2.0, 2.02, recorder.now.strftime("%Y-%m-%dT%H:%M:%SZ"))
+    (first, second) = read_prices(client)["same_game"]
+    assert (first["games"], second["games"]) == ([OTHER_EVENT_ID], [EVENT_ID])
+    assert first["pair"] == second["pair"] == PAIR
+
+    checked = check(client, **FIRST)
+    placed = log(client, **FIRST)
+
+    assert (checked.status_code, placed.status_code) == (409, 409)
+    assert checked.json() == {"detail": PAIRS_CHANGED}
+    assert placed.json() == {"detail": f"{PAIRS_CHANGED} {IF_PLACED}"}
+    assert not settings.bets_file.exists()
+    # Under the number it has now, it is the one the page named.
+    now = FIRST | {"number": 2}
+    checked, placed = check(client, **now), log(client, **now)
+    assert (checked.status_code, placed.status_code) == (200, 200)
+
+
+@pytest.mark.usefixtures("rematch")
+def test_once_the_first_game_has_started_its_parlay_is_not_logged_on_the_second(
+    client: TestClient, settings: Settings, recorder: Recorder
+) -> None:
+    recorder.now = datetime.fromisoformat(KICKOFF) - timedelta(minutes=5)
+    read_prices(client)
+    recorder.now += timedelta(minutes=6)
+    (left,) = client.get("/api/promos").json()["same_game"]
+    assert left["games"] == [OTHER_EVENT_ID]
+
+    started = log(client, **FIRST)
+
+    assert started.status_code == 409
+    assert started.json() == {"detail": f"{PAIRS_CHANGED} {IF_PLACED}"}
+    assert not settings.bets_file.exists()
+    # A page opened before the service gave the games sends none, and is answered as before.
+    old = {name: value for name, value in FIRST.items() if name != "games"}
+    checked, placed = check(client, **old), log(client, **old)
+    assert (checked.status_code, placed.status_code) == (200, 200)
+    (bet,) = read_log(settings.bets_file)
+    assert {leg.event_id for leg in bet.legs} == {OTHER_EVENT_ID}
+
+
+@pytest.mark.usefixtures("rematch")
+def test_a_parlay_of_the_same_name_in_the_log_is_not_said_to_be_the_one_on_another_game(
+    client: TestClient, recorder: Recorder
+) -> None:
+    recorder.now = datetime.fromisoformat(KICKOFF) - timedelta(minutes=5)
+    read_prices(client)
+    log(client, **FIRST)
+    recorder.now += timedelta(minutes=6)
+
+    # Neither is at its old number any more. Only the first is in the log.
+    first, second = log(client, **FIRST), log(client, **SECOND)
+
+    wanted = f"This bet is in your log already, as bet #1, so it was not logged again: {PAIR} "
+    assert first.json()["detail"].startswith(wanted)
+    assert second.json()["detail"].endswith(IF_PLACED)
+
+
+@pytest.mark.usefixtures("rematch")
+def test_two_sgp_plus_of_one_name_on_the_same_two_games_are_told_apart(
+    client: TestClient, settings: Settings
+) -> None:
+    """Two legs on the first game and one on the second, and the other way round."""
+    settings.promos_file.write_text(SGP_PLUS, encoding="utf-8")
+    first, second = read_prices(client)["same_game"]
+    assert first["pair"] == second["pair"]
+    assert first["games"] == second["games"][::-1] == [EVENT_ID, OTHER_EVENT_ID]
+    asked = {"promotion": "SGP+ boost", "pair": first["pair"], "stake": 25}
+
+    swapped = log(client, **asked, number=1, games=second["games"], odds=650)
+    placed = log(client, **asked, number=1, games=first["games"], odds=650)
+    # Neither can be logged at this price, and only the first is in the log.
+    again = log(client, **asked, number=1, games=first["games"], odds=100)
+    other = log(client, **asked, number=2, games=second["games"], odds=100)
+
+    assert swapped.json() == {"detail": f"{PAIRS_CHANGED} {IF_PLACED}"}
+    assert placed.status_code == 200
+    assert again.json()["detail"].startswith("This bet is in your log already, as bet #1, ")
+    assert other.json() == {"detail": NOT_WORTH_LOGGING}
+    assert [bet.id for bet in read_log(settings.bets_file)] == [1]
+
+
+def test_an_sgp_plus_whose_other_leg_is_on_another_game_is_not_the_one_named(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    settings.promos_file.write_text(SGP_PLUS, encoding="utf-8")
+    text = json.dumps(game()).replace("Kansas City Chiefs", "Miami Dolphins")
+    other = json.loads(text.replace("Dallas Cowboys", "Buffalo Bills")) | {"id": "another-game"}
+    odds_api.routes[EVENTS_PATH] = [event_json(), event_json("another-game")]
+    odds_api.routes[ODDS_PATH] = [game(), other]
+    listed = read_prices(client)["same_game"][0]
+    own, second = listed["games"]
+    asked = {"promotion": "SGP+ boost", "pair": listed["pair"], "price": "+650"}
+
+    same = check(client, **asked, games=[own, second])
+    others = [check(client, **asked, games=games) for games in ([own, "a-third-game"], [own])]
+
+    assert same.status_code == 200
+    assert [each.status_code for each in others] == [409, 409]
+    assert [each.json() for each in others] == [{"detail": PAIRS_CHANGED}] * 2
 
 
 def test_a_parlay_in_the_log_is_not_logged_again(client: TestClient, settings: Settings) -> None:
@@ -590,6 +751,62 @@ def test_a_parlay_in_the_log_that_cannot_be_checked_now_is_not_said_to_need_logg
     write_log(settings.bets_file, [bet.model_copy(update={"result": "lost"})])
     settled = log(client)
     assert settled.json()["detail"].endswith(IF_PLACED)
+
+
+MAY_BE_IN_IT = (
+    "Your bet log could not be read, so this parlay may be in it already. The reason: the bet "
+    "log has problems: it has no placed column, and 11 more problems."
+)
+
+
+@pytest.mark.parametrize("price", ["+300", "-110"])
+def test_a_check_made_without_the_log_says_that_the_parlay_may_be_in_it(
+    client: TestClient, settings: Settings, price: str
+) -> None:
+    read_prices(client)
+    before = check(client, price=price, pair=PAIR).json()
+    log(client)
+    settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+
+    page = client.get("/api/promos").json()
+    found = check(client, price=price, pair=PAIR).json()
+
+    assert flat(found["lines"]) == [*flat(before["lines"]), MAY_BE_IN_IT]
+    # It stands apart from the promotion's own card.
+    assert found["lines"][-1] == {"text": MAY_BE_IN_IT, "items": []}
+    assert found["logged"] is None
+    assert [listed["logged"] for listed in page["same_game"]] == [None]
+    assert page["log_unread"].startswith("Your bet log could not be read, so no bet on this page")
+
+
+def test_a_page_with_no_bet_but_a_parlay_says_that_the_log_could_not_be_read(
+    client: TestClient, settings: Settings
+) -> None:
+    settings.promos_file.write_text(BOOST, encoding="utf-8")
+    read = read_prices(client)
+    settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+
+    page = client.get("/api/promos").json()
+
+    assert read["log_unread"] is None
+    assert (page["plays"], [listed["pair"] for listed in page["same_game"]]) == ([], [PAIR])
+    assert page["log_unread"].startswith("Your bet log could not be read, so no bet on this page")
+
+
+def test_a_parlay_not_logged_from_the_page_says_that_it_may_be_in_a_log_not_read(
+    client: TestClient, settings: Settings, recorder: Recorder
+) -> None:
+    read_prices(client)
+    log(client)
+    settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+
+    short = log(client, odds=-110)
+    recorder.now = datetime.fromisoformat(event_json()["commence_time"]) + timedelta(minutes=1)
+    started = log(client)
+
+    assert (short.status_code, started.status_code) == (409, 409)
+    assert short.json()["detail"] == f"{NOT_WORTH_LOGGING} {MAY_BE_IN_IT}"
+    assert started.json()["detail"].endswith(f"{IF_PLACED} {MAY_BE_IN_IT}")
 
 
 def test_a_parlay_logged_with_the_printed_command_is_known_too(

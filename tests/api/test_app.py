@@ -19,11 +19,13 @@ from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError
 from sportstools.sleeper.models import RESEEDED, TWO_WEEK_FINAL
+from sportstools.store import FILE_NAME, Store
 from sportstools.waivers import report as waiver_report
 from tests.api.builders import (
     NOW,
     Recorder,
     ReviewRecorder,
+    leagues_from,
     make_client,
     make_engine,
     make_settings,
@@ -1434,6 +1436,76 @@ def test_the_hosting_guide_names_every_path_that_answers_a_post(client: TestClie
     ]
 
     assert unnamed == []
+
+
+# A promotion whose time has passed, and a parlay boost to check a price for.
+PROMOTIONS = """
+[[promotion]]
+name = "Old bonus"
+book = "fanduel"
+kind = "bonus_bet"
+amount = 5
+expires = 2026-12-06
+
+[[promotion]]
+name = "Parlay boost"
+book = "fanduel"
+kind = "parlay_boost"
+boost = 30
+min_legs = 2
+max_stake = 10
+"""
+
+# Made-up bankroll rules.
+RULES = "budget = 2000\nmax_stake = 40\nloss_limit = 500\n"
+
+# What the path that cannot be asked for bare is asked with.
+ASKED_WITH = {
+    "/api/promos/same-game": {"promotion": "Parlay boost", "number": "1", "price": "+250"}
+}
+
+
+def test_no_get_changes_what_a_file_of_the_owner_s_holds(
+    recorder: Recorder, tmp_path: Path
+) -> None:
+    """Opening a page changes none of them."""
+    with_final(recorder)
+    routes = leagues_from(recorder.sleeper).routes
+    # The season's review reads the weeks that are over too.
+    for week in range(1, 15):
+        routes[f"/league/{LEAGUE_ID}/matchups/{week}"] = routes[f"/league/{LEAGUE_ID}/matchups/15"]
+    settings = make_settings(tmp_path, data_dir=tmp_path / "data")
+    settings.promos_file.write_text(PROMOTIONS, encoding="utf-8")
+    write_log(settings.bets_file, [ON_KC])
+    settings.bankroll_file.write_text(RULES, encoding="utf-8")
+    Store(tmp_path / "data" / FILE_NAME).save_session("made-up", "salt", NOW, NOW)
+    services.Recorder(settings.data_dir, services.ALERTS, lambda: NOW).looked(
+        timedelta(minutes=30), well=True
+    )
+    client = make_client(make_engine(recorder, settings))
+
+    def held() -> dict[Path, bytes]:
+        """Every file but those the answers of Sleeper and nflverse are kept in."""
+        return {
+            path: path.read_bytes()
+            for path in tmp_path.rglob("*")
+            if path.is_file() and not path.is_relative_to(settings.cache_dir)
+        }
+
+    paths = client.get("/api/openapi.json").json()["paths"]
+    gets = [path for path, calls in paths.items() if "get" in calls]
+    before = held()
+
+    answered, changed = {}, []
+    for path in gets:
+        answer = client.get(path.format(league_id=LEAGUE_ID), params=ASKED_WITH.get(path))
+        answered[path] = answer.status_code
+        if held() != before:
+            changed.append(path)
+
+    assert changed == []
+    # Each got as far as its report: only a price cannot be checked, as none are kept.
+    assert answered == dict.fromkeys(gets, 200) | {"/api/promos/same-game": 409}
 
 
 def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:

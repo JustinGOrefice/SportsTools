@@ -17,7 +17,8 @@ They are refused unless they come from the web app itself, so no other website c
 one off through the owner's browser.
 """
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -27,7 +28,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers
+from starlette.middleware.body_limit import RequestBodyLimitMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import Receive, Scope, Send
 
 from sportstools import __version__
 from sportstools.api import login as logins
@@ -69,6 +73,17 @@ ACTION_HEADER = "X-SportsTools"
 ACTION_VALUE = "1"
 
 NOT_FROM_APP = "This request did not come from the web app, so it was not carried out."
+
+# The most bytes a request's body may have. The longest password or device the service takes
+# makes one of about 6 KB, and a form filled in one of 2 KB or so. Its text boxes, such as a
+# note, have no limit of their own, and this leaves room for tens of pages in them.
+# deploy/caddy/sportstools.caddy has a limit of its own a little above it.
+MOST_BODY = 256 * 1024
+
+TOO_LARGE = (
+    f"This request is larger than the {MOST_BODY // 1024} KB the service takes, so it was not "
+    "carried out. Shorten what you typed."
+)
 
 # What answers without a session when the service asks for a password: logging in and
 # out, and the notice the login page shows under it like every other page.
@@ -217,6 +232,36 @@ def _add_headers(app: FastAPI) -> None:
             # The answers are real league data, so no browser or proxy should keep them.
             response.headers["Cache-Control"] = "no-store"
         return response
+
+
+def _said_length(scope: Scope) -> int:
+    """How many bytes a request says its body has, or 0 if it does not say."""
+    try:
+        return int(Headers(scope=scope).get("content-length", "0"))
+    except ValueError:
+        return 0
+
+
+class BodyLimit(RequestBodyLimitMiddleware):
+    """Starlette's limit on a request's body, which counts the pieces as they are read and
+    stops at the limit. A request that says its body is over it is refused here at once, so
+    that nothing of it is read or carried out."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and _said_length(scope) > self.max_body_size:
+            await _error(413, TOO_LARGE)(scope, receive, send)
+            return
+        await super().__call__(scope, receive, send)
+
+
+def _add_body_limit(app: FastAPI) -> None:
+    """Refuse a body over MOST_BODY, before a route reads it."""
+    app.add_middleware(BodyLimit, max_body_size=MOST_BODY)
+
+    @app.exception_handler(413)
+    def too_large(_request: Request, _error_raised: Exception) -> JSONResponse:
+        # The count went over the limit while a route read the body.
+        return _error(413, TOO_LARGE)
 
 
 # The paths that log a bet the Promotions page recommends, a same-game parlay it lists, and a
@@ -428,7 +473,8 @@ def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> Non
 
     @app.get("/api/promos")
     def promos() -> reports.PromosPage:
-        """The best use of each promotion, from prices already read. It reads none."""
+        """The best use of each promotion, from prices already read. It reads none, and
+        leaves the promotions file as it is."""
         return engine.promos()
 
     @app.post(PROMO_PATH, dependencies=acted)
@@ -445,18 +491,21 @@ def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> Non
     ) -> reports.PromoChangedOut:
         """Add a promotion to the end of the promotions file, and say what was added.
 
-        The file is made if there is none yet. Every line already in it stays as it was.
+        The file is made if there is none yet. The promotions in it whose time has passed
+        are taken out, and every other line already in it stays as it was.
         """
         return engine.add_promotion(settings)
 
     @app.post("/api/promos/remove", dependencies=acted)
     def remove_promotion(removed: reports.PromoRemoveIn) -> reports.PromoChangedOut:
-        """Take a promotion out of the promotions file, as when it has been used."""
+        """Take a promotion out of the promotions file, as when it has been used, with those
+        whose time has passed."""
         return engine.remove_promotion(removed.name)
 
     @app.post("/api/promos/prices", dependencies=acted)
     def read_promo_prices() -> reports.PromosPage:
-        """Read the prices the promotions need, which can cost credits of The Odds API."""
+        """Read the prices the promotions need, which can cost credits of The Odds API. Once
+        they are read, the promotions whose time has passed are taken out of the file."""
         return engine.read_promo_prices()
 
     @app.get("/api/promos/same-game")
@@ -471,12 +520,21 @@ def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> Non
         pair: Annotated[
             str | None, Query(description="The pair the page named, to check it is the same.")
         ] = None,
+        games: Annotated[
+            list[str] | None,
+            Query(
+                description=(
+                    "The pair's `games` as the page has them, once for each, to check they are "
+                    "the same."
+                )
+            ),
+        ] = None,
     ) -> reports.SameGameCheckOut:
         """What the price offered for a same-game parlay is worth, from prices already read.
 
         It reads none, so it costs no credits.
         """
-        return engine.check_same_game(promotion, number, price, pair)
+        return engine.check_same_game(promotion, number, price, pair, games)
 
     @app.post(SAME_GAME_PATH, dependencies=acted)
     def log_same_game(placed: reports.SameGameLogIn) -> reports.BetChangedOut:
@@ -661,8 +719,9 @@ def _add_routes(app: FastAPI, engine: Engine, login: Login | None, devices: Devi
             said = logins.NO_LOGIN
         else:
             # The request got here, so its session is open.
-            expires = login.session(request.cookies.get(COOKIE))
-            said = login.not_logged_in if expires is None else login.until(expires)
+            token = request.cookies.get(COOKIE, "")
+            expires = login.session(token)
+            said = login.not_logged_in if expires is None else login.until(token, expires)
         return schemas.SettingsOut(
             version=__version__,
             sleeper_username=engine.settings.sleeper_username,
@@ -755,14 +814,15 @@ def _add_login(app: FastAPI, login: Login) -> None:
             httponly=True,
             samesite="strict",
         )
-        return schemas.LoginOut(text=login.until(expires))
+        return schemas.LoginOut(text=login.until(token, expires))
 
     @app.post("/api/logout", dependencies=[Depends(_from_app)])
     def log_out(request: Request, response: Response) -> schemas.LoginOut:
-        """End this device's session, so its cookie lets no one in again."""
-        login.log_out(request.cookies.get(COOKIE))
+        """End this device's session, so its cookie lets no one in again, and say so if the
+        store could not be used to make that last. The browser drops the cookie either way."""
+        said = login.log_out(request.cookies.get(COOKIE))
         response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
-        return schemas.LoginOut(text=logins.LOGGED_OUT)
+        return schemas.LoginOut(text=said)
 
 
 def _add_unknown_route(app: FastAPI) -> None:
@@ -801,6 +861,14 @@ def create_app(
     notifications on, as the engine's settings name them unless a test passes its own.
     """
     devices = devices or Devices(engine.settings)
+
+    @asynccontextmanager
+    async def until_stopped(_: FastAPI) -> AsyncIterator[None]:
+        # What comes after the yield is done once the last request is answered.
+        yield
+        if login is not None:
+            await run_in_threadpool(login.stop)
+
     # The interactive documentation page loads its script from a CDN, so it is left out.
     app = FastAPI(
         title="SportsTools",
@@ -808,11 +876,13 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         openapi_url="/api/openapi.json",
+        lifespan=until_stopped,
     )
     # The last middleware added runs first: the headers go on every answer, the host is
-    # checked next, then the session.
+    # checked next, then the size of the body, then the session.
     if login is not None:
         _add_login(app, login)
+    _add_body_limit(app)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
     _add_headers(app)
     _add_refusal_handler(app)

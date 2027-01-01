@@ -1622,8 +1622,9 @@ it asks for one:
 - A session is a random token in a cookie that is `HttpOnly`, `Secure` and
   `SameSite=Strict`, with the `__Host-` prefix, and it lasts 30 days. The SQLite file keeps
   a hash of each token, so the installed app stays logged in when the service starts again,
-  and logging out ends the session even for a copy of the cookie. A new password ends every
-  session.
+  and logging out ends the session even for a copy of the cookie. When the file cannot be
+  changed at that moment, the service refuses the session until it stops, tries the delete
+  again, also as it stops, and says so on the login page. A new password ends every session.
 - After five wrong passwords in a row, each one makes the next try wait twice as long, from
   a second up to 15 minutes, and tries are checked one at a time, so a device on the
   network can try about a hundred a day at most.
@@ -1717,11 +1718,12 @@ up in a book's app on a phone can be entered there:
   settings by their names in the file (`promos/entry.py`), writes them as a `[[promotion]]`
   table and reads that text back through the file's own checks, so what is checked is what
   the file will say. Every promotion in `promos.example.toml` reads back the same way.
-- The table goes at the end of the file, which is made if there is none, and every line
-  already there stays as typed. The file is written beside itself and then over itself, as
-  pruning writes it, and only when it then reads as the promotions it held and the new one.
-  A promotion that is over already, or whose name another one has, is not added: the
-  same-game checks find a promotion by its name.
+- The table goes at the end of the file, which is made if there is none. The promotions
+  that are over are taken out, and every other line already there stays as typed. The file
+  is written beside itself and then over itself, as pruning writes it, and only when it then
+  reads as the promotions left and the new one.
+  A promotion that is over already, or that has the name of another still on offer, is not
+  added: the same-game checks find a promotion by its name.
 - Under each promotion, **Remove** takes it out of the file after asking, with the comment
   lines just above it, as pruning takes out one that is over. Using a promotion is the
   owner's to say, since the tool never sees the book's account.
@@ -1965,11 +1967,33 @@ An update of the server refreshes its container images too since 2026-12-31
 pulled a newer rclone, nor made sure of the newest Python and Node. The
 [Hosting guide](wiki/Hosting.md)'s command now pulls and builds first, and starts anything
 again only once both went through. CI's `Deploy test` runs that pull and build. Dependabot
-raises uv in the `Dockerfile` and tells of a new major version of rclone, and the owner
-merges those, as updates to GitHub Actions: an image is new code beside the owner's data,
-and Claude's review skips Dependabot's pull requests. Python and Node are raised by hand,
-with the versions the rest of the project uses. The command has not yet been run on the
-server.
+raises uv in the `Dockerfile` and rclone in the compose file, and the owner merges those, as
+updates to GitHub Actions: an image is new code beside the owner's data, and Claude's review
+skips Dependabot's pull requests. Python and Node are raised by hand, with the versions the
+rest of the project uses. The command has not yet been run on the server.
+
+Since 2027-01-01 uv and rclone are pinned to their images' digests, beside the full version
+([#467](https://github.com/JustinGOrefice/SportsTools/issues/467)). Neither builds a release
+again, so a pin keeps nothing away, and rclone's image is given the keys of the bucket.
+Python's and Node's are not pinned. Docker builds them again under the same tag with Debian's
+security fixes, and since May 2026 Dependabot's code can leave out a change of the digest alone
+(dependabot-core's #15103; whether GitHub has turned that on is not documented). Pinned, such a
+fix could wait for the next release. Not pinned, each update of the server brings it.
+
+The same day the compose file came to limit what each container can do
+([#491](https://github.com/JustinGOrefice/SportsTools/issues/491)), should something go wrong
+in one. No way to misuse the setup without these limits was found.
+
+- Each container can write only to its volumes, has none of the rights Docker leaves root in a
+  container, and can gain none. `backup` also has a small `/tmp` in memory, where the Hosting
+  guide unpacks a backup brought from the bucket, and `backup-offsite` keeps root's right to
+  read files of another user's, as the backups are.
+- Each watch is given only the settings it reads, by name, so none has the login's password
+  hash. Only the web service is given the whole `.env`, which did not have to change.
+- uv installs the service as the image is built, and is not in the image.
+
+CI's `Deploy test` runs every service so, the web service too, and checks the limits in the
+running containers. They have not yet been run on the server.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, and the owner's bet log and bankroll rules. Every path under `/api` answered, and each
@@ -2819,7 +2843,8 @@ by web push, now that the server runs all the time:
   notifications on again.
 - The Settings page turns them on and off on each device and sends a test, through three
   POSTs under the login. The devices are kept in the SQLite store, whose schema moved to
-  version 3, and a device whose push service says it is gone is dropped.
+  version 3, and a device whose push service says it is gone is dropped, as is one whose
+  address or a key, as the store holds it, cannot be used.
 - On the server, `alerts-watch` runs it from the same image and volume, held to 384 MB,
   over twice the most a check of the owner's leagues was measured to use (138 MB).
 
@@ -3880,19 +3905,21 @@ The rest is Claude's choice:
   the key was replaced has the service take out the address it had with the old key first, since no
   button could once its browser had dropped it, and it would go on counting as a device refused.
 - **When the last device is said to be dropped:** once a send, a test from the app included, was
-  answered 404 or 410, and taking that device out left none with notifications on. One dropped while
-  another is still on marks nothing, by the same rule as a refusal: every device must be out of
-  reach. It lasts until a device is turned on, or turned off in the app, as the owner then knows. A
+  answered 404 or 410, or found that the address or a key kept for the device could not be used,
+  and taking that device out left none with notifications on. The line says which. One dropped
+  while another is still on marks nothing, by the same rule as a refusal: every device must be out
+  of reach. It lasts until a device is turned on, or turned off in the app, as the owner then knows. A
   push service does not say why a subscription ended, so a phone whose owner blocked notifications
   in the browser's settings or its own is marked too, and the wiki says how to take that away. The
   part on notifications says when the last was dropped as well, and "No device has them on" in place
   of "yet", which was not true once one had.
-- **How that is kept:** in `push_sent` too, as the one tag `push-last-dropped`, in the same write
-  that takes the device out. The store has one way to take out a device turned off in the app and
-  another for one that a send found to have ended (`turn_off_device` and `drop_device`), and only
-  the second keeps it. An older image, as after a rollback, knows nothing of the tag. A device
-  turned on and then off again there leaves no trace in the store, so once the newer image is back
-  the page still says that the last was dropped, until a device is turned on or off in it.
+- **How that is kept:** in `push_sent` too, as the one tag `push-last-dropped`, or
+  `push-last-unusable` for an address or a key that could not be used, in the same write that takes
+  the device out. The store has one way to take out a device turned off in the app and another for
+  one that a send found to have ended or could not send to (`turn_off_device` and `drop_device`),
+  and only the second keeps it. An older image, as after a rollback, may know nothing of the tag.
+  A device turned on and then off again there leaves no trace in the store, so once the newer image
+  is back the page still says that the last was dropped, until a device is turned on or off in it.
 - **The buttons work on the phone that was dropped,** whose browser may still hold the subscription
   that ended. The page went by the browser alone, so it could show the phone as on, and turning
   notifications on gave the service the same ended subscription again. Now the page asks the service
@@ -4305,7 +4332,10 @@ without being asked. Built that day:
   none of its games is left to bet on after that.
 - `promos`, `promos --list` and the web app's Promotions page take each promotion that is
   over out of the file as they read it, with the comment lines just above it, and name
-  what they took out. Every other line stays as it was typed.
+  what they took out. Every other line stays as it was typed. Since 2027-01-01 opening the
+  Promotions page changes nothing in the file, as with every other page: it leaves out the
+  promotions that are over and names them. They are taken out once the page's prices are
+  read, or when a promotion is added there or removed.
 - The file is cut at its `[[promotion]]` lines, and written only when what is left reads
   as exactly the promotions that should be left. It is written beside the file and
   renamed over it, so it is never left half written, and it keeps its permissions. A
@@ -4488,7 +4518,10 @@ That was built the same day:
   shows and reads none, so it spends no credits and needs no cap of its own, and it says
   to read prices first when there are none to check against. It refuses a pair that is no
   longer the one the page named, since a new read can list other pairs under the same
-  numbers. **Log this bet**, under a price worth taking, adds the bet to the log with
+  numbers. Since 2027-01-01 it refuses one on other games than the page had too, since two
+  teams that meet twice can give two pairs one name
+  ([#466](https://github.com/JustinGOrefice/SportsTools/issues/466)).
+  **Log this bet**, under a price worth taking, adds the bet to the log with
   `POST /api/promos/same-game/log`: the bet the command logs, with its legs matched to
   the game as well, so the log knows they are on one game and that it gets no closing
   price, and nothing waits for `bets leg`. It checks the price again and logs only a price
@@ -5699,9 +5732,10 @@ show it:
   figures: a budget, a maximum stake and, when there is a loss limit, the room left
   before it. `smart_bets/rules.py` takes them from the bankroll rules and the bet log
   when the owner has a rules file, and `--bankroll` and `--max-stake` can then only lower
-  them. Without a rules file the command takes the two flags alone. Bets on one game
-  share one maximum stake, and the stakes of a list never pass the budget or the room
-  before the loss limit. When the rules allow no stake, the prices are listed without one.
+  them. Without a rules file the command takes the two flags, and since #468, below, counts
+  the open bets in the log on their games. Bets on one game share one maximum stake, and the
+  stakes of a list never pass the budget or the room before the loss limit. When the rules
+  allow no stake, the prices are listed without one.
 - The output says that the edges are small estimates and names 1-800-GAMBLER.
 
 Since 2026-12-17 ([#80](https://github.com/JustinGOrefice/SportsTools/issues/80)):
@@ -5739,7 +5773,7 @@ limit. A bet logged in the owner's words with `--event` has no id and could be o
 the list names each such bet whose game is still to come in its sport, says that no game's
 maximum stake counts it, and says that `--game` or `bets link` matches a bet to its game.
 Matching the words to a game was the other choice, and it would guess. Without a rules file
-the open bets are not counted, except those on the list itself since #415, below.
+the open bets count in the same way since #468, below.
 
 A parlay has no id of its own unless it was logged with `--game`, so until 2026-12-23 one
 whose legs were all matched, as the Promotions page logs a same-game parlay, counted on no
@@ -5783,10 +5817,23 @@ real ones for a sport other than the NFL.
 
 `smart-bets` gave such a bet a new stake until
 [#415](https://github.com/JustinGOrefice/SportsTools/issues/415). It now looks for its bets in
-the log by the page's own check, player props included. With `--bankroll` and no rules file the
-open bets are not counted, except that the money on a listed one counts on its game: without
-that, the other bets there could take the game past its maximum stake. It is tested with made-up
-prices and bets.
+the log by the page's own check, player props included. It is tested with made-up prices and
+bets.
+
+With `--bankroll` and no rules file, only the money on a bet that was itself on the list counted
+on its game until [#468](https://github.com/JustinGOrefice/SportsTools/issues/468), so a game could
+be taken past its maximum stake by a bet the log had and the list did not. The owner settled on
+2027-01-01 that every open bet counts, by the same path as with the rules, and the list names
+the ones it cannot count. The budget itself stays as it is given: it is what the owner says he
+has now, so the money on open bets is not taken off it, and there is no loss limit. Without rules
+a log that cannot be read was also taken as empty, and nothing said so. Now the list says that it
+was made without the log, why, and what that means for it, and so do the Smart bets page, the
+Promotions page and its check of a same-game parlay's price. Those pages leave out where the log
+is on the server. With rules the command or the page stops with the reason, as before. A log's
+history that cannot be read stops no list, with rules or without: each bet is still known by the
+note it has now and counted on its game, and the next bet logged is refused with the reason. But
+a bet whose note was added later can then be listed as new. `smart-bets` and the Smart bets page
+say so, and why, when a bet they list may be one.
 
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,
@@ -8355,7 +8402,14 @@ in told it is out of the title race, and #423 (#452), a bye in the playoff brack
 does not give, the last four filed on 2026-12-31, and #440 (#453), an earlier game with no score
 that turned off this week's injury statuses, #436 (#460), a player listed Out or Doubtful
 counted as out of every later week's lineups, and #427 (#428), a fit, Out or Doubtful player on
-the reserve list, the last three filed on 2027-01-01. Two
+the reserve list, the last three filed on 2027-01-01.
+Filed and closed on 2027-01-01 too: #467 (#469), the pins of uv's and rclone's images; #463
+(#511), a bet logged twice when its form was sent twice; #464 (#492), a stake of exactly what the
+bankroll rules leave; #465 (#513), a quote mark left open in the bet log; #466 (#508), what the
+app says of a bet logged once its form is gone; #468 (#514), open bets on a game where there are
+no bankroll rules; #491 (#510), what the server's containers may do; #486, #490 and #504 (#512),
+the versions of what CI and the hooks fetch, and Dependabot's auto-merge.
+Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -9025,7 +9079,8 @@ src/sportstools/
                  alert, matchup, playoff and exposure work, shared by the CLI and the
                  service
   betting.py     the promotions and smart bets work, shared the same way
-  store.py       SQLite: backtest runs, login sessions, push devices and what was sent
+  store.py       SQLite: backtest runs, login sessions, push devices, what was sent and
+                 the forms that logged a bet
   places.py      where each league tool's notes send the owner next, on the command line
                  or in the web app
   outline.py     a report's indented lines read as an outline, for the web app and the

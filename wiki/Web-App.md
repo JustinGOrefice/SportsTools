@@ -91,10 +91,11 @@ code the command line runs, so the two cannot disagree:
   `sportstools backtest`, `start-sit` or `waivers`, the notes on these tabs, the alerts and
   the review name the Backtest page and the league's Lineup and Waivers tabs.
 - **Promotions.** What `promos` prints: each active promotion in `promos.toml` with its
-  best play, with and without a hedge. Opening it takes promotions that are over out of
-  the file, as `promos` does. Under each best play is **Log this bet**, and under its hedge
-  **Log the hedge**. Place the bet yourself in the sportsbook's app first: the button only
-  records it in your bet log, and it places no bet and reaches no sportsbook. The form opens
+  best play, with and without a hedge. Promotions that are over are left out and named.
+  Opening the page leaves them in the file; reading prices, adding a promotion or removing
+  one takes them out, as `promos` does. Under each best play is **Log this bet**, and under
+  its hedge **Log the hedge**. Place the bet yourself in the sportsbook's app first: the
+  button only records it in your bet log, and it places no bet and reaches no sportsbook. The form opens
   with the report's odds and stake, for you to change to what the app gave you. With a
   profit boost, give the odds as they are before the boost, which is kept beside them with
   its cap. The bet is logged on its game, so it can get a closing price, and noted with its
@@ -107,6 +108,10 @@ code the command line runs, so the two cannot disagree:
     A bet it no longer recommends is not logged, and the page says how to log it yourself.
   - A bet already in your log for the same promotion is not logged again, and the page says
     which number it has.
+  - When your log cannot be read, the page says so above the promotions, with the reason. A
+    bet you have logged already is then shown as if you had not, and none can be logged until
+    the log can be read. A price checked for a same-game parlay says so too. With bankroll
+    rules, the page shows the reason and no promotions.
   - A deposit match, and a bet-and-get over several bets, have no button, since their
     wagering is no one bet: log each bet with **Add a bet**.
   - A no-sweat bet, parlay insurance, a bet-and-get and a King of the Court are logged as
@@ -119,21 +124,25 @@ code the command line runs, so the two cannot disagree:
   offers. Checking it says what `promos --same-game N --price ODDS` says, with the `bets add`
   command that logs it when it is worth taking. A check uses the prices the page shows and
   reads none, so it costs no credits, and a pair that has changed since the page loaded is
-  not checked. Under a price worth taking is the same **Log this bet** form, which opens with
-  the price checked and its stake, for you to change to what the app gave you. It adds the
-  bet to the log as that command would, with its legs matched to the game. It checks the odds
-  you give again first, so a price not worth taking is not logged. Once the parlay is in your
-  log for that promotion, from the form or the command, the page says so and does not log it
-  again, though you can still check its price. New prices can change what a price is worth, and
-  so can other terms of the promotion, as when you change `promos.toml` by hand. A game that
-  moved to another time changes the command. A check made before that goes, and the page says to
-  check the price again. The price you typed stays in its box.
+  not checked. That goes by its games as well as its name: when two teams meet twice, both
+  games can list a pair of one name. Nor does an open form go over to the other pair when new
+  prices change the order or a game begins. Under a price worth taking is the same
+  **Log this bet** form, which opens with the price checked and its stake, for you to change to
+  what the app gave you. It adds the bet to the log as that command would, with its legs
+  matched to the game. It checks the odds you give again first, so a price not worth taking is
+  not logged. Once the parlay is in your log for that promotion, from the form or the command,
+  the page says so and does not log it again, though you can still check its price. New prices
+  can change what a price is worth, and so can other terms of the promotion, as when you
+  change `promos.toml` by hand. A game that moved to another time changes the command. A check
+  made before that goes, and the page says to check the price again. The price you typed stays
+  in its box.
 
   **Add a promotion** adds one to `promos.toml`, with a box for each setting its kind
   takes, and makes the file when there is none yet. It goes at the end of the file as a
-  `[[promotion]]` table, as you would type it, and every line already there stays as it
-  was. A promotion that is over already, or whose name another one has, is not added, and
-  a value that cannot be used is named by its box, such as "Fill in Amount, in dollars."
+  `[[promotion]]` table, as you would type it. Promotions that are over are taken out, and
+  every other line already there stays as it was. A promotion that is over already, or that
+  has the name of another still on offer, is not added, and a value that cannot be used is
+  named by its box, such as "Fill in Amount, in dollars."
   Under each promotion, **Remove** takes it out of the file once you have used it, with
   the comment lines just above it, after asking. Neither reads prices.
 - **Smart bets.** What `smart-bets` prints with its defaults, with the stakes held to your
@@ -152,12 +161,16 @@ code the command line runs, so the two cannot disagree:
   and its stake counts at once toward what the other bets on the list can be. A bet already
   in your log is not logged again, and the page says which number it has. It gets no new
   stake, so what your bankroll rules leave goes to the bets you have not placed yet. Adding a
-  note to a bet logged here changes none of that. A bet logged with a note, as one for a
-  promotion is, counts as another bet, and so does a bonus bet or a boosted one: when it is on
-  the same side and line at the same book, the form names it, so that you do not log one bet
-  twice. `smart-bets` gives a bet in your log no new stake either. A bet no longer on the list,
-  as when prices were read again since the page loaded, is not logged either, and the page says
-  how to log it yourself.
+  note to a bet logged here changes none of that, unless the log's history cannot be read: the
+  bet is then listed as new, and the page says above the bets that one can be, and why. A bet
+  logged with a note, as one for a promotion is, counts as another bet, and so does a bonus
+  bet or a boosted one: when it is on the same side and line at the same book, the form names
+  it, so that you do not log one bet twice. `smart-bets` gives a bet in your log no new stake
+  either. A bet no longer on the list, as when prices were read again since the page loaded,
+  is not logged either, and the page says how to log it yourself. When your log cannot be
+  read, the page says so above the bets, with the reason, and lists a bet you have logged
+  already as a new one. With bankroll rules, it shows the reason and no bets, since your
+  stakes depend on the log.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
   three tabs: the log with its return and closing-line value, the bankroll rules and where
   they stand, and the year's record. The log can be narrowed to the open bets. **Add a bet**
@@ -220,13 +233,15 @@ code the command line runs, so the two cannot disagree:
   Its settings are read-only: they still live in `.env`. Under Notifications, a device
   turns the lineup alerts and the weekly digest on or off for itself and sends itself a
   test, as [Lineup alerts](Fantasy-Football#on-your-phone-before-each-round-of-kickoffs) describes.
-  A device whose push service said that its notifications had ended shows them as off, and
-  turning them on there again gives it a new address.
+  A device whose push service said that its notifications had ended, or whose address or a
+  key the service could not use, shows them as off, and turning them on there again gives it a
+  new address.
   Under **Backups and watches** it says when the last backup was made, when it was last
   copied off the server and when each watch last looked, and marks one that has stopped or
   keeps failing, with which log shows why. It marks the lineup alerts and the weekly digest
   too while every device's push service refuses their notifications, or once the last device
-  was dropped as its push service said that they had ended, with what to do.
+  was dropped as its push service said that they had ended or as it could not be sent to,
+  with what to do.
   [Hosting](Hosting#when-a-backup-or-a-watch-needs-a-look) has when one is marked, what to do
   then and the notification that says so. Only those that have run are listed, so a computer
   that never ran a watch or `backup --nightly` shows none. There, Ctrl+C takes a watch's line
@@ -267,13 +282,15 @@ when you add, match, name the player of, settle, correct or remove a bet or read
 prices on the Bets page, or log a bet on the Promotions or Smart bets page, as the `bets`
 commands would, keeping the row of a bet as it was in the log's history when you match it to its
 game, name its player, correct it, change its result or remove it, and the promotions file
-only when you add a promotion or remove one on the Promotions page. It cannot change a
-lineup, make a waiver claim or place a bet: those stay with Sleeper and you. The pages
-load nothing from outside the service: no fonts, scripts or logos. Besides the answers it
+only when you add a promotion, remove one or read prices on the Promotions page. It
+cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
+you. The pages load nothing from outside the service: no fonts, scripts or logos. Besides the answers it
 caches in your user cache directory, as the command line does, the bet log with its
 history and the promotions file, the only things it writes are the backtest runs it keeps,
-the devices that turn notifications on and, on a network, a hash of each login's token, in
-the SQLite file described under [Backtest](Betting#backtest).
+the devices that turn notifications on, which **Add a bet** forms logged a bet and, on a
+network, a hash of each login's token, in the SQLite file described under
+[Backtest](Betting#backtest). Of such a form it keeps a hash, the bet's number, a hash of the
+bet and when it was logged, and neither hash tells anything of the bet.
 
 **It listens on this computer only, unless told otherwise, and there it asks for no
 password.** On any address other devices can reach, such as `--host 0.0.0.0` for a phone
@@ -292,14 +309,28 @@ A device without a session then gets the login page and nothing else: every answ
 own files load without one, since they hold no data and the login page is part of them. A
 login lasts 30 days on the device, also when the service is started again, so the app
 installed on a phone stays logged in. The Settings page says until when, and has a Log out
-button. After five wrong passwords in a row, each one makes the next try wait twice as
-long, from a second up to a quarter of an hour.
+button. If the service could not save a login in its file, the page says that it also ends
+when the service stops. After five wrong passwords in a row, each one makes the next try
+wait twice as long, from a second up to a quarter of an hour.
 
 The session is a random token in a cookie that the page's scripts cannot read, sent only
 over https and only with the app's own requests. The service keeps only a hash of it, in
 the SQLite file described under [Backtest](Betting#backtest), so logging out ends the session even
 for a copy of the cookie. [Hosting](Hosting#hosting) runs it on a server, where only your own
 devices can reach it.
+
+If the service cannot delete the hash from the file at a logout, as while another program
+is writing to it, it refuses the session all the same and tries the delete again until it
+works: at the next login, when a page is opened a minute or more after the last try, with or
+without a session, and once more as it stops. Only the running service knows that the
+session ended, so if it stops and the delete has not worked, a copy of the cookie works
+again once it starts. The login page says so after such a logout. If someone else may have a
+copy, set a new password and start the service again, which ends every session.
+
+On any address, the service refuses a request larger than 256 KB, with a login or without.
+Only a very long text, pasted into a box such as a note, makes one that large. The page then
+says to shorten it, or, for one over 300 KB on a server, only that the service answered with
+an error (HTTP 413).
 
 ## Installing it
 
@@ -332,15 +363,26 @@ again." What to check comes after that. It says so whether nothing came back, a 
 in the service's place or the answer broke off on the way. What you typed stays in the form, and
 so do the odds and the stake that a form to log a bet opened with. The page reads itself again
 every five seconds for a minute, or until the service answers if that takes longer, as the
-service can still be at work on what you sent. Add a bet matters most, since a bet sent twice is
-logged twice: under its button the page says whether the bets below were read before you sent
-it, since, or a minute or more after. Look for the bet once it says the last. Promotions and
-Smart bets can stop listing a bet whose answer was lost, as when its game begins. The message
-then goes to the top of the page with the bet's name, and says to look for it on the Bets page.
-It stays there until the bet is known to be in the log, or you leave the page or choose another
-sport. It goes there too when you check a same-game parlay's price again, since that closes the
-form under it. Logging in or out still says to try again, as a page does, since doing that twice does
-no harm. When the service refuses a form, it says why in its own words, and nothing is in doubt.
+service can still be at work on what you sent. Under Add a bet's button the page also says
+whether the bets below were read before you sent it, since, or a minute or more after. Look for
+the bet once it says the last. Promotions and Smart bets can stop listing a bet whose answer was
+lost, as when its game begins. The message then goes to the top of the page with the bet's name,
+and says to look for it on the Bets page. It stays there until the bet is known to be in the log,
+or you leave the page or choose another sport. It goes there too when you check a same-game
+parlay's price again, since that closes the form under it. When an answer comes once the form is
+gone and the bet was logged, the top of the page says what was logged instead, until the page
+lists the bet as in the log, or you leave the page or choose another sport. Logging in or out
+still says to try again, as a page does, since doing that twice does no harm. When the service
+refuses a form, it says why in its own words, and nothing is in doubt.
+
+Pressing **Log this bet** again with nothing in the form changed does not log the bet twice. The
+service knows the form and says again which bet it logged. It does the same when the browser
+sends the form again by itself. It works the answer out from the log as it is now, so a bet you
+corrected since is given as corrected, and the line on a stake over your bankroll rules can come
+or go. It knows a form for at least a day, also after it was started again. Once you change
+anything in the form, or fill it in anew, it is another bet and is logged as one, so look for the
+first before you do. If the bet is no longer in the log, as when you removed it or restored an
+older log from a backup, the form logs it again.
 
 ### On a phone
 
