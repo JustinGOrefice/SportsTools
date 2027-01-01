@@ -5679,6 +5679,17 @@ be read: not a leg of a parlay whose other game did start without a close. A day
 game moved later the same day or to the next, and the list is free. A game delayed after
 its price was read near the old kickoff keeps that read.
 
+Until 2026-12-31 only the bets a closing price is read for were followed, so a same-game
+parlay kept its old day when its game moved, and the exposure view, which finds a game by its
+teams and its day, listed it under no game
+([#400](https://github.com/JustinGOrefice/SportsTools/issues/400)). Now every open bet and leg
+matched to a game is followed: those of a same-game parlay, an SGP+ or an SGPx, those in a
+market no close is read for, and those of a parlay that another leg's game, started unread,
+left without one. Which prices are read, and when, did not change, and futures are left out,
+since they are on no game. One whose kickoff in the log has passed moves only to a time still
+to come, because a game under way can be listed a few minutes off the time it was set for. A
+parlay listed at its first leg's kickoff moves with it once every leg is in.
+
 A profit boost has been
 recorded when a bet is logged since [#72](https://github.com/JustinGOrefice/SportsTools/issues/72):
 `bets add --boost` and `--boost-cap` keep it beside the listed odds, the to-win counts it,
