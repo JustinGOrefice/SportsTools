@@ -195,6 +195,9 @@ def test_a_stake_held_by_open_bets_on_its_game_says_how_much_is_on_it() -> None:
             "$30.00 on this game in open bets. 25% of the Kelly amount would be $15.00."
         ),
     ]
+    # Without the rules, only a bet on the list that is in the log counts on its game.
+    no_rules = render_text(SmartBetReport(THURSDAY, bets, games=3, limits=limits))
+    assert "and you have $18.50 on this game in bets listed here. 25% of" in no_rules
     assert "your open bets on a game count toward its maximum stake" in RULES_NOTE
     assert "A parlay counts whole on each game its legs are matched to." in RULES_NOTE
 

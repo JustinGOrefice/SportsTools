@@ -1,9 +1,7 @@
 """What the command line and the web service share for promotions and smart bets.
 
 Both build their report here, from the same promotions file, bankroll rules, bet log and
-prices, so a figure in the browser is the figure the terminal prints. The one exception is a
-smart bet already in the log: the page, which logs them, gives it no new stake, and the
-command does not look for it (`smart_bet_report`).
+prices, so a figure in the browser is the figure the terminal prints.
 """
 
 import logging
@@ -13,6 +11,7 @@ from datetime import datetime
 
 from sportstools.bets.bankroll import Standing, find_rules, standing
 from sportstools.bets.log import read_log
+from sportstools.bets.models import Bet
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS, alternate_line
 from sportstools.odds.models import FEATURED_MARKETS, OWNER_BOOKS, SPREADS, Event, OddsSource
@@ -51,7 +50,7 @@ from sportstools.smart_bets.finder import (
 )
 from sportstools.smart_bets.pushes import LazyPushes
 from sportstools.smart_bets.report import SmartBetReport
-from sportstools.smart_bets.rules import StakePlan, plan_from_rules
+from sportstools.smart_bets.rules import StakePlan, money_on_games, plan_from_rules
 
 logger = logging.getLogger(__name__)
 
@@ -514,7 +513,7 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
     offered: PaMarkets,
     *,
     pushes: LazyPushes | None = None,
-    in_log: Callable[[SmartBet], int | None] | None = None,
+    in_log: Callable[[SmartBet], Bet | None] | None = None,
 ) -> SmartBetReport:
     """Read the prices, and list the bets that beat the fair price.
 
@@ -526,9 +525,11 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
     nflverse only once such a line is found. Without it, such a line is listed as one that
     can push.
 
-    `in_log` gives a listed bet's number in the bet log, or None when it is not there. One
-    that is there is given no stake, and leaves the room under the limits to the others.
-    Without it, no bet is looked for in the log.
+    `in_log` gives a listed bet as it is in the bet log, or None when it is not there. One
+    that is there is given no stake, and leaves the room under the limits to the others. Its
+    own money counts on its game even without bankroll rules, when no other open bet does, so
+    the others cannot take the game past its maximum stake. Without `in_log`, no bet is looked
+    for in the log.
     """
     markets = smart_bet_markets(choices, offered)
     props = smart_prop_markets(choices, offered)
@@ -546,10 +547,18 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
         for book in OWNER_BOOKS
         for _, market in offered.unlisted(book, (choices.sport,), asked)
     )
+    limits = plan.limits
     if in_log is not None:
-        bets = [replace(bet, logged=in_log(bet)) for bet in bets]
-    if plan.limits is not None:
-        bets = size_stakes(bets, plan.limits, choices.kelly)
+        there = [in_log(bet) for bet in bets]
+        bets = [
+            replace(bet, logged=None if known is None else known.id)
+            for bet, known in zip(bets, there, strict=True)
+        ]
+        if limits is not None and not plan.from_rules:
+            placed = [known for known in there if known is not None and known.is_open]
+            limits = replace(limits, on_games=money_on_games(placed))
+    if limits is not None:
+        bets = size_stakes(bets, limits, choices.kelly)
     games = sum(1 for event in events if event.books and not event.started(now))
     # An open bet with no game id could be on any game still to come in the sport. So could
     # a parlay's leg not matched yet, whatever kickoff the parlay was logged with.
@@ -566,7 +575,7 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
         games,
         choices.min_edge,
         choices.kelly,
-        plan.limits,
+        limits,
         source.usage(),
         plan.withheld,
         plan.from_rules,
