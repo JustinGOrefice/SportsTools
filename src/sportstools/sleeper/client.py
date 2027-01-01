@@ -353,16 +353,13 @@ class SleeperClient:
         self._cache.set(PLAYERS_PLAN_KEY, at.timestamp())
 
     def _players_entry(self) -> tuple[float, object]:
-        path = PLAYERS_PATH
-        held = self._held_players()
-        if held is not None:
-            return held
+        kept = self._held_players() or self._cache.entry(PLAYERS_PATH, PLAYERS_MAX_AGE)
+        if kept is not None:
+            return kept
         try:
-            return self._get_entry(
-                path, max_age=PLAYERS_MAX_AGE, ignore_refresh=True, check=_check_players
-            )
+            return self._fetch_players()
         except SleeperError as error:
-            older = self._cache.entry(path, PLAYERS_FALLBACK_MAX_AGE)
+            older = self._cache.entry(PLAYERS_PATH, PLAYERS_FALLBACK_MAX_AGE)
             if older is None:
                 raise
             logger.warning(
@@ -372,6 +369,15 @@ class SleeperClient:
             )
             self._players_refresh_failed = True
             return older
+
+    def _fetch_players(self) -> tuple[float, object]:
+        """The player list from Sleeper, kept in the cache, and when it was asked for."""
+        fetched_at = self._clock()
+        data = self._fetch(PLAYERS_PATH, None)
+        # An answer that cannot be used leaves the cache's copy as it was.
+        _check_players(data)
+        self._cache.set(PLAYERS_PATH, data)
+        return fetched_at, data
 
     def _held_players(self) -> tuple[float, object] | None:
         """The cache's copy of the player list, over a day old, when `refresh --watch` plans
@@ -408,48 +414,21 @@ class SleeperClient:
     def _league_path(league_id: str) -> str:
         return f"/league/{quote(league_id, safe='')}"
 
-    def _get(
-        self,
-        path: str,
-        *,
-        max_age: float,
-        params: Mapping[str, int] | None = None,
-        ignore_refresh: bool = False,
-    ) -> object:
-        return self._get_entry(path, max_age=max_age, params=params, ignore_refresh=ignore_refresh)[
-            1
-        ]
-
-    def _get_entry(
-        self,
-        path: str,
-        *,
-        max_age: float,
-        params: Mapping[str, int] | None = None,
-        ignore_refresh: bool = False,
-        check: Callable[[object], None] | None = None,
-    ) -> tuple[float, object]:
-        """The response and when it was fetched, from the cache if it holds a recent one.
-
-        `check` raises SleeperError for an answer that cannot be used, which is then not kept
-        and leaves the cache's copy as it was.
-        """
+    def _get(self, path: str, *, max_age: float, params: Mapping[str, int] | None = None) -> object:
+        """The response, from the cache if it holds a recent one."""
         key = f"{path}?{urlencode(sorted(params.items()))}" if params else path
         # The oldest copy to take. A refresh takes none from before its own fetch: where the cache
         # could not be written, what it holds is still what another run kept.
-        oldest = self._fetched.get(key) if self._refresh and not ignore_refresh else -math.inf
+        oldest = self._fetched.get(key) if self._refresh else -math.inf
         if oldest is not None:
             cached = self._cache.entry(key, max_age)
             if cached is not None and cached[0] >= oldest:
-                return cached
-        fetched_at = self._clock()
+                return cached[1]
         data = self._fetch(path, params)
-        if check is not None:
-            check(data)
         if data is not None:
             self._fetched[key] = self._clock()
             self._cache.set(key, data)
-        return fetched_at, data
+        return data
 
     def _fetch(self, path: str, params: Mapping[str, int] | None) -> object:
         return _decode(self._respond(path, params), path)
