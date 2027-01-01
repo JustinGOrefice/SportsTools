@@ -1125,8 +1125,9 @@ def test_waivers_move_no_starter_whose_game_has_kicked_off(
     assert (
         "    1. Add Wire Wonder (WR, DET), move Rush Carrier (RB, DAL) [IR] to reserve first: "
     ) in friday
-    # Everyone on the bench has played too, so nobody can be dropped either.
-    assert "  No move this week: nobody available clearly beats your bench.\n" in sunday
+    # Everyone on the bench has played too, and so has Wire Wonder, so his claim waits for the
+    # league's clear day, with a drop made then.
+    assert "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): " in sunday
     assert "to reserve first" not in sunday
 
 
@@ -1270,10 +1271,11 @@ def test_waivers_move_a_player_by_his_out_tag_only_for_a_pickup_yet_to_play(
     )
 
     assert "    1. Add Wire Wonder (WR, DET), move Last Man (WR, DAL) [Out] to reserve" in to_play
-    assert "    1. Add Wire Wonder (WR, DET), drop Deep Reserve (TE, MIA): " in played
+    # His claim waits for the clear day, so Tad Ender, who has played, can be the drop.
+    assert "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): " in played
     assert "to reserve first" not in played
     assert "    1. Add Wire Wonder (WR, DET), move Last Man (WR, DAL) [IR] to reserve" in lasting
-    assert "    1. Add Wire Wonder (WR, DET), drop Last Man (WR, DAL): " in starter
+    assert "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): " in starter
     assert "to reserve first" not in starter
 
 
@@ -1296,11 +1298,12 @@ def test_waivers_say_that_sleeper_locks_a_roster_with_nobody_moved_to_reserve(
     assert "move Last Man (WR, DAL) [IR] to reserve first: " in hurt[2]
 
 
-def test_waivers_say_that_the_roster_is_locked_when_no_move_is_listed(
+def test_waivers_say_that_the_roster_is_locked_on_sunday_night(
     show_waivers: ShowWaivers,
 ) -> None:
-    """On Sunday night nobody on the bench can be dropped, and a locked roster leaves the open
-    reserve spot unused, so nothing is left to list."""
+    """On Sunday night a locked roster leaves the open reserve spot unused. Everyone on the bench
+    has played, so only a claim for the league's clear day can drop one of them, as for Wire
+    Wonder, who has played too. The web app's test has the line with no move."""
     fit, hurt = (
         show_waivers(SUNDAY_NIGHT, {"107": status, "109": "IR"}, on_bench="203").split("\n")
         for status in ("", "IR")
@@ -1308,9 +1311,11 @@ def test_waivers_say_that_the_roster_is_locked_when_no_move_is_listed(
 
     assert fit[1] == (
         "  Hurt Runner is on reserve and no longer qualifies for it, so Sleeper locks your roster: "
-        "nobody can be added or claimed until he comes off it. No move this week: with your roster "
-        "as it is, nobody available clearly beats your bench."
+        "nobody can be added or claimed until he comes off it. These moves do not count the roster "
+        "room that coming off reserve takes."
     )
+    assert fit[3].startswith("    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): ")
+    assert not any("to reserve first" in line for line in fit)
     assert "move Last Man (WR, DAL) [IR] to reserve first: " in hurt[2]
 
 
@@ -1362,8 +1367,8 @@ def test_waivers_say_that_a_move_s_one_week_tag_goes_before_the_claim_of_another
 
     assert f"  Last Man goes to reserve in the moves below{TAG_GOES}" in both
     assert "    1. Add Sore Catcher (WR, BUF), move Last Man (WR, DAL) [Out] to reserve" in both
-    assert "    2. Add Wire Wonder (WR, DET), drop Deep Reserve (TE, MIA): " in both
-    assert "    1. Add Wire Wonder (WR, DET), drop Deep Reserve (TE, MIA): " in alone
+    assert "    2. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): " in both
+    assert "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): " in alone
     assert "locks your roster: " not in alone
 
 

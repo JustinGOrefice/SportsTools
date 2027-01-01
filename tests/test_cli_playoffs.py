@@ -495,6 +495,139 @@ def test_a_re_seeding_bracket_the_standings_do_not_seed_gives_no_title_chance(
     assert f"  {playoffs_report.RESEEDS}\n" in capsys.readouterr().out
 
 
+def unsourced(**decided: dict[str, Any]) -> list[dict[str, Any]]:
+    """`six_reseeding`'s bracket with its later rounds naming neither where their teams come
+    from nor, but for the teams on a bye, the teams. `decided` adds fields to a match by its
+    number, such as `m2={"w": 1, "l": 5}`."""
+    matches: list[dict[str, Any]] = [
+        {"r": 1, "m": 1, "t1": 2, "t2": 6},
+        {"r": 1, "m": 2, "t1": 1, "t2": 5},
+        {"r": 2, "m": 3, "t1": 3},
+        {"r": 2, "m": 4, "t1": 4},
+        {"r": 2, "m": 5, "p": 5},
+        {"r": 3, "m": 6, "p": 1},
+        {"r": 3, "m": 7, "p": 3},
+    ]
+    return [found | decided.get(f"m{found['m']}", {}) for found in matches]
+
+
+# Where the user stands in the bracket, with where a team still in is told it is out (#390).
+STILL_IN = {
+    "a game to play": {},
+    "a bye": {"m2": {"t1": 4}, "m4": {"t1": 1}},
+    "won": {"m2": {"w": 1, "l": 5}},
+}
+# Where the user's place is known whatever the later rounds name.
+KNOWN = {
+    "lost": ({"m2": {"w": 5, "l": 1}}, playoffs_report.OUT),
+    "won the title": (
+        {
+            "m1": {"w": 2, "l": 6},
+            "m2": {"w": 1, "l": 5},
+            "m3": {"t2": 2, "w": 3, "l": 2},
+            "m4": {"t2": 1, "w": 1, "l": 4},
+            "m6": {"t1": 3, "t2": 1, "w": 1, "l": 3},
+        },
+        playoffs_report.YOU_WON,
+    ),
+}
+# A bracket followed as Sleeper draws it, and one that re-seeds in a league with divisions,
+# whose seeds cannot be read, with what a team still in is told of each.
+SEEDING = {
+    "as drawn": ({"playoff_seed_type": 0}, playoffs_report.UNSOURCED),
+    "re-seeded": ({"divisions": 2}, playoffs_report.RESEEDS_DIVISIONS),
+}
+
+
+@pytest.mark.parametrize("seeding", SEEDING)
+@pytest.mark.parametrize("where", STILL_IN)
+def test_a_team_still_in_is_not_told_it_is_out_where_later_rounds_name_nobody(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    seeding: str,
+    where: str,
+) -> None:
+    changed, expected = SEEDING[seeding]
+    six_reseeding(sleeper)
+    league_settings(sleeper, **changed)
+    sleeper.routes[BRACKET] = unsourced(**STILL_IN[where])
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert out.splitlines()[2:4] == ["Synthetic League (2026): Synthetic Squad", f"  {expected}"]
+    assert playoffs_report.OUT not in out
+
+
+@pytest.mark.parametrize("seeding", SEEDING)
+@pytest.mark.parametrize("where", KNOWN)
+def test_a_team_out_or_the_winner_is_still_told_so_where_later_rounds_name_nobody(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    seeding: str,
+    where: str,
+) -> None:
+    decided, expected = KNOWN[where]
+    six_reseeding(sleeper)
+    league_settings(sleeper, **SEEDING[seeding][0])
+    sleeper.routes[BRACKET] = unsourced(**decided)
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    assert capsys.readouterr().out.splitlines()[2:4] == [
+        "Synthetic League (2026): Synthetic Squad",
+        f"  {expected}",
+    ]
+
+
+# Two semifinals, the user's against team 3 and the rival's against team 4, and a final and a
+# game for third place that name neither their teams nor where they come from.
+UNSOURCED_FOUR = [
+    {"r": 1, "m": 1, "t1": 1, "t2": 3},
+    {"r": 1, "m": 2, "t1": 2, "t2": 4},
+    {"r": 2, "m": 3, "p": 1},
+    {"r": 2, "m": 4, "p": 3},
+]
+
+
+@pytest.mark.parametrize("seed_type", [0, RESEEDED], ids=["as drawn", "re-seeded"])
+@pytest.mark.parametrize(
+    ("decided", "expected"),
+    [
+        ({}, playoffs_report.UNSOURCED),
+        ({0: {"w": 1, "l": 3}}, playoffs_report.UNSOURCED),
+        ({0: {"w": 3, "l": 1}}, playoffs_report.OUT),
+        (
+            {0: {"w": 1, "l": 3}, 1: {"w": 2, "l": 4}, 2: {"t1": 1, "t2": 2, "w": 1, "l": 2}},
+            playoffs_report.YOU_WON,
+        ),
+    ],
+    ids=["a game to play", "won", "lost", "won the title"],
+)
+def test_two_rounds_whose_final_names_nobody_tell_only_who_is_known_to_be_out(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    seed_type: int,
+    decided: dict[int, dict[str, int]],
+    expected: str,
+) -> None:
+    """Re-seeding two rounds changes no game, so a league that re-seeds them is told the same."""
+    league_settings(sleeper, playoff_teams=4, playoff_seed_type=seed_type)
+    sleeper.routes[BRACKET] = [
+        found | decided.get(index, {}) for index, found in enumerate(UNSOURCED_FOUR)
+    ]
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    assert capsys.readouterr().out.splitlines()[2:4] == [
+        "Synthetic League (2026): Synthetic Squad",
+        f"  {expected}",
+    ]
+
+
 def first_seed(sleeper: FakeSleeper, **settings: Any) -> None:
     """The made-up teams of `six_reseeding` with the user as the first seed, on a bye beside team
     3, and round 2 laid out with no team set, as Sleeper may until round 1 is over."""
