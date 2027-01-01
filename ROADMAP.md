@@ -12,11 +12,14 @@ The short answer to what to work on, checked against the open issues on 2026-12-
 issues" below has the detail. A pull request that finishes, adds or unblocks an item here
 changes this list too.
 
-**Ready to build.** Found on 2026-12-28 by a sweep of this file, the code and past pull requests:
+**Ready to build.** #365 and #366 were found on 2026-12-28 by a sweep of this file, the code and past
+pull requests, and #390 and #392 on 2026-12-31 while building others:
 
 | Item | What to do |
 |------|------------|
 | Your own players on injured reserve ([#365](https://github.com/JustinGOrefice/SportsTools/issues/365)) | Count them, and a trade partner's, from the week they may return, in `waivers` and in the trade verdict, as free agents and `values` do. It changes nothing before next season. Whether a player who is fit, or listed Out or Doubtful, but still on the reserve list counts is for the owner, with the figures |
+| The best pickup missing on Sunday night and Monday ([#392](https://github.com/JustinGOrefice/SportsTools/issues/392)) | Let `waivers` drop a player whose game has started for a pickup who has played himself, since that claim waits for the league's clear day. On a full roster whose players have all played it lists no move now |
+| A team still in told it is out of the title race ([#390](https://github.com/JustinGOrefice/SportsTools/issues/390)) | In a league that re-seeds over three rounds or more, call a team out only once it has lost on the way to the title or is not in the bracket. Not known to have happened in a real league |
 | Playoff weeks with no game ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | Stop `waivers` suggesting bids for a bye week, or for a team that is out. How a consolation game and the playoff weeks still ahead count is for the owner |
 
 **Needs the owner first**
@@ -3528,6 +3531,25 @@ The page's flag for that, and the way to turn a dropped phone back on (#384, bel
 about 3:56 PM Eastern. It too brought no new setting, secret, volume or dependency and no change
 to the store's schema. Every line on the Settings page read as well, and one phone had
 notifications on.
+
+The digest's short notification (#389), the open reserve spot before a drop (#387) and the updates
+of the Python and web packages (#385, #386, #391) followed at about 7:27 PM Eastern, with no new
+setting, secret or volume and no change to the store's schema. Every line on the Settings page read as well. A digest sent by
+hand a few minutes later went to the one phone with notifications on. It still had a line, "no
+players", for a league whose season was over, which should have been left out
+([#396](https://github.com/JustinGOrefice/SportsTools/issues/396)):
+
+- Sleeper showed the owner's team in it without players, and the alerts, the start/sit calls, the
+  matchups and the playoffs each asked whether the team had players before whether the season was
+  over. `waivers` and `values` already asked in the right order.
+- Each now asks whether the season is over before it says that a team has no players
+  (`why_empty` in `lineup/alerts.py`), so the league is left out of the notification, and a
+  digest with no other lineup to decide is not sent. In a finished league with a bracket,
+  `playoffs` names the winner to a team without players too, or says that the season is over
+  where the bracket has no winner.
+- A team in a league still to be played, or one that has yet to finish its draft, is still told
+  that it has no players, and keeps its line. One that Sleeper has cut is still told that first,
+  until Sleeper lists the league as complete.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
@@ -7823,7 +7845,8 @@ short notification, filed on 2026-12-31, and before it #76 (#323), #270 (#277), 
 filed that day, #345 (#346) and #349 (#354), filed on 2026-12-27, and #223 (#355), SGP+ and SGPx, and
 #361 (#372), #362 (#374), #363 (#373), #364 (#375), #368 (#380, #383), the push in the promotions
 and how often an alternate spread is one, #369 (#381) and #367 (#387), the open reserve spot
-before a drop, all filed on 2026-12-28, and #377 (#379), the first publish of the wiki. Two
+before a drop, all filed on 2026-12-28, #377 (#379), the first publish of the wiki, and #396
+(#398), the digest's line for a finished league, filed on 2026-12-31. Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -7845,6 +7868,8 @@ review's issue, #33, is closed.
 | [#365](https://github.com/JustinGOrefice/SportsTools/issues/365) | Nothing yet | The return of the team's own players on injured reserve and of the trade partner's, those on the reserve list among them, with the roster spot each takes when he is back | Whether a player who is fit but still on the reserve list counts from the next week, once there are figures, and whether one listed Out or Doubtful does there, as he does on the bench |
 | [#366](https://github.com/JustinGOrefice/SportsTools/issues/366) | Nothing yet | A bye week that counts nothing in `waivers`, and a team that is out told so | Whether a consolation game counts, and whether playoff weeks still ahead are weighed by the chance the team is still playing then, in `waivers` alone or in `values` and `trade` too |
 | [#370](https://github.com/JustinGOrefice/SportsTools/issues/370) | Sports Reference's terms and nflverse's licence, read on 2026-12-28 | Recording the owner's choice | Whether to go on with the snap counts, ask nflverse or Sports Reference first, or stop using them |
+| [#390](https://github.com/JustinGOrefice/SportsTools/issues/390) | Nothing yet | In a league that re-seeds over three rounds or more, whose seeds cannot be read and whose bracket names no sources for a middle round, a team called out only when it is known to be | Nothing |
+| [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | Nothing yet | A player whose game has started named as the drop for a pickup who has played himself, with the move said to be a claim for the league's clear day | Nothing |
 
 ## Other features worth building
 

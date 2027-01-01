@@ -21,6 +21,7 @@ from sportstools.lineup.alerts import (
     league_over,
     no_game,
     team_alerts,
+    why_empty,
     why_over,
 )
 from sportstools.lineup.best_ball import BestBallSurvival, best_ball, best_ball_survival, pool
@@ -1511,15 +1512,14 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
 
     A team whose lineup decides nothing this week gets the lineup alerts' reason in place
     of calls: the league's season is over, or Sleeper lists no game for it in a playoff week.
-    A team Sleeper has cut from a league that cuts a team each week is told so first, as the
-    alerts tell it. Any other team with nobody to start, as the alerts count players, is not
-    asked about: the report says it has no players, as the alerts say first.
+    A team with nobody to start, as the alerts count players, gets their reason for that
+    (`why_empty`). Without one it is given no changes, and the report says it has no players.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return TeamAdvice(entry, None)
-    if guillotine.is_cut(league, lineup):
-        return TeamAdvice(entry, None, skipped=guillotine.CUT)
+    rosters = _guillotine_rosters(context, league)
+    earliest = _earliest_cut(context, league)
     if has_lineup_players(lineup):
         # The matchups only count in the playoffs, so they are not read before them.
         matchup, paired = (
@@ -1527,11 +1527,11 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
             if in_playoffs(league, context.week)
             else (None, False)
         )
-        rosters = _guillotine_rosters(context, league)
-        earliest = _earliest_cut(context, league)
         skipped = no_game(league, context.week, matchup, paired, rosters, earliest=earliest)
-        if skipped is not None:
-            return TeamAdvice(entry, None, skipped=skipped)
+    else:
+        skipped = why_empty(league, lineup, context.week, rosters, earliest=earliest)
+    if skipped is not None:
+        return TeamAdvice(entry, None, skipped=skipped)
     outlooks = {outlook.player_id: outlook for outlook in roster_outlooks(context, entry)}
     return TeamAdvice(entry, advise(lineup, outlooks, context.now, stale_statuses=stale_statuses))
 
@@ -1604,22 +1604,25 @@ def _opponent_starters(league: League, theirs: Matchup) -> list[tuple[str, str |
     return starters
 
 
-def _no_matchup(entry: LeagueLineup, *, best_ball: bool) -> str | None:
-    """Why a team's matchup is not worth judging, before anything is read for it.
+def _no_matchup(context: Week, entry: LeagueLineup, *, best_ball: bool) -> str | None:
+    """Why a team's matchup is not worth judging, before the week's matchups are read for it.
 
     A team with nobody to start, as start/sit and the alerts count players, has no players
-    to it either: a player on the reserve or taxi list cannot score this week. A team Sleeper
-    has cut from a league that cuts a team each week is told so. A best-ball league is judged
-    only when `best_ball` asks for it.
+    to it either: a player on the reserve or taxi list cannot score this week. It is told why
+    where the alerts tell it (`why_empty`). A best-ball league is judged only when `best_ball`
+    asks for it.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return matchup_report.NO_TEAM
     if league.settings.best_ball and not best_ball:
         return matchup_report.BEST_BALL
-    if not has_lineup_players(lineup):
-        return guillotine.CUT if guillotine.is_cut(league, lineup) else matchup_report.NO_PLAYERS
-    return None
+    if has_lineup_players(lineup):
+        return None
+    rosters = _guillotine_rosters(context, league)
+    earliest = _earliest_cut(context, league)
+    why = why_empty(league, lineup, context.week, rosters, earliest=earliest)
+    return why or matchup_report.NO_PLAYERS
 
 
 def _all_kicked_off(context: Week) -> bool:
@@ -1701,7 +1704,7 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     game of it has kicked off, as when Sleeper has made its cut.
     """
     league, lineup = entry.league, entry.lineup
-    skipped = _no_matchup(entry, best_ball=not starters_only)
+    skipped = _no_matchup(context, entry, best_ball=not starters_only)
     if skipped is not None or lineup is None:
         return TeamMatchup(entry, skipped=skipped)
     kicked_off = _all_kicked_off(context)
@@ -2350,22 +2353,28 @@ def _no_title(
 ) -> str | None:
     """Why a league has no chance at the title to give, before its bracket is read.
 
-    A team Sleeper has cut from a league that cuts a team each week is told so. Such a league
-    has no playoffs, best ball or not. Where it has no chance to be the last team left to give
-    (`_last_team`), as before its draft and once its season is over, it says when its last two
-    teams play, from its `rosters` where they are given: when they played, once its season is
-    over as `why_over` reads it, Sleeper listing it as complete included.
+    A team Sleeper has cut from a league that cuts a team each week is told so. Any other team
+    without players is told it has none, unless the league's season is over (`why_empty`): then
+    it is answered as a team with players is, and `team_playoffs` sees to its bracket.
+
+    A league that cuts a team each week has no playoffs, best ball or not. Where it has no
+    chance to be the last team left to give (`_last_team`), as before its draft and once its
+    season is over, it says when its last two teams play, from its `rosters` where they are
+    given: when they played, once its season is over as `why_over` reads it, Sleeper listing it
+    as complete included.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return playoffs_report.NO_TEAM
     if league.settings.best_ball and not league.is_guillotine:
         return playoffs_report.BEST_BALL
-    if not has_players(lineup):
-        return guillotine.CUT if guillotine.is_cut(league, lineup) else playoffs_report.NO_PLAYERS
     earliest = _earliest_cut(context, league)
+    over = why_over(league, context.week, rosters, earliest=earliest) is not None
+    if not has_players(lineup):
+        why = why_empty(league, lineup, context.week, rosters, earliest=earliest)
+        if why is None or why == guillotine.CUT:
+            return why or playoffs_report.NO_PLAYERS
     if (found := guillotine.cuts(league, rosters, earliest=earliest)) is not None:
-        over = why_over(league, context.week, rosters, earliest=earliest) is not None
         return playoffs_report.guillotine_no_playoffs(found.end, over=over)
     if not league.settings.playoff_week_start:
         return playoffs_report.NO_PLAYOFFS
@@ -2375,7 +2384,11 @@ def _no_title(
 def team_playoffs(context: Week, entry: LeagueLineup) -> TeamPlayoffs:
     """The chance to win a league's title from this week, or why there is none. In a league
     that cuts the lowest score each week, the chance to be the last team left in its place,
-    while it has one to give (`_last_team`)."""
+    while it has one to give (`_last_team`).
+
+    A team without players in a league whose season is over is told who won the title, or that
+    the season is over where the bracket does not say: a chance needs a lineup.
+    """
     league, lineup = entry.league, entry.lineup
     cutting = _guillotine_rosters(context, league)
     if cutting is not None and (last := _last_team(context, entry, cutting)) is not None:
@@ -2395,6 +2408,10 @@ def team_playoffs(context: Week, entry: LeagueLineup) -> TeamPlayoffs:
     names[roster.roster_id] = lineup.team_name
     weeks = _LeagueWeeks(context, league, rosters, names)
     bracket = context.client.winners_bracket(league.league_id)
+    path = title_path(bracket)
+    if not has_players(lineup) and not (path and path[-1].winner):
+        over = why_over(league, context.week, cutting, earliest=_earliest_cut(context, league))
+        return TeamPlayoffs(entry, skipped=over)
     race = None
     if context.week < first_week:
         race = _race(context, league, roster.roster_id, bracket, weeks)
