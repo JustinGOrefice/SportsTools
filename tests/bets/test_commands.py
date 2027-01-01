@@ -144,10 +144,12 @@ def test_a_smart_bet_is_found_in_the_log_read_to_look_for_it(path: Path) -> None
 
     found = smart_bet_in(logged_bets(path), listed, NOW)
     other = smart_bet_in(logged_bets(path), smart_bet(+105, 0.52, EVENT_ID), NOW)
+    add(path, fields(bet(market="h2h", point=None, stake=8)))
+    placed_twice = smart_bet_in(logged_bets(path), listed, NOW)
 
-    assert found is not None
-    assert (found.id, found.stake) == (1, 12.5)
-    assert other is None
+    assert [(known.id, known.stake) for known in found] == [(1, 12.5)]
+    assert other == []
+    assert sorted((known.id, known.stake) for known in placed_twice) == [(1, 12.5), (2, 8)]
 
 
 def test_a_log_or_a_history_that_cannot_be_read_stops_no_list(path: Path) -> None:

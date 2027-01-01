@@ -375,8 +375,8 @@ def test_a_smart_bet_in_the_log_leaves_the_room_under_the_limits_to_the_others()
     plan = StakePlan(StakeLimits(budget=1000.0, max_stake=5.0, loss_room=5.0))
     choices = SmartBetChoices(markets=("h2h",))
 
-    def known(bet: SmartBet) -> Bet | None:
-        return logged_bet(id=7) if bet.leg.event.event_id == "game-1" else None
+    def known(bet: SmartBet) -> list[Bet]:
+        return [logged_bet(id=7)] if bet.leg.event.event_id == "game-1" else []
 
     looked = smart_bet_report(choices, plan, source, NOW, EVERYTHING, in_log=known)
     not_looked = smart_bet_report(choices, plan, source, NOW, EVERYTHING)
@@ -388,17 +388,25 @@ def test_a_smart_bet_in_the_log_leaves_the_room_under_the_limits_to_the_others()
     assert stakes(not_looked) == [(None, 5.0), (None, 0.0)]
 
 
+FREE = logged_bet(event_id="game-1", stake=18.5, bonus_bet=True)
+CASHED_OUT = settled("cash_out", event_id="game-1", stake=18.5, payout=12)
+AGAIN = logged_bet(id=9, event_id="game-1", stake=8)
+
+
 @pytest.mark.parametrize(
     ("placed", "left"),
     [
-        (logged_bet(event_id="game-1", stake=18.5), 1.5),
+        ([logged_bet(event_id="game-1", stake=18.5)], 1.5),
         # None of the owner's money is on the game: a bonus bet, and a bet cashed out.
-        (logged_bet(event_id="game-1", stake=18.5, bonus_bet=True), 20.0),
-        (settled("cash_out", event_id="game-1", stake=18.5, payout=12), 20.0),
+        ([FREE], 20.0),
+        ([CASHED_OUT], 20.0),
+        # The bet was placed again, so all that is still on the game counts.
+        ([FREE, CASHED_OUT, AGAIN], 12.0),
+        ([logged_bet(event_id="game-1", stake=10), AGAIN], 2.0),
     ],
 )
 def test_with_no_rules_a_smart_bet_in_the_log_still_counts_on_its_game(
-    placed: Bet, left: float
+    placed: list[Bet], left: float
 ) -> None:
     def better(home: float, over: float) -> tuple[Market, Market]:
         return moneyline(home, -110), total(over, -110)
@@ -411,13 +419,13 @@ def test_with_no_rules_a_smart_bet_in_the_log_still_counts_on_its_game(
     source.odds = lambda sport, markets, books: [game]  # type: ignore[method-assign]
     plan = StakePlan(StakeLimits.for_budget(5000.0, 20.0))
 
-    def known(bet: SmartBet) -> Bet | None:
-        return placed if bet.leg.market == "h2h" else None
+    def known(bet: SmartBet) -> list[Bet]:
+        return placed if bet.leg.market == "h2h" else []
 
     report = smart_bet_report(SmartBetChoices(), plan, source, NOW, EVERYTHING, in_log=known)
 
     logged, other = report.bets
-    assert (logged.logged, logged.stake) == (placed.id, None)
+    assert (logged.logged, logged.stake) == (placed[0].id, None)
     assert other.stake is not None
     assert other.stake.amount == left
     # The limits given are not changed for another list.

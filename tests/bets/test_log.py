@@ -225,6 +225,25 @@ def test_a_header_that_cannot_be_used_is_reported(header: str, problem: str) -> 
         parse_bets(header + "\n")
 
 
+@pytest.mark.parametrize(("before", "line"), [("", 1), (render_csv([bet()]), 3)])
+def test_a_cell_too_long_to_read_is_reported_with_the_line_its_row_starts_on(
+    before: str, line: int
+) -> None:
+    # A quote mark left open takes the rest of the file into one cell.
+    text = before + '"' + "x,\n" * 50_000
+
+    with pytest.raises(BetLogError) as caught:
+        parse_bets(text)
+
+    assert str(caught.value).splitlines() == [
+        "the bet log has problems:",
+        (
+            f"  line {line}: field larger than field limit (131072). A quote mark there may "
+            "not be closed"
+        ),
+    ]
+
+
 def test_an_import_needs_no_id_column() -> None:
     assert parse_bets("placed,book,event,market,selection,odds,stake\n", number=True) == []
 

@@ -6,7 +6,7 @@ provider, and only `close` costs credits.
 """
 
 import argparse
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -983,21 +983,22 @@ def logged_already(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | N
     typed in without a note. None when the log has no such bet, and for values that make no
     bet.
     """
+    return next(_each_logged(bets, values), None)
+
+
+def _each_logged(bets: Iterable[Bet], values: Mapping[str, object]) -> Iterator[Bet]:
+    """Every bet in the log that `logged_already` knows as the one `values` describe."""
     try:
         wanted = _new_bet({"id": 1, **values})
     except BetLogError:
-        return None
+        return
     side, words = _side_taken(wanted), _in_words(wanted)
     plain = not wanted.notes and not _with_a_promotion(wanted)
-    return next(
-        (
-            bet
-            for bet in bets
-            if (_side_taken(bet) == side or (_legs_missing(bet) and _in_words(bet) == words))
-            and not (plain and _with_a_promotion(bet))
-        ),
-        None,
-    )
+    for bet in bets:
+        if plain and _with_a_promotion(bet):
+            continue
+        if _side_taken(bet) == side or (_legs_missing(bet) and _in_words(bet) == words):
+            yield bet
 
 
 def with_blank_notes(bets: Sequence[Bet], changes: Iterable[Change]) -> list[Bet]:
@@ -1036,10 +1037,10 @@ def _with_a_promotion(bet: Bet) -> bool:
 
 
 def logged_bets(path: Path) -> list[Bet]:
-    """The bets in the log at `path`, and again without its note each that had
-    none before (`with_blank_notes`), to say which of those a report lists are in it. Empty
-    when it cannot be read, which stops no list here: the bankroll rules and logging a bet read
-    it again, and say why."""
+    """The bets in the log at `path`, and again without its note each that had none before
+    (`with_blank_notes`), to say which of those a report lists are in it. Empty when it cannot
+    be read, which stops no list here: the bankroll rules and logging a bet read it again, and
+    say why."""
     try:
         bets = read_log(path, missing_ok=True)
     except BetLogError:
@@ -1050,9 +1051,10 @@ def logged_bets(path: Path) -> list[Bet]:
         return bets
 
 
-def smart_bet_in(log: Iterable[Bet], bet: SmartBet, now: datetime) -> Bet | None:
-    """A bet the smart bets list, as it is in the owner's `log`. None when it is not there."""
-    return logged_already(log, smart_bet_values(bet, now))
+def smart_bet_in(log: Iterable[Bet], bet: SmartBet, now: datetime) -> list[Bet]:
+    """A bet the smart bets list, as it is in the owner's `log`: more than once when it was
+    placed again. Empty when it is not there."""
+    return list(_each_logged(log, smart_bet_values(bet, now)))
 
 
 def smart_bet_values(bet: SmartBet, now: datetime) -> dict[str, object]:

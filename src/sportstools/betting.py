@@ -513,7 +513,7 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
     offered: PaMarkets,
     *,
     pushes: LazyPushes | None = None,
-    in_log: Callable[[SmartBet], Bet | None] | None = None,
+    in_log: Callable[[SmartBet], Sequence[Bet]] | None = None,
 ) -> SmartBetReport:
     """Read the prices, and list the bets that beat the fair price.
 
@@ -525,11 +525,11 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
     nflverse only once such a line is found. Without it, such a line is listed as one that
     can push.
 
-    `in_log` gives a listed bet as it is in the bet log, or None when it is not there. One
-    that is there is given no stake, and leaves the room under the limits to the others. Its
-    own money counts on its game even without bankroll rules, when no other open bet does, so
-    the others cannot take the game past its maximum stake. Without `in_log`, no bet is looked
-    for in the log.
+    `in_log` gives a listed bet as it is in the bet log: more than once when it was placed
+    again, and empty when it is not there. One that is there is given no stake, and leaves the
+    room under the limits to the others. Its own money, each time it was placed, counts on its
+    game even without bankroll rules, when no other open bet does, so the others cannot take
+    the game past its maximum stake. Without `in_log`, no bet is looked for in the log.
     """
     markets = smart_bet_markets(choices, offered)
     props = smart_prop_markets(choices, offered)
@@ -551,11 +551,11 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
     if in_log is not None:
         there = [in_log(bet) for bet in bets]
         bets = [
-            replace(bet, logged=None if known is None else known.id)
+            replace(bet, logged=known[0].id if known else None)
             for bet, known in zip(bets, there, strict=True)
         ]
         if limits is not None and not plan.from_rules:
-            placed = [known for known in there if known is not None and known.is_open]
+            placed = [bet for known in there for bet in known if bet.is_open]
             limits = replace(limits, on_games=money_on_games(placed))
     if limits is not None:
         bets = size_stakes(bets, limits, choices.kelly)

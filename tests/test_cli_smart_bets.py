@@ -10,8 +10,8 @@ import httpx
 import pytest
 
 from sportstools import cli
-from sportstools.bets.history import history_path
-from sportstools.bets.log import write_log
+from sportstools.bets.history import history_path, render_history
+from sportstools.bets.log import render_csv, write_log
 from sportstools.betting import stake_plan
 from sportstools.cli import main
 from sportstools.config import Settings
@@ -458,11 +458,19 @@ def test_smart_bets_stops_at_rules_or_a_log_it_cannot_read(
     assert odds_api.requests == []
 
 
+# A row with a quote mark left open, which takes the rest of a long file into one cell.
+LEFT_OPEN = '1,"' + "x" * 140_000
+UNREADABLE = pytest.mark.parametrize(
+    "log", ["not,a,bet,log\n", render_csv([]) + LEFT_OPEN], ids=["not a log", "left open"]
+)
+
+
+@UNREADABLE
 def test_smart_bets_says_that_the_log_the_rules_count_cannot_be_read(
-    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str], log: str
 ) -> None:
     settings.bankroll_file.write_text(RULES, encoding="utf-8")
-    settings.bets_file.write_text("not,a,bet,log\n", encoding="utf-8")
+    settings.bets_file.write_text(log, encoding="utf-8")
 
     code = main(["smart-bets"], settings=settings, odds=odds_api.client())
     assert code == 1
@@ -472,11 +480,16 @@ def test_smart_bets_says_that_the_log_the_rules_count_cannot_be_read(
     assert captured.err.startswith(f"error: the bet log at {settings.bets_file} ")
 
 
+@UNREADABLE
 @pytest.mark.parametrize("budget", [[], ["--bankroll", "2000"]])
 def test_smart_bets_without_rules_go_on_when_the_log_cannot_be_read(
-    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str], budget: list[str]
+    odds_api: FakeOddsApi,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    log: str,
+    budget: list[str],
 ) -> None:
-    settings.bets_file.write_text("not,a,bet,log\n", encoding="utf-8")
+    settings.bets_file.write_text(log, encoding="utf-8")
 
     code = main(["smart-bets", *budget], settings=settings, odds=odds_api.client())
     assert code == 0
@@ -597,6 +610,21 @@ def test_smart_bets_with_a_bankroll_and_no_rules_count_a_logged_bet_on_its_game(
     ) in out
 
 
+def test_smart_bets_with_a_bankroll_and_no_rules_count_a_bet_placed_twice_in_full(
+    two_bets: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_log(settings.bets_file, [first_bet(stake=10), first_bet(id=2, stake=8)])
+    arguments = ["smart-bets", "--bankroll", "2000", "--max-stake", "20"]
+
+    code = main(arguments, settings=settings, odds=two_bets.client())
+    assert code == 0
+
+    logged, left = stakes(capsys.readouterr().out)
+    assert logged == IN_LOG
+    assert left.startswith("$2.00, because ")
+    assert "you have $18.00 on this game in bets listed here" in left
+
+
 def test_smart_bets_with_rules_and_a_bankroll_count_a_logged_bet_once(
     two_bets: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -626,21 +654,28 @@ def test_smart_bets_with_no_bankroll_give_a_logged_bet_no_share_of_one(
     assert "of your bankroll, which is 25% of the Kelly share of" in left
 
 
-@pytest.mark.parametrize("history", ["kept", "broken"])
+@pytest.mark.parametrize(
+    "broken",
+    [None, "not a history", render_history([]) + LEFT_OPEN],
+    ids=["kept", "not a history", "left open"],
+)
 def test_smart_bets_know_a_bet_by_the_note_it_was_logged_with(
-    two_bets: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str], history: str
+    two_bets: FakeOddsApi,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    broken: str | None,
 ) -> None:
     settings.bankroll_file.write_text(TIGHT, encoding="utf-8")
     promoted = first_bet(
         id=2, selection="Over", market="totals", point=44.5, stake=1, notes="Boost"
     )
     write_log(settings.bets_file, [first_bet(), promoted])
-    if history == "kept":
+    if broken is None:
         edited = ["bets", "edit", "1", "--note", "price moved late"]
         code = main(edited, settings=settings)
         assert code == 0
     else:
-        history_path(settings.bets_file).write_text("not a history", encoding="utf-8")
+        history_path(settings.bets_file).write_text(broken, encoding="utf-8")
     capsys.readouterr()
 
     code = main(["smart-bets"], settings=settings, odds=two_bets.client())
