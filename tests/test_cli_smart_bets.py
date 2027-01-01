@@ -740,3 +740,39 @@ def test_smart_bets_count_the_chance_of_a_push_on_a_whole_number_spread(
     assert "The Kansas City Chiefs can win by exactly 3, which is a push" in out
     assert "10.0% of the 100 NFL games from 2020 to 2024 that closed at this spread" in out
     assert "nflverse (CC BY 4.0)" in out
+
+
+def test_smart_bets_gives_no_new_stake_to_a_bet_already_in_the_log(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_log(
+        settings.bets_file,
+        [bet(market="h2h", selection="Dallas Cowboys", point=None, odds=195, stake=1.50)],
+    )
+    assert main(["smart-bets", "--bankroll", "1000"], settings=settings, odds=odds_api.client()) == 0
+    out = capsys.readouterr().out
+    assert "1. Dallas Cowboys moneyline +195 at FanDuel" in out
+    assert "     Stake: nothing more, because this bet is in your log already." in out
+
+
+def test_smart_bets_gives_no_new_stake_to_a_logged_player_prop(
+    props_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_log(
+        settings.bets_file,
+        [
+            bet(
+                market="player_pass_yds",
+                selection="Over",
+                player="Quinn Backer",
+                point=250.5,
+                odds=115,
+                stake=20.0,
+            )
+        ],
+    )
+    arguments = ["smart-bets", "--markets", "--props", "player_pass_yds", "--games", "chiefs", "--bankroll", "1000"]
+    assert main(arguments, settings=settings, odds=props_api.client()) == 0
+    out = capsys.readouterr().out
+    assert "1. Quinn Backer: Over 250.5 +115 at FanDuel (player_pass_yds)" in out
+    assert "     Stake: nothing more, because this bet is in your log already." in out

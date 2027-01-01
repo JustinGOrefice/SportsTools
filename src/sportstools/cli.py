@@ -22,6 +22,7 @@ from sportstools.api.command import (
     run_password,
     run_serve,
 )
+from sportstools.api.reports import smart_bet_in
 from sportstools.backtest.command import add_backtest_command, run_backtest
 from sportstools.backup.command import add_backup_command, run_backup
 from sportstools.bets import commands as bets
@@ -1271,6 +1272,10 @@ def run_smart_bets(
     )
     lazy = lazy_pushes(settings, now, pushes)
     try:
+        try:
+            log = read_log(settings.bets_file, missing_ok=True)
+        except BetsError:
+            log = []
         plan = stake_plan(settings, now, args.bankroll, args.max_stake)
         offered = load_pa_markets(settings.markets_file)
         with odds_source(settings, odds, args.refresh) as source:
@@ -1288,7 +1293,15 @@ def run_smart_bets(
                     print(smart_over_the_cap(cost.one_game, args.max_credits))
                     return 1
             metered = MeteredSource(source)
-            report = smart_bet_report(choices, plan, metered, now, offered, pushes=lazy)
+            report = smart_bet_report(
+                choices,
+                plan,
+                metered,
+                now,
+                offered,
+                pushes=lazy,
+                in_log=lambda bet: smart_bet_in(log, bet, now),
+            )
             spent = metered.spent if choices.props else None
             print(render_smart_bets(replace(report, spent=spent)))
             return 0
