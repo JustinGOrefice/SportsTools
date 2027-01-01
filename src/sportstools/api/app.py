@@ -47,6 +47,7 @@ from sportstools.bets.models import BetsError
 from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
 from sportstools.odds import OddsError, OddsKeyError, OddsQuotaError
 from sportstools.odds.pa_markets import MarketsListError
+from sportstools.odds.the_odds_api import NFL
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError
 from sportstools.promos.models import PromoFileError
 from sportstools.push.webpush import PushError
@@ -137,6 +138,15 @@ Top = Annotated[
         "left out.",
     ),
 ]
+BetSport = Annotated[
+    str,
+    Query(
+        description=(
+            "The sport whose bets to list, by The Odds API's key for it, such as "
+            "basketball_nba. The NFL if left out."
+        ),
+    ),
+]
 StillThere = Annotated[
     int,
     Query(
@@ -209,9 +219,11 @@ def _add_headers(app: FastAPI) -> None:
         return response
 
 
-# The paths that log a bet the Promotions page recommends, and a same-game parlay it lists.
+# The paths that log a bet the Promotions page recommends, a same-game parlay it lists, and a
+# bet the Smart bets page lists.
 PLAY_PATH = "/api/promos/log"
 SAME_GAME_PATH = "/api/promos/same-game/log"
+SMART_BET_PATH = "/api/smart-bets/log"
 
 # The paths that take a bet, or details of one, as typed in. A refusal there says what is
 # wrong in the plain words the command line uses (`bets/checks.py`), which name none of the
@@ -226,6 +238,7 @@ BET_PATHS = frozenset(
         "/api/bets/{bet_id}/edit",
         PLAY_PATH,
         SAME_GAME_PATH,
+        SMART_BET_PATH,
     }
 )
 
@@ -303,14 +316,25 @@ def _add_betting_routes(app: FastAPI, engine: Engine) -> None:
     _add_bet_log_routes(app, engine, acted)
 
     @app.get("/api/smart-bets")
-    def smart_bets() -> reports.SmartBetsPage:
-        """The prices that beat the fair price, from prices already read. It reads none."""
-        return engine.smart_bets()
+    def smart_bets(sport: BetSport = NFL) -> reports.SmartBetsPage:
+        """One sport's prices that beat the fair price, from prices already read. It reads
+        none."""
+        return engine.smart_bets(sport)
 
     @app.post("/api/smart-bets/prices", dependencies=acted)
-    def read_smart_bet_prices() -> reports.SmartBetsPage:
-        """Read the prices to look through, which can cost credits of The Odds API."""
-        return engine.read_smart_bet_prices()
+    def read_smart_bet_prices(sport: BetSport = NFL) -> reports.SmartBetsPage:
+        """Read one sport's prices to look through, which can cost credits of The Odds API."""
+        return engine.read_smart_bet_prices(sport)
+
+    @app.post(SMART_BET_PATH, dependencies=acted)
+    def log_smart_bet(placed: reports.SmartBetLogIn) -> reports.BetChangedOut:
+        """Log a bet the smart bets page lists, as the owner placed it by hand, at the odds and
+        the stake the app gave.
+
+        The list is worked out again first, so one no longer on it is not logged, and nor is
+        one in the log already. It records a bet, and places none.
+        """
+        return engine.log_smart_bet(placed)
 
     @app.get("/api/bets/bankroll")
     def bankroll() -> reports.BankrollPage:

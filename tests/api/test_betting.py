@@ -20,7 +20,14 @@ from sportstools import cli
 from sportstools.api.app import NOT_FROM_APP
 from sportstools.api.engine import NO_BET_LOG, NOT_WORTH_LOGGING, Engine
 from sportstools.api.login import NOT_LOGGED_IN
-from sportstools.api.reports import BETS_PAGE, NO_KEY, NOT_READ, NOTHING_TO_READ, REUSED
+from sportstools.api.reports import (
+    BETS_PAGE,
+    NO_KEY,
+    NO_MARKET_TO_READ,
+    NOT_READ,
+    NOTHING_TO_READ,
+    REUSED,
+)
 from sportstools.bets.bankroll import HELPLINE as BANKROLL_HELPLINE
 from sportstools.bets.log import read_log, write_log
 from sportstools.cli import main
@@ -89,7 +96,7 @@ EXPIRED_ONLY = PROMOS.split("[[promotion]]")[2]
 RULES = "budget = 2000\nmax_stake = 40\nloss_limit = 500\n"
 
 GETS = ("/api/promos", "/api/smart-bets", "/api/bets", "/api/bets/bankroll", "/api/bets/summary")
-POSTS = ("/api/promos/prices", "/api/smart-bets/prices")
+POSTS = ("/api/promos/prices", "/api/smart-bets/prices", "/api/smart-bets/log")
 
 
 @pytest.fixture
@@ -587,9 +594,17 @@ def test_opening_the_smart_bets_page_reads_no_prices_and_shows_the_helpline(
     assert response.status_code == 200
     assert odds_api.requests == []
     assert response.json() == {
-        "heading": "Smart bets at Thu Dec 10, 4:00 PM EST",
+        "heading": "Smart bets for the NFL at Thu Dec 10, 4:00 PM EST",
+        "sport": "americanfootball_nfl",
+        # The made-up markets list has no college sport, so none is offered.
+        "sports": [
+            {"key": "americanfootball_nfl", "name": "NFL"},
+            {"key": "basketball_nba", "name": "NBA"},
+            {"key": "icehockey_nhl", "name": "NHL"},
+        ],
         "summary": [],
         "bets": [],
+        "to_log": [],
         "notes": [HELPLINE],
         "prices": {
             "read": False,
@@ -661,7 +676,12 @@ def test_a_list_with_nothing_on_it_still_shows_the_helpline(
 
     page = client.post("/api/smart-bets/prices", headers=FROM_APP).json()
 
-    assert page["summary"] == ["The odds provider shows no upcoming games with prices."]
+    assert page["summary"] == [
+        (
+            "The odds provider shows no upcoming games with prices for the NFL. That is usual "
+            "between seasons."
+        )
+    ]
     assert page["bets"] == []
     assert page["notes"][0] == HELPLINE
     assert page["prices"]["read"] is True
@@ -922,7 +942,7 @@ def test_the_pages_read_only_the_markets_on_the_pennsylvania_list(
     )
     assert smart["summary"][1] == (
         "Left out, because your Pennsylvania markets list (pa-markets.toml) does not have "
-        "them for americanfootball_nfl: spreads and totals at FanDuel, h2h, spreads and "
+        "them for the NFL: spreads and totals at FanDuel, h2h, spreads and "
         "totals at DraftKings."
     )
     assert promos["prices"]["read"] is True
@@ -937,10 +957,25 @@ def test_with_no_market_on_the_list_the_smart_bets_page_has_nothing_to_read(
     read = client.post("/api/smart-bets/prices", headers=FROM_APP).json()
 
     assert odds_api.requests == []
-    assert page["prices"]["credits"] == 0
-    assert read["summary"][0].startswith(
-        "None of the markets asked for is on your Pennsylvania markets list"
-    )
+    # It still opens on the NFL, says why there is nothing to read and offers the sport that
+    # the list has.
+    assert page["prices"] == {
+        "read": False,
+        "lines": [NO_MARKET_TO_READ],
+        "can_read": False,
+        "credits": 0,
+        "per_game": 0,
+    }
+    assert page["sport"] == "americanfootball_nfl"
+    assert [sport["name"] for sport in page["sports"]] == ["NFL", "NBA"]
+    assert read == page
+    assert page["summary"] == [
+        (
+            "None of the markets asked for is on your Pennsylvania markets list for the NFL at "
+            "FanDuel or DraftKings, so no prices were read. Add a market to pa-markets.toml once "
+            "you have seen it offered there in Pennsylvania."
+        )
+    ]
 
 
 def test_a_missing_pennsylvania_list_is_an_error(

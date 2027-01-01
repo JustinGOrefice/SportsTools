@@ -15,7 +15,16 @@ from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS, alternate_line
 from sportstools.odds.models import FEATURED_MARKETS, OWNER_BOOKS, SPREADS, Event, OddsSource
 from sportstools.odds.pa_markets import PaMarkets
-from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, KeptPrices, credit_cost
+from sportstools.odds.the_odds_api import (
+    NBA,
+    NCAAB,
+    NCAAF,
+    NFL,
+    NHL,
+    ODDS_MAX_AGE,
+    KeptPrices,
+    credit_cost,
+)
 from sportstools.promos.models import (
     AnyPromotion,
     BoostedPrice,
@@ -395,6 +404,22 @@ def smart_bet_markets(choices: SmartBetChoices, offered: PaMarkets) -> list[str]
     """The markets to read: those asked for that the Pennsylvania markets list has, for
     the sport, at one of the owner's books or both."""
     return _listed(choices.markets, choices.sport, offered)
+
+
+# The sports the web app's Smart bets page reads, in the order it offers them. It opens on the
+# first. The command reads any sport.
+PAGE_SPORTS = (NFL, NBA, NHL, NCAAF, NCAAB)
+
+
+def page_sports(offered: PaMarkets, shown: str) -> list[str]:
+    """The sports the Smart bets page offers: those the Pennsylvania markets list has a
+    moneyline, a spread or a total for, at one of the owner's books or both, and the one
+    `shown`, so that the page never names another than the one it is about."""
+    return [
+        sport
+        for sport in PAGE_SPORTS
+        if sport == shown or smart_bet_markets(SmartBetChoices(sport), offered)
+    ]
 
 
 def smart_prop_markets(choices: SmartBetChoices, offered: PaMarkets) -> list[str]:

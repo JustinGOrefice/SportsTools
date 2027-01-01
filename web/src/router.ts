@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 // A trade's players ride along by Sleeper id and its rookie picks by their own:
 // "#/leagues/8001/trade?give=101&get=pick-2027-1-5". How many of a league's most valuable
 // players to list, or of the players still there in a draft, rides along as a number: "?top=40".
+// The sport the smart bets are of rides along by its key: "#/smart-bets?sport=basketball_nba".
 
 export type BetsTab = "log" | "bankroll" | "year";
 
@@ -40,7 +41,7 @@ export type Route =
   | { page: "draft"; top?: number }
   | { page: "review"; tab: ReviewTab; season?: number; week?: number; league?: string }
   | { page: "promos" }
-  | { page: "smart-bets" }
+  | { page: "smart-bets"; sport?: string }
   | { page: "bets"; tab: BetsTab; year?: number }
   | { page: "backtest" }
   | { page: "settings" }
@@ -108,6 +109,15 @@ function leagueIn(query: string): string | undefined {
   return text !== null && /^[\w-]{1,64}$/.test(text) ? text : undefined;
 }
 
+/**
+ * The sport an address asks the smart bets for: a sport's key, or nothing. One the page does
+ * not read is the service's to refuse, in its own words.
+ */
+function sportIn(query: string): string | undefined {
+  const text = new URLSearchParams(query).get("sport");
+  return text !== null && /^\w{1,64}$/.test(text) ? text : undefined;
+}
+
 /** The review's tabs: only the lineups are reviewed a week at a time, and a league alone. */
 function review(parts: string[], query: string, week: number | undefined): Route {
   const [, second] = parts;
@@ -136,7 +146,6 @@ function bets(parts: string[]): Route {
 // A Map, so that a name every object has, such as "constructor", is not taken for a page.
 const PLAIN = new Map<string, Route>([
   ["promos", { page: "promos" }],
-  ["smart-bets", { page: "smart-bets" }],
   ["backtest", { page: "backtest" }],
   ["settings", { page: "settings" }],
 ]);
@@ -170,6 +179,11 @@ export function parse(hash: string): Route {
   }
   if (first === "draft") {
     return parts.length === 1 ? { page: "draft", top: topIn(query) } : { page: "unknown" };
+  }
+  if (first === "smart-bets") {
+    return parts.length === 1
+      ? { page: "smart-bets", sport: sportIn(query) }
+      : { page: "unknown" };
   }
   if (first === "bets") return bets(parts);
   if (first === "review") return review(parts, query, week);
@@ -235,7 +249,9 @@ export const links = {
   reviewTrades: (season?: number) => `#/review/trades${withSeason(season)}`,
   reviewWaivers: (season?: number) => `#/review/waivers${withSeason(season)}`,
   promos: "#/promos",
-  smartBets: "#/smart-bets",
+  // The sport rides along, so a reload stays on it. None is the one the page opens on.
+  smartBets: (sport?: string) =>
+    sport === undefined ? "#/smart-bets" : `#/smart-bets?sport=${encodeURIComponent(sport)}`,
   bets: "#/bets",
   bankroll: "#/bets/bankroll",
   year: (year?: number) => (year === undefined ? "#/bets/year" : `#/bets/year/${String(year)}`),

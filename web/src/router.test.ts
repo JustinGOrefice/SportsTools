@@ -105,10 +105,24 @@ describe("parse", () => {
     expect(parse("#/draft?week=16")).toEqual({ page: "draft" });
   });
 
+  it("reads the smart bets page, with the sport it asks for", () => {
+    expect(parse("#/smart-bets")).toEqual({ page: "smart-bets" });
+    expect(parse("#/smart-bets?sport=basketball_nba")).toEqual({
+      page: "smart-bets",
+      sport: "basketball_nba",
+    });
+    expect(parse("#/smart-bets/basketball_nba")).toEqual({ page: "unknown" });
+  });
+
+  it.each(["", "a b", "../events", "x".repeat(65)])("ignores a sport of %j", (sport) => {
+    expect(parse(`#/smart-bets?sport=${encodeURIComponent(sport)}`)).toEqual({
+      page: "smart-bets",
+    });
+  });
+
   it("reads the pages that stand alone", () => {
     expect(parse("#/settings")).toEqual({ page: "settings" });
     expect(parse("#/promos")).toEqual({ page: "promos" });
-    expect(parse("#/smart-bets")).toEqual({ page: "smart-bets" });
     expect(parse("#/backtest")).toEqual({ page: "backtest" });
   });
 
@@ -297,7 +311,11 @@ describe("parse", () => {
     expect(parse(links.draft(30))).toEqual({ page: "draft", top: 30 });
     expect(parse(links.settings)).toEqual({ page: "settings" });
     expect(parse(links.promos)).toEqual({ page: "promos" });
-    expect(parse(links.smartBets)).toEqual({ page: "smart-bets" });
+    expect(parse(links.smartBets())).toEqual({ page: "smart-bets" });
+    expect(parse(links.smartBets("icehockey_nhl"))).toEqual({
+      page: "smart-bets",
+      sport: "icehockey_nhl",
+    });
     expect(parse(links.bets)).toEqual({ page: "bets", tab: "log" });
     expect(parse(links.bankroll)).toEqual({ page: "bets", tab: "bankroll" });
     expect(parse(links.year())).toEqual({ page: "bets", tab: "year" });

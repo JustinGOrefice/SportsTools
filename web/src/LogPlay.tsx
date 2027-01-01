@@ -6,12 +6,12 @@ import { Lines, Outline, Prose } from "./components";
 import { failure, Field, figure } from "./forms";
 import type { BetChanged, Play } from "./types";
 
-// The form under a promotion's best play, under its hedge, and under a same-game parlay whose
-// price was checked, that adds the bet to the bet log once the owner has placed it by hand. It
-// starts from the report's price and stake, for the owner to change to what the sportsbook's
-// app gave, and only sends what the boxes hold: the service works the bet out again, logs it
-// with what its promotion adds, and says in the engine's words what was logged or why it was
-// not. It places no bet.
+// The form under a promotion's best play, under its hedge, under a same-game parlay whose price
+// was checked, and under a smart bet, that adds the bet to the bet log once the owner has placed
+// it by hand. It starts from the report's price and stake, for the owner to change to what the
+// sportsbook's app gave, and only sends what the boxes hold: the service works the bet out
+// again, logs it with what its promotion adds, and says in the engine's words what was logged or
+// why it was not. It places no bet.
 
 type Sending =
   | { status: "idle" }

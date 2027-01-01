@@ -1,4 +1,5 @@
-"""The bets a promotion's report recommends, as the bet log takes them.
+"""The bets a promotion's report recommends, and those the smart bets list, as the bet log
+takes them.
 
 The report names a play and, where the other book prices the other side, a hedge. The
 owner places each by hand in a sportsbook's app, and the web app's Log this bet then
@@ -8,7 +9,8 @@ Each kind of promotion marks its bet in the log in its own way. A profit boost i
 beside the odds before it, with its cap, and a bonus bet is marked as one. The log holds
 no refund and no reward, so a bet that earns either is an ordinary one there, and so is
 one at a boosted price, whose odds are the boosted ones, and a hedge. Wagering that can be
-spread over many bets is not one bet, so it is not logged from the report.
+spread over many bets is not one bet, so it is not logged from the report. A smart bet has
+no promotion, so it is an ordinary bet too, with no note.
 """
 
 import hashlib
@@ -34,6 +36,7 @@ from sportstools.promos.optimizer import Recommendation
 from sportstools.promos.report import bet_name, money, over_many_bets
 from sportstools.promos.same_game import SameGameCheck
 from sportstools.promos.valuation import parlay_price
+from sportstools.smart_bets.finder import SmartBet
 
 # Which of a promotion's bets one is: its best play, the first bet of the hedged use when
 # that is a different bet, or the hedge.
@@ -59,13 +62,15 @@ _VERSION_DIGITS = 16
 
 @dataclass(frozen=True)
 class Play:
-    """One bet a promotion's report recommends, which the owner can log once it is placed."""
+    """One bet a report recommends, which the owner can log once it is placed."""
 
-    promotion: AnyPromotion
+    # The promotion it is for. None for a smart bet, which is listed for its price alone.
+    promotion: AnyPromotion | None
     kind: Kind
     # One bet, or a parlay's legs, one from each game, the first to kick off first.
     legs: tuple[Leg, ...]
-    # The stake the report gives: cash, or the face value of a bonus bet.
+    # The stake the report gives: cash, or the face value of a bonus bet. 0 for a smart bet
+    # that is given none.
     stake: float
 
     @property
@@ -110,7 +115,10 @@ class Play:
 
     @property
     def note(self) -> str:
-        """What the log notes beside the bet: its promotion, by the name it was entered with."""
+        """What the log notes beside the bet: its promotion, by the name it was entered with.
+        Nothing for a smart bet, so that one typed in under Add a bet is known as the same."""
+        if self.promotion is None:
+            return ""
         name = " ".join(self.promotion.name.split())
         return f"hedge for {name}" if self.kind == "hedge" else name
 
@@ -212,8 +220,9 @@ class Play:
     def _marked(self) -> str:
         """What of its promotion the bet is logged with, or what the log does not hold."""
         promotion = self.promotion
-        if self.kind == "hedge":
-            return "It is logged as an ordinary bet of your own money: a hedge has no promotion."
+        if promotion is None or self.kind == "hedge":
+            why = "" if promotion is None else ": a hedge has no promotion"
+            return f"It is logged as an ordinary bet of your own money{why}."
         if self.boost is not None:
             cap = "" if self.boost_cap is None else f" (at most {money(self.boost_cap)} extra)"
             return (
@@ -290,6 +299,11 @@ def same_game_play(promotion: ParlayBoost, found: SameGameCheck) -> Play:
     promotion's limits. What it is logged as is `report.log_values`: two legs or more are on
     one game, which the log names once."""
     return Play(promotion, "play", found.parlay.every_leg, found.stake)
+
+
+def smart_play(bet: SmartBet) -> Play:
+    """A bet the smart bets list, at the stake the list gives it."""
+    return Play(None, "play", (bet.leg,), 0.0 if bet.stake is None else bet.stake.amount)
 
 
 def not_logged(recommendation: Recommendation) -> str | None:

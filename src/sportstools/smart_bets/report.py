@@ -12,6 +12,7 @@ from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, Usage
 from sportstools.odds.pa_markets import LIST_NAME
 from sportstools.odds.the_odds_api import NFL
+from sportstools.promos.optimizer import SPORT_NAMES
 from sportstools.promos.report import (
     RESULTS_NOTE,
     age,
@@ -110,6 +111,21 @@ def percent(share: float) -> str:
     return f"{round(share * 100.0, 2):g}%"
 
 
+def sport_name(sport: str) -> str:
+    """A sport as the list names it, such as "the NHL", or by its key for one with no name."""
+    return SPORT_NAMES.get(sport, sport)
+
+
+def pushes_unmeasured(sport: str) -> str | None:
+    """What a sport's edges leave out that the NFL's count. None for the NFL."""
+    if sport == NFL:
+        return None
+    return (
+        "The chance of a push has been measured for the NFL only, so an edge on a whole-number "
+        f"spread or total for {sport_name(sport)} does not count it, and is a little high."
+    )
+
+
 def _games(count: int) -> str:
     return "1 upcoming game" if count == 1 else f"{count} upcoming games"
 
@@ -119,12 +135,15 @@ def _summary(report: SmartBetReport) -> str:
     if not report.read:
         books = " or ".join(BOOK_NAMES.values())
         return (
-            f"None of the markets asked for is on {LIST_NAME} for {report.sport} at "
+            f"None of the markets asked for is on {LIST_NAME} for {sport_name(report.sport)} at "
             f"{books}, so no prices were read. Add a market to pa-markets.toml once you "
             "have seen it offered there in Pennsylvania."
         )
     if not report.games:
-        return "The odds provider shows no upcoming games with prices."
+        return (
+            "The odds provider shows no upcoming games with prices for "
+            f"{sport_name(report.sport)}. That is usual between seasons."
+        )
     if not report.bets:
         return (
             f"No price at {' or '.join(BOOK_NAMES.values())} beats {floor}, in "
@@ -194,7 +213,7 @@ def _unlisted(report: SmartBetReport) -> str | None:
     )
     return (
         f"Left out, because {LIST_NAME} (pa-markets.toml) does not have them for "
-        f"{report.sport}: {left_out}."
+        f"{sport_name(report.sport)}: {left_out}."
     )
 
 
@@ -397,7 +416,7 @@ def over_the_cap(one_game: int, cap: int) -> str:
 
 def title(report: SmartBetReport) -> str:
     now = report.generated
-    return f"Smart bets at {when(now, now.tzinfo)}"
+    return f"Smart bets for {sport_name(report.sport)} at {when(now, now.tzinfo)}"
 
 
 def summary(report: SmartBetReport) -> list[str]:
@@ -407,6 +426,7 @@ def summary(report: SmartBetReport) -> list[str]:
         _props(report),
         _limits(report),
         _push_error(report),
+        pushes_unmeasured(report.sport) if report.bets else None,
         _unlisted(report),
         _uncounted(report),
         _part_counted(report),

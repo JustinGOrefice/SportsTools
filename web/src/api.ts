@@ -192,6 +192,7 @@ export const paths = {
   promoLog: "/api/promos/log",
   smartBets: "/api/smart-bets",
   smartBetPrices: "/api/smart-bets/prices",
+  smartBetLog: "/api/smart-bets/log",
   bets: "/api/bets",
   link: (betId: number) => `/api/bets/${String(betId)}/link`,
   leg: (betId: number) => `/api/bets/${String(betId)}/leg`,

@@ -52,7 +52,9 @@ function Page({ route }: { route: Route }) {
     case "promos":
       return <PromosPage />;
     case "smart-bets":
-      return <SmartBetsPage />;
+      // The key starts the page afresh when the sport changes, so a read of one sport's prices
+      // still on its way is never shown as another's.
+      return <SmartBetsPage key={route.sport} sport={route.sport} />;
     case "bets":
       return <BetsPage tab={route.tab} year={route.year} />;
     case "backtest":
@@ -106,7 +108,7 @@ export function App() {
     ["exposure", "Exposure", links.exposure(week)],
     ["draft", "Draft", links.draft()],
     ["promos", "Promotions", links.promos],
-    ["smart-bets", "Smart bets", links.smartBets],
+    ["smart-bets", "Smart bets", links.smartBets()],
     ["bets", "Bets", links.bets],
     ["review", "Review", links.review()],
     ["backtest", "Backtest", links.backtest],

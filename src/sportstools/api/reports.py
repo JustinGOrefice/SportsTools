@@ -52,14 +52,23 @@ from sportstools.outline import Item, nest
 from sportstools.places import WEB_APP
 from sportstools.promos import report as promos_report
 from sportstools.promos.models import PENNSYLVANIA, AnyPromotion, ParlayBoost
-from sportstools.promos.plays import Kind, not_logged, plays, same_game_play
-from sportstools.promos.report import PromoReport, age, american, pair_name, usage_note, when
+from sportstools.promos.plays import Kind, not_logged, plays, same_game_play, smart_play
+from sportstools.promos.report import (
+    PromoReport,
+    age,
+    american,
+    game,
+    pair_name,
+    usage_note,
+    when,
+)
 from sportstools.promos.same_game import SameGameCheck
 from sportstools.review import report as review_report
 from sportstools.review.layout import Layout, TeamLayout
 from sportstools.review.season import SeasonReview, TeamReview
 from sportstools.sleeper.models import League
 from sportstools.smart_bets import report as smart_bets_report
+from sportstools.smart_bets.finder import SmartBet
 from sportstools.smart_bets.report import SmartBetReport
 
 BACKTEST_HOW = (
@@ -81,6 +90,11 @@ NO_KEY = (
     "to .env and start the service again."
 )
 NOTHING_TO_READ = "No promotion is active, so there are no prices to read."
+# On the Smart bets page, for a sport with none of its markets on the Pennsylvania markets
+# list. The page's summary says why, and how one is added.
+NO_MARKET_TO_READ = "There are no prices to read for this sport."
+# What the form under a smart bet says when the list gives the bet no stake to start from.
+NO_STAKE = "The list gives this bet no stake, so fill in the one you placed."
 REUSED = (
     f"Prices under {ODDS_MAX_AGE / 60:g} minutes old are reused, so reading again now "
     "costs nothing."
@@ -135,9 +149,26 @@ class SameGameOut(Schema):
     logged: str | None
 
 
-class PlayOut(Schema):
-    """A bet the report recommends, with what the form that logs it starts from: a
-    promotion's play, or its hedge."""
+class ToLogOut(Schema):
+    """A bet a report lists, with what the form that logs it starts from."""
+
+    # The bet in words, without its price, such as Dallas Cowboys moneyline at FanDuel.
+    bet: str
+    # A short hash of the bet, which the form sends back, so a bet the report no longer
+    # lists is not logged from it.
+    version: str
+    # The report's price in American odds and its stake in dollars, each as the text of its
+    # box, for the owner to change to what the app gave. The stake is "" when it gives none.
+    odds: str
+    stake: str
+    # What pressing it does and does not do, and what the bet is logged as.
+    says: list[str]
+    # That the bet is in the log already, in place of the form. None when it is not.
+    logged: str | None
+
+
+class PlayOut(ToLogOut):
+    """A bet recommended for a promotion, to log: its play, or its hedge."""
 
     # Where the promotion it is for is in the page's `promotions`, and which of the lines
     # right under that card's first the form goes beneath.
@@ -147,19 +178,6 @@ class PlayOut(Schema):
     # "play" for the best play, "hedge" for the hedge, and "first" for the bet it hedges
     # when that is not the best play.
     kind: Kind
-    # The bet in words, without its price, such as Dallas Cowboys moneyline at FanDuel.
-    bet: str
-    # A short hash of the bet, which the form sends back, so a bet the report no longer
-    # recommends is not logged from it.
-    version: str
-    # The report's price in American odds and its stake in dollars, each as the text of its
-    # box, for the owner to change to what the app gave.
-    odds: str
-    stake: str
-    # What pressing it does and does not do, and what of the promotion is logged with it.
-    says: list[str]
-    # That the bet is in the log already, in place of the form. None when it is not.
-    logged: str | None
 
 
 class NotLoggedOut(Schema):
@@ -248,18 +266,17 @@ class SameGameLogIn(Schema):
     stake: Annotated[Figure, Field(description="The stake in dollars, as placed.")]
 
 
-class PlayLogIn(Schema):
-    """A bet the page recommends, to log as the owner placed it."""
+class ListedIn(Schema):
+    """A bet a page lists, to log as the owner placed it."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    promotion: Annotated[str, Field(min_length=1, description="The promotion's name.")]
     version: Annotated[
         str,
         Field(
             min_length=1,
             description=(
-                "The bet's version, as the page showed it. One no longer recommended is not logged."
+                "The bet's version, as the page showed it. One no longer listed is not logged."
             ),
         ),
     ]
@@ -269,10 +286,38 @@ class PlayLogIn(Schema):
     stake: Annotated[Figure, Field(description="The stake in dollars, as placed.")]
 
 
+class PlayLogIn(ListedIn):
+    """A bet the Promotions page recommends, to log as the owner placed it."""
+
+    promotion: Annotated[str, Field(min_length=1, description="The promotion's name.")]
+
+
+class SmartBetLogIn(ListedIn):
+    """A bet the Smart bets page lists, to log as the owner placed it."""
+
+    sport: Annotated[
+        str, Field(min_length=1, description="The sport it is listed under, by its key.")
+    ]
+
+
+class SportOut(Schema):
+    """A sport the Smart bets page can show."""
+
+    # The odds provider's key for it, which the page asks for it by.
+    key: str
+    # As the page names it, such as College football.
+    name: str
+
+
 class SmartBetsPage(Schema):
     heading: str
+    # The sport the page is about, by its key, and those to choose from, itself included.
+    sport: str
+    sports: list[SportOut]
     summary: list[str]
     bets: list[ItemOut]
+    # What the form under each of `bets` starts from, in the same order.
+    to_log: list[ToLogOut]
     notes: list[str]
     prices: PricesOut
 
@@ -1089,8 +1134,9 @@ class PriceState:
     key_set: bool
     # The provider's credits, as it last reported them.
     usage: Usage | None = None
-    # False when there is nothing to read prices for.
+    # False when there is nothing to read prices for, and what the page then says.
     needed: bool = True
+    nothing: str = NOTHING_TO_READ
     # What each game a promotion reads player props or alternate lines in adds to
     # `cost`, when the list of games is not kept and they cannot be counted. 0 when `cost`
     # is the whole of it.
@@ -1100,7 +1146,7 @@ class PriceState:
 def prices_out(state: PriceState, now: datetime) -> PricesOut:
     """Where the prices stand, in sentences, and whether the button can read them."""
     if not state.needed:
-        return PricesOut(read=False, lines=[NOTHING_TO_READ], can_read=False, credits=0)
+        return PricesOut(read=False, lines=[state.nothing], can_read=False, credits=0)
     zone = now.tzinfo
     lines = []
     if state.read_at is None:
@@ -1181,7 +1227,7 @@ def plays_out(report: PromoReport, shown: Sequence[ItemOut], log: Sequence[Bet])
                 if play.kind == "play"
                 else promos_report.HEDGE_HEADINGS,
             ),
-            promotion=play.promotion.name,
+            promotion=recommendation.promotion.name,
             kind=play.kind,
             bet=play.name,
             version=play.version,
@@ -1343,23 +1389,62 @@ def promos_missing(notice: str, now: datetime) -> PromosPage:
     )
 
 
-def smart_bets_page(report: SmartBetReport, state: PriceState) -> SmartBetsPage:
-    """The bets that beat the fair price, from prices already read."""
+def smart_bets_page(
+    report: SmartBetReport, state: PriceState, sports: Sequence[str], log: Sequence[Bet] = ()
+) -> SmartBetsPage:
+    """The bets that beat the fair price in one sport, from prices already read, with the
+    `sports` to choose from. A bet listed that is in the owner's `log` already is said to be."""
     return SmartBetsPage(
         heading=smart_bets_report.title(report),
+        sport=report.sport,
+        sports=sports_out(sports),
         summary=smart_bets_report.summary(report),
         bets=sections(smart_bets_report.sections(report)),
+        to_log=[smart_bet_out(bet, report.generated, log) for bet in report.bets],
         notes=smart_bets_report.footnotes(report),
         prices=prices_out(state, report.generated),
     )
 
 
-def smart_bets_unread(now: datetime, state: PriceState) -> SmartBetsPage:
-    """The page before any prices are read. The helpline is shown all the same."""
+def smart_bet_out(bet: SmartBet, now: datetime, log: Sequence[Bet]) -> ToLogOut:
+    """A smart bet, with what the form that logs it starts from. It is named with its game and
+    when that starts, since two games can have the same total, or the same teams."""
+    play = smart_play(bet)
+    # Any stake will do: the log knows a bet whatever was staked on it, and a bet in the log
+    # can leave none of its game's maximum stake for the list to give.
+    logged = _in_the_log(play.logged_as() | {"stake": 1.0}, now, log)
+    return ToLogOut(
+        bet=f"{play.name} ({game(bet.leg, now.tzinfo)})",
+        version=play.version,
+        odds=f"{play.odds:+d}",
+        stake=f"{play.stake:.2f}" if play.stake else "",
+        says=play.says() if play.stake else [*play.says(), NO_STAKE],
+        logged=logged,
+    )
+
+
+def sports_out(sports: Sequence[str]) -> list[SportOut]:
+    """The sports to choose from, each named as it starts a line: NFL, College football."""
+    names = [smart_bets_report.sport_name(sport).removeprefix("the ") for sport in sports]
+    return [
+        SportOut(key=sport, name=name[:1].upper() + name[1:])
+        for sport, name in zip(sports, names, strict=True)
+    ]
+
+
+def smart_bets_unread(
+    now: datetime, state: PriceState, sport: str, sports: Sequence[str]
+) -> SmartBetsPage:
+    """The page of a sport before any of its prices are read, with what its edges will leave
+    out. The helpline is shown all the same."""
+    unmeasured = smart_bets_report.pushes_unmeasured(sport)
     return SmartBetsPage(
-        heading=smart_bets_report.title(SmartBetReport(now, [], 0)),
-        summary=[],
+        heading=smart_bets_report.title(SmartBetReport(now, [], 0, sport=sport)),
+        sport=sport,
+        sports=sports_out(sports),
+        summary=[] if unmeasured is None else [unmeasured],
         bets=[],
+        to_log=[],
         notes=[smart_bets_report.HELPLINE],
         prices=prices_out(state, now),
     )

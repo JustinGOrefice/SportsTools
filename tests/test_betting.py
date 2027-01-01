@@ -10,6 +10,7 @@ from sportstools.betting import (
     GameRead,
     SmartBetChoices,
     game_reads,
+    page_sports,
     pairs_props,
     players_from,
     promo_markets,
@@ -505,3 +506,25 @@ def test_spreads_are_not_read_for_a_college_boost_that_lists_no_moneyline_with_t
     for entry in (across, longer, single):
         assert promo_markets([entry], MAIN_LISTED) == {NCAAB: MONEYLINE_TOTAL}
     assert promo_markets([moneyline_only], MAIN_LISTED) == {NCAAB: ["h2h"]}
+
+
+def test_the_smart_bets_page_offers_the_sports_the_list_has_a_main_market_for() -> None:
+    offered = PaMarkets(
+        frozenset(
+            {
+                ("draftkings", "basketball_ncaab", "totals"),
+                ("fanduel", "americanfootball_nfl", "h2h"),
+                # Props and futures are not read on the page, and nor is another sport.
+                ("fanduel", "basketball_nba", "player_points"),
+                ("fanduel", "americanfootball_ncaaf", "outrights"),
+                ("fanduel", "soccer_epl", "h2h"),
+                # A book the owner has no account at.
+                ("betmgm", "icehockey_nhl", "h2h"),
+            }
+        )
+    )
+
+    assert page_sports(offered, NFL) == [NFL, "basketball_ncaab"]
+    # The sport shown is always there, in its own place.
+    assert page_sports(offered, "icehockey_nhl") == [NFL, "icehockey_nhl", "basketball_ncaab"]
+    assert page_sports(PaMarkets(frozenset()), NFL) == [NFL]

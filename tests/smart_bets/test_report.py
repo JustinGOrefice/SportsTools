@@ -40,7 +40,7 @@ def one_bet_report(**settings: object) -> SmartBetReport:
 
 def test_a_bet_is_shown_with_its_edge_and_its_share_of_a_bankroll() -> None:
     assert render_text(one_bet_report()).splitlines() == [
-        "Smart bets at Thu Dec 10, 4:00 PM EST",
+        "Smart bets for the NFL at Thu Dec 10, 4:00 PM EST",
         "1 price at FanDuel and DraftKings beats the fair price by 1% or more, in 1 upcoming game.",
         "",
         "1. Home Team moneyline +110 at DraftKings",
@@ -325,7 +325,7 @@ def test_an_empty_list_says_that_is_usual() -> None:
     report = SmartBetReport(THURSDAY, [], games=14, min_edge=0.025)
 
     assert render_text(report).splitlines() == [
-        "Smart bets at Thu Dec 10, 4:00 PM EST",
+        "Smart bets for the NFL at Thu Dec 10, 4:00 PM EST",
         (
             "No price at FanDuel or DraftKings beats the fair price by 2.5% or more, in 14 "
             "upcoming games. That is the usual result: most posted prices lose money on average."
@@ -343,8 +343,11 @@ def test_an_empty_list_shows_no_limits() -> None:
 
 def test_no_games_is_said_plainly() -> None:
     assert render_text(SmartBetReport(THURSDAY, [], games=0)).splitlines() == [
-        "Smart bets at Thu Dec 10, 4:00 PM EST",
-        "The odds provider shows no upcoming games with prices.",
+        "Smart bets for the NFL at Thu Dec 10, 4:00 PM EST",
+        (
+            "The odds provider shows no upcoming games with prices for the NFL. That is usual "
+            "between seasons."
+        ),
         "",
         HELPLINE,
     ]
@@ -380,7 +383,7 @@ def test_markets_off_the_pennsylvania_list_are_named_under_the_summary() -> None
 
     assert lines[2] == (
         "Left out, because your Pennsylvania markets list (pa-markets.toml) does not have "
-        "them for americanfootball_nfl: spreads at FanDuel, totals at DraftKings."
+        "them for the NFL: spreads at FanDuel, totals at DraftKings."
     )
 
 
@@ -398,7 +401,7 @@ def test_a_list_with_none_of_the_markets_says_nothing_was_read() -> None:
 
     assert (
         "None of the markets asked for is on your Pennsylvania markets list for "
-        "icehockey_nhl at FanDuel or DraftKings, so no prices were read. Add a market to "
+        "the NHL at FanDuel or DraftKings, so no prices were read. Add a market to "
         "pa-markets.toml once you have seen it offered there in Pennsylvania."
     ) in out
     assert "Left out" not in out
@@ -606,3 +609,75 @@ def test_a_whole_number_line_says_how_the_game_can_land_on_it(
     out = render_text(SmartBetReport(THURSDAY, [SmartBet(leg)], games=1))
 
     assert f"     {landing}, which is a push, and the chance of that is not counted" in out
+
+
+def sport_report(sport: str, *bets: SmartBet, games: int = 1) -> SmartBetReport:
+    return SmartBetReport(THURSDAY, bets, games=games, sport=sport)
+
+
+def test_a_sport_but_the_nfl_says_once_that_its_pushes_are_not_counted() -> None:
+    says = (
+        "The chance of a push has been measured for the NFL only, so an edge on a whole-number "
+        "spread or total for college basketball does not count it, and is a little high."
+    )
+
+    listed = render_text(sport_report("basketball_ncaab", bet(+110, 0.5), bet(+112, 0.5)))
+    empty = render_text(sport_report("basketball_ncaab"))
+    football = render_text(sport_report("americanfootball_nfl", bet(+110, 0.5)))
+
+    assert listed.splitlines()[0].startswith("Smart bets for college basketball at ")
+    assert listed.count(says) == 1
+    # With no edge listed there is nothing for it to be said of.
+    assert says not in empty
+    assert "The chance of a push has been measured" not in football
+
+
+def test_a_sport_with_no_name_is_named_by_its_key() -> None:
+    out = render_text(sport_report("made_up_league", games=0))
+
+    assert out.startswith("Smart bets for made_up_league at ")
+    assert "no upcoming games with prices for made_up_league." in out
+
+
+@pytest.mark.parametrize(
+    ("sport", "counts"),
+    [
+        ("icehockey_nhl", "goals"),
+        ("soccer_epl", "goals"),
+        ("baseball_mlb", "runs"),
+        ("basketball_nba", "points"),
+        ("americanfootball_nfl", "points"),
+    ],
+)
+def test_a_total_is_in_what_its_sport_counts(sport: str, counts: str) -> None:
+    game = event(sport=sport)
+    over = Leg(game, "fanduel", "totals", Outcome("Over", 2.1, 6.0), UPDATED, FairChance(0.5, 6))
+
+    out = render_text(sport_report(sport, SmartBet(over)))
+
+    assert f"The two teams can score exactly 6 {counts}, which is a push" in out
+
+
+@pytest.mark.parametrize(
+    ("sport", "ties"),
+    [
+        ("americanfootball_nfl", True),
+        ("soccer_epl", True),
+        ("americanfootball_ncaaf", False),
+        ("basketball_nba", False),
+        ("basketball_ncaab", False),
+        ("icehockey_nhl", False),
+    ],
+)
+def test_a_spread_of_0_is_a_push_only_where_a_game_can_end_level(sport: str, ties: bool) -> None:
+    game = event(sport=sport)
+    sides = [
+        Leg(game, "fanduel", market, Outcome(name, 2.1, 0.0), UPDATED, FairChance(0.5, 6))
+        for market, name in (("spreads", "Home Team"), ("alternate_spreads", "Away Team"))
+    ]
+
+    found = [SmartBet(leg) for leg in sides]
+    out = render_text(sport_report(sport, *found))
+
+    assert [each.can_push for each in found] == [ties, ties]
+    assert ("The game can end in a tie" in out) == ties

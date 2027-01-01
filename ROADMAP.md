@@ -5386,7 +5386,7 @@ Since 2026-12-17 ([#80](https://github.com/JustinGOrefice/SportsTools/issues/80)
   unless `--max-credits` allows it, as `promos` does since #49. A prop's fair chance is
   the consensus where four books price both sides, and otherwise the one-sided estimate of
   Phase 5 (#50), with its warning. Props are read on the command line only; the web page
-  reads the main markets, as before.
+  reads the main markets, of the sport chosen there since #402, below.
 - An NFL spread or total on a whole number can push. `smart_bets/pushes.py` takes the
   chance from nflverse's results: the share of games that landed on the line, among the
   games whose closing line was nearest to it, at least 400 of them, from the 2015 season
@@ -5434,6 +5434,17 @@ The Smart bets page shows the list's notes as `smart-bets` prints them, so it na
 the forms there is left out: Match to its game is offered only to a bet that matching gives
 a closing price, while `bets link` matches a bet that is not a parlay whatever its market,
 such as one logged under a first-half total, and the list then counts it on its game.
+
+Until 2026-12-31 that page read the NFL alone, and a bet on it had to be typed in again
+under Add a bet. Since then ([#402](https://github.com/JustinGOrefice/SportsTools/issues/402))
+the owner can choose the NFL, the NBA, the NHL, college football or college basketball there,
+each offered only while the Pennsylvania markets list has a main market for it. The page opens
+on the NFL, each sport shows its own prices and cost, and choosing one reads nothing. Under
+each bet, **Log this bet** works as on the Promotions page: the service works the list out
+again from the prices it keeps, so a bet no longer listed, or in the log already, is not
+logged. The chance of a push has been counted for the NFL only, and the list says so for the
+other sports. It is tested with made-up prices, and has not been run against real ones for
+a sport other than the NFL.
 
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,
