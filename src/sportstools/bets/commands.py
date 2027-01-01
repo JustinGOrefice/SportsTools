@@ -1049,6 +1049,9 @@ class LoggedBets:
     # Why the log could not be read, in one line, for the list that goes on without it to say.
     # None when it was read, and when there is none yet.
     error: str | None = None
+    # The same for the log's history, when the log itself was read. `known` then has each bet
+    # only by the note it has now.
+    history_error: str | None = None
 
 
 def logged_bets(path: Path) -> LoggedBets:
@@ -1057,8 +1060,9 @@ def logged_bets(path: Path) -> LoggedBets:
     that it was made without it (`LoggedBets.error`), unless the bankroll rules, which read
     the log again, stop it first.
 
-    A history that cannot be read is passed over. It only tells that a bet had no note before,
-    and every bet is still known by the note it has now and counted on its game. The next bet
+    A history that cannot be read stops no list either. It only tells that a bet had no note
+    before, and every bet is still known by the note it has now and counted on its game. So
+    only a bet whose note was added later can be missed (`history_missed`). The next bet
     logged, or changed with its earlier row kept, is refused with the reason.
     """
     try:
@@ -1067,8 +1071,8 @@ def logged_bets(path: Path) -> LoggedBets:
         return LoggedBets(error=_in_one_line(error))
     try:
         return LoggedBets(bets, with_blank_notes(bets, read_history(path)))
-    except BetLogError:
-        return LoggedBets(bets, bets)
+    except BetLogError as error:
+        return LoggedBets(bets, bets, history_error=_in_one_line(error))
 
 
 def _in_one_line(error: BetLogError) -> str:
@@ -1086,6 +1090,16 @@ def smart_bet_in(log: LoggedBets, bet: SmartBet, now: datetime) -> list[Bet]:
     """A bet the smart bets list, as it is in the owner's `log`: more than once when it was
     placed again. Empty when it is not there."""
     return list(_each_logged(log.known, smart_bet_values(bet, now)))
+
+
+def history_missed(log: LoggedBets, listed: Iterable[SmartBet], now: datetime) -> str | None:
+    """Why the history of the owner's `log` could not be read, when a smart bet `listed` as new
+    is in the log but for its note: the history would say whether that note was added later.
+    None when it was read, and when no bet listed needs it."""
+    blank = [bet.model_copy(update={"notes": ""}) for bet in log.bets]
+    new = [smart_bet_values(bet, now) for bet in listed if bet.logged is None]
+    missed = any(logged_already(blank, values) is not None for values in new)
+    return log.history_error if missed else None
 
 
 def smart_bet_values(bet: SmartBet, now: datetime) -> dict[str, object]:

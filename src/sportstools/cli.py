@@ -1302,7 +1302,8 @@ def run_smart_bets(
                 log_error=log.error,
             )
             spent = metered.spent if choices.props else None
-            print(render_smart_bets(replace(report, spent=spent)))
+            missed = bets.history_missed(log, report.bets, now)
+            print(render_smart_bets(replace(report, spent=spent, history_error=missed)))
             return 0
     except (MarketsListError, BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)

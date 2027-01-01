@@ -112,6 +112,9 @@ class SmartBetReport:
     # Why the bet log could not be read, when the list was made without it. None when it was
     # read, and when there is none yet.
     log_error: str | None = None
+    # Why the log's history could not be read, when a bet listed as new may be one in the log
+    # whose note was added later. None otherwise.
+    history_error: str | None = None
 
 
 def percent(share: float) -> str:
@@ -232,6 +235,14 @@ def _log_error(report: SmartBetReport) -> str | None:
     if report.limits is not None and not report.from_rules:
         means += ". Nor does any open bet count toward its game's maximum stake"
     return log_unread(means, report.log_error)
+
+
+def _history_error(report: SmartBetReport) -> str | None:
+    """That the log's history could not be read, what that means for the bets listed, and why."""
+    if report.history_error is None:
+        return None
+    means = "a bet you have logged already, and added a note to later, can be listed here as new"
+    return log_unread(means, report.history_error, "bet log's history")
 
 
 def _unlisted(report: SmartBetReport) -> str | None:
@@ -461,6 +472,7 @@ def summary(report: SmartBetReport) -> list[str]:
         _props(report),
         _limits(report),
         _log_error(report),
+        _history_error(report),
         _push_error(report),
         pushes_unmeasured(report.sport) if any(bet.can_push for bet in report.bets) else None,
         _unlisted(report),

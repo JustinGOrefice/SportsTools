@@ -1,6 +1,7 @@
 """Adding a bet to the log once, and what is said of its closing price, over made-up bets. The
 commands themselves are tested through the command line, in `test_cli_bets.py`."""
 
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ from sportstools.bets.commands import (
     add_bet,
     correct_bet,
     featured_markets,
+    history_missed,
     logged_already,
     logged_bets,
     on_same_side,
@@ -175,8 +177,43 @@ def test_a_history_that_cannot_be_read_loses_only_the_notes_the_bets_had(path: P
     log = logged_bets(path)
 
     assert log.error is None
+    assert log.history_error == (
+        f"the bet log's history at {history_path(path)} has problems: it has no changed column, "
+        "and 11 more problems"
+    )
     assert [found.notes for found in log.bets] == ["price moved late"]
     assert log.known == log.bets
+
+
+@pytest.mark.parametrize(
+    ("placed", "matters"),
+    [
+        ({"notes": "price moved late"}, True),
+        # It is known as it is, so the history has nothing to add.
+        ({}, False),
+        # Neither is the bet listed, whatever its note was.
+        ({"notes": "price moved late", "selection": "Dallas Cowboys"}, False),
+        ({"notes": "Sunday bonus bet", "bonus_bet": True}, False),
+    ],
+    ids=["a note", "no note", "another side", "a bonus bet"],
+)
+def test_a_history_not_read_matters_only_to_a_listed_bet_that_is_in_the_log_but_for_its_note(
+    path: Path, placed: dict[str, Any], matters: bool
+) -> None:
+    add(path, fields(bet(**{"market": "h2h", "point": None} | placed)))
+    read = logged_bets(path)
+    history_path(path).write_text("not a history", encoding="utf-8")
+    not_read = logged_bets(path)
+    listed = smart_bet(+105, 0.52, EVENT_ID, name="Kansas City Chiefs")
+    found = [replace(listed, logged=known.id) for known in smart_bet_in(not_read, listed, NOW)]
+
+    missed = history_missed(not_read, found or [listed], NOW)
+    nothing_listed = history_missed(not_read, [], NOW)
+    history_read = history_missed(read, [listed], NOW)
+
+    assert not_read.history_error is not None
+    assert missed == (not_read.history_error if matters else None)
+    assert (nothing_listed, history_read) == (None, None)
 
 
 NEEDED = "id,placed,book,event,market,selection,odds,stake"

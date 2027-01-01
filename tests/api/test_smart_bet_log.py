@@ -692,6 +692,32 @@ def test_a_history_that_cannot_be_read_does_not_hide_the_bets_in_the_log(
     assert after["logged"] == "This bet is in your log, as bet #1."
 
 
+def test_a_bet_with_a_later_note_is_named_by_its_form_when_the_history_cannot_be_read(
+    client: TestClient, settings: Settings
+) -> None:
+    (form,) = read_page(client, NBA)["to_log"]
+    press(client, NBA, form)
+    (kept,) = client.get("/api/bets").json()["bets"]
+    change = {"version": kept["version"], "note": "price moved late"}
+    client.post("/api/bets/1/edit", json=change, headers=FROM_APP)
+    history_path(settings.bets_file).write_text("not a history", encoding="utf-8")
+
+    page = page_of(client, NBA)
+    (after,) = page["to_log"]
+    again = press(client, NBA, form)
+
+    assert after["logged"] is None
+    assert after["says"][-1] == (
+        "Bet #1 in your log is on the same side and line at the same book, with the note "
+        '"price moved late". If it is this bet, do not log it again.'
+    )
+    # So the page has no line on the history, and the refusal to log the bet says why.
+    assert "history" not in str(page)
+    assert again.status_code == 409
+    assert again.json()["detail"].startswith("The bet log's history at ")
+    assert len(read_log(settings.bets_file)) == 1
+
+
 NOT_A_LOG = "not,a,bet,log\n1,2,3,4\n"
 
 

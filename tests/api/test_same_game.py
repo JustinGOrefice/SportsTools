@@ -618,6 +618,20 @@ def test_a_check_made_without_the_log_says_that_the_parlay_may_be_in_it(
     assert page["log_unread"].startswith("Your bet log could not be read, so no bet on this page")
 
 
+def test_a_page_with_no_bet_but_a_parlay_says_that_the_log_could_not_be_read(
+    client: TestClient, settings: Settings
+) -> None:
+    settings.promos_file.write_text(BOOST, encoding="utf-8")
+    read = read_prices(client)
+    settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+
+    page = client.get("/api/promos").json()
+
+    assert read["log_unread"] is None
+    assert (page["plays"], [listed["pair"] for listed in page["same_game"]]) == ([], [PAIR])
+    assert page["log_unread"].startswith("Your bet log could not be read, so no bet on this page")
+
+
 def test_a_parlay_not_logged_from_the_page_says_that_it_may_be_in_a_log_not_read(
     client: TestClient, settings: Settings, recorder: Recorder
 ) -> None:

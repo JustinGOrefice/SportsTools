@@ -5749,8 +5749,11 @@ a log that cannot be read was also taken as empty, and nothing said so. Now the 
 was made without the log, why, and what that means for it, and so do the Smart bets page, the
 Promotions page and its check of a same-game parlay's price. Those pages leave out where the log
 is on the server. With rules the command or the page stops with the reason, as before. A log's
-history that cannot be read gets no line of its own: each bet is still known by the note it has
-now and counted on its game, and the next bet logged is refused with the reason.
+history that cannot be read stops no list, with rules or without: each bet is still known by the
+note it has now and counted on its game, and the next bet logged is refused with the reason. But
+a bet whose note was added later can then be listed as new. `smart-bets` says so, and why, when a
+bet it lists may be one. The Smart bets page has no such line, since its form names the open bet
+on the same side.
 
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,

@@ -781,6 +781,43 @@ def test_smart_bets_know_a_bet_by_the_note_it_was_logged_with(
     assert "you have $18.56 on this game in open bets" in left
 
 
+@pytest.mark.parametrize("rules", [None, TIGHT], ids=["no rules", "rules"])
+@pytest.mark.parametrize("budget", [[], ["--bankroll", "2000"]], ids=["no budget", "a budget"])
+def test_smart_bets_say_when_a_bet_with_a_later_note_can_be_listed_as_new(
+    two_bets: FakeOddsApi,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    rules: str | None,
+    budget: list[str],
+) -> None:
+    if rules is not None:
+        settings.bankroll_file.write_text(rules, encoding="utf-8")
+    write_log(settings.bets_file, [first_bet(stake=12)])
+    code = main(["bets", "edit", "1", "--note", "price moved late"], settings=settings)
+    assert code == 0
+    capsys.readouterr()
+
+    code = main(["smart-bets", *budget], settings=settings, odds=two_bets.client())
+    assert code == 0
+    read = capsys.readouterr().out
+    history = history_path(settings.bets_file)
+    history.write_text("not a history", encoding="utf-8")
+    code = main(["smart-bets", *budget], settings=settings, odds=two_bets.client())
+    assert code == 0
+    not_read = capsys.readouterr()
+
+    assert stakes(read)[0] == IN_LOG
+    assert "could not be read" not in read
+    assert stakes(not_read.out)[0] != IN_LOG
+    assert not_read.err == ""
+    said = [line for line in not_read.out.splitlines() if "could not be read" in line]
+    assert said == [
+        "Your bet log's history could not be read, so a bet you have logged already, and added a "
+        f"note to later, can be listed here as new. The reason: the bet log's history at {history} "
+        "has problems: it has no changed column, and 11 more problems."
+    ]
+
+
 def test_smart_bets_says_what_is_wrong_with_the_rules(
     odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
