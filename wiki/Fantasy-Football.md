@@ -15,9 +15,10 @@ the drafts it follows afresh each time it runs, and `--watch` and the web app's 
 every 30 seconds. `--refresh`
 fetches everything again except the player list. If the player list is due to be fetched
 again and Sleeper cannot give it, or answers with something that is not a player list, a
-copy up to a week old is used instead, and `start-sit` says so. Such an answer is never kept. `sportstools refresh` fetches the player list again once the last fetch is a day
-old. `refresh --watch` does so each day at a set time, while the other commands leave the
-fetch to it, as
+copy up to a week old is used instead, and `start-sit` says so. Such an answer is never
+kept. `sportstools refresh` fetches the player list again once the last fetch is a day old.
+`refresh --watch` does so each day at a set time, while the other commands leave the fetch
+to it, as
 [The player list, before the 1 PM games](#the-player-list-before-the-1-pm-games) describes.
 Set `SPORTSTOOLS_CACHE_DIR` to keep the cache somewhere else. The old `SPORTS_TOOLS_*`
 setting names are still accepted during the rename. If only the old `sports-tools` cache or
