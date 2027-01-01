@@ -51,6 +51,7 @@ NFL = "americanfootball_nfl"
 NCAAF = "americanfootball_ncaaf"
 NCAAB = "basketball_ncaab"
 NBA = "basketball_nba"
+NHL = "icehockey_nhl"
 
 API_KEY_HEADER = "x-api-key"
 API_KEY_SETTING = "ODDS_API_KEY"

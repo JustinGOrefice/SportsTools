@@ -1,5 +1,6 @@
 """Finding the prices that beat the fair price, and the stake for each."""
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -262,6 +263,22 @@ def test_open_bets_on_a_game_count_toward_its_maximum_stake() -> None:
         Stake(15.0, pytest.approx(30.0), "game"),
         Stake(10.0, pytest.approx(10.0)),
         Stake(0.0, pytest.approx(30.0), "game"),
+    ]
+
+
+def test_a_bet_in_the_log_takes_no_room_from_the_bets_still_to_place() -> None:
+    logged = replace(bet(+100, 0.56, "game-1", "Home Team"), logged=7)
+    bets = [logged, bet(+100, 0.54, "game-1", "Over"), bet(+100, 0.54, "game-2")]
+    # The $30 on the logged bet is on its game already, and out of the room that is left.
+    limits = StakeLimits(1000.0, 40.0, loss_room=25.0, on_games={"game-1": 30.0})
+
+    sized = size_stakes(bets, limits)
+
+    assert sized[0] == logged
+    assert [item.stake for item in sized] == [
+        None,
+        Stake(10.0, pytest.approx(20.0), "game"),
+        Stake(15.0, pytest.approx(20.0), "loss_limit"),
     ]
 
 

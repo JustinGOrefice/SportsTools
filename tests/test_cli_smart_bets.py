@@ -112,7 +112,7 @@ def test_smart_bets_lists_the_price_that_beats_the_fair_price(
 
     lines = capsys.readouterr().out.splitlines()
     assert lines[:9] == [
-        "Smart bets at Thu Dec 10, 4:00 PM EST",
+        "Smart bets for the NFL at Thu Dec 10, 4:00 PM EST",
         "1 price at FanDuel and DraftKings beats the fair price by 1% or more, in 1 upcoming game.",
         "",
         "1. Dallas Cowboys moneyline +195 at FanDuel",
@@ -166,7 +166,9 @@ def test_smart_bets_reads_another_sport(
     assert [request.partition("?")[0] for request in odds_api.requests] == [
         "/sports/icehockey_nhl/odds"
     ]
-    assert "The odds provider shows no upcoming games with prices." in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert out.startswith("Smart bets for the NHL at ")
+    assert "The odds provider shows no upcoming games with prices for the NHL." in out
 
 
 def test_smart_bets_stakes_in_dollars_with_a_bankroll(
@@ -225,7 +227,8 @@ def test_smart_bets_leaves_out_a_game_that_has_kicked_off(
 
     assert main(["smart-bets"], settings=settings, odds=odds_api.client()) == 0
 
-    assert "The odds provider shows no upcoming games with prices." in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Every game in the prices last read for the NFL has started." in out
 
 
 def test_smart_bets_needs_a_bankroll_for_a_maximum_stake(
@@ -545,7 +548,8 @@ def test_smart_bets_shows_eastern_time_whatever_zone_the_computer_is_in(
 
     assert main(["smart-bets"], settings=settings, odds=odds_api.client()) == 0
 
-    assert capsys.readouterr().out.splitlines()[0] == "Smart bets at Thu Dec 10, 4:00 PM EST"
+    heading = capsys.readouterr().out.splitlines()[0]
+    assert heading == "Smart bets for the NFL at Thu Dec 10, 4:00 PM EST"
 
 
 def test_smart_bets_reads_only_the_markets_on_the_pennsylvania_list(
@@ -564,7 +568,7 @@ def test_smart_bets_reads_only_the_markets_on_the_pennsylvania_list(
     lines = capsys.readouterr().out.splitlines()
     assert lines[2] == (
         "Left out, because your Pennsylvania markets list (pa-markets.toml) does not have "
-        "them for americanfootball_nfl: totals at FanDuel, spreads and totals at DraftKings."
+        "them for the NFL: totals at FanDuel, spreads and totals at DraftKings."
     )
 
 
@@ -579,7 +583,7 @@ def test_smart_bets_reads_nothing_when_no_market_asked_for_is_on_the_list(
     assert odds_api.requests == []
     assert capsys.readouterr().out.splitlines()[1] == (
         "None of the markets asked for is on your Pennsylvania markets list for "
-        "americanfootball_nfl at FanDuel or DraftKings, so no prices were read. Add a market "
+        "the NFL at FanDuel or DraftKings, so no prices were read. Add a market "
         "to pa-markets.toml once you have seen it offered there in Pennsylvania."
     )
 

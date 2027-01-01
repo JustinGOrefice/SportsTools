@@ -50,17 +50,21 @@ from sportstools.bets.commands import (
     read_closes,
     remove_bet,
     settle_bet,
+    with_blank_notes,
 )
+from sportstools.bets.history import read_history
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.models import Bet
 from sportstools.bets.report import pick
 from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
+    PAGE_SPORTS,
     SmartBetChoices,
     boosted_listed,
     check_same_game,
     game_reads,
     named,
+    page_sports,
     pairs_props,
     players_from,
     promo_markets,
@@ -87,7 +91,7 @@ from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.metered import MeteredSource, Spent
 from sportstools.odds.pa_markets import PaMarkets, load_pa_markets
-from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
+from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, credit_cost
 from sportstools.places import WEB_APP
 from sportstools.projections.history import PastSeasons, load_past_seasons
 from sportstools.projections.models import Dataset, Schedule
@@ -109,7 +113,7 @@ from sportstools.promos.models import (
     PromoFileError,
 )
 from sportstools.promos.players import Players
-from sportstools.promos.plays import Play, plays, same_game_play
+from sportstools.promos.plays import Play, plays, same_game_play, smart_play
 from sportstools.promos.prune import Pruned, prune_promotions
 from sportstools.promos.report import log_values, pair_name, same_game_note
 from sportstools.promos.same_game import SameGameCheck
@@ -128,6 +132,8 @@ from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineup
 from sportstools.sleeper.models import League, User
 from sportstools.sleeper.ratelimit import RateLimiter
 from sportstools.smart_bets.pushes import LazyPushes, PushChances, load_push_chances
+from sportstools.smart_bets.report import sport_name
+from sportstools.smart_bets.rules import StakePlan
 from sportstools.trades.analysis import TradeError
 from sportstools.values.report import DEFAULT_TOP, ValuesReport
 from sportstools.waivers.report import WaiverReport
@@ -201,6 +207,13 @@ PROMOTION_GONE = (
 PLAY_NOT_KEPT = (
     "The prices this bet was worked out from are no longer kept, so it was not logged. If you "
     "placed it, log it with Add a bet, on the Bets page."
+)
+# Why a bet the Smart bets page listed is not logged: it is not one it lists now.
+SMART_BET_CHANGED = (
+    "This is no longer a bet the page lists, so it was not logged: the prices, your "
+    "Pennsylvania markets list, the games still to start or the past results a push is counted "
+    "from have changed since the page was loaded. If you placed it and it is not in your log, "
+    "log it with Add a bet, on the Bets page. Load the page again to see what is listed now."
 )
 # What follows when a same-game parlay is not logged because it cannot be checked any more,
 # as once its game has started: the owner may have placed it all the same.
@@ -492,6 +505,18 @@ def _renewed_from(
     following = client.leagues(user.user_id, str(season + 1))
     start = {league.previous_league_id for league in following if league.league_id == league_id}
     return [league for league in dynasty if league.league_id in start]
+
+
+def _smart_choices(sport: str) -> SmartBetChoices:
+    """What the Smart bets page looks through for a sport: what the command does with its
+    defaults, and no player props. A sport the page does not read is refused."""
+    if sport not in PAGE_SPORTS:
+        *names, last = (sport_name(each) for each in PAGE_SPORTS)
+        raise NotFoundError(
+            f"The Smart bets page does not read that sport. It reads {', '.join(names)} and "
+            f"{last}. `sportstools smart-bets --sport` reads any other."
+        )
+    return SmartBetChoices(sport)
 
 
 class Engine:
@@ -891,12 +916,18 @@ class Engine:
         return reports.promos_page(report, state, self._logged_bets())
 
     def _logged_bets(self) -> list[Bet]:
-        """The bets in the log, to say which of those recommended are in it. Empty when it
-        cannot be read, which stops no recommendation: logging a bet then says why."""
+        """The bets in the log, to say which of those recommended are in it, and again without
+        its note each that had none before (`with_blank_notes`). Empty when it cannot be read,
+        which stops no recommendation: logging a bet then says why."""
+        path = self.settings.bets_file
         try:
-            return read_log(self.settings.bets_file, missing_ok=True)
+            bets = read_log(path, missing_ok=True)
         except BetLogError:
             return []
+        try:
+            return with_blank_notes(bets, read_history(path))
+        except BetLogError:
+            return bets
 
     def read_promo_prices(self) -> reports.PromosPage:
         """Read the prices the active promotions need, then answer as `promos` does.
@@ -1015,8 +1046,8 @@ class Engine:
         return None
 
     def _log_once(self, bet: Mapping[str, object], now: datetime) -> str:
-        """Add a bet from the Promotions page to the log, unless it is there already, and say
-        what was logged."""
+        """Add a bet from the Promotions or the Smart bets page to the log, unless it is there
+        already, and say what was logged."""
         # One bet is added at a time, so two presses cannot log one bet twice.
         with self._logging:
             return add_bet(
@@ -1040,6 +1071,12 @@ class Engine:
         """
         now = self._now()
         play = self._recommended_play(placed.promotion, placed.version, now)
+        return self._log_listed(play, placed, now)
+
+    def _log_listed(
+        self, play: Play, placed: reports.ListedIn, now: datetime
+    ) -> reports.BetChangedOut:
+        """Log a bet a page lists, at the odds and the stake the owner gives."""
         bet = {
             "placed": now.replace(microsecond=0),
             **play.logged_as(),
@@ -1140,38 +1177,83 @@ class Engine:
             text = remove_promotion(self.settings.promos_file, name, now)
         return reports.promo_changed(text)
 
-    def smart_bets(self) -> reports.SmartBetsPage:
-        """The bets that beat the fair price, from the prices already kept. It reads none."""
+    def smart_bets(self, sport: str = NFL) -> reports.SmartBetsPage:
+        """The bets that beat the fair price in a sport, from the prices already kept for it. It
+        reads none."""
+        choices = _smart_choices(sport)
         now = self._now()
-        choices = SmartBetChoices()
+        # Read before the rules read it again, so a bet said to be in it is always counted there.
+        log = self._logged_bets()
         plan = stake_plan(self.settings, now)
         offered = self._offered()
+        sports = page_sports(offered, sport)
         markets = smart_bet_markets(choices, offered)
         kept = KeptPrices(self._prices)
         try:
             report = smart_bet_report(
-                choices, plan, kept, now, offered, pushes=self._lazy_pushes(now)
+                choices,
+                plan,
+                kept,
+                now,
+                offered,
+                pushes=self._lazy_pushes(now),
+                in_log=lambda bet: reports.smart_bet_in(log, bet, now),
             )
         except OddsNotKeptError:
             report = None
         fresh = not markets or kept.holds(choices.sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE)
         cost = 0 if fresh else credit_cost(markets, CONSENSUS_BOOKS)
-        state = self._price_state(kept, cost, read=report is not None)
+        state = replace(
+            self._price_state(kept, cost, needed=bool(markets), read=report is not None),
+            nothing=reports.NO_MARKET_TO_READ,
+        )
         if report is None:
-            return reports.smart_bets_unread(now, state)
-        return reports.smart_bets_page(report, state)
+            return reports.smart_bets_unread(now, state, sport, sports, markets)
+        return reports.smart_bets_page(report, state, sports, log)
 
-    def read_smart_bet_prices(self) -> reports.SmartBetsPage:
-        """Read the prices the smart bets look through, then answer as `smart_bets` does.
+    def read_smart_bet_prices(self, sport: str = NFL) -> reports.SmartBetsPage:
+        """Read the prices the smart bets look through for one sport, then answer as
+        `smart_bets` does.
 
-        This is the one way the smart bets page spends credits.
+        This is the one way the smart bets page spends credits, and no other sport's prices are
+        read.
         """
-        choices = SmartBetChoices()
+        choices = _smart_choices(sport)
         markets = smart_bet_markets(choices, self._offered())
         if markets:
             with self._reading, self._odds(self._prices) as source:
                 source.odds(choices.sport, markets, CONSENSUS_BOOKS)
-        return self.smart_bets()
+        return self.smart_bets(sport)
+
+    def log_smart_bet(self, placed: reports.SmartBetLogIn) -> reports.BetChangedOut:
+        """Log a bet the Smart bets page lists, as the owner placed it by hand: on its game, at
+        the odds and the stake the app gave.
+
+        The sport's list is worked out again from the prices the page shows, and only a bet
+        still on it is logged, and not one in the log already. It reads no prices, and like
+        everything here it cannot place a bet.
+        """
+        now = self._now()
+        return self._log_listed(self._listed_bet(placed.sport, placed.version, now), placed, now)
+
+    def _listed_bet(self, sport: str, version: str, now: datetime) -> Play:
+        """The bet with this version among those the smart bets now list for a sport, from the
+        prices kept. One the page showed is found as `_recommended_play` finds one."""
+        choices = _smart_choices(sport)
+        offered = self._offered()
+        for pushes in self._pushes_shown(now):
+            try:
+                # The owner gives the stake, and no stake is in the version, so none is set.
+                report = smart_bet_report(
+                    choices, StakePlan(), KeptPrices(self._prices), now, offered, pushes=pushes
+                )
+            except OddsNotKeptError:
+                raise CannotError(PLAY_NOT_KEPT) from None
+            for bet in report.bets:
+                play = smart_play(bet)
+                if play.version == version:
+                    return play
+        raise CannotError(SMART_BET_CHANGED)
 
     def _offered(self) -> PaMarkets:
         """The Pennsylvania markets list, read again each time so an edit shows at once."""

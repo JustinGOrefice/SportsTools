@@ -43,8 +43,9 @@ from sportstools.odds.maths import (
     kelly_stake,
     price_from_probability,
 )
-from sportstools.odds.models import OWNER_BOOKS, Event
+from sportstools.odds.models import OWNER_BOOKS, SPREADS, Event
 from sportstools.odds.pa_markets import PaMarkets
+from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NHL
 from sportstools.promos.legs import Leg
 from sportstools.smart_bets.pushes import GamePushes, PushChance, PushLookup, whole
 
@@ -64,6 +65,10 @@ DEFAULT_MAX_STAKE_SHARE = 0.02
 
 # An edge this large is rarely real. It usually means one book's price is out of date.
 SUSPECT_EDGE = 0.05
+
+# The sports that play on until one team wins, so no game ends level and a spread of 0
+# cannot be a push.
+NO_TIES = frozenset({NBA, NCAAB, NCAAF, NHL})
 
 # What held a stake below the fraction of the Kelly amount.
 Limit = Literal["max_stake", "game", "budget", "loss_limit"]
@@ -134,11 +139,16 @@ class SmartBet:
     stake: Stake | None = None
     # The chance the bet is a push, when its line can be one and the chance is known.
     push: PushChance | None = None
+    # The bet's number in the owner's bet log, when the list was asked to look and it is there.
+    logged: int | None = None
 
     @property
     def can_push(self) -> bool:
         """Whether the line is a whole number, which the result can land on."""
-        return whole(self.leg.outcome.point)
+        point = self.leg.outcome.point
+        if point == 0 and family(self.leg.market) == SPREADS:
+            return self.leg.event.sport not in NO_TIES
+        return whole(point)
 
     @property
     def push_chance(self) -> float:
@@ -258,12 +268,18 @@ def size_stakes(
     never add up to more than the budget, or than the room before a loss limit: if every
     bet on the list lost, the limit would still hold. A bet that a limit leaves nothing
     for keeps its place with a stake of zero.
+
+    A bet known to be in the log keeps its place with no stake and takes no room: the limits
+    count its money already, and what they leave is for the bets not placed yet.
     """
     budget_left = limits.budget
     loss_left = math.inf if limits.loss_room is None else limits.loss_room
     left_by_game: dict[str, float] = {}
     sized = []
     for bet in bets:
+        if bet.logged is not None:
+            sized.append(bet)
+            continue
         game = bet.leg.event.event_id
         game_left = left_by_game.get(game, max(limits.max_stake - limits.on_game(game), 0.0))
         wanted = kelly_stake(limits.budget, bet.leg.price, bet.leg.probability, fraction=fraction)

@@ -1126,8 +1126,15 @@ export const sameGameShort: SameGameCheck = {
 
 export const smartBetsUnread: SmartBetsPage = {
   heading: "Smart bets",
+  sport: "americanfootball_nfl",
+  sports: [
+    { key: "americanfootball_nfl", name: "NFL" },
+    { key: "basketball_nba", name: "NBA" },
+    { key: "basketball_ncaab", name: "College basketball" },
+  ],
   summary: [],
   bets: [],
+  to_log: [],
   notes: [
     "The edges are small estimates. Most posted prices lose money on average, and a list with nothing on it is the usual result.",
     HELPLINE,
@@ -1142,7 +1149,13 @@ export const smartBetsUnread: SmartBetsPage = {
 };
 
 export const smartBetsRead: SmartBetsPage = {
-  heading: "Smart bets at Thu Dec 17, 7:00 AM EST",
+  heading: "Smart bets for the NFL at Thu Dec 17, 7:00 AM EST",
+  sport: "americanfootball_nfl",
+  sports: [
+    { key: "americanfootball_nfl", name: "NFL" },
+    { key: "basketball_nba", name: "NBA" },
+    { key: "basketball_ncaab", name: "College basketball" },
+  ],
   summary: [
     "1 price at FanDuel and DraftKings beats the fair price by 2% or more, in 2 upcoming games.",
     "Stakes are 25% of the Kelly amount on a bankroll of $500.00, with at most $25.00 on one game. Together they come to $6.20.",
@@ -1156,6 +1169,19 @@ export const smartBetsRead: SmartBetsPage = {
       "Stake: $6.20, which is 25% of the Kelly amount.",
     ),
   ],
+  to_log: [
+    {
+      bet: "Dallas Cowboys +3.5 at DraftKings (Kansas City Chiefs at Dallas Cowboys, Sun Dec 20, 1:00 PM EST)",
+      version: "0a1b2c3d4e5f6071",
+      odds: "-105",
+      stake: "6.20",
+      says: [
+        "Place the bet yourself in the sportsbook's app first. This only records it in your bet log: it places no bet and reaches no sportsbook. If the app gave you other odds or another stake, change them here.",
+        "It is logged as an ordinary bet of your own money.",
+      ],
+      logged: null,
+    },
+  ],
   notes: [
     "Every bet is placed by you, by hand, in your own account, while in Pennsylvania.",
     HELPLINE,
@@ -1165,6 +1191,23 @@ export const smartBetsRead: SmartBetsPage = {
     lines: ["Prices read 3 min ago.", "The Odds API: 479 credits left this month."],
     can_read: true,
     credits: 0,
+    per_game: 0,
+  },
+};
+
+/** Another sport's page, before its prices are read: it costs more than the NFL's. */
+export const smartBetsBasketball: SmartBetsPage = {
+  ...smartBetsUnread,
+  heading: "Smart bets for the NBA at Thu Dec 17, 7:00 AM EST",
+  sport: "basketball_nba",
+  summary: [
+    "The chance of a push, when the result lands exactly on the line and the stake comes back, has been measured for the NFL only. An edge on a whole-number spread or total for the NBA does not count it, and is a little high.",
+  ],
+  prices: {
+    read: false,
+    lines: ["No basketball prices have been read yet.", "A new read costs 3 credits of The Odds API."],
+    can_read: true,
+    credits: 3,
     per_game: 0,
   },
 };

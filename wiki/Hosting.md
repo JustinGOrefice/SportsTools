@@ -422,7 +422,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/review/waivers` | What the players your teams picked up and dropped did next, and what each league's waiver claims went for |
 | `/api/promos` | The promotions, from the prices last read |
 | `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=` and `pair=`), from the prices last read |
-| `/api/smart-bets` | The smart bets, from the prices last read |
+| `/api/smart-bets` | One sport's smart bets, from the prices last read for it (`?sport=`, by The Odds API's key such as `basketball_nba`, the NFL if left out), with the sports to choose from |
 | `/api/bets` | The bet log's report and every bet, each with its `version`, its details and, once settled, its result |
 | `/api/bets/bankroll` | The bankroll rules and where they stand |
 | `/api/bets/summary` | The year's record; `?year=2025` for another year |
@@ -442,14 +442,18 @@ leagues under `kept`, until each has a week 1 of the next season. The reviews ta
 `?season=2025` for another season, and the lineups' `?week=8` for one finished week alone.
 Each of them takes `?refresh=true` to skip the cache.
 
-Nineteen more paths answer only a `POST` from the app itself. All but one,
+Twenty more paths answer only a `POST` from the app itself. All but one,
 `/api/push/devices/check`, do something:
-`/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
+`/api/promos/prices` and `/api/smart-bets/prices` read prices, the second for the sport in
+its `?sport=`, `/api/promos/same-game/log`
 logs a same-game parlay at the odds and the stake it was placed at, when those odds are
 worth taking, `/api/promos/log` logs a bet the promotions recommend at the odds and the
 stake it was placed at (`{"promotion": "Sunday bonus", "version": "...", "odds": 180,
 "stake": 25}`, all required, with the `version` `/api/promos` gave the bet, answering 409 if
-it is no longer recommended or is in the log already), `/api/promos` adds a promotion, with its
+it is no longer recommended or is in the log already), `/api/smart-bets/log` logs a bet the
+smart bets list in the same way, with the bet's `sport` in place of the promotion
+(`{"sport": "basketball_nba", "version": "...", "odds": 104, "stake": 7.5}`, with the
+`version` `/api/smart-bets` gave it), `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
 (`{"name": "Sunday bonus"}`), `/api/bets` logs a bet placed, with the fields of `bets add`
 as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`

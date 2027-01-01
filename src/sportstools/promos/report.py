@@ -242,13 +242,19 @@ def game(leg: Leg, zone: tzinfo | None, now: datetime | None = None) -> str:
     return f"{_teams(event)}, {when(event.kickoff, zone)}"
 
 
+# What a total counts in the sports that do not count points, by the first word of The Odds
+# API's key for a sport.
+_SCORED = {"icehockey": "goals", "soccer": "goals", "baseball": "runs"}
+
+
 def landing(leg: Leg) -> str:
     """How the game can end on a bet's whole-number line, in words."""
     outcome = leg.outcome
     point = outcome.point or 0.0
     market = family(leg.market)
     if market == TOTALS:
-        return f"The two teams can score exactly {point:g} points"
+        scored = _SCORED.get(leg.event.sport.partition("_")[0], "points")
+        return f"The two teams can score exactly {point:g} {scored}"
     if market != SPREADS:
         return f"The result can land on exactly {point:g}"
     if point == 0:

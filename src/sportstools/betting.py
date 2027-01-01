@@ -1,11 +1,13 @@
 """What the command line and the web service share for promotions and smart bets.
 
 Both build their report here, from the same promotions file, bankroll rules, bet log and
-prices, so a figure in the browser is the figure the terminal prints.
+prices, so a figure in the browser is the figure the terminal prints. The one exception is a
+smart bet already in the log: the page, which logs them, gives it no new stake, and the
+command does not look for it (`smart_bet_report`).
 """
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
@@ -15,7 +17,16 @@ from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS, alternate_line
 from sportstools.odds.models import FEATURED_MARKETS, OWNER_BOOKS, SPREADS, Event, OddsSource
 from sportstools.odds.pa_markets import PaMarkets
-from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, KeptPrices, credit_cost
+from sportstools.odds.the_odds_api import (
+    NBA,
+    NCAAB,
+    NCAAF,
+    NFL,
+    NHL,
+    ODDS_MAX_AGE,
+    KeptPrices,
+    credit_cost,
+)
 from sportstools.promos.models import (
     AnyPromotion,
     BoostedPrice,
@@ -33,6 +44,7 @@ from sportstools.sleeper import SleeperClient, SleeperError
 from sportstools.smart_bets.finder import (
     DEFAULT_KELLY_FRACTION,
     DEFAULT_MIN_EDGE,
+    SmartBet,
     StakeLimits,
     find_bets,
     size_stakes,
@@ -409,6 +421,22 @@ def smart_bet_markets(choices: SmartBetChoices, offered: PaMarkets) -> list[str]
     return _listed(choices.markets, choices.sport, offered)
 
 
+# The sports the web app's Smart bets page reads, in the order it offers them. It opens on the
+# first. The command reads any sport.
+PAGE_SPORTS = (NFL, NBA, NHL, NCAAF, NCAAB)
+
+
+def page_sports(offered: PaMarkets, shown: str) -> list[str]:
+    """The sports the Smart bets page offers: those the Pennsylvania markets list has a
+    moneyline, a spread or a total for, at one of the owner's books or both, and the one
+    `shown`, so that the page never names another than the one it is about."""
+    return [
+        sport
+        for sport in PAGE_SPORTS
+        if sport == shown or smart_bet_markets(SmartBetChoices(sport), offered)
+    ]
+
+
 def smart_prop_markets(choices: SmartBetChoices, offered: PaMarkets) -> list[str]:
     """The player prop markets to read, as `smart_bet_markets` picks the main ones."""
     return _listed(choices.props, choices.sport, offered)
@@ -478,7 +506,7 @@ def smart_read_cost(
     return ReadCost(sport_wide, games)
 
 
-def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a default
+def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is by keyword
     choices: SmartBetChoices,
     plan: StakePlan,
     source: OddsSource,
@@ -486,6 +514,7 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
     offered: PaMarkets,
     *,
     pushes: LazyPushes | None = None,
+    in_log: Callable[[SmartBet], int | None] | None = None,
 ) -> SmartBetReport:
     """Read the prices, and list the bets that beat the fair price.
 
@@ -496,6 +525,10 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
     `pushes` gives the chance of a push on a whole-number spread or total. It reads
     nflverse only once such a line is found. Without it, such a line is listed as one that
     can push.
+
+    `in_log` gives a listed bet's number in the bet log, or None when it is not there. One
+    that is there is given no stake, and leaves the room under the limits to the others.
+    Without it, no bet is looked for in the log.
     """
     markets = smart_bet_markets(choices, offered)
     props = smart_prop_markets(choices, offered)
@@ -513,6 +546,8 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
         for book in OWNER_BOOKS
         for _, market in offered.unlisted(book, (choices.sport,), asked)
     )
+    if in_log is not None:
+        bets = [replace(bet, logged=in_log(bet)) for bet in bets]
     if plan.limits is not None:
         bets = size_stakes(bets, plan.limits, choices.kelly)
     games = sum(1 for event in events if event.books and not event.started(now))
@@ -537,7 +572,9 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
         plan.from_rules,
         tuple(bet.id for bet in uncounted),
         choices.sport,
-        unlisted,
+        held=len(events),
+        started=sum(1 for event in events if event.started(now)),
+        unlisted=unlisted,
         read=bool(markets or props),
         props=tuple(props),
         prop_games=len(prop_reads),

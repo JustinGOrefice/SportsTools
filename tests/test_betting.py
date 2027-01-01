@@ -10,6 +10,7 @@ from sportstools.betting import (
     GameRead,
     SmartBetChoices,
     game_reads,
+    page_sports,
     pairs_props,
     players_from,
     promo_markets,
@@ -28,7 +29,9 @@ from sportstools.odds.teams import NFL_TEAMS
 from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL, credit_cost
 from sportstools.projections.nflverse import NflverseError
 from sportstools.promos.models import AnyPromotion
+from sportstools.smart_bets.finder import SmartBet, StakeLimits
 from sportstools.smart_bets.pushes import LazyPushes, PastGame, PushChances
+from sportstools.smart_bets.report import SmartBetReport
 from sportstools.smart_bets.rules import StakePlan
 from tests.fakes import standard_sleeper
 from tests.markets import EVERYTHING
@@ -356,6 +359,44 @@ def test_the_smart_bets_list_a_prop_read_one_game_at_a_time() -> None:
     assert report.push_error is None
 
 
+def test_a_smart_bet_in_the_log_leaves_the_room_under_the_limits_to_the_others() -> None:
+    def better(event_id: str) -> Event:
+        sides = [book(key, moneyline(-110, -110)) for key in ("betmgm", "pinnacle", "lowvig")]
+        fanduel = book("fanduel", moneyline(+115, -140))
+        return event(*sides, book("betrivers", moneyline(-110, -110)), fanduel, event_id=event_id)
+
+    games = [better("game-1"), better("game-2")]
+    source = Games(*games)
+    source.odds = lambda sport, markets, books: games  # type: ignore[method-assign]
+    plan = StakePlan(StakeLimits(budget=1000.0, max_stake=5.0, loss_room=5.0))
+    choices = SmartBetChoices(markets=("h2h",))
+
+    def number(bet: SmartBet) -> int | None:
+        return 7 if bet.leg.event.event_id == "game-1" else None
+
+    looked = smart_bet_report(choices, plan, source, NOW, EVERYTHING, in_log=number)
+    not_looked = smart_bet_report(choices, plan, source, NOW, EVERYTHING)
+
+    def stakes(report: SmartBetReport) -> list[tuple[int | None, float | None]]:
+        return [(bet.logged, bet.stake.amount if bet.stake else None) for bet in report.bets]
+
+    assert stakes(looked) == [(7, None), (None, 5.0)]
+    assert stakes(not_looked) == [(None, 5.0), (None, 0.0)]
+
+
+def test_the_smart_bets_say_how_many_of_the_games_read_have_started() -> None:
+    games = [
+        event(event_id="game-1", kickoff=NOW - timedelta(hours=1)),
+        event(event_id="game-2"),
+    ]
+    source = Games(*games)
+    source.odds = lambda sport, markets, books: games  # type: ignore[method-assign]
+
+    report = smart_bet_report(SmartBetChoices(), StakePlan(), source, NOW, EVERYTHING)
+
+    assert (report.held, report.started, report.games) == (2, 1, 0)
+
+
 def test_the_smart_bets_count_a_push_and_say_when_its_chance_could_not_be_read() -> None:
     sides = [
         book(key, spread(-110, -110, point=-3.0))
@@ -541,3 +582,25 @@ def test_spreads_are_not_read_for_a_college_boost_that_lists_no_moneyline_with_t
     for entry in (across, longer, single):
         assert promo_markets([entry], MAIN_LISTED) == {NCAAB: MONEYLINE_TOTAL}
     assert promo_markets([moneyline_only], MAIN_LISTED) == {NCAAB: ["h2h"]}
+
+
+def test_the_smart_bets_page_offers_the_sports_the_list_has_a_main_market_for() -> None:
+    offered = PaMarkets(
+        frozenset(
+            {
+                ("draftkings", "basketball_ncaab", "totals"),
+                ("fanduel", "americanfootball_nfl", "h2h"),
+                # Props and futures are not read on the page, and nor is another sport.
+                ("fanduel", "basketball_nba", "player_points"),
+                ("fanduel", "americanfootball_ncaaf", "outrights"),
+                ("fanduel", "soccer_epl", "h2h"),
+                # A book the owner has no account at.
+                ("betmgm", "icehockey_nhl", "h2h"),
+            }
+        )
+    )
+
+    assert page_sports(offered, NFL) == [NFL, "basketball_ncaab"]
+    # The sport shown is always there, in its own place.
+    assert page_sports(offered, "icehockey_nhl") == [NFL, "icehockey_nhl", "basketball_ncaab"]
+    assert page_sports(PaMarkets(frozenset()), NFL) == [NFL]
