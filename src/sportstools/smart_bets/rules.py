@@ -46,11 +46,13 @@ def plan_from_rules(
     rules allow and never raise it.
     """
     bankroll = standing.available if budget is None else min(standing.available, budget)
-    most = min(standing.rules.max_stake, bankroll)
+    # A smaller bankroll does not lower the maximum stake. Open bets are out of the bankroll
+    # already, so their money would come off their game's room twice.
+    most = standing.rules.max_stake
     if max_stake is not None:
         most = min(most, max_stake)
-    # The loss limit holds the stakes of the whole list, and so each one of them.
-    if min(most, standing.loss_room) <= 0.0:
+    # The bankroll and the loss limit hold the stakes of the whole list, and so each of them.
+    if min(bankroll, most, standing.loss_room) <= 0.0:
         return StakePlan(withheld=why_no_stake(standing), from_rules=True)
     unmatched, part_matched = [], []
     for bet in standing.open_bets:

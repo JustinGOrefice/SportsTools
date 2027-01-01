@@ -321,6 +321,25 @@ def test_smart_bets_counts_an_open_bet_toward_its_games_maximum_stake(
     ) in out
 
 
+def test_smart_bets_takes_an_open_bet_off_its_games_maximum_once_when_little_bankroll_is_left(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # $600 is left in the bankroll, and $100 of the maximum on the game the list finds a price in.
+    settings.bankroll_file.write_text(
+        "budget = 2000\nmax_stake = 1500\nloss_limit = 2000\n", encoding="utf-8"
+    )
+    write_log(settings.bets_file, [bet(id=1, stake=1400)])
+
+    code = main(["smart-bets"], settings=settings, odds=odds_api.client())
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        "on a bankroll of $600.00, with at most $1,500.00 on one game. Together they come to $0.87."
+    ) in out
+    assert "     Stake: $0.87, which is 25% of the Kelly amount." in out
+
+
 def test_smart_bets_counts_an_open_parlay_toward_each_of_its_games_maximum_stake(
     odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
