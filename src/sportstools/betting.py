@@ -42,7 +42,7 @@ from sportstools.promos.models import (
     PromoFileError,
 )
 from sportstools.promos.optimizer import recommend
-from sportstools.promos.players import Players, from_sleeper
+from sportstools.promos.players import Players, from_sleeper, is_part_of
 from sportstools.promos.report import PromoReport
 from sportstools.promos.same_game import PROP_SPORTS, SameGameCheck, needs_spread
 from sportstools.promos.same_game import check as check_price
@@ -628,13 +628,14 @@ def check_typed(  # noqa: PLR0913 - what is looked up beside the prices is by ke
     event, missed = _typed_prices(typed, source, kept)
     judged = judge(event, typed, offered, now, pushes)
     bet = judged.bet
+    sport, game = typed.event.sport, typed.event.event_id
+    on_game = tuple(each for each in log if each.is_open and game in games_of(each))
     if bet is not None:
-        if in_log is not None and (known := in_log(bet)):
+        if in_log is not None and (known := _known(bet, in_log, on_game)):
             bet = replace(bet, logged=known[0].id)
         if judged.worth_a_stake and plan.limits is not None:
             (bet,) = size_stakes([bet], plan.limits)
         judged = replace(judged, bet=bet)
-    sport, game = typed.event.sport, typed.event.event_id
     uncounted, part_counted = _not_counted(plan, sport, now)
     unmatched = [each.id for each in (*uncounted, *part_counted) if game not in games_of(each)]
     return TypedCheck(
@@ -644,12 +645,29 @@ def check_typed(  # noqa: PLR0913 - what is looked up beside the prices is by ke
         listed=typed.book not in OWNER_BOOKS
         or bet is None
         or offered.offers(typed.book, sport, bet.leg.market),
-        on_game=tuple(each for each in log if each.is_open and game in games_of(each)),
+        on_game=on_game,
         unmatched=tuple(sorted(unmatched)),
         missed=missed,
         push_error=None if pushes is None else pushes.error,
         usage=source.usage(),
     )
+
+
+def _known(
+    bet: SmartBet, in_log: Callable[[SmartBet], Sequence[Bet]], on_game: Iterable[Bet]
+) -> Sequence[Bet]:
+    """A bet as it is in the owner's log. The log keeps a player's name as the owner typed it,
+    which can be a part of the name, so such a name on the game is looked for as well."""
+    outcome = bet.leg.outcome
+    parts = {each.player for each in on_game if each.player} if outcome.description else set()
+    for name in (
+        outcome.description,
+        *sorted(part for part in parts if is_part_of(part, outcome.description or "")),
+    ):
+        leg = replace(bet.leg, outcome=replace(outcome, description=name))
+        if known := in_log(replace(bet, leg=leg)):
+            return known
+    return ()
 
 
 def typed_cost(typed: TypedBet, kept: KeptPrices | None) -> int:
@@ -690,8 +708,8 @@ def _typed_prices(
 
 
 def _kept_prices(typed: TypedBet, kept: KeptPrices | None) -> _TypedPrices | None:
-    """The prices on the game read in the last ten minutes, in any answer that holds the bet's
-    main market. None when there is none.
+    """The prices on the game read in the last ten minutes, from the answer read last of those
+    that hold the bet's main market. None when there is none.
 
     They are taken from the kept answers themselves, which call nothing. Asked of the source
     again, an answer for three markets that turned ten minutes old in between would be read
@@ -702,16 +720,31 @@ def _kept_prices(typed: TypedBet, kept: KeptPrices | None) -> _TypedPrices | Non
     sport, game, market = typed.event.sport, typed.event.event_id, typed.market
     if market in FEATURED_MARKETS:
         rest = sorted(FEATURED_MARKETS - {market})
-        for markets in ((market, *rest), *((market, other) for other in rest), (market,)):
-            if kept.holds(sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE):
-                return _TypedPrices(_its_game(kept.odds(sport, markets, CONSENSUS_BOOKS), typed))
-        return None
+        latest = _read_last(
+            ((market, *rest), *((market, other) for other in rest), (market,)),
+            lambda asked: kept.odds_read(sport, asked, CONSENSUS_BOOKS, ODDS_MAX_AGE),
+        )
+        if latest is None:
+            return None
+        return _TypedPrices(_its_game(kept.odds(sport, latest, CONSENSUS_BOOKS), typed))
     more = typed.more_lines
-    for markets in (*([(market, more)] if more else []), (market,)):
-        if kept.holds_event(sport, game, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE):
-            event = kept.event_odds(sport, game, markets, CONSENSUS_BOOKS)
-            return _TypedPrices(event, more_lines=len(markets) > 1)
-    return None
+    latest = _read_last(
+        (*([(market, more)] if more else []), (market,)),
+        lambda asked: kept.event_odds_read(sport, game, asked, CONSENSUS_BOOKS, ODDS_MAX_AGE),
+    )
+    if latest is None:
+        return None
+    event = kept.event_odds(sport, game, latest, CONSENSUS_BOOKS)
+    return _TypedPrices(event, more_lines=len(latest) > 1)
+
+
+def _read_last(
+    asked: Iterable[tuple[str, ...]], read: Callable[[tuple[str, ...]], datetime | None]
+) -> tuple[str, ...] | None:
+    """The markets of the answer read last, by when `read` says each was. The first of those
+    read at one time, and None when none is kept."""
+    times = {markets: at for markets in asked if (at := read(markets)) is not None}
+    return max(times, key=lambda markets: times[markets], default=None)
 
 
 def _its_game(events: Sequence[Event], typed: TypedBet) -> Event:

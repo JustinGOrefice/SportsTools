@@ -131,7 +131,8 @@ class Stake:
 
 @dataclass(frozen=True)
 class SmartBet:
-    """A price at one of the owner's books that beats the fair price."""
+    """A price beside its fair chance: one at a book of the owner's that beats the fair price, as
+    `find_bets` lists them, or any price typed in, as `typed_price.judge` makes one."""
 
     leg: Leg
     # The same bet at each other book of the owner's that prices the same line, best price

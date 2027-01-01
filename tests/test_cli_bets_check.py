@@ -15,6 +15,7 @@ from sportstools.bets.log import read_log, write_log
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.odds.maths import decimal_from_american
+from sportstools.odds.the_odds_api import NBA
 from sportstools.sleeper.cache import MemoryCache
 from sportstools.smart_bets.pushes import PastGame, PushChances
 from tests.bets.builders import KICKOFF, bet
@@ -23,7 +24,9 @@ from tests.odds.fakes import (
     API_KEY,
     EVENT_ID,
     EVENT_ODDS_PATH,
+    EVENTS_PATH,
     ODDS_PATH,
+    SPORT,
     FakeOddsApi,
     book_json,
     event_json,
@@ -121,7 +124,7 @@ def test_a_good_price_gets_a_stake_by_the_rules_and_the_line_that_logs_it(
     lines = said.splitlines()
     assert lines[0] == "Worth a stake: Kansas City Chiefs -3 +104 at Fanatics"
     assert lines[1] == "  Stake: $0.96, which is 25% of the Kelly amount."
-    assert lines[2].endswith("from a 50.0% chance across 4 other books, if it is not a push.")
+    assert lines[2].endswith("from a chance of 50.0% across 4 other books, if it is not a push.")
     assert "  Estimated edge: 1.8%, or $1.80 for each $100 staked." in lines
     assert "This read used 1 credit of The Odds API." in lines
     assert not settings.bets_file.exists()
@@ -226,6 +229,70 @@ def test_the_stake_goes_by_the_log_named(
     assert shlex.split(command)[-2:] == ["--file", str(other)]
     assert main(shlex.split(command)[3:], settings=settings, odds=odds_api.client()) == 0
     assert [len(read_log(each)) for each in (other, settings.bets_file)] == [2, 1]
+
+
+def test_a_bankroll_given_counts_the_open_bets_on_the_game(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Without bankroll rules, which read the log themselves."""
+    open_bet = bet(id=1, market="h2h", point=None, stake=4.5, event_id=EVENT_ID, kickoff=KICKOFF)
+    write_log(settings.bets_file, [open_bet])
+    options = (*SPREAD, "--odds", "+108", "--bankroll", "200", "--max-stake", "5")
+
+    assert check(odds_api, settings, *options) == 0
+
+    assert "Stake: $0.50, because bets on one game share" in capsys.readouterr().out
+
+
+def test_the_day_given_picks_the_game_checked(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def game(event_id: str, kickoff: str, line: float) -> dict[str, Any]:
+        books = [book_json(key, key.title(), [spread(line)]) for key in OTHERS]
+        return event_json(event_id, commence_time=kickoff, bookmakers=books)
+
+    both = [
+        game(EVENT_ID, "2026-12-13T18:00:00Z", -3.0),
+        game("a-later-game", "2026-12-20T18:00:00Z", -4.0),
+    ]
+    odds_api.routes[EVENTS_PATH] = odds_api.routes[ODDS_PATH] = both
+    options = (*SPREAD[:-1], "-4", "--odds", "+104", "--kickoff", "2026-12-20")
+
+    assert check(odds_api, settings, *options) == 0
+
+    said = capsys.readouterr().out
+    assert said.startswith("Worth a stake: Kansas City Chiefs -4 +104")
+    assert "Dallas Cowboys at Kansas City Chiefs, Sun Dec 20, 1:00 PM EST." in said
+
+
+def test_the_sport_given_is_the_one_read(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    games = [game | {"sport_key": NBA} for game in odds_api.routes[ODDS_PATH]]
+    for path in (EVENTS_PATH, ODDS_PATH):
+        odds_api.routes[path.replace(SPORT, NBA)] = games
+
+    assert check(odds_api, settings, *SPREAD, "--odds", "+104", "--sport", NBA) == 0
+
+    assert "Worth a stake: Kansas City Chiefs -3 +104" in capsys.readouterr().out
+    assert all(NBA in request for request in odds_api.requests)
+
+
+@pytest.mark.parametrize("refresh", [False, True])
+def test_refresh_reads_the_prices_again(
+    odds_api: FakeOddsApi, settings: Settings, monkeypatch: pytest.MonkeyPatch, refresh: bool
+) -> None:
+    asked: list[bool] = []
+
+    def client(_key: str, **options: Any) -> Any:
+        asked.append(options["refresh"])
+        return odds_api.client()
+
+    monkeypatch.setattr(cli, "TheOddsApiClient", client)
+    options = ["bets", "check", *SPREAD, "--odds", "+104", *(["--refresh"] if refresh else [])]
+
+    assert main(options, settings=settings, pushes=PUSHES) == 0
+    assert asked == [refresh]
 
 
 def test_a_log_that_cannot_be_read_stops_no_check_without_rules(

@@ -671,7 +671,7 @@ With made-up prices and bankroll rules, the first of these starts:
 ```
 Worth a stake: Kansas City Chiefs -6.5 +104 at Fanatics
   Stake: $3.54, which is 25% of the Kelly amount.
-  Fair price: -102, from a 50.5% chance across 5 other books.
+  Fair price: -102, from a chance of 50.5% across 5 other books.
   Estimated edge: 2.9%, or $2.95 for each $100 staked.
   It is worth a stake at +101 or better.
   Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST. The oldest of the other books' prices was seen 4 min ago.
@@ -684,7 +684,8 @@ It logs nothing, and it never connects to a sportsbook: you read the price, and 
 
 - **The options** are those of [`bets add`](#bet-log). A moneyline or a spread is on the team
   named with `--game` unless `--pick` names the other. The game is the team's next one unless
-  `--kickoff` gives its day. Give a line by its number, main or alternate, in `h2h`, `spreads`,
+  `--kickoff` gives its day, and when two teams play twice that day, as baseball's can, the first
+  of the two still to start. Give a line by its number, main or alternate, in `h2h`, `spreads`,
   `totals` or the player prop's own market. An app's "25+" is over 24.5. The odds and a spread's
   line need their sign, since 105 typed for -105 would look like a better price than it is.
 - **The first line** is the answer:
@@ -693,10 +694,10 @@ It logs nothing, and it never connects to a sportsbook: you read the price, and 
   |---------|------|
   | Worth a stake | The edge is 1% or more, the least that the smart bets list |
   | Check this first | The edge is 5% or more, which usually means a slip in what you typed, or a price that has moved |
-  | A good price, but no stake | Your bankroll rules, or your open bets on the game, leave nothing for it |
+  | A good price, but no stake | Your bankroll rules, or your open bets on the game, leave nothing for it, or the stake comes to less than a cent at your bankroll |
   | In your log already | You have logged this bet, so it gets no new stake |
   | Too close to call | The edge is above 0 and under 1% |
-  | Leave it | It pays less than the fair price |
+  | Leave it | It pays less than the fair price, or about the same |
   | Too few books to judge | Fewer than four other books price the line |
   | Cannot judge | No fair price can be worked out, with the reason: no other book shows that number, for one, and then which numbers they do show |
 
@@ -716,8 +717,9 @@ It logs nothing, and it never connects to a sportsbook: you read the price, and 
   total, when another book's main line is a different number, and for a player prop, when fewer
   than four other books have your number. Prices read in the last ten minutes cost nothing, such as
   those of a smart bets list for the same sport. `--cost` says the most that a check can cost now
-  and stops, and `--refresh` reads the prices again. What is missing or wrong in what you typed is
-  said before a credit is spent.
+  and stops, and `--refresh` reads the prices again. A team, a day, a side, a line or a sign that is
+  missing or wrong is said before a credit is spent, as is a game that has started. A player's name
+  or a line that no book has is found only once the prices are read.
 - **Your Pennsylvania markets list** does not stop a check, since you are reading the price in the
   app. When a market is not on the list at a book it covers, the answer says so, and to make sure
   that the app is showing Pennsylvania's markets.
@@ -757,11 +759,11 @@ approve the NFL's moneyline, spread and total as wagers on professional games (5
 Code § 1401a.6), but no book publishes its list of Pennsylvania wagers, so check a
 market in the book's app before you rely on it, take out any it does not offer, and add
 others as you see them. A market that is not on the list is never read, which also
-saves credits, with one exception: a college game's spreads, which a same-game parlay
-boost reads to tell how a moneyline goes with the total ("College basketball and college
-football", under Promotions), and the report then says so. A list that is missing or
-cannot be read stops `promos` and `smart-bets`, and `SPORTSTOOLS_MARKETS_FILE` points to
-another file.
+saves credits, with two exceptions, and the answer says so for both: a college game's spreads,
+which a same-game parlay boost reads to tell how a moneyline goes with the total ("College
+basketball and college football", under Promotions), and a price you type into
+[`bets check`](#check-a-price). A list that is missing or cannot be read stops `promos`,
+`smart-bets` and `bets check`, and `SPORTSTOOLS_MARKETS_FILE` points to another file.
 
 ## Bet log
 
@@ -804,7 +806,8 @@ repository.
   API, which is free, so the bet can be given a closing price later. It finds the team's
   first listed game. When you log a bet later than you placed it, pass `--placed` and the
   day of the game, as in `--kickoff 2026-12-13`: a game that has ended is no longer
-  listed, so the tool will not guess. A bet placed in play, or on a game that has ended,
+  listed, so the tool will not guess. When two teams play twice that day, the bet is on the
+  first game that had not started when you placed it. A bet placed in play, or on a game that has ended,
   is logged with `--event`. `--event "Cowboys at Chiefs"` logs the game in your own words
   without a lookup or a key, and takes the game's start in `--kickoff`. `--market` is
   `h2h` for a moneyline, `spreads`, `totals`, `alternate_spreads` or `alternate_totals`

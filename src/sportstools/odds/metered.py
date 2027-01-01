@@ -20,6 +20,8 @@ class Spent:
     # True when every read's cost was reported by the provider, or reused at no cost.
     # Otherwise a cost is counted at the most it could have been.
     exact: bool = True
+    # Whether a read is known to have reached the provider. One that finds nothing is free.
+    asked: bool = False
 
 
 class MeteredSource(OddsSource):
@@ -29,10 +31,11 @@ class MeteredSource(OddsSource):
         self._source = source
         self._credits = 0
         self._exact = True
+        self._asked = False
 
     @property
     def spent(self) -> Spent:
-        return Spent(self._credits, self._exact)
+        return Spent(self._credits, self._exact, self._asked)
 
     def events(self, sport: str = NFL) -> list[Event]:
         # Listing a sport's games is free.
@@ -58,6 +61,8 @@ class MeteredSource(OddsSource):
     def _count(self, before: Usage | None, most: int) -> None:
         """Add what the read just made cost: what the provider reported, or else the most."""
         after = self._source.usage()
+        if after is not None and after is not before:
+            self._asked = True
         if after is None or (after is not before and after.last_cost is None):
             # Nothing says what the read cost, or whether it was kept from before.
             self._credits += most

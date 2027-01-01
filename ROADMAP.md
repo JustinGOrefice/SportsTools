@@ -229,7 +229,8 @@ The owner bets in Pennsylvania, where online sports betting is legal for people 
 over who are physically in the state, and where FanDuel, DraftKings, BetMGM and Fanatics
 operate. Only promotions and markets offered in Pennsylvania are considered: the markets are the
 ones on `pa-markets.toml`, a list the owner keeps by hand, which may hold a market before it is
-confirmed in the book's app, as Phase 5 describes.
+confirmed in the book's app, as Phase 5 describes. A price the owner types in to check is judged
+in any market, with a warning when it is not on the list ("A price typed in" in Phase 6).
 
 Paid services start on their free tiers: odds data, projections and hosting. Each is upgraded
 only when a limit named under "Decisions" is reached.
@@ -5784,7 +5785,7 @@ So the owner chose what needs no prices from Fanatics, in two steps:
   and the bankroll, and, once it is matched to its game, in `exposure` and the smart bets' stake
   limits. It gets no closing price and costs no credits, and `bets report` says how many such bets
   its closing-line value leaves out. The watch still follows its game when the game moves.
-  Nothing is recommended at Fanatics, and the promotions file and `pa-markets.toml` refuse it.
+  No list has a bet at Fanatics, and the promotions file and `pa-markets.toml` refuse it.
 - **A typed-in price check.** The owner types a bet and the price that an app shows, at any book
   the log takes, and gets the edge, the fair price and the stake against the other books' fair
   chance. It can judge a bet and cannot search for one. The command was built on 2027-01-01 (#530;

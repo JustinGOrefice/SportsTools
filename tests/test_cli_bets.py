@@ -905,6 +905,23 @@ def test_the_day_of_the_game_picks_it_among_a_teams_listed_games(
     assert bet.event == "Kansas City Chiefs at Las Vegas Raiders"
 
 
+def test_on_a_day_with_two_games_a_bet_is_on_the_first_still_to_start(
+    bets: Bets, settings: Settings
+) -> None:
+    bets.odds_api.routes[EVENTS_PATH] = [
+        event_json(NEXT_EVENT_ID, commence_time="2026-12-14T00:00:00Z"),
+        event_json(commence_time="2026-12-13T18:00:00Z"),
+    ]
+    chiefs = ("--book", "fanduel", "--game", "chiefs", "--market", "h2h", "--pick", "chiefs")
+    add = ("add", *chiefs, "--odds", "+110", "--stake", "5", "--kickoff", "2026-12-13")
+
+    for hour in (12, 14):
+        bets.at(SUNDAY.replace(hour=hour))
+        assert bets(*add) == 0
+
+    assert [bet.event_id for bet in read_log(settings.bets_file)] == [EVENT_ID, NEXT_EVENT_ID]
+
+
 def test_a_stake_over_the_bankroll_rules_is_logged_with_a_warning(
     bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

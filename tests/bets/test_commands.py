@@ -309,12 +309,26 @@ PROP = {
 
 
 @pytest.mark.parametrize(
-    "typed", [{"selection": "over"}, {"player": "quinn backer"}, {"selection": "OVER"}]
+    "typed",
+    [
+        {"selection": "over"},
+        {"player": "quinn backer"},
+        {"selection": "OVER"},
+        {"player": "Quinn Backer Jr."},
+        {"player": "Quinn Bäcker"},
+    ],
 )
-def test_a_prop_typed_in_another_case_is_the_same_bet(typed: dict[str, Any]) -> None:
+def test_a_prop_typed_in_another_case_or_spelling_is_the_same_bet(typed: dict[str, Any]) -> None:
     logged = bet(notes="Sunday boost", **(PROP | typed))
 
     assert logged_already([logged], fields(logged, **PROP)) == logged
+
+
+def test_two_names_with_no_letter_the_key_keeps_are_two_players() -> None:
+    logged = bet(**(PROP | {"player": "山田"}))
+
+    assert logged_already([logged], fields(logged, player="田中")) is None
+    assert logged_already([logged], fields(logged)) == logged
 
 
 def same_game(**prop: Any) -> Bet:

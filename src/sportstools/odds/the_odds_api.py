@@ -377,8 +377,16 @@ class KeptPrices(OddsSource):
 
         With `ODDS_MAX_AGE` it says whether a client would reuse them, at no cost.
         """
+        return self.odds_read(sport, markets, books, max_age) is not None
+
+    def odds_read(
+        self, sport: str, markets: Sequence[str], books: Sequence[str], max_age: float
+    ) -> datetime | None:
+        """When every game's prices were read, if they are kept from the last `max_age`
+        seconds."""
         key = _cache_key(f"{_sport_path(sport)}/odds", _price_params(markets, books))
-        return _kept(self._cache, key, max_age) is not None
+        kept = _kept(self._cache, key, max_age)
+        return None if kept is None else kept[1]
 
     def holds_event(
         self,
@@ -389,9 +397,21 @@ class KeptPrices(OddsSource):
         max_age: float,
     ) -> bool:
         """Whether one game's prices are kept from the last `max_age` seconds."""
+        return self.event_odds_read(sport, event_id, markets, books, max_age) is not None
+
+    def event_odds_read(
+        self,
+        sport: str,
+        event_id: str,
+        markets: Sequence[str],
+        books: Sequence[str],
+        max_age: float,
+    ) -> datetime | None:
+        """When one game's prices were read, if they are kept from the last `max_age`
+        seconds."""
         path = f"{_sport_path(sport)}/events/{quote(event_id, safe='')}/odds"
-        key = _cache_key(path, _price_params(markets, books))
-        return _kept(self._cache, key, max_age) is not None
+        kept = _kept(self._cache, _cache_key(path, _price_params(markets, books)), max_age)
+        return None if kept is None else kept[1]
 
     def _get(
         self, path: str, params: Mapping[str, str], *, prices: bool = True

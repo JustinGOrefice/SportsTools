@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 import pytest
 
+from sportstools.bets.commands import LoggedBets, smart_bet_in
 from sportstools.bets.models import Bet
 from sportstools.betting import check_typed, typed_cost
 from sportstools.odds.consensus import CONSENSUS_BOOKS
@@ -169,8 +170,25 @@ def test_a_spread_every_book_has_costs_one_credit(
 def test_a_moneyline_costs_one_credit(client: TheOddsApiClient) -> None:
     found, spent = check(client, typed(client, "h2h", odds="-200"))
 
-    assert spent == 1
+    assert spent == typed_cost(typed(client, "h2h", odds="-200"), None) == 1
     assert judged(found).leg.chance.books == 4
+
+
+def test_only_the_games_own_prices_judge_it(api: FakeOddsApi, client: TheOddsApiClient) -> None:
+    """An answer for the whole sport has the other games' totals at the same number."""
+
+    def total(over: float, under: float) -> list[dict[str, Any]]:
+        market = sides("totals", ("Over", over, 44.5), ("Under", under, 44.5))
+        return [book_json(key, key.title(), [market]) for key in OTHERS]
+
+    api.routes[ODDS_PATH] = [
+        event_json(OTHER_EVENT_ID, home_team="Detroit Lions", bookmakers=total(-200, +170)),
+        event_json(bookmakers=total(-110, -110)),
+    ]
+
+    found, _ = check(client, typed(client, "totals", pick="over", point="44.5"))
+
+    assert judged(found).leg.chance.probability == pytest.approx(0.5)
 
 
 def test_books_split_between_two_numbers_are_all_counted_for_a_second_credit(
@@ -199,6 +217,13 @@ def test_a_players_other_lines_are_read_only_when_too_few_books_have_the_number(
 
     assert spent == credits_used
     assert judged(found).leg.chance.books == counted
+
+
+def test_a_part_of_a_players_name_costs_no_more(client: TheOddsApiClient) -> None:
+    found, spent = check(client, passer(client, player="backer"))
+
+    assert spent == 1
+    assert judged(found).leg.outcome.description == PASSER
 
 
 def test_a_name_no_book_has_costs_one_credit(client: TheOddsApiClient) -> None:
@@ -240,6 +265,48 @@ def test_prices_without_the_market_or_too_old_are_not_reused(
     assert spent == 1
 
 
+def test_the_prices_read_last_are_the_ones_reused(api: FakeOddsApi) -> None:
+    """A check told to read again reads its one market. The next goes by that answer, and not by
+    an older one with more markets in it."""
+    cache = MemoryCache(clock=api.clock)
+    with api.client(cache=cache) as client, api.client(cache=cache, refresh=True) as again:
+        bets = (typed(client), passer(client))
+        client.odds(SPORT, ("h2h", "spreads", "totals"), CONSENSUS_BOOKS)
+        pair = ("player_pass_yds", "player_pass_yds_alternate")
+        client.event_odds(SPORT, EVENT_ID, pair, CONSENSUS_BOOKS)
+        for book in books_of(api):
+            book["markets"] = [spread(-6.5, +105, -125), yards(250.5, +105, -125)]
+        api.now += 300
+        for bet in bets:
+            check(again, bet)
+        api.now += 60
+
+        answers = [check(client, bet) for bet in bets]
+
+    assert [spent for _, spent in answers] == [0, 0]
+    assert all(judged(found).leg.chance.probability < 0.48 for found, _ in answers)
+
+
+def test_the_cost_with_the_main_lines_kept_is_the_second_read_alone(
+    api: FakeOddsApi, client: TheOddsApiClient
+) -> None:
+    add(api, "fanduel", spread(-7.0), other_spread(-6.5, -125, +104))
+    client.odds(SPORT, ("h2h", "spreads", "totals"), CONSENSUS_BOOKS)
+
+    assert typed_cost(typed(client), client.kept()) == 1
+    assert check(client, typed(client))[1] == 1
+
+
+def test_a_players_prices_too_old_are_read_again(
+    api: FakeOddsApi, client: TheOddsApiClient
+) -> None:
+    check(client, passer(client))
+    api.now += ODDS_MAX_AGE + 1
+
+    assert typed_cost(passer(client), client.kept()) == 2
+    assert check(client, passer(client))[1] == 1
+
+
 def test_a_second_check_of_the_same_prices_is_free(
     api: FakeOddsApi, client: TheOddsApiClient
 ) -> None:
@@ -276,14 +343,14 @@ def test_prices_that_turn_old_between_the_look_and_the_read_start_no_dearer_read
     before = api.used
     kept = client.kept()
     assert kept is not None
-    holds = kept.holds
+    odds_read = kept.odds_read
 
-    def then_old(*asked: Any) -> bool:
-        held = holds(*asked)
+    def then_old(*asked: Any) -> datetime | None:
+        read = odds_read(*asked)
         api.now += ODDS_MAX_AGE
-        return held
+        return read
 
-    kept.holds = then_old
+    kept.odds_read = then_old
 
     found = check_typed(bet, HOLD, client, NOW, EVERYTHING, kept=kept)
 
@@ -358,6 +425,30 @@ def test_a_bet_in_the_log_gets_no_stake(client: TheOddsApiClient) -> None:
     assert judged(found).logged == 9
     assert judged(found).stake is None
     assert [bet.leg.market for bet in asked] == ["spreads"]
+
+
+@pytest.mark.parametrize("name", ["backer", "QUINN BACKER", "Quinn Backer Jr", "Quinn Backer Jr."])
+def test_a_prop_in_the_log_is_known_however_its_player_is_written(
+    client: TheOddsApiClient, name: str
+) -> None:
+    """The log keeps the name as it was typed, and a check has it as a book writes it."""
+    prop = {"book": "fanatics", "market": "player_pass_yds", "selection": "Over"}
+    there = on_the_game(id=9, player=name, point=250.5, **prop)
+    others = [
+        on_the_game(id=2, player="Another Passer", point=250.5, **prop),
+        on_the_game(id=3, player=name, point=251.5, **prop),
+        on_the_game(id=4, player=name, point=250.5, **prop | {"book": "fanduel"}),
+    ]
+
+    def logged(*bets: Bet) -> int | None:
+        log = LoggedBets(bets, bets)
+        found, _ = check(
+            client, passer(client), log=bets, in_log=lambda bet: smart_bet_in(log, bet, NOW)
+        )
+        return judged(found).logged
+
+    assert logged(*others, there) == 9
+    assert logged(*others) is None
 
 
 def test_the_open_bets_on_the_game_hold_the_stake_and_are_listed(client: TheOddsApiClient) -> None:

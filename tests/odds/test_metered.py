@@ -49,7 +49,7 @@ def test_what_the_provider_reports_is_added_up_and_a_kept_answer_costs_nothing()
     metered.odds(NFL, ["h2h", "spreads", "totals"], BOOKS)
     metered.event_odds(NFL, "game-1", ["player_pass_yds", "player_rush_yds"], BOOKS)
 
-    assert metered.spent == Spent(5, exact=True)
+    assert metered.spent == Spent(5, exact=True, asked=True)
     assert metered.usage() is not None
 
 
@@ -59,9 +59,22 @@ def test_a_read_whose_cost_is_not_reported_counts_at_the_most_it_could_cost() ->
 
     unreported = MeteredSource(Reported([None]))
     unreported.event_odds(NFL, "game-1", markets, BOOKS)
-    assert unreported.spent == Spent(most, exact=False)
+    assert unreported.spent == Spent(most, exact=False, asked=True)
 
     # A source with no usage at all says nothing either, not even whether it was kept.
     silent = MeteredSource(Reported(["kept"]))
     silent.odds(NFL, markets, BOOKS)
     assert silent.spent == Spent(most, exact=False)
+
+
+def test_a_read_that_cost_nothing_is_told_from_a_kept_answer() -> None:
+    """The provider charges nothing for markets that no book has."""
+    spent = []
+    for cost in (0, "kept"):
+        source = Reported([cost])
+        source.last = Usage(400, 100, 1, NOW)
+        metered = MeteredSource(source)
+        metered.odds(NFL, ["h2h"], BOOKS)
+        spent.append(metered.spent)
+
+    assert spent == [Spent(0, asked=True), Spent(0)]
