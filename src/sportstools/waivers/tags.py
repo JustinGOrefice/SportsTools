@@ -20,14 +20,14 @@ So for him a tag counts only when it covers the week after this one, the first h
 Another of its pages, "After Game Waivers & Custom Daily Waivers", says that a league can turn that
 off, and can have waivers on other days. The league is taken to do neither.
 
-Where this week counts nothing for the team, as on its bye in the league's playoffs, every pickup
-is for the first week that does, so for room on reserve a tag has to cover that one.
+A week that counts nothing for the team, as on its bye in the league's playoffs, is none a pickup is
+for. So for room on reserve a tag has to cover the first week after it that counts.
 
 The rule here is Claude's choice, and rests on when the player list was fetched: Sleeper's own
 week may move on before or after its tags do, and that has not been measured.
 """
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from datetime import datetime, time, timedelta
 
 from sportstools.clock import EASTERN
@@ -64,22 +64,23 @@ def lapsed(
     fetched: datetime | None,
     *,
     played: bool = False,
-    since: int | None = None,
+    idle: Collection[int] = (),
 ) -> frozenset[str]:
     """The ids of the players whose one-week status is not one for the week a pickup is for, so
     that by then it is gone.
 
     That week is the one `games` looks at, or the first after it once its games are all over, or
-    for a pickup who has `played` in it, whose own game has kicked off. It is never before `since`,
-    the first week that counts for the team, where one is given.
+    for a pickup who has `played` in it, whose own game has kicked off. It is none of the `idle`
+    weeks, which count nothing for the team.
     `fetched` is when the player list was, and a tag is of the week whose tags the list had then
     (`tags_from`). A tag of an earlier week still counts for a player whose team has had no game
     since that week, as on a bye. Without a time, or a week left, no such tag counts.
     """
     season = {game.week for game in games.schedule.games if game.season == games.season}
-    first = max(games.week + 1 if played else games.week, since or 0)
+    first = games.week + 1 if played else games.week
     coming = min(
-        (week for week in season if week >= first and not games.played(week)), default=None
+        (week for week in season - set(idle) if week >= first and not games.played(week)),
+        default=None,
     )
     return frozenset(
         player.player_id

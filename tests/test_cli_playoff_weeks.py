@@ -748,15 +748,66 @@ def test_on_a_bye_a_tag_kept_through_his_own_team_s_bye_still_makes_room() -> No
     assert found == [[], ["Last Man"]]
 
 
-def test_on_a_bye_a_tag_for_this_week_does_not_lock_the_roster_yet() -> None:
-    """A claim this week runs while Hurt Runner may still be on reserve."""
+def dallas_off_in_15(*, thursday: str = "") -> Dataset:
+    """The playoffs' data without Dallas's game in week 15, and with the game at `thursday` in
+    week 14 played on the Thursday night."""
+    dataset = playoff_dataset()
+    games = [
+        replace(found, kickoff=found.kickoff - timedelta(days=2, hours=17))
+        if found.week == 14 and found.home == thursday and found.kickoff is not None
+        else found
+        for found in dataset.schedule.games
+        if not (found.week == 15 and "DAL" in {found.home, found.away})
+    ]
+    return replace(dataset, schedule=Schedule(games))
+
+
+@pytest.mark.parametrize(
+    ("now", "thursday", "room"),
+    [
+        # Wire Wonder's points in week 14 are still to come.
+        (FRIDAY - WEEK, "", True),
+        # He has played, so he counts from week 16.
+        (FRIDAY - WEEK, "DET", False),
+        # Week 14's games are over, and Sleeper has not moved on.
+        (MONDAY - WEEK + timedelta(days=1), "", False),
+    ],
+    ids=["a pickup yet to play", "one who has played", "the week's games over"],
+)
+def test_a_tag_that_lasts_through_the_bye_alone_makes_no_room_for_a_pickup_after_it(
+    now: datetime, thursday: str, room: bool
+) -> None:
+    """Last Man's team has its bye in week 15, as yours does, so he keeps his tag through it, and
+    it is gone by week 16."""
+    fake = listed_with(six(week=14, **RESERVE), "109", "Out")
+    context, entry = week_of(fake, week=14, now=now, dataset=dallas_off_in_15(thursday=thursday))
+
+    advice = team_waivers(context, entry, {})
+
+    assert advice is not None
+    moved = [target for target in advice.targets if target.to_reserve]
+    assert advice.idle == (15,)
+    assert borrowed(advice) == (["Last Man"] if room else [])
+    # He keeps the tag past the Wednesday after week 14, so that day is not named.
+    assert not [line for target in moved for line in target.reasons if "Wednesday" in line]
+
+
+@pytest.mark.parametrize("played", [False, True], ids=["nobody has played", "a pickup has"])
+def test_on_a_bye_the_line_on_a_roster_that_locks_goes_by_this_week(played: bool) -> None:
+    """A claim this week runs while Hurt Runner may still be on reserve, unless the pickup has
+    played, as in any other week."""
     fake = listed_with(six(**RESERVE), "107", "Out")
     fake.routes["/players/nfl"]["107"]["team"] = "MIA"
+    dataset = on_thursday("DET") if played else playoff_dataset()
+    context, entry = week_of(fake, dataset=dataset)
+    assert entry.lineup is not None
 
-    advice = advice_for(fake)
+    advice = team_waivers(context, entry, {})
 
-    assert advice.targets
-    assert (advice.idle, advice.lock) == ((15,), None)
+    locks = roster_will_lock(entry.lineup.reserve, played=True)
+    assert advice is not None
+    assert "Wire Wonder" in {target.player.name for target in advice.targets}
+    assert (advice.idle, advice.lock) == ((15,), locks if played else None)
 
 
 def missed(**options: Any) -> FakeSleeper:

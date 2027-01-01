@@ -1294,12 +1294,15 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
 - The start/sit calls, the alerts, the matchups, the digest and the playoffs page are as they were.
   So are the draft board and the reviews' worth today, which count every week up to the league's
   last: that these two do is Claude's choice.
-- On a bye in the league's playoffs a move could still use the reserve spot of a player listed Out
-  or Doubtful (#367), though his tag covers none of the weeks the pickup counts in. The owner chose
-  on 2026-12-31 to put that right ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)): for room on reserve his tag now has to cover the
-  first week that counts, as it has to cover the week a pickup is for at any other time (`since` in
-  `waivers/tags.py`). Without it the move names a drop, or is not listed. The line on a roster that
-  locks still goes by this week, since a claim made during the bye runs while the tag holds.
+- On your team's bye in the league's playoffs a move could still use the reserve spot of a player
+  listed Out or Doubtful (#367), though his tag covers none of the weeks the pickup counts in. The
+  owner chose that day to have that fixed
+  ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)). For room on reserve his tag now
+  has to cover the first week the pickup can play in that counts, so the weeks that count nothing
+  are passed over (`idle` in `waivers/tags.py`). That holds in the week before the bye as well, once
+  its games are over or for a pickup who has played in it. Without it the move names a drop, or is
+  not listed. The line on a roster that locks goes by this week, as at any other time, since a claim
+  made during the bye can run while the tag holds. Both are Claude's choices.
 - A bid for a move that adds nothing this season is $1. Where the lineup had no points to set it
   against, it was half of the budget left, or all of it in the league's last week.
 
@@ -9309,6 +9312,7 @@ Settled by the owner on 2026-12-31:
 | Whether suspended, holdout and NA players do too ([#367](https://github.com/JustinGOrefice/SportsTools/issues/367)) | Yes, by the same rule, as Claude proposed. How long their spots last was not measured. When a one-week tag counts, who moves first and what a locked bench or roster does are Claude's choices, for them all (Phase 3) |
 | Which games of the playoffs count ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | First, second and third place alone, in every league, since those are paid and "otherwise they dont matter". A bye, a game for a lower place and one in the bracket of the teams that missed the playoffs count nothing. A dynasty league's pickups for later seasons stay |
 | How a playoff week still ahead counts ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | In full while the team can still play for a place that counts, as Claude recommended, and not at the chance that it is still playing then |
+| Whether a player listed Out or Doubtful makes room on a playoff bye ([#410](https://github.com/JustinGOrefice/SportsTools/issues/410)) | No, unless his tag still holds in the first week after it that counts, as Claude proposed |
 | Whether that holds in `waivers` alone ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | No, in `values` and `trade` as well, where Claude had recommended `waivers` alone |
 | Whether a regular-season game counts once a team can no longer make the playoffs ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)) | No, as Claude recommended: "stop counting them once we're out", which is only once it is out on wins, never because it looks unlikely. How that is told, and what a team that is out is shown, are Claude's choices (Phase 3) |
 | Whether a backup or a watch that is overdue also sends a notification ([#369](https://github.com/JustinGOrefice/SportsTools/issues/369)) | Yes, to the phone. Which watch sends it, when, and what counts as overdue are Claude's choices ("Whether the backups and the watches still run" in Phase 4) |
