@@ -543,6 +543,8 @@ def _match_line(outlook: PlayoffOutlook, odds: MatchOdds) -> str | None:
     first, second = odds.sides
     if outlook.reseeds and not (_set(first) and _set(second)):
         return None
+    if not first and not second:
+        return None
     if not first or not second:
         return f"{label}: {_side(outlook, first or second)} goes through without a game."
     line = f"{label}: {_side(outlook, first)} against {_side(outlook, second)}"
@@ -556,15 +558,38 @@ def _match_line(outlook: PlayoffOutlook, odds: MatchOdds) -> str | None:
     return f"{line}. Chance to win it: {chances}."
 
 
+def _unnamed(outlook: PlayoffOutlook) -> set[int]:
+    """The matches still to be decided, by number, that Sleeper's bracket does not say who plays
+    in: after the first round, a side names neither its team nor the match that team comes from,
+    or names such a match. That side is unknown, and not a bye."""
+    found: set[int] = set()
+    for odds in outlook.odds.matches:
+        match = odds.match
+        if odds.decided or match.round_number == 1:
+            continue
+        sides = ((match.team1, match.team1_from), (match.team2, match.team2_from))
+        if any(
+            team is None and (source is None or source.winner in found) for team, source in sides
+        ):
+            found.add(match.number)
+    return found
+
+
 def bracket(outlook: PlayoffOutlook) -> list[str]:
     """Each match on the way to the title, with its result, its points so far and its chances.
 
-    Every team's, so that the bracket can be followed once the user's team is out of it.
+    Every team's, so that the bracket can be followed once the user's team is out of it. A
+    match Sleeper's bracket does not say who plays in is left out (`_unnamed`).
     Empty before the playoffs while the regular season's games left can still seed it.
     """
     if outlook.seeded is not None:
         return []
-    found = (_match_line(outlook, odds) for odds in outlook.odds.matches)
+    unnamed = _unnamed(outlook)
+    found = (
+        _match_line(outlook, odds)
+        for odds in outlook.odds.matches
+        if odds.match.number not in unnamed
+    )
     return [line for line in found if line is not None]
 
 
