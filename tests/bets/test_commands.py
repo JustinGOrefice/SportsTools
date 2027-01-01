@@ -46,7 +46,7 @@ def add(path: Path, values: dict[str, Any], once: str | None = None) -> str:
         bets_file=path,
         bankroll_file=folder / "bankroll.toml",
     )
-    return add_bet(path, values, settings, NOW, fields=OPTIONS, once=once)
+    return add_bet(path, values, settings, NOW, fields=OPTIONS, once=once).text
 
 
 def change_note(path: Path, note: str) -> None:

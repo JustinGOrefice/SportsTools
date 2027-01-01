@@ -34,7 +34,9 @@ counts in no lineup, but for one on injured reserve who may be back (`waivers/re
 either team, he counts from the first week he may play at his projection times the chance that
 he is back by then, as the waiver targets count him. One on the reserve list joins the bench of
 each such week, and takes a roster spot once back: once more such players are back than the
-roster has open spots, the player worth least goes (`back_on_roster`).
+roster has open spots, the player worth least goes (`back_on_roster`). So does one on either
+team's reserve list who is fit, or listed Out or Doubtful, in full from the next week
+(`returns.off_reserve`).
 
 A team that ends up with more players than its roster holds drops, one at a time, the player
 whose loss costs least, as a waiver target's drop is chosen. A player it gets is never the

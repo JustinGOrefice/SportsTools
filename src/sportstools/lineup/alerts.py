@@ -7,7 +7,9 @@ team defences and kickers included:
 - A starter on a bye, or with no NFL team, who will not score.
 - A starter listed as out, doubtful, on injured reserve or suspended, as the start/sit
   engine reads those statuses.
-- A starter listed as questionable, who may sit. This one is a warning, not a fault.
+- A starter listed as questionable, who may sit. This one is a warning, not a fault. So is
+  one listed as out or doubtful when a later week than the next to be played is checked,
+  because those two cover only that one.
 
 A starter whose game has kicked off is locked, so nothing about him is reported. For
 each problem the bench players who could take the slot are named: those whose position
@@ -29,7 +31,7 @@ from sportstools.lineup.playoffs import FINAL_WEEK, last_playoff_week, last_week
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.projections.outlook import RULED_OUT
+from sportstools.projections.outlook import RULED_OUT, SHORT_TERM
 from sportstools.promos.report import when
 from sportstools.sleeper.lineup import LeagueLineup, LineupPlayer, TeamLineup
 from sportstools.sleeper.models import (
@@ -215,10 +217,6 @@ class AlertReport:
         return sum(len(team.alerts) for team in self.teams)
 
 
-def is_ruled_out(player: LineupPlayer) -> bool:
-    return (player.injury_status or "").casefold() in RULED_OUT
-
-
 def describe(player: LineupPlayer) -> str:
     details = ", ".join(part for part in (player.position, player.team) if part)
     text = f"{player.name} ({details})" if details else player.name
@@ -233,6 +231,8 @@ class GameWeek:
     season: int
     week: int
     now: datetime
+    # The week it is, where `week` may be a later one that was asked for. None: `week` itself.
+    current: int | None = None
 
     def kickoff(self, player: LineupPlayer) -> datetime | None:
         game = self.schedule.game_for(self.season, self.week, player.team)
@@ -264,9 +264,18 @@ class GameWeek:
             for game in self.schedule.games
         )
 
+    def ruled_out(self, player: LineupPlayer) -> bool:
+        """Whether his injury status says that he will not play this week. Out and doubtful
+        cover only the next week to be played, as the projections read them."""
+        status = (player.injury_status or "").casefold()
+        if status not in SHORT_TERM:
+            return status in RULED_OUT
+        current = self.week if self.current is None else self.current
+        return self.week <= self.schedule.next_week(self.season, self.week, (self.season, current))
+
     def can_start(self, player: LineupPlayer) -> bool:
         """Whether a bench player could be put in now and play."""
-        return self.has_game(player) and not self.started(player) and not is_ruled_out(player)
+        return self.has_game(player) and not self.started(player) and not self.ruled_out(player)
 
     def with_kickoff(self, player: LineupPlayer, sentence: str) -> str:
         """The sentence, followed by when the player's game kicks off if that is known."""
@@ -313,7 +322,7 @@ def _this_week(player: LineupPlayer, context: GameWeek) -> tuple[Problem, str] |
     if not context.has_game(player):
         return Problem.BYE, f"{player.name} is on a bye: {player.team} has no game this week."
     status = player.injury_status
-    if is_ruled_out(player):
+    if context.ruled_out(player):
         return Problem.OUT, context.with_kickoff(player, f"{player.name} is listed {status}.")
     if status:
         sentence = f"{player.name} is listed {status}: check that he is active before kickoff."
