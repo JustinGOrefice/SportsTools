@@ -150,8 +150,9 @@ code the command line runs, so the two cannot disagree:
   in your log is not logged again, and the page says which number it has. It gets no new
   stake, so what your bankroll rules leave goes to the bets you have not placed yet. Adding a
   note to a bet logged here changes none of that. A bet logged with a note, as one for a
-  promotion is, counts as another bet: when it is on the same side and line at the same book,
-  the form names it, so that you do not log one bet twice. `smart-bets` does not look for its
+  promotion is, counts as another bet, and so does a bonus bet or a boosted one: when it is on
+  the same side and line at the same book, the form names it, so that you do not log one bet
+  twice. `smart-bets` does not look for its
   bets in your log, so it can still give one of them a stake. A bet no longer on the list, as
   when prices were read again since the page loaded, is not logged either, and the page says
   how to log it yourself.

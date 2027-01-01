@@ -15,7 +15,7 @@ from sportstools.bets.commands import (
     featured_markets,
     logged_already,
     on_same_side,
-    with_earlier_notes,
+    with_blank_notes,
 )
 from sportstools.bets.history import correction, removal
 from sportstools.bets.log import BetLogError, read_log, write_log
@@ -98,13 +98,13 @@ def test_a_bet_on_another_side_or_for_another_promotion_is_not_that_bet(
     assert logged_already([logged], fields(logged, **change)) is None
 
 
-def test_a_bet_is_still_found_once_its_note_is_changed() -> None:
+def test_a_bet_logged_without_a_note_is_still_found_once_it_has_one() -> None:
     logged, other = bet(id=4), bet(id=3, point=-7.5)
     renamed = bet(id=4, notes="price moved late")
     gone = bet(id=2)
     changes = [correction(logged, "", NOW), removal(gone, "a mistake", NOW)]
 
-    log = with_earlier_notes([other, renamed], changes)
+    log = with_blank_notes([other, renamed], changes)
 
     # The bets come first as they are, and one removed is not among them.
     assert log == [other, renamed, logged]
@@ -112,6 +112,26 @@ def test_a_bet_is_still_found_once_its_note_is_changed() -> None:
     assert found == logged
     under_its_note = logged_already(log, fields(renamed))
     assert under_its_note == renamed
+
+
+def test_a_promotion_s_bet_is_known_only_by_the_note_it_has_now() -> None:
+    first, second = bet(notes="Sunday bonus bet"), bet(notes="Another bonus bet")
+
+    log = with_blank_notes([second], [correction(first, "", NOW)])
+
+    assert log == [second]
+    assert logged_already(log, fields(first)) is None
+
+
+@pytest.mark.parametrize("placed", [{"bonus_bet": True}, {"boost": 50.0}])
+def test_a_bet_placed_with_a_promotion_is_not_one_for_none(placed: dict[str, Any]) -> None:
+    typed = bet(id=4, **placed)
+
+    assert logged_already([typed], fields(bet())) is None
+    assert on_same_side([typed], fields(bet())) == typed
+    # A promotion's bet is known by its note, so one typed in with that note and no mark is it.
+    noted = bet(id=4, notes="Sunday boost")
+    assert logged_already([noted], fields(bet(notes="Sunday boost", **placed))) == noted
 
 
 @pytest.mark.parametrize("note", ["hedge for Sunday bonus", "Bet and get"])

@@ -976,56 +976,61 @@ def logged_already(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | N
     Its odds and its stake can differ, since the owner may give them another way the second
     time. So can when its games start, and whether the book shows its line as the main one or
     an alternate. A parlay in the log without all its legs, as one typed in is until they are
-    matched, is known by its words and the day of its game. None when the log has no such
-    bet, and for values that make no bet.
+    matched, is known by its words and the day of its game. A bet without a note is for no
+    promotion, so a bonus bet or a boosted one in the log is another bet, also when it was
+    typed in without a note. None when the log has no such bet, and for values that make no
+    bet.
     """
     try:
         wanted = _new_bet({"id": 1, **values})
     except BetLogError:
         return None
     side, words = _side_taken(wanted), _in_words(wanted)
+    plain = not wanted.notes and not _with_a_promotion(wanted)
     return next(
         (
             bet
             for bet in bets
-            if _side_taken(bet) == side or (_legs_missing(bet) and _in_words(bet) == words)
+            if (_side_taken(bet) == side or (_legs_missing(bet) and _in_words(bet) == words))
+            and not (plain and _with_a_promotion(bet))
         ),
         None,
     )
 
 
-def with_earlier_notes(bets: Sequence[Bet], changes: Iterable[Change]) -> list[Bet]:
-    """The bets in the log, and after them each one again with every other note the log's
-    history says it had, for `logged_already`.
+def with_blank_notes(bets: Sequence[Bet], changes: Iterable[Change]) -> list[Bet]:
+    """The bets in the log, and after them each one that was there without a note before, by
+    the log's history, without it again, for `logged_already`.
 
-    The note a bet was logged with says what it was for, so a bet the owner has added a note to
-    since is still the one a page lists.
+    So a bet logged for no promotion is still found once the owner has added a note to it. Any
+    other earlier note is left out: a promotion's bet is known by the note it has now, which
+    tells the bets of two promotions on one side apart.
     """
-    had: dict[int, set[str]] = {}
-    for row in earlier_rows(changes):
-        had.setdefault(row.id, set()).add(row.notes)
+    had_none = {row.id for row in earlier_rows(changes) if not row.notes}
     return [
         *bets,
-        *(
-            bet.model_copy(update={"notes": note})
-            for bet in bets
-            for note in sorted(had.get(bet.id, set()) - {bet.notes})
-        ),
+        *(bet.model_copy(update={"notes": ""}) for bet in bets if bet.notes and bet.id in had_none),
     ]
 
 
 def on_same_side(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | None:
     """The first open bet in the log on the side `values` describe, at the same book, whatever
-    its note: it may be the same bet typed in with a note, or one placed for a promotion."""
-    note = {"notes": values["notes"]}
+    its note and whether or not it is a bonus bet or has a boost: it may be the same bet typed
+    in another way, or one placed for a promotion."""
+    plain = {"notes": values["notes"], "bonus_bet": False, "boost": None, "boost_cap": None}
     return next(
         (
             bet
             for bet in bets
-            if bet.is_open and logged_already([bet.model_copy(update=note)], values) is not None
+            if bet.is_open and logged_already([bet.model_copy(update=plain)], values) is not None
         ),
         None,
     )
+
+
+def _with_a_promotion(bet: Bet) -> bool:
+    """Whether a bet is marked as placed with a promotion: a bonus bet, or one with a boost."""
+    return bet.bonus_bet or bet.boost is not None
 
 
 def _legs_missing(bet: Bet) -> bool:
@@ -1086,12 +1091,12 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
 
     With `once`, a bet in the log already (`logged_already`) is not added again, as when a
     button is pressed twice, and is refused in those words. `{id}` stands for the number of
-    the one there and `{bet}` for the bet in a line. One whose note was changed since is known
-    by the note it had.
+    the one there and `{bet}` for the bet in a line. One logged without a note is still known
+    once it has one (`with_blank_notes`).
     """
     bets = read_log(path, missing_ok=True)
     if once is not None:
-        there = logged_already(with_earlier_notes(bets, read_history(path)), values)
+        there = logged_already(with_blank_notes(bets, read_history(path)), values)
         if there is not None:
             raise BetLogError(once.format(id=there.id, bet=pick(there)))
     bet = _new_bet({"id": next_id(bets, history_ids(path)), **values}, odds_entered=True)

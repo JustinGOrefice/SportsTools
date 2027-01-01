@@ -50,7 +50,7 @@ from sportstools.bets.commands import (
     read_closes,
     remove_bet,
     settle_bet,
-    with_earlier_notes,
+    with_blank_notes,
 )
 from sportstools.bets.history import read_history
 from sportstools.bets.log import BetLogError, read_log
@@ -916,16 +916,16 @@ class Engine:
         return reports.promos_page(report, state, self._logged_bets())
 
     def _logged_bets(self) -> list[Bet]:
-        """The bets in the log, to say which of those recommended are in it, with the notes
-        they had before (`with_earlier_notes`). Empty when it cannot be read, which stops no
-        recommendation: logging a bet then says why."""
+        """The bets in the log, to say which of those recommended are in it, and again without
+        its note each that had none before (`with_blank_notes`). Empty when it cannot be read,
+        which stops no recommendation: logging a bet then says why."""
         path = self.settings.bets_file
         try:
             bets = read_log(path, missing_ok=True)
         except BetLogError:
             return []
         try:
-            return with_earlier_notes(bets, read_history(path))
+            return with_blank_notes(bets, read_history(path))
         except BetLogError:
             return bets
 

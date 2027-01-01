@@ -693,15 +693,17 @@ def test_a_history_that_cannot_be_read_does_not_hide_the_bets_in_the_log(
 
 
 @pytest.mark.parametrize(
-    ("note", "bonus", "left"),
+    ("placed", "how", "left"),
     [
-        ("Sunday bonus", True, "10.00"),
-        ("hedge for Sunday bonus", False, "6.00"),
-        ("typed by hand", False, "6.00"),
+        ({"notes": "Sunday bonus", "bonus_bet": True}, 'with the note "Sunday bonus"', "10.00"),
+        ({"notes": "hedge for it"}, 'with the note "hedge for it"', "6.00"),
+        ({"notes": "typed by hand"}, 'with the note "typed by hand"', "6.00"),
+        ({"bonus_bet": True}, "as a bonus bet", "10.00"),
+        ({"boost": 50.0}, "with a profit boost", "6.00"),
     ],
 )
-def test_a_bet_on_the_same_side_with_a_note_is_named_for_the_owner_to_decide(
-    client: TestClient, settings: Settings, note: str, bonus: bool, left: str
+def test_a_bet_on_the_same_side_for_something_else_is_named_for_the_owner_to_decide(
+    client: TestClient, settings: Settings, placed: dict[str, Any], how: str, left: str
 ) -> None:
     (form,) = read_page(client, NFL)["to_log"]
     game = GAMES[NFL]
@@ -712,8 +714,7 @@ def test_a_bet_on_the_same_side_with_a_note_is_named_for_the_owner_to_decide(
         selection=game.side,
         point=None,
         stake=4,
-        bonus_bet=bonus,
-        notes=note,
+        **placed,
     )
     write_log(settings.bets_file, [noted])
 
@@ -723,8 +724,8 @@ def test_a_bet_on_the_same_side_with_a_note_is_named_for_the_owner_to_decide(
     # It is another bet, whose money counts on the game as any open bet's does.
     assert (after["logged"], after["stake"]) == (None, left)
     assert after["says"][-1] == (
-        "Bet #4 in your log is on the same side and line at the same book, with the note "
-        f'"{note}". If it is this bet, do not log it again.'
+        f"Bet #4 in your log is on the same side and line at the same book, {how}. "
+        "If it is this bet, do not log it again."
     )
     assert response.status_code == 200, response.text
     assert all("in your log" not in line for line in form["says"])

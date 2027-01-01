@@ -97,9 +97,10 @@ NO_MARKET_TO_READ = "There are no prices to read for this sport."
 # What the form under a smart bet says when the list gives no stake to start from: a limit
 # leaves nothing for the bet, or with no bankroll rules its stake is a share of a bankroll.
 NO_STAKE = "The list gives no stake in dollars for this bet, so fill in the one you placed."
-# What it says of an open bet on the same side whose note says it is for something else.
+# What it says of an open bet on the same side that may be for something else, by its note or
+# by how it was placed.
 SAME_SIDE = (
-    'Bet #{id} in your log is on the same side and line at the same book, with the note "{note}". '
+    "Bet #{id} in your log is on the same side and line at the same book, {how}. "
     "If it is this bet, do not log it again."
 )
 REUSED = (
@@ -1429,6 +1430,13 @@ def _to_find(bet: SmartBet, now: datetime) -> dict[str, object]:
     return {"placed": now, **smart_play(bet).logged_as(), "stake": 1.0}
 
 
+def _how_placed(bet: Bet) -> str:
+    """What sets a bet in the log apart from one without a promotion on the same side."""
+    if bet.notes:
+        return f'with the note "{bet.notes}"'
+    return "as a bonus bet" if bet.bonus_bet else "with a profit boost"
+
+
 def smart_bet_out(bet: SmartBet, now: datetime, log: Sequence[Bet]) -> ToLogOut:
     """A smart bet, with what the form that logs it starts from. It is named with its game and
     when that starts, since two games can have the same total, or the same teams."""
@@ -1436,7 +1444,7 @@ def smart_bet_out(bet: SmartBet, now: datetime, log: Sequence[Bet]) -> ToLogOut:
     says = play.says() if play.stake else [*play.says(), NO_STAKE]
     other = None if bet.logged is not None else on_same_side(log, _to_find(bet, now))
     if other is not None:
-        says.append(SAME_SIDE.format(id=other.id, note=other.notes))
+        says.append(SAME_SIDE.format(id=other.id, how=_how_placed(other)))
     return ToLogOut(
         bet=f"{play.name} ({game(bet.leg, now.tzinfo)})",
         version=play.version,
