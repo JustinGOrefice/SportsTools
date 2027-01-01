@@ -37,6 +37,11 @@ A target is listed only when he clearly beats the bench: the move has to add poi
 the probability that it does has to be outside the coin-flip range the start/sit calls use.
 "No move" is a normal result.
 
+A week that counts nothing for the team, such as one of its bye in the league's playoffs, can
+be named (`idle`). The first week given is still the one whose injury report is known and whose
+games may have started, but nothing a move does in an idle week is counted, and no reason
+gives points in it.
+
 In a league that cuts the lowest score each week, each week after the next cut's counts at
 the chance the team is still in then (`weights`): its gain and cover times the chance, their
 variance times its square, and the lineup points the bid is set against times it too.
@@ -339,7 +344,8 @@ CUT_WAIVERS = f"{CUT} No pickup is suggested."
 
 @dataclass(frozen=True)
 class WaiverAdvice:
-    # The weeks the values cover, the current one first. Empty once the league's season is over.
+    # The weeks the values cover, the first that counts first. Empty once the league's season is
+    # over, or no week left counts for the team.
     weeks: tuple[int, ...]
     # The best first. Empty when there is no move worth making.
     targets: tuple[Target, ...]
@@ -356,8 +362,14 @@ class WaiverAdvice:
     counts_later: bool = False
     # The most seasons after this one counted, where the owner set a cap.
     later_cap: int | None = None
-    # That the league's season is over, when the moves count only the seasons after it.
+    # Why the moves count only the seasons after this one, when they do: the league's season is
+    # over, or no week left of it counts for the team.
     over: str | None = None
+    # Whether that is so while the league's season goes on.
+    in_season: bool = False
+    # Whether there is no move then only because each player it would drop has started his game
+    # this week.
+    held: bool = False
     # Why the moves may have to wait, said above them.
     caution: str | None = None
     # That Sleeper locks the team's roster, or soon will, for a player on its reserve list. Said
@@ -370,6 +382,9 @@ class WaiverAdvice:
     # that the team is still in then, from the week of the next cut, the first given, which
     # counts in full. A week it leaves out counts in full. None in any other league.
     weights: Mapping[int, float] | None = None
+    # The weeks left that count nothing for the team, which `weeks` leaves out, such as one of
+    # its bye in the league's playoffs.
+    idle: tuple[int, ...] = ()
 
 
 def has_players(lineup: TeamLineup) -> bool:
@@ -379,7 +394,7 @@ def has_players(lineup: TeamLineup) -> bool:
 
 
 def season_ended(over: str) -> WaiverAdvice:
-    """What a team gets once its league has nothing left to count: no targets, and the reason."""
+    """What a team gets once nothing is left to count for it: no targets, and the reason."""
     return WaiverAdvice((), (), (), open_spots=0, budget_left=None, pool=0, note=over)
 
 
@@ -424,13 +439,16 @@ def suggested_bid(
     on 2026-12-21 that their dynasty league's resets each season. Every other league is taken
     to do the same, which has not been checked. The bid is never more than a dollar over
     `rival`, the most any other team that can bid has left, which no other team can match.
-    Beyond that it knows nothing about how the league bids.
+    Beyond that it knows nothing about how the league bids. A pickup that adds nothing this
+    season, as a stash can, gets a dollar.
     """
     if budget_left <= 0:
         return Bid(0)
     most = 1.0 if last_run else MAX_BID_SHARE
     share = most
-    if lineup_points > 0:
+    if gain <= 0:
+        share = 0.0
+    elif lineup_points > 0:
         share = min(most, BID_FACTOR * gain / lineup_points)
     amount = _dollars(budget_left, share)
     half = _dollars(budget_left, MAX_BID_SHARE)
@@ -448,6 +466,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     open_spots: int = 0,
     reserve_spots: Sequence[Spot] = (),
     brief: Collection[str] = (),
+    soon: Collection[str] | None = None,
     trending: Mapping[str, int] | None = None,
     budget_left: int | None = None,
     rival_budget: int | None = None,
@@ -460,6 +479,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     past: Mapping[str | None, PastClaims] | None = None,
     priority: Priority | None = None,
     weights: Mapping[int, float] | None = None,
+    idle: Collection[int] = (),
 ) -> WaiverAdvice:
     """The free agents worth picking up for a team, best first, with a drop for each once the
     roster has no room: moves that fit on the roster together.
@@ -468,7 +488,9 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     count, for the team's players and the free agents alike. `open_spots` is how many roster
     spots are open, and `reserve_spots` those a move to reserve opens once they are used, as
     `pool.reserve_spots` gives them. `brief` are the ids of the players among them whose status
-    is gone before a target who has played this week plays again, as `tags.lapsed` finds them.
+    is gone before the first week that counts for a target who has played this week, as
+    `tags.lapsed` finds them, and `soon` those whose status goes on the Wednesday after this week's
+    games, which are the same unless given.
     `trending` gives Sleeper's add counts by player id. `rival_budget` is the most budget any
     other team that can bid has left, one with players and a manager, and `last_run` says
     whether the week looked at is the league's last, as `suggested_bid` takes them. `later`
@@ -485,10 +507,12 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     waiver order without a budget: each target carries what it is compared with. `weights`
     gives what each week counts for, by week, in a league that cuts a team each week: its
     gain and cover times the weight, their variance times its square. A week it leaves out,
-    and every week without it, counts in full. `now` must carry a time zone.
+    and every week without it, counts in full. `idle` names the weeks among `weeks` that count
+    nothing for the team, as in a bye in the league's playoffs: at least one has to be left.
+    `now` must carry a time zone.
     """
-    if not weeks:
-        raise ValueError("at least one week is needed")
+    if all(week.week in idle for week in weeks):
+        raise ValueError("at least one week that counts is needed")
     if not has_players(lineup):
         return without_players(week.week for week in weeks)
     pool = list(free_agents)
@@ -496,7 +520,16 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     # Only those who may move matter: with none of them the search is the same as without `brief`.
     leaving = {player.player_id for spot in spots for player in spot}.intersection(brief)
     roster = _Roster(
-        lineup, weeks, now, later, returns, this_week=this_week, weights=weights, brief=leaving
+        lineup,
+        weeks,
+        now,
+        later,
+        returns,
+        this_week=this_week,
+        weights=weights,
+        brief=leaving,
+        soon=leaving if soon is None else soon,
+        idle=idle,
     )
     trending = trending or {}
     budget = None if budget_left is None else _Budget(budget_left, rival_budget, last_run)
@@ -510,7 +543,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
         for target in targets
     )
     return WaiverAdvice(
-        weeks=tuple(week.week for week in weeks),
+        weeks=tuple(week.week for week in weeks if week.week not in idle),
         targets=targets,
         watched=roster.watched(pool, trending, {target.player.player_id for target in targets}),
         open_spots=open_spots,
@@ -519,6 +552,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
         counts_later=later is not None,
         later_cap=later_cap if later is not None else None,
         weights=weights,
+        idle=tuple(week.week for week in weeks if week.week in idle),
     )
 
 
@@ -913,6 +947,8 @@ class _Roster:
         this_week: int | None = None,
         weights: Mapping[int, float] | None = None,
         brief: Collection[str] = (),
+        soon: Collection[str] = (),
+        idle: Collection[int] = (),
     ) -> None:
         self.lineup = lineup
         self.now = now
@@ -929,21 +965,27 @@ class _Roster:
         # How each player on injured reserve is shown, before his weeks are counted at the
         # chance he is back.
         self.listed = weeks[0].outlooks
-        # The players whose status lets them on reserve for this week alone, and, where there
-        # are any, those who have played this week, for whom such a spot makes no room.
-        self.brief = frozenset(brief)
+        # The players whose status lets them on reserve only until a pickup who has played this
+        # week counts, and, where there are any, those who have played, for whom such a spot makes
+        # no room. `soon` are the players whose status lets them there for this week alone.
+        self.brief, self.soon = frozenset(brief), frozenset(soon)
         self.played = frozenset(
             player_id
             for player_id, outlook in self.listed.items()
             if self.brief and classify(outlook, now) is Status.STARTED
         )
-        # The free agents on injured reserve with a chance to come back in these weeks.
+        # The free agents on injured reserve with a chance to come back in the weeks that count.
         self.returns = {
             player_id: found
             for player_id, found in (returns or {}).items()
-            if any(found.chances.get(week.week, 0.0) > 0 for week in weeks)
+            if any(found.chances.get(week.week, 0.0) > 0 for week in weeks if week.week not in idle)
         }
-        self.weeks = counted_weeks(weeks, self.returns)
+        # The first week given is the one whose injury report is known and whose games may have
+        # started. The weeks after it are read without the statuses that cover it alone, whether
+        # or not it counts itself.
+        first, *rest = counted_weeks(weeks, self.returns)
+        self.first = first
+        self.weeks = tuple(week for week in (first, *rest) if week.week not in idle)
         # Each week's weight, in the order of `weeks`.
         self.counted = [self.weights.get(week.week, 1.0) for week in self.weeks]
         # The players picked up by the moves made on this roster, who are never dropped.
@@ -1098,7 +1140,7 @@ class _Roster:
         return tuple(found)
 
     def _outlook(self, player_id: str) -> PlayerOutlook | None:
-        return self.weeks[0].outlooks.get(player_id)
+        return self.first.outlooks.get(player_id)
 
     def _out(self, player_id: str) -> bool:
         """Whether a player is ruled out by injury, with no chance to come back in these
@@ -1359,7 +1401,7 @@ class _Roster:
         return found
 
     def _is_brief(self, spot: Spot) -> bool:
-        """Whether a roster spot is there only while a status that covers this week lasts."""
+        """Whether a roster spot is gone by the time a pickup who has played this week counts."""
         return any(player.player_id in self.brief for player in spot)
 
     def _judge(
@@ -1460,11 +1502,12 @@ class _Roster:
                 counts_later=self.counts_later,
                 passed_over=passed_over,
                 to_reserve=to_reserve,
-                brief=self.brief,
+                brief=self.soon,
             ),
         )
-        if covering := outlook.covering_reason():
-            reasons.append(f"Week {self.weeks[0].week}: {covering}")
+        # What absent teammates leave him is counted in the first week given alone.
+        if self.first.week == self.weeks[0].week and (covering := outlook.covering_reason()):
+            reasons.append(f"Week {self.first.week}: {covering}")
         cover = sum(week.counted_cover for week in weeks)
         if abs(cover) >= SHOWN_COVER:
             reasons.append(self._cover_reason(cover, outlook.position))
@@ -1541,7 +1584,7 @@ class _Roster:
 
     def _later_reason(self, player_id: str, drop: Candidate | None, later: float) -> str:
         """What the move does beyond this season, in a league that counts it."""
-        name = self.weeks[0].outlooks[player_id].name
+        name = self.first.outlooks[player_id].name
         his = self._worth(player_id, name)
         if drop is None:
             return f"After this season: {his} ({later:+.1f})."

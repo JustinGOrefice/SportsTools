@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 
+from sportstools.lineup.playoffs import Out
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.values.ages import AgeCurve
 from sportstools.values.worth import (
@@ -15,6 +16,7 @@ from sportstools.values.worth import (
     Replacement,
     added_over,
     healed,
+    later_alone,
     later_value,
     later_values,
     league_values,
@@ -484,6 +486,77 @@ def test_the_later_values_after_a_season_are_those_a_week_at_the_same_rates_give
     assert after.later() == in_season.later()
     # A rookie pick goes by the replacement players' points a game too, and not the weeks'.
     assert after.rates == in_season.rates == {"WR": Replacement("WR", 2, 10)}
+
+
+def bye_weeks() -> list[Mapping[str, PlayerOutlook]]:
+    """Three weeks of three receivers: the best is out in the first and has a bye in the last."""
+    return [
+        week(outlook("1", "WR", 30, injury="Out"), outlook("2", "WR", 8), outlook("3", "WR", 4)),
+        week(outlook("1", "WR", 24), outlook("2", "WR", 10), outlook("3", "WR", 6)),
+        week(outlook("1", "WR", None, bye=True), outlook("2", "WR", 12), outlook("3", "WR", 8)),
+    ]
+
+
+def test_an_idle_week_counts_for_nobody_s_points_and_still_sets_his_rate() -> None:
+    later = Later(2026, {"1": 25, "2": 25, "3": 25}, {"WR": flat(0.9)})
+
+    full = league_values(["WR"], 2, (15, 16, 17), bye_weeks(), later)
+    values = league_values(["WR"], 2, (15, 16, 17), bye_weeks(), later, idle=(15,))
+
+    assert (values.weeks, values.idle) == ((16, 17), (15,))
+    assert (full.weeks, full.idle) == ((15, 16, 17), ())
+    found = {value.player_id: (value.points, value.weeks, value.rate) for value in values.values}
+    # A week's status still covers that week alone, whether or not it counts.
+    assert found == {"1": (24, 1, 27), "2": (22, 2, 10), "3": (14, 2, 6)}
+    level, first = values.replacements["WR"], values.get("1")
+    assert (level.starters, level.points) == (2, 14)
+    assert first is not None
+    assert first.outlook.injury_status == "Out"
+    # What he is worth after this season goes by the rate, so the weeks that count leave it be.
+    after, before = values.later(), full.later()
+    assert after == before
+    assert values.rates == full.rates
+
+
+def test_a_chance_to_be_back_counts_only_in_the_weeks_that_do() -> None:
+    hurt = outlook("1", "WR", 20, injury="IR")
+    weeks = [week(hurt, outlook("2", "WR", 10))] * 2
+    this_week = Return(10, 15, {15: 0.5})
+    both = Return(10, 15, {15: 0.5, 16: 0.75})
+
+    gone = league_values(["WR"], 1, (15, 16), weeks, returns={"1": this_week}, idle=(15,))
+    back = league_values(["WR"], 1, (15, 16), weeks, returns={"1": both}, idle=(15,))
+
+    found = [
+        (value.points, value.weeks, value.back) for value in (gone.get("1"), back.get("1")) if value
+    ]
+    chance = Comeback(15, 0.75)
+    assert found == [(0, 0, None), (15, 1, chance)]
+
+
+def test_a_team_with_no_week_left_that_counts_keeps_the_later_values_alone() -> None:
+    hurt = outlook("4", "WR", 9, injury="IR")
+    weeks = [found | {"4": hurt} for found in bye_weeks()]
+    # The one with no age has no later value, and the best this season is the oldest.
+    later = Later(2026, {"1": 29, "2": 22, "4": 22}, {"WR": flat(0.9)})
+    returns = {"4": Return(11, 16, {16: 0.5, 17: 0.5})}
+    full = league_values(["WR"], 1, (15, 16, 17), weeks, later, returns=returns)
+    ended = Ended(2026, 15, Out.PLACES)
+
+    values = later_alone(full, ended)
+
+    after, before = values.later(), full.later()
+    assert (values.weeks, values.idle, values.ended) == ((), (), ended)
+    assert after == before
+    assert values.rates == values.replacements == full.rates
+    assert {(value.points, value.weeks, value.value) for value in values.values} == {(0, 0, 0)}
+    assert [value.back for value in values.values] == [None] * 4
+    # Listed by what each is worth after the season, and points a game as they were.
+    worth = [value.total for value in values.values]
+    descending = sorted(worth, reverse=True)
+    assert worth == descending
+    rates = {value.player_id: value.rate for value in values.values}
+    assert rates == {value.player_id: value.rate for value in full.values}
 
 
 def test_a_drafted_rookie_who_has_yet_to_play_counts_his_pick_after_this_season() -> None:

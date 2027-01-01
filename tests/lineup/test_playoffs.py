@@ -12,14 +12,17 @@ from sportstools.lineup.playoffs import (
     Duel,
     TitleOdds,
     best_against_worst,
+    has_lost,
     last_playoff_week,
     last_week,
     league_weeks,
+    place_weeks,
     playoff_rounds,
     reseeded_odds,
     round_chance,
     round_weeks,
     scored,
+    third_place,
     title_odds,
     title_path,
 )
@@ -536,3 +539,119 @@ def test_a_bracket_that_does_not_fit_re_seeding_is_refused(
 ) -> None:
     with pytest.raises(ValueError, match=r"bracket|seed|round"):
         reseeded_odds(title_path(bracket), order, WEEKS, lower_wins)
+
+
+# The weeks of every round, those after a bye in the first, and none.
+EVERY_WEEK, AFTER_A_BYE = frozenset({15, 16, 17}), frozenset({16, 17})
+NO_WEEK: frozenset[int] = frozenset()
+
+
+def places(bracket: list[BracketMatch], teams: int = 7) -> dict[int, frozenset[int]]:
+    """The weeks each team may play for first, second or third place in, where every match not
+    yet decided may go either way."""
+    odds = title_odds(title_path(bracket), WEEKS, lower_wins)
+    third = third_place(bracket)
+    return {team: place_weeks(odds, third, WEEKS, team) for team in range(1, teams + 1)}
+
+
+def test_a_team_may_play_for_a_place_that_counts_in_every_round_it_may_reach() -> None:
+    found = places(six_teams())
+
+    # Teams 1 and 2 have a bye in week 15, and team 7 is not in the bracket.
+    expected = {
+        **dict.fromkeys((1, 2), AFTER_A_BYE),
+        **dict.fromkeys((3, 4, 5, 6), EVERY_WEEK),
+        7: NO_WEEK,
+    }
+    assert found == expected
+
+
+def test_a_loss_before_the_round_that_leads_to_the_final_leaves_no_week() -> None:
+    found = places(six_teams(m1={"w": 3, "l": 6}, m2={"w": 4, "l": 5}))
+
+    # Teams 5 and 6 still have the game for fifth place in week 16.
+    expected = {
+        **dict.fromkeys((1, 2), AFTER_A_BYE),
+        **dict.fromkeys((3, 4), EVERY_WEEK),
+        **dict.fromkeys((5, 6, 7), NO_WEEK),
+    }
+    assert found == expected
+
+
+def test_a_loss_in_the_round_before_the_final_leaves_the_game_for_third_place() -> None:
+    won: dict[str, Any] = {"m1": {"w": 3, "l": 6}, "m2": {"w": 4, "l": 5}}
+    decided = six_teams(**won, m3={"t2": 3, "w": 1, "l": 3}, m4={"t2": 4, "w": 4, "l": 2})
+    set_since = six_teams(
+        **won,
+        m3={"t2": 3, "w": 1, "l": 3},
+        m4={"t2": 4, "w": 4, "l": 2},
+        m6={"t1": 1, "t2": 4},
+        m7={"t1": 3, "t2": 2},
+    )
+    without_it = [found for found in decided if found.number != 7]
+
+    unset, named, none = places(decided), places(set_since), places(without_it)
+
+    expected = {
+        **dict.fromkeys((1, 2), AFTER_A_BYE),
+        **dict.fromkeys((3, 4), EVERY_WEEK),
+        **dict.fromkeys((5, 6, 7), NO_WEEK),
+    }
+    # Whether or not Sleeper has put its two teams in it.
+    assert unset == expected
+    assert named == expected
+    # In a bracket without one, the two that lost are out.
+    assert none == expected | {2: NO_WEEK, 3: NO_WEEK}
+
+
+def test_a_game_for_third_place_that_names_its_teams_is_for_them_alone() -> None:
+    # Sleeper has put two other teams in it, so team 3, which lost before the final, is out.
+    bracket = six_teams(
+        m1={"w": 3, "l": 6},
+        m2={"w": 4, "l": 5},
+        m3={"t2": 3, "w": 1, "l": 3},
+        m4={"t2": 4, "w": 4, "l": 2},
+        m7={"t1": 2, "t2": 6},
+    )
+
+    found = places(bracket)
+
+    assert (found[2], found[3], found[6]) == ({16, 17}, NO_WEEK, {15, 17})
+
+
+def test_a_final_that_is_over_leaves_its_weeks_to_the_teams_that_played_it() -> None:
+    bracket = [
+        match(1, 1, t1=1, t2=2, w=2, l=1),
+        match(2, 2, t1=2, t2=3, w=3, l=2, p=1),
+    ]
+    odds = title_odds(title_path(bracket), {1: (15,), 2: (16, 17)}, lower_wins)
+
+    found = [place_weeks(odds, None, {1: (15,), 2: (16, 17)}, team) for team in (1, 2, 3)]
+
+    assert found == [NO_WEEK, {15, 16, 17}, {16, 17}]
+
+
+def test_only_a_match_whose_teams_are_set_can_be_lost() -> None:
+    def home_loses(weeks: tuple[int, ...], first: int, second: int) -> float:
+        return 0.0
+
+    path = title_path(six_teams())
+    odds = title_odds(path, WEEKS, home_loses)
+    even = title_odds(path, WEEKS, lower_wins)
+
+    lost = [team for team in range(1, 8) if has_lost(odds, team)]
+    open_still = [team for team in range(1, 8) if has_lost(even, team)]
+
+    # Teams 1 and 2 lose too, but to a team the bracket does not name yet.
+    assert lost == [3, 4]
+    assert open_still == []
+
+
+def test_the_game_for_third_place_is_found_by_its_place() -> None:
+    bracket = six_teams()
+
+    found = third_place(bracket)
+    none = third_place(bracket[:-1])
+
+    assert found is bracket[-1]
+    assert none is None

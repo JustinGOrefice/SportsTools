@@ -4,10 +4,12 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import timedelta
+from typing import Any
 
 import pytest
 
 from sportstools.lineup.confidence import chance_to_outscore
+from sportstools.lineup.playoffs import Out
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
 from sportstools.sleeper.models import League, Player
@@ -26,7 +28,7 @@ from sportstools.trades.analysis import (
     verdict,
 )
 from sportstools.values.picks import PickValue, RookiePick
-from sportstools.values.worth import Ended, LeagueValues, PlayerValue
+from sportstools.values.worth import Ended, LeagueValues, PlayerValue, later_alone
 from sportstools.waivers.cover import miss_chance
 from sportstools.waivers.targets import WeekOutlooks, lineups_without, week_cover
 from tests.lineup.builders import AFTER, BEFORE, player, team_lineup
@@ -1193,3 +1195,211 @@ def test_a_spot_the_trade_frees_goes_to_a_pickup_counted_at_the_team_s_weights()
     assert [week.weight for week in pickup.weeks] == [1.0, 0.5]
     this, later = pickup.weeks
     assert pickup.gain == pytest.approx(this.gain + this.cover + 0.5 * (later.gain + later.cover))
+
+
+# While a league's season goes on, a week that cannot bring a team first, second or third place
+# counts nothing for it (`idle`), and nothing but the seasons to come does once none is left.
+
+OUT = Ended(2026, WEEK, Out.PLACES)
+
+
+def two_weeks() -> list[WeekOutlooks]:
+    return weeks(EVERYONE, [later_week(item) for item in EVERYONE])
+
+
+def for_good_back(lineup: TeamLineup | None = None, **options: Any) -> TradeAnalysis:
+    """Spare Wide for Good Back, over two weeks unless `options` says so."""
+    chosen: dict[str, Any] = {
+        "weeks": two_weeks(),
+        "now": BEFORE,
+        "values": valued(*EVERYONE),
+        "limits": ROOMY,
+    } | options
+    trade = Trade(("Spare Wide",), ("Good Back",))
+    return analyze_trade(lineup or ours(), theirs(), trade, **chosen)
+
+
+def test_a_week_counts_only_for_the_team_it_can_still_bring_a_place() -> None:
+    plain, found = for_good_back(), for_good_back(idle=((WEEK,), ()))
+
+    assert found.weeks == plain.weeks == (WEEK, WEEK + 1)
+    assert (found.yours.idle, found.theirs.idle) == ((WEEK,), ())
+    _, later = plain.yours.weeks
+    # The week left is as far from this week's injury report as it was.
+    assert found.yours.weeks == (later,)
+    assert found.yours.gain == pytest.approx(later.gain + later.cover)
+    assert found.theirs == plain.theirs
+
+
+def test_a_week_that_counts_for_neither_team_is_not_among_the_trade_s_weeks() -> None:
+    found = for_good_back(idle=((WEEK,), (WEEK,)))
+
+    assert (found.weeks, found.played, found.this_week) == ((WEEK + 1,), None, WEEK)
+    assert found.ended is None
+
+
+@pytest.mark.parametrize(
+    ("idle", "played", "said"),
+    [
+        # It would have counted for one of them, so the player who has played is why it does not.
+        (((WEEK,), ()), WEEK, ((), ())),
+        (((WEEK,), (WEEK,)), None, ((WEEK,), (WEEK,))),
+    ],
+)
+def test_a_week_left_out_for_a_player_who_has_played_is_not_put_down_to_a_bye(
+    idle: tuple[tuple[int, ...], tuple[int, ...]],
+    played: int | None,
+    said: tuple[tuple[int, ...], tuple[int, ...]],
+) -> None:
+    found = for_good_back(now=AFTER, idle=idle)
+
+    assert (found.weeks, found.played) == ((WEEK + 1,), played)
+    assert (found.yours.idle, found.theirs.idle) == said
+
+
+def test_a_drop_in_an_idle_week_goes_by_this_week_s_injuries_and_games() -> None:
+    # Before week 16, which counts, two of the bench can be nobody's drop: one has played this
+    # week and the other is out.
+    early = player("Early Wide", "WR", 1.0, kickoff=BEFORE - timedelta(hours=1))
+    hurt = player("Hurt Wide", "WR", 2.0, injury_status="Out")
+    lineup = ours([SPARE_WR, early, hurt])
+    first = [*EVERYONE, early, hurt]
+    outlooks = weeks(first, [later_week(item) for item in first])
+
+    found = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back", "Backup Back")),
+        outlooks,
+        BEFORE,
+        values=valued(*first),
+        limits=Limits(roster=held(lineup)),
+        idle=((WEEK,), ()),
+    )
+
+    assert [drop.outlook for drop in found.yours.drops] == [WEAK_RB]
+
+
+def test_a_freed_spot_s_pickup_counts_the_weeks_that_count_for_the_team() -> None:
+    lineup = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", SPARE_WR)])
+    # He has no projection after this week.
+    brief, wire = player("Brief Wide", "WR", 11.0), player("Wire Wide", "WR", 8.0)
+    first = [*EVERYONE, brief, wire]
+    second = [later_week(item) for item in first if item is not brief]
+
+    def pickup(idle: tuple[int, ...]) -> list[str]:
+        found = analyze_trade(
+            lineup,
+            theirs(),
+            Trade(("Weak Back", "Spare Wide"), ("Good Back",)),
+            weeks(first, second),
+            BEFORE,
+            values=valued(*first),
+            limits=Limits(roster=held(lineup)),
+            free_agents=["Brief Wide", "Wire Wide"],
+            idle=(idle, ()),
+        )
+        return [target.player.name for target in found.yours.adds]
+
+    both, later = pickup(()), pickup((WEEK,))
+
+    assert (both, later) == (["Wire Wide"], ["Wire Wide"])
+    this = pickup((WEEK + 1,))
+    assert this == ["Brief Wide"]
+
+
+def out_of_it(**later: float) -> LeagueValues:
+    """The values of a dynasty team with no week left that counts."""
+    worth = LATER | {name.replace("_", " "): value for name, value in later.items()}
+    return later_alone(valued(*EVERYONE, later=worth), OUT)
+
+
+def test_a_dynasty_team_that_is_out_counts_the_seasons_to_come_alone() -> None:
+    plain = for_good_back(values=valued(*EVERYONE, later=LATER))
+
+    yours_out = for_good_back(values=out_of_it())
+    theirs_out = for_good_back(values=valued(*EVERYONE, later=LATER), their_end=OUT)
+    both = for_good_back(values=out_of_it(), their_end=OUT)
+
+    out = yours_out.yours
+    assert (out.weeks, out.gain, out.later, out.verdict) == ((), 0.0, 70.0, Verdict.MAKE)
+    assert (out.ended, out.idle) == (OUT, ())
+    # The other team's side is the same as with both teams in it, but for the values shown, which
+    # are yours.
+    before, after = plain.theirs, yours_out.theirs
+    same = replace(after, gives=before.gives, gets=before.gets)
+    assert same == before
+    assert yours_out.weeks == plain.weeks
+    assert theirs_out.yours == plain.yours
+    other = theirs_out.theirs
+    assert (other.weeks, other.later, other.verdict) == ((), -70.0, Verdict.DECLINE)
+    assert (yours_out.ended, theirs_out.ended, both.ended) == (None, None, OUT)
+    assert (both.weeks, both.yours) == ((), out)
+    assert (both.theirs.later, both.theirs.verdict) == (other.later, other.verdict)
+
+
+def test_a_team_that_is_out_never_drops_a_player_who_has_played_this_week() -> None:
+    early = player("Early Wide", "WR", 1.0, kickoff=BEFORE - timedelta(hours=1))
+    lineup = ours([SPARE_WR, early])
+    everyone = [*EVERYONE, early]
+
+    def drops(ended: Ended) -> list[PlayerOutlook]:
+        values = valued(*everyone, later=LATER | {"Early Wide": 1.0})
+        found = analyze_trade(
+            lineup,
+            theirs(),
+            Trade(("Spare Wide",), ("Good Back", "Backup Back")),
+            [] if ended.out is None else weeks(everyone),
+            BEFORE,
+            values=later_alone(values, ended),
+            limits=Limits(roster=held(lineup)),
+        )
+        return [drop.outlook for drop in found.yours.drops]
+
+    going_on, over = drops(OUT), drops(Ended(2026, 18))
+
+    assert going_on == [WEAK_RB]
+    # Once the season is over nobody is playing.
+    assert over == [early]
+
+
+def test_a_spot_that_a_trade_frees_counts_for_nothing_for_a_team_that_is_out() -> None:
+    lineup = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", SPARE_WR)])
+    wire = player("Wire Wide", "WR", 20.0)
+    everyone = [*EVERYONE, wire]
+    values = valued(*everyone, later=LATER | {"Wire Wide": 500.0})
+
+    found = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Weak Back", "Spare Wide"), ("Good Back",)),
+        weeks(everyone),
+        BEFORE,
+        values=later_alone(values, OUT),
+        limits=Limits(roster=held(lineup)),
+        free_agents=["Wire Wide"],
+    )
+
+    yours = found.yours
+    assert (yours.freed, yours.adds, yours.later) == (1, (), 30.0)
+
+
+def test_nothing_counts_for_a_team_that_is_out_outside_a_dynasty_league() -> None:
+    plain = for_good_back()
+    lineup = ours()
+
+    found = for_good_back(their_end=OUT, limits=Limits(roster=held(lineup) - 1))
+
+    other = found.theirs
+    assert (found.yours.gives, found.counts_later) == (plain.yours.gives, False)
+    assert (other.gives, other.gets) == (plain.theirs.gives, plain.theirs.gets)
+    assert (other.weeks, other.gain, other.later) == ((), 0.0, 0.0)
+    assert (other.drops, other.undropped, other.verdict) == ((), 0, Verdict.CLOSE)
+    assert other.ended == OUT
+
+
+def test_a_trade_for_your_team_needs_something_that_counts() -> None:
+    values = later_alone(valued(*EVERYONE), OUT)
+
+    with pytest.raises(ValueError, match="something to count for your team"):
+        for_good_back(values=values)

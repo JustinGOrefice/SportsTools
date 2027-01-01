@@ -18,12 +18,17 @@ A league that re-seeds its bracket after each round pairs the best seed left wit
 in every round after the first, so who meets whom in a round depends on how the whole round
 before ended, not on each match alone. `reseeded_odds` goes over every way each round may
 end instead, which is exact too.
+
+First, second and third place are the ones that count, by the owner's rule. `place_weeks`
+gives the weeks a team may still play for one of them in: those of its matches on the way to
+the title, and of the game for third place.
 """
 
 import itertools
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
 
 from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.lineup.guillotine import cuts
@@ -49,6 +54,34 @@ UNDECIDED = 1e-12
 # without playoffs: the last week of the fantasy season in most leagues. Week 18 counts in
 # none of them.
 FINAL_WEEK = 17
+
+# The place Sleeper's bracket gives the game for third place.
+THIRD_PLACE = 3
+
+
+class Out(StrEnum):
+    """What a team with no week left that counts can no longer do, as a report says it after
+    the team: the places that count are the first three, as the owner chose on 2026-12-31,
+    since they are paid."""
+
+    PLAYOFFS = "can no longer make the playoffs"
+    PLACES = "can no longer play for first, second or third place"
+
+
+@dataclass(frozen=True)
+class TeamWeeks:
+    """Which of the weeks a command looks at may still bring a team first, second or third
+    place in its league, the places the owner counts."""
+
+    # Those that count nothing for the team, such as one of its bye in the playoffs. Empty
+    # when every week counts, and when none does.
+    idle: tuple[int, ...] = ()
+    # What the team can no longer do, when none of the weeks counts. None while one may.
+    out: Out | None = None
+
+
+# Every week counting, as in a league without playoffs.
+EVERY_WEEK = TeamWeeks()
 
 
 def round_weeks(start: int, round_type: int | None, rounds: int) -> dict[int, tuple[int, ...]]:
@@ -207,6 +240,67 @@ class TitleOdds:
         """The teams that can still win the title, the likeliest first."""
         teams = [team for team in self.final.playing if self.alive(team)]
         return sorted(teams, key=lambda team: (-self.title(team), -self.reach_final(team), team))
+
+
+def third_place(bracket: Iterable[BracketMatch]) -> BracketMatch | None:
+    """The game for third place, by the place Sleeper gives it. None in a bracket without one."""
+    return next((match for match in bracket if match.place == THIRD_PLACE), None)
+
+
+def _both_set(match: BracketMatch) -> bool:
+    return len(match.teams) == 2  # noqa: PLR2004 - both sides of a match
+
+
+def has_lost(odds: TitleOdds, team: int) -> bool:
+    """Whether a team has lost a match on the way to the title. Only a match whose two teams
+    Sleeper has set counts, since in a bracket that re-seeds who meets whom is not known before
+    then."""
+    return any(
+        _both_set(found.match) and team in found.match.teams and found.winning.get(team, 0.0) <= 0
+        for found in odds.matches
+    )
+
+
+def _may_play_for_third(odds: TitleOdds, third: BracketMatch, team: int) -> bool:
+    """Whether a team may play in the game for third place: it is in it, or while Sleeper has
+    yet to set both its teams, it may lose in the round before the final."""
+    if team in third.teams:
+        return True
+    if _both_set(third):
+        return False
+    before = odds.final.match.round_number - 1
+    return any(
+        found.playing.get(team, 0.0) > found.winning.get(team, 0.0)
+        for found in odds.matches
+        if found.match.round_number == before
+    )
+
+
+def place_weeks(
+    odds: TitleOdds,
+    third: BracketMatch | None,
+    weeks: Mapping[int, tuple[int, ...]],
+    team: int,
+) -> frozenset[int]:
+    """The weeks a team may play for first, second or third place in, as far as `odds` tell:
+    those of each match on the way to the title it may play in, and of the game for third
+    place, `third`, where it may lose in the round before the final. `weeks` gives each round's
+    weeks.
+
+    Empty for a team that can reach neither the final nor that game: one that is not in the
+    bracket, or that lost before then, or in the round before the final of a bracket without
+    a game for third place. A team that has played one of the two is not among them, whatever
+    came of it.
+    """
+    for_third = third is not None and _may_play_for_third(odds, third, team)
+    if not for_third and odds.reach_final(team) <= 0:
+        return frozenset()
+    found = {
+        week for match in odds.matches if match.playing.get(team, 0.0) > 0 for week in match.weeks
+    }
+    if third is not None and for_third:
+        found.update(weeks.get(third.round_number, ()))
+    return frozenset(found)
 
 
 def _side(team: int | None, source: int | None, found: Mapping[int, MatchOdds]) -> dict[int, float]:

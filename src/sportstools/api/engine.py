@@ -1595,7 +1595,9 @@ class Engine:
             if schedule.has_games(year, number) and week_over(now, year, number) is None
         ]
         lineups = fetch_lineups(client, user, leagues)
-        context = replace(self._context(client, user, year, week), ahead=now.ahead)
+        context = replace(
+            self._context(client, user, year, week), ahead=now.ahead, current=now.week
+        )
         return context, lineups, Weeks(choices, now.week, listed)
 
     def _context(self, client: SleeperClient, user: User, season: int, week: int) -> Week:

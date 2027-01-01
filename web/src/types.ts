@@ -187,8 +187,8 @@ export interface TradeSide {
 
 /** A trade's worth to both teams in it, as `sportstools trade` prints it. */
 export interface Trade {
-  /** Who the trade is with and over which weeks, who changes hands, and in a league that cuts
-   * a team each week how each team's later weeks count. */
+  /** Who the trade is with and over which weeks, who changes hands, which weeks count nothing for
+   * a team, and in a league that cuts a team each week how each team's later weeks count. */
   lead: string[];
   /** Whether it is worth making for you, and why. */
   verdict: string;
@@ -207,7 +207,8 @@ export interface TradePage {
   week: number | null;
   weeks: number[];
   current_week: number | null;
-  /** Which seasons a trade counts, once no week of the league's season is left. Null before. */
+  /** Which seasons a trade counts, once no week of the league's season is left that counts for
+   * your team. Null before. */
   counted: string | null;
   /** Your players, any of whom a trade can give. Null when you have no team in the league. */
   yours: TradePlayer[] | null;
@@ -237,9 +238,9 @@ export interface RookiePicks {
 
 /** A league's player values, as `sportstools values` lists them. */
 export interface Values {
-  /** Which weeks and seasons they cover and how many teams the league has, then the
-   * replacement player at each position, and in a league that cuts a team each week how its
-   * later weeks count. */
+  /** Which weeks and seasons they cover and how many teams the league has, which weeks left count
+   * nothing for your team, the replacement player at each position, and in a league that cuts a
+   * team each week how its later weeks count. */
   lead: string[];
   yours_title: string;
   /** Your players that have a value. */
@@ -264,7 +265,8 @@ export interface ValuesPage {
   current_week: number | null;
   /** How many of the league's most valuable players the address asks for. */
   top: number;
-  /** Null when you have no team in the league, or nothing is left to count: `skipped` says so. */
+  /** Null when you have no team in the league, or nothing is left to count for it: `skipped` says
+   * so. */
   values: Values | null;
   skipped: string | null;
   notes: string[];
