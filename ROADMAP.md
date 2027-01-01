@@ -3384,7 +3384,9 @@ Where there is room for the note but not for the list, the note says that the li
 and lost, and none is fetched for a day. A fetch that fails holds nothing back. The watch goes by
 the same rule, so it too fetches nothing while the cache cannot be written, and tries again as
 after any failure. Two commands that find the list a day old at the same moment can still both
-fetch it.
+fetch it. On Windows a file that another program has open cannot be replaced, so the cache tries
+for up to half a second before it gives the list up. A note dated over a day ahead, from a clock
+that was wrong, holds nothing back.
 
 It was tested with made-up players and a stand-in for Sleeper. Whether Sleeper's list shows
 the game-day inactives by 11:40 has not been checked: comparing the noon alert with the

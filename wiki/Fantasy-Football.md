@@ -449,7 +449,7 @@ committed or posted anywhere.
   every player shown as able to play does play. A player listed as out is still not
   started, but the call says his status is out of date, so check it before kickoff. The
   same warning shows when the list's age is not known, or when an older copy is used
-  because Sleeper could not give it. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
+  because a new one could not be had. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
   change the 24-hour limit. When the projections were built from nflverse's data more
   than an hour before, the report says when too. Rosters and lineups are read again
   within minutes, so their age is not shown.

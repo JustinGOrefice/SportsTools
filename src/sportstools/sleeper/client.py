@@ -89,6 +89,10 @@ PLAYERS_PLAN_MAX_GAP = 2 * DAY
 # whether the cache then failed to keep the list. Without it, a cache that keeps nothing would
 # have every command fetch the list again.
 PLAYERS_ASKED_KEY = f"{PLAYERS_PATH}#last-asked"
+# On Windows the note cannot be read at the moment another command writes its own, so it is read
+# this many times before the cache is taken to have none, with a short wait between.
+NOTE_READS = 5
+NOTE_WAIT = 0.02
 
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 MAX_RETRY_AFTER = 60.0
@@ -411,11 +415,20 @@ class SleeperClient:
         last = self._cache.get(PLAYERS_ASKED_KEY, PLAYERS_FALLBACK_MAX_AGE)
         if isinstance(last, dict) and last.get("lost") is True:
             at = last.get("at")
-            if isinstance(at, int | float) and now - at < PLAYERS_MAX_AGE:
+            # A note over a day ahead is from a clock that was wrong, and holds nothing back.
+            if isinstance(at, int | float) and abs(now - at) < PLAYERS_MAX_AGE:
                 raise SleeperError(LIST_NOT_KEPT)
         note = {"at": now, "lost": False}
         self._cache.set(PLAYERS_ASKED_KEY, note)
-        if self._cache.get(PLAYERS_ASKED_KEY, PLAYERS_MAX_AGE) != note:
+        kept = self._cache.get(PLAYERS_ASKED_KEY, PLAYERS_MAX_AGE)
+        for _ in range(NOTE_READS - 1):
+            if kept is not None:
+                break
+            self._sleep(NOTE_WAIT)
+            kept = self._cache.get(PLAYERS_ASKED_KEY, PLAYERS_MAX_AGE)
+        # A note that is neither this one nor the last is another command's, which asks at the
+        # same moment. So the cache can be written.
+        if kept != note and (kept is None or kept == last):
             raise SleeperError(CACHE_KEEPS_NOTHING)
 
     def _note_players_lost(self, now: float, before: float | None) -> None:
