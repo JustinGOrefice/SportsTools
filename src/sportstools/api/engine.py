@@ -16,7 +16,9 @@ results and made-up leagues. It writes the bet log when a bet is added, matched 
 game, given its player, settled, corrected or removed from the app, or its closing prices
 are read there, as the command line would, with the log's history for a bet removed, or for
 one as it was before it was matched, named, corrected or given another result, and the
-promotions file when a promotion is added or taken out there.
+promotions file when a promotion is added or taken out there. Of a form that logged a bet it
+keeps a hash and the bet's number, so that the same form sent again logs nothing
+(`api/logged_forms.py`).
 """
 
 import threading
@@ -26,6 +28,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
 from sportstools.api import promo_form, reports
+from sportstools.api.logged_forms import LoggedForms
 from sportstools.api.reports import PriceState
 from sportstools.api.schemas import Weeks
 from sportstools.backtest.command import (
@@ -50,6 +53,7 @@ from sportstools.bets.commands import (
     name_player,
     read_closes,
     remove_bet,
+    said_when_logged,
     settle_bet,
     smart_bet_in,
 )
@@ -134,6 +138,7 @@ from sportstools.sleeper.ratelimit import RateLimiter
 from sportstools.smart_bets.pushes import LazyPushes, PushChances, load_push_chances
 from sportstools.smart_bets.report import sport_name
 from sportstools.smart_bets.rules import StakePlan
+from sportstools.store import open_store
 from sportstools.trades.analysis import TradeError
 from sportstools.values.report import DEFAULT_TOP, ValuesReport
 from sportstools.waivers.report import WaiverReport
@@ -553,6 +558,8 @@ class Engine:
         self._reading = threading.Lock()
         self._backtesting = threading.Lock()
         self._logging = threading.Lock()
+        # The forms that logged a bet, each found and kept while `_logging` is held.
+        self._forms = LoggedForms(open_store(settings))
         # One change to the promotions file at a time, a read's pruning included, so two
         # cannot each write the file over the other's change.
         self._promo_file = threading.Lock()
@@ -1048,7 +1055,7 @@ class Engine:
                 now,
                 fields=reports.PLAY_FORM,
                 once=PLAY_LOGGED,
-            )
+            ).text
 
     def log_play(self, placed: reports.PlayLogIn) -> reports.BetChangedOut:
         """Log a bet the page recommends for a promotion, its play or its hedge, as the owner
@@ -1335,19 +1342,45 @@ class Engine:
         A bet whose game is named by a team is matched to it at the odds provider, which
         reads the list of games: that is free, so it costs no credits. A refusal names the
         Add a bet form's boxes where the command line would name its options.
+
+        A form can come twice: a browser sends one again by itself when its connection closes
+        without an answer, and the owner can when the answer was lost. One that logged a bet
+        is answered as it was then, and nothing is logged. A refused form logged none, so it is
+        looked at afresh, and so is one whose bet was removed since.
         """
         now = self._now()
-        # One bet is changed at a time, so two presses cannot give two bets one number.
+        form = placed.form()
+        # One bet is changed at a time, so two presses cannot give two bets one number, and a
+        # form that comes again while it is being logged waits until it is.
         with self._logging:
-            text = log_placed(
-                placed.placed_bet(),
-                self.settings.bets_file,
-                self.settings,
-                now,
-                lambda: self._odds(self._prices),
-                fields=reports.BET_FORM,
-            )
+            text = None if form is None else self._said_before(form)
+            if text is None:
+                logged = log_placed(
+                    placed.placed_bet(),
+                    self.settings.bets_file,
+                    self.settings,
+                    now,
+                    lambda: self._odds(self._prices),
+                    fields=reports.BET_FORM,
+                )
+                text = logged.text
+                if form is not None:
+                    self._forms.keep(form, logged.bet_id, now)
         return reports.bet_changed(text)
+
+    def _said_before(self, form: str) -> str | None:
+        """What was said when this form logged its bet. None when it logged none, or none that
+        the log still has."""
+        kept = self._forms.find(form)
+        if kept is None:
+            return None
+        return said_when_logged(
+            self.settings.bets_file,
+            kept.bet_id,
+            self.settings,
+            kept.logged.astimezone(PENNSYLVANIA),
+            fields=reports.BET_FORM,
+        )
 
     def link_bet(self, bet_id: int, link: reports.LinkIn) -> reports.BetChangedOut:
         """Match a bet logged in the owner's own words to its game, as `sportstools bets

@@ -93,8 +93,9 @@ src/sportstools/   the package
   store.py          the SQLite file that keeps backtest runs, login sessions, the devices
                     with notifications on, the digests and lineup alerts sent, which
                     devices' push services refuse them, when the last device was dropped as
-                    its push service said that they had ended there, and which backups and
-                    watches were reported as needing a look, for the web app and the watches
+                    its push service said that they had ended there, which backups and
+                    watches were reported as needing a look, and which forms logged a bet,
+                    for the web app and the watches
   outline.py        a report's indented lines as an outline, for the web app and the HTML
                     pages
   places.py         where each league tool's notes send you next, on the command line or

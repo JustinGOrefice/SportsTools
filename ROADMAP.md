@@ -8969,7 +8969,8 @@ src/sportstools/
                  alert, matchup, playoff and exposure work, shared by the CLI and the
                  service
   betting.py     the promotions and smart bets work, shared the same way
-  store.py       SQLite: backtest runs, login sessions, push devices and what was sent
+  store.py       SQLite: backtest runs, login sessions, push devices, what was sent and
+                 the forms that logged a bet
   places.py      where each league tool's notes send the owner next, on the command line
                  or in the web app
   outline.py     a report's indented lines read as an outline, for the web app and the
