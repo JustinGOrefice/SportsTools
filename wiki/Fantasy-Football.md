@@ -1277,6 +1277,8 @@ Synthetic League (2026): Synthetic Squad
   ```
 
   The winner is still named once the final is played. The digest says the same.
+  The bracket a team that is out sees leaves out a later match still to be played while it
+  does not say who plays on both sides, and never shows it as a bye.
 - `--league` looks at one league and `--source baseline` uses the baseline's projections.
   It has no `--week`: it looks ahead from the week it is now.
 - The output is real league data, other teams included, so it stays out of the
