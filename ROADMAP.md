@@ -1274,7 +1274,8 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
   so.
 - `_team_weeks` in `weekly.py` finds the weeks for any team of a league. It reads this week's
   matchups and the winners' bracket, the matchups of a round that is over where the bracket does
-  not say who won it yet, and before the playoffs the bracket alone, only once the wins say that
+  not say who won it yet, and those of the first round so far for a team in none of its matches
+  that may have a bye. Before the playoffs it reads the bracket alone, only once the wins say that
   the team is out. No projection is run for it.
 - A round whose weeks are all over goes to the team with more of Sleeper's points, whether or not
   Sleeper has moved on or filled its bracket in. The commissioner's correction (`custom_points`)
@@ -1282,8 +1283,9 @@ drop players for weeks that decide nothing. The rule, and how `waivers` goes by 
   missing, keep both teams in, and so does any round not over yet, however far behind a team is.
   Claude's choice.
 - Where it cannot be told every week counts, but this one when Sleeper lists no game for the team
-  in it: with no bracket, one that names no team yet, or results still missing from the standings.
-  A team that may have a bye Sleeper has yet to name counts every round after the first.
+  in it: with no bracket, one that names no team yet, results still missing from the standings, or
+  a first round with a side nobody is in yet, for a team in none of its matches. A team that may
+  have a bye Sleeper has yet to name counts every round after the first.
 - In a league that re-seeds, a team still in is followed by the seeds where they can be read. Where
   they cannot, as with divisions, and in any bracket whose later rounds name neither their teams
   nor where those come from, a team still in counts every round from the first that names it, so

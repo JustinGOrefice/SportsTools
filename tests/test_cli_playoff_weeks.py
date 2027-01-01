@@ -208,14 +208,19 @@ def test_both_weeks_of_a_bye_in_a_round_over_two_count_nothing(
     assert (first.out, second.out) == (None, None)
 
 
-def test_a_first_round_with_a_side_still_open_does_not_say_who_has_a_bye() -> None:
-    # Team 6 is not in its match yet, so a team in none may be the one that is missing.
+def test_a_first_round_with_a_side_still_open_says_nothing_of_a_team_in_no_match() -> None:
+    # Team 6 is not in its match yet, though Sleeper gives it the game, so any team in none may
+    # be the one that is missing.
     bracket = [match | {"t2": None} if match["m"] == 1 else match for match in unsourced(SIX)]
 
-    found = counted(two_weeks_a_round(bracket), week=12, now=FRIDAY - 3 * WEEK)
+    fake, now = two_weeks_a_round(bracket), FRIDAY - 3 * WEEK
 
-    # Sleeper lists no game for it in week 12.
-    assert found == TeamWeeks(idle=(12,))
+    first = each(fake, (1, 3, 6, 7), week=12, now=now)
+    later = each(fake, (1, 3, 6, 7), week=14, now=now, current=12)
+
+    # Sleeper lists no game for team 1 in week 12.
+    assert first == {1: TeamWeeks(idle=(12,)), 3: EVERY_WEEK, 6: EVERY_WEEK, 7: EVERY_WEEK}
+    assert later == dict.fromkeys((1, 3, 6, 7), EVERY_WEEK)
 
 
 def test_a_team_that_lost_a_semifinal_plays_for_third_place() -> None:
