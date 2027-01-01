@@ -97,8 +97,21 @@ EXPIRED_ONLY = PROMOS.split("[[promotion]]")[2]
 # Made-up bankroll rules.
 RULES = "budget = 2000\nmax_stake = 40\nloss_limit = 500\n"
 
-GETS = ("/api/promos", "/api/smart-bets", "/api/bets", "/api/bets/bankroll", "/api/bets/summary")
-POSTS = ("/api/promos/prices", "/api/smart-bets/prices", "/api/smart-bets/log")
+GETS = (
+    "/api/promos",
+    "/api/smart-bets",
+    "/api/check-price",
+    "/api/bets",
+    "/api/bets/bankroll",
+    "/api/bets/summary",
+)
+POSTS = (
+    "/api/promos/prices",
+    "/api/smart-bets/prices",
+    "/api/smart-bets/log",
+    "/api/check-price",
+    "/api/check-price/log",
+)
 
 
 @pytest.fixture

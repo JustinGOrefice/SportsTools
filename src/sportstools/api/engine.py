@@ -7,8 +7,8 @@ long as the nflverse data behind it is reused.
 
 The betting pages read the owner's own promotions file, bet log and bankroll rules, and
 the prices already kept from The Odds API. Opening a page never reads prices, because a
-read costs credits: only `read_promo_prices`, `read_smart_bet_prices` and `read_closes`
-do, and the service calls them for a press of a button alone.
+read costs credits: only `read_promo_prices`, `read_smart_bet_prices`, `check_price` and
+`read_closes` do, and the service calls them for a press of a button alone.
 
 Everything returned is real league or betting data. It is sent to the browser and stored
 nowhere. The engine keeps the result of a backtest it runs, which is made of public
@@ -29,7 +29,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from sportstools.api import promo_form, reports
+from sportstools.api import price_check, promo_form, reports
 from sportstools.api.logged_forms import LoggedForms
 from sportstools.api.reports import PriceState
 from sportstools.api.schemas import Weeks
@@ -71,6 +71,7 @@ from sportstools.betting import (
     SmartBetChoices,
     boosted_read,
     check_same_game,
+    check_typed,
     game_reads,
     named,
     page_sports,
@@ -144,6 +145,7 @@ from sportstools.sleeper.ratelimit import RateLimiter
 from sportstools.smart_bets.pushes import LazyPushes, PushChances, load_push_chances
 from sportstools.smart_bets.report import sport_name
 from sportstools.smart_bets.rules import StakePlan
+from sportstools.smart_bets.typed_price import typed_bet
 from sportstools.store import LoggedForm, open_store
 from sportstools.trades.analysis import TradeError
 from sportstools.values.report import DEFAULT_TOP, ValuesReport
@@ -225,6 +227,12 @@ SMART_BET_CHANGED = (
     "Pennsylvania markets list, the games still to start or the past results a push is counted "
     "from have changed since the page was loaded. If you placed it and it is not in your log, "
     "log it with Add a bet, on the Bets page. Load the page again to see what is listed now."
+)
+# Why a bet whose price was checked is not logged: its game is no longer listed, as some time
+# after it has ended, so there is nothing to match the bet to.
+CHECKED_GAME_GONE = (
+    "The odds provider no longer lists this bet's game, so it was not logged. If you placed it, "
+    "log it with Add a bet, on the Bets page, and pick In my own words for the game."
 )
 # What follows when a same-game parlay is not logged because it cannot be checked any more,
 # as once its game has started: the owner may have placed it all the same.
@@ -1115,8 +1123,8 @@ class Engine:
         return CannotError(f"{why} {log_unread(reports.MAY_BE_LOGGED, log.error)}")
 
     def _log_once(self, bet: Mapping[str, object], now: datetime) -> str:
-        """Add a bet from the Promotions or the Smart bets page to the log, unless it is there
-        already, and say what was logged."""
+        """Add a bet from the Promotions, the Smart bets or the Check a price page to the log,
+        unless it is there already, and say what was logged."""
         # One bet is added at a time, so two presses cannot log one bet twice.
         with self._logging:
             return add_bet(
@@ -1328,6 +1336,73 @@ class Engine:
                 if play.version == version:
                     return play
         raise CannotError(SMART_BET_CHANGED)
+
+    def price_form(self) -> price_check.CheckPricePage:
+        """The form that checks a price typed in, with what a check can cost in each market. It
+        reads no prices, and lists no games."""
+        return price_check.check_price_page(
+            self._offered(),
+            self._now(),
+            key_set=bool(self.settings.odds_api_key),
+            usage=KeptPrices(self._prices).usage(),
+        )
+
+    def check_price(self, typed: price_check.PriceIn) -> price_check.PriceCheckOut:
+        """Judge a price typed in against the other books' prices, as `sportstools bets check`
+        does, in the same words, with what the form that logs the bet starts from.
+
+        This is the one way the Check a price page spends credits: at most 2, and none for
+        something typed in that cannot be checked, as listing the games is free.
+        """
+        now = self._now()
+        # Read before the rules read it again, so a bet said to be in it is always counted there.
+        log = self._logged_bets()
+        plan = stake_plan(self.settings, now, log.bets)
+        offered = self._offered()
+        with self._reading, self._odds(self._prices) as source:
+            bet = typed_bet(typed.typed(), price_check.FORM, source.events, now)
+            metered = MeteredSource(source)
+            check = check_typed(
+                bet,
+                plan,
+                metered,
+                now,
+                offered,
+                kept=KeptPrices(self._prices),
+                pushes=self._lazy_pushes(now),
+                log=log.bets,
+                in_log=lambda found: smart_bet_in(log, found, now),
+            )
+        judged = [] if check.judged.bet is None else [check.judged.bet]
+        check = replace(
+            check,
+            spent=metered.spent,
+            log_error=log.error,
+            history_error=history_missed(log, judged, now),
+        )
+        return price_check.price_check_out(check, log.known)
+
+    def log_checked(self, placed: price_check.PriceLogIn) -> reports.BetChangedOut:
+        """Log a bet whose price was checked, as the owner placed it by hand: on its game, at
+        the odds and the stake the app gave.
+
+        The bet comes back as the check named it, and its game is found by its id in the list
+        of games, which is free. So it can be logged long after its prices are kept. Once the
+        game has started it is logged as placed when it was checked. A bet in the log already is
+        not logged again. It reads no prices, and like everything here it cannot place a bet.
+        """
+        now = self._now()
+        bet = placed.bet
+        with self._odds(self._prices) as source:
+            games = source.events(bet.sport)
+        game = next((each for each in games if each.event_id == bet.event_id), None)
+        if game is None:
+            raise CannotError(CHECKED_GAME_GONE)
+        when = bet.placed(game, now)
+        values = {"placed": when, **bet.on(game), "odds": placed.odds, "stake": placed.stake}
+        text = self._log_once(values, now)
+        late = price_check.logged_late(when) if game.started(now) else None
+        return reports.play_logged(text, late)
 
     def _offered(self) -> PaMarkets:
         """The Pennsylvania markets list, read again each time so an edit shows at once."""

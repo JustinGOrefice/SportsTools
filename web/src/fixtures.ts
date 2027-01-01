@@ -8,6 +8,7 @@ import type {
   BetChanged,
   BetDetails,
   BetsPage,
+  CheckPricePage,
   DigestPage,
   Draft,
   DraftPage,
@@ -20,6 +21,7 @@ import type {
   PlayoffsPage,
   Overview,
   Player,
+  PriceCheck,
   PromosPage,
   SameGameCheck,
   ReviewPage,
@@ -1214,6 +1216,85 @@ export const smartBetsBasketball: SmartBetsPage = {
     credits: 3,
     per_game: 0,
   },
+};
+
+const PRICE_MARKETS = [
+  { key: "h2h", name: "Moneyline", picks: [], line: false, player: false, credits: 1 },
+  { key: "spreads", name: "Spread", picks: [], line: true, player: false, credits: 2 },
+  { key: "totals", name: "Total", picks: ["Over", "Under"], line: true, player: false, credits: 2 },
+];
+const ANOTHER_PROP = {
+  key: "",
+  name: "Another player prop",
+  picks: ["Over", "Under", "Yes", "No"],
+  line: true,
+  player: true,
+  credits: 2,
+};
+
+/** The form that checks a price, before anything is typed in it. */
+export const checkPrice: CheckPricePage = {
+  heading: "Check a price",
+  lines: ["Type in a price that a sportsbook's app shows you.", "Opening this page reads no prices."],
+  can_check: true,
+  sports: [
+    {
+      key: "americanfootball_nfl",
+      name: "NFL",
+      markets: [
+        ...PRICE_MARKETS,
+        {
+          key: "player_pass_yds",
+          name: "Passing yards",
+          picks: ["Over", "Under"],
+          line: true,
+          player: true,
+          credits: 2,
+        },
+        {
+          key: "player_anytime_td",
+          name: "Anytime touchdown",
+          picks: ["Yes", "No"],
+          line: false,
+          player: true,
+          credits: 1,
+        },
+        ANOTHER_PROP,
+      ],
+    },
+    { key: "baseball_mlb", name: "MLB", markets: [...PRICE_MARKETS, ANOTHER_PROP] },
+  ],
+  notes: ["Every bet is placed by you, by hand.", HELPLINE],
+};
+
+/** What the service says of a made-up price worth a stake. */
+export const priceChecked: PriceCheck = {
+  answer: {
+    text: "Worth a stake: Kansas City Chiefs -3 +104 at Fanatics",
+    items: [
+      { text: "Stake: $0.96, which is 25% of the Kelly amount.", items: [] },
+      { text: "Estimated edge: 1.8%, or $1.80 for each $100 staked.", items: [] },
+    ],
+  },
+  to_log: {
+    bet: "Kansas City Chiefs -3 at Fanatics (Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST)",
+    version: "0123456789abcdef",
+    odds: "+104",
+    stake: "0.96",
+    says: ["Place the bet yourself in the sportsbook's app first."],
+    logged: null,
+    takes: {
+      sport: "americanfootball_nfl",
+      event_id: "made-up-game",
+      book: "fanatics",
+      market: "spreads",
+      pick: "Kansas City Chiefs",
+      player: null,
+      point: -3,
+      checked: "2026-12-10T16:00:00-05:00",
+    },
+  },
+  notes: ["This read used 1 credit of The Odds API.", HELPLINE],
 };
 
 /** What the form that corrects a bet starts from: $10.00 at FanDuel, but for `changes`. */

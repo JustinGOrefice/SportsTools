@@ -123,6 +123,8 @@ describe("parse", () => {
   it("reads the pages that stand alone", () => {
     expect(parse("#/settings")).toEqual({ page: "settings" });
     expect(parse("#/promos")).toEqual({ page: "promos" });
+    expect(parse("#/check-price")).toEqual({ page: "check-price" });
+    expect(parse("#/check-price/spreads")).toEqual({ page: "unknown" });
     expect(parse("#/backtest")).toEqual({ page: "backtest" });
   });
 
@@ -311,6 +313,7 @@ describe("parse", () => {
     expect(parse(links.draft(30))).toEqual({ page: "draft", top: 30 });
     expect(parse(links.settings)).toEqual({ page: "settings" });
     expect(parse(links.promos)).toEqual({ page: "promos" });
+    expect(parse(links.checkPrice)).toEqual({ page: "check-price" });
     expect(parse(links.smartBets())).toEqual({ page: "smart-bets" });
     expect(parse(links.smartBets("icehockey_nhl"))).toEqual({
       page: "smart-bets",

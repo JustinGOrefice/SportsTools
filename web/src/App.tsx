@@ -3,6 +3,7 @@ import { paths } from "./api";
 import { BacktestPage } from "./BacktestPage";
 import { Prose } from "./components";
 import { BetsPage } from "./BetsPage";
+import { CheckPricePage } from "./CheckPricePage";
 import { Dashboard } from "./Dashboard";
 import { DigestPage } from "./DigestPage";
 import { DraftPage } from "./DraftPage";
@@ -58,6 +59,8 @@ function Page({ route }: { route: Route }) {
       // The key starts the page afresh when the sport changes, so a read of one sport's prices
       // still on its way is never shown as another's.
       return <SmartBetsPage key={route.sport} sport={route.sport} />;
+    case "check-price":
+      return <CheckPricePage />;
     case "bets":
       return <BetsPage tab={route.tab} year={route.year} />;
     case "backtest":
@@ -115,6 +118,7 @@ export function App() {
     ["draft", "Draft", links.draft()],
     ["promos", "Promotions", links.promos],
     ["smart-bets", "Smart bets", links.smartBets()],
+    ["check-price", "Check a price", links.checkPrice],
     ["bets", "Bets", links.bets],
     ["review", "Review", links.review()],
     ["backtest", "Backtest", links.backtest],

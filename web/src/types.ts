@@ -741,6 +741,54 @@ export interface SmartBetsPage {
   prices: Prices;
 }
 
+/** A market the Check a price page can check a price in, and the boxes it needs. */
+export interface PriceMarket {
+  /** The odds provider's name for it. Empty when the form asks for that name. */
+  key: string;
+  name: string;
+  /** The sides to pick from. None when the bet is on the team itself. */
+  picks: string[];
+  /** Whether the bet has a line, and whether it is on a player. */
+  line: boolean;
+  player: boolean;
+  /** The most a check can cost, in credits of The Odds API. */
+  credits: number;
+}
+
+export interface PriceSport extends Sport {
+  markets: PriceMarket[];
+}
+
+export interface CheckPricePage {
+  heading: string;
+  lines: string[];
+  /** Whether a price can be checked: there is a key to read the other books' prices with. */
+  can_check: boolean;
+  sports: PriceSport[];
+  notes: string[];
+}
+
+/** A bet on its game, as a check named it, which the form that logs it sends back whole. */
+export interface CheckedBet {
+  sport: string;
+  event_id: string;
+  book: LogBook;
+  market: string;
+  pick: string;
+  player: string | null;
+  point: number | null;
+  checked: string;
+}
+
+/** What a price typed in is worth. */
+export interface PriceCheck {
+  /** The verdict and the bet spelled out, with the lines under it. */
+  answer: Item;
+  /** What the form that logs the bet starts from, or null for a price that could not be judged. */
+  to_log: (ToLog & { takes: CheckedBet }) | null;
+  notes: string[];
+}
+
 /**
  * A bet added, matched, given its player, settled, corrected or removed from the page, or the
  * closing prices read there, in the words the command line prints.

@@ -186,7 +186,7 @@ def _market(typed: Typed, asks: Asks) -> str:
     raise TypedPriceError(
         f"this checks one bet on one game, so {asks.market} is h2h (moneyline), spreads, totals "
         "or a player prop by the odds provider's name for it, such as player_pass_yds. "
-        f"{given or 'Nothing'} is none of them."
+        + (f"{given} is none of them." if given else "None was given.")
     )
 
 

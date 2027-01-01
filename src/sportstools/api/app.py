@@ -35,7 +35,7 @@ from starlette.types import Receive, Scope, Send
 
 from sportstools import __version__
 from sportstools.api import login as logins
-from sportstools.api import promo_form, reports, schemas
+from sportstools.api import price_check, promo_form, reports, schemas
 from sportstools.api.engine import (
     Engine,
     EngineError,
@@ -269,6 +269,8 @@ def _add_body_limit(app: FastAPI) -> None:
 PLAY_PATH = "/api/promos/log"
 SAME_GAME_PATH = "/api/promos/same-game/log"
 SMART_BET_PATH = "/api/smart-bets/log"
+# The path that logs a bet whose price was checked on the Check a price page.
+CHECKED_PATH = "/api/check-price/log"
 
 # The paths that take a bet, or details of one, as typed in. A refusal there says what is
 # wrong in the plain words the command line uses (`bets/checks.py`), which name none of the
@@ -284,6 +286,7 @@ BET_PATHS = frozenset(
         PLAY_PATH,
         SAME_GAME_PATH,
         SMART_BET_PATH,
+        CHECKED_PATH,
     }
 )
 
@@ -358,6 +361,7 @@ def _add_error_handlers(app: FastAPI) -> None:
 def _add_betting_routes(app: FastAPI, engine: Engine) -> None:
     acted = [Depends(_from_app)]
     _add_promo_routes(app, engine, acted)
+    _add_price_check_routes(app, engine, acted)
     _add_bet_log_routes(app, engine, acted)
 
     @app.get("/api/smart-bets")
@@ -390,6 +394,36 @@ def _add_betting_routes(app: FastAPI, engine: Engine) -> None:
     def summary(year: Year = None) -> reports.SummaryPage:
         """A year's settled bets added up, for tax records."""
         return engine.summary(year)
+
+
+def _add_price_check_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> None:
+    """The Check a price page. `acted` guards what can spend credits or change the log."""
+
+    @app.get("/api/check-price")
+    def price_form() -> price_check.CheckPricePage:
+        """What the form that checks a price asks for in each sport and market, and the most a
+        check can cost. It reads nothing."""
+        return engine.price_form()
+
+    @app.post("/api/check-price", dependencies=acted)
+    def check_price(typed: price_check.PriceIn) -> price_check.PriceCheckOut:
+        """Judge a price typed in against the other books' prices, and say what to stake, as
+        `sportstools bets check` does.
+
+        The game is looked up first, which is free. Reading the prices can cost credits of The
+        Odds API: one, or two for a bet with a line.
+        """
+        return engine.check_price(typed)
+
+    @app.post(CHECKED_PATH, dependencies=acted)
+    def log_checked(placed: price_check.PriceLogIn) -> reports.BetChangedOut:
+        """Log a bet whose price was checked, as the owner placed it by hand, at the odds and
+        the stake the app gave.
+
+        Its game is found again in the list of games, which is free, and a bet in the log
+        already is not logged again. It records a bet, and places none.
+        """
+        return engine.log_checked(placed)
 
 
 def _add_bet_log_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> None:
