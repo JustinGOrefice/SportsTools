@@ -669,25 +669,32 @@ def least_worth(  # noqa: PLR0913 - the weeks' weights and the players moved are
     projected: Callable[[str], float | None],
     moved: Collection[str] = (),
 ) -> list[str]:
-    """The ids of a team's players who hold a roster spot, the one whose loss costs it least
-    first, as a waiver target's drop is chosen: what the best lineup of each of `weeks` loses
-    without him, at its weight in `weights`, with the players on injured reserve who may be back
-    in it (`_joined`), and his value after this season in `later`. Among players who cost the
-    same it goes by `projected`, their points over the weeks. A player it gives None for, one
-    the tool cannot judge, is left out."""
-    joined = [_joined(lineup, week.week, returns, moved)[0] for week in weeks]
+    """The ids of a team's players who hold a roster spot or take one once back, the one whose
+    loss costs it least first, as a waiver target's drop is chosen: what the best lineup of each
+    of `weeks` loses without him, at its weight in `weights`, with the players who may be back in
+    it (`_joined`), and his value after this season in `later`. A player who may be back counts
+    what he costs once he is: his loss in a week over his chance to be back by then, since the
+    one worth least goes whether or not he has just come back. Among players who cost the same
+    it goes by `projected`, their points over the weeks. A player it gives None for, one the tool
+    cannot judge, is left out."""
+    found = [_joined(lineup, week.week, returns, moved) for week in weeks]
     full = [
         _total(best_starters(team, week.outlooks, now))
-        for team, week in zip(joined, weeks, strict=True)
+        for (team, _), week in zip(found, weeks, strict=True)
     ]
+    reserve = {player.player_id for player in lineup.reserve}
+    coming = [player_id for player_id in returns if player_id in reserve or player_id in moved]
     ranked = []
-    for player_id in holding(lineup, moved):
+    for player_id in (*holding(lineup, moved), *coming):
         if (points := projected(player_id)) is None:
             continue
-        cost = sum(
-            weight * (total - _total(best_starters(_dropped(team, player_id), week.outlooks, now)))
-            for weight, total, team, week in zip(weights, full, joined, weeks, strict=True)
-        )
+        cost = 0.0
+        for weight, total, (team, back), week in zip(weights, full, found, weeks, strict=True):
+            chance = back.get(player_id, 0.0) if player_id in coming else 1.0
+            if chance <= 0:
+                continue
+            without = _total(best_starters(_dropped(team, player_id), week.outlooks, now))
+            cost += weight * (total - without) / chance
         ranked.append((_clean(cost) + later.get(player_id, 0.0), points, player_id))
     ranked.sort()
     return [player_id for _, _, player_id in ranked]
@@ -726,19 +733,17 @@ def back_on_roster(  # noqa: PLR0913 - the roster's limit and the players moved 
     move sends to reserve, who take one once back where they are in `returns`, and a pickup who
     joins the roster only after it. Once more of these players are back than the roster of
     `limit` players has open spots, the player worth least goes to make room, the first that
-    `order` gives, as `least_worth` ranks them, and then the next. He then counts, in this week,
-    his points times the chance that he is still on the roster (`returns.kept`). A player
-    `order` leaves out never goes. Without a `limit`, nobody goes.
+    `order` gives, as `least_worth` ranks them, and then the next, one of those just back among
+    them. He then counts, in this week, his points times the chance that he is still on the
+    roster, or for one just back that he stays once back (`returns.kept`). A player `order`
+    leaves out never goes. Without a `limit`, nobody goes.
     """
     found, back = _joined(lineup, week, returns, moved)
     outlooks = dict(outlooks)
-    spare = None if limit is None else limit - len(holding(lineup, moved))
-    if spare is None or len(back) <= spare:
+    holders = holding(lineup, moved)
+    if limit is None or len(back) <= max(limit - len(holders), 0):
         return found, outlooks
-    ranked = [player_id for player_id in order() if player_id not in back]
-    for player_id, chance in zip(
-        ranked, kept(list(back.values()), spare, len(ranked)), strict=True
-    ):
+    for player_id, chance in kept(holders, back, limit, order()).items():
         outlook = outlooks.get(player_id)
         if chance >= 1.0 - _EPSILON or outlook is None or outlook.points is None:
             continue

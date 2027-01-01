@@ -1836,9 +1836,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   play, at his projection times the chance that he is back by then, whether he is on your
   bench, in your lineup or on your reserve list. One on the reserve list joins your bench in
   each week he may be back in, and takes a roster spot then: once more of them may be back than
-  you have open roster spots, the player whose loss costs your lineups least goes, counted each
-  week at the chance that he is still on your roster. So a pickup who fills your last open spot
-  can add less, and a move says so when it does.
+  you have open roster spots, the player whose loss costs your lineups least goes, who can be the
+  one just back, counted each week at the chance that he is still on your roster. So a pickup who
+  fills your last open spot can add less, and a move says so when it does.
 - **A player on your reserve list who is fit, or listed Out or Doubtful,** counts in full from
   the next week, as he would on your bench, and takes a roster spot then in the same way. Anyone
   else on the reserve list, suspended, a holdout, listed NA or PUP, or on injured reserve without
