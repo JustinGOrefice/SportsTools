@@ -314,6 +314,11 @@ the SQLite file described under [Backtest](Betting#backtest), so logging out end
 for a copy of the cookie. [Hosting](Hosting#hosting) runs it on a server, where only your own
 devices can reach it.
 
+On any address, the service refuses a request larger than 256 KB, with a login or without.
+Only a very long text, pasted into a box such as a note, makes one that large. The page then
+says to shorten it, or, for one over 300 KB on a server, only that the service answered with
+an error (HTTP 413).
+
 ## Installing it
 
 The app can be installed, so it opens in a window of its own from the desktop or a home
