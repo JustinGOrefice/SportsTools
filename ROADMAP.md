@@ -1111,10 +1111,11 @@ counted at all:
   the chance that he is back by then (`waivers/returns.py`), on the bench or in a starting slot.
 - One on the reserve list joins the bench in each week he may be back in, and takes a roster spot
   then, as does one a move sends to reserve. Once more of them may be back than the roster has open
-  spots, the player whose loss costs the lineups least goes, as a drop is chosen, and counts each
-  week his points times the chance that he is still on the roster (`back_on_roster` and
-  `least_worth` in `waivers/targets.py`, `kept` in `waivers/returns.py`). The returns are taken
-  to be independent of each other. Claude's choice.
+  spots, the player whose loss costs the lineups least goes, as a drop is chosen, the one just
+  back among those who can, and counts each week his points times the chance that he is still on
+  the roster (`back_on_roster` and `least_worth` in `waivers/targets.py`, `kept` in
+  `waivers/returns.py`). The returns are taken to be independent of each other, and every way
+  they can fall is counted. Claude's choice.
 - A move that fills the last spot such a player would need says so, a week it costs the lineup says
   why, and a move to reserve of such a player says that the spot his return takes is counted. A
   pickup who has played this week takes no spot in it. The trade notes say that the lineups count
