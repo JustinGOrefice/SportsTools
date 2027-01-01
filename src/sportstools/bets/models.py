@@ -33,7 +33,7 @@ from sportstools.odds.models import (
     ALTERNATE_SPREADS,
     ALTERNATE_TOTALS,
     FEATURED_MARKETS,
-    OwnerBook,
+    LogBook,
 )
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.models import PENNSYLVANIA
@@ -202,8 +202,9 @@ class Bet(BaseModel):
     # The bet's number in the log, counted from 1.
     id: Annotated[int, Field(ge=1)]
     placed: Moment
-    # The tool covers the owner's own accounts, so a bet is at one of their books.
-    book: OwnerBook
+    # The tool covers the owner's own accounts, so a bet is at one of their books, among them
+    # any whose prices are not read.
+    book: LogBook
     sport: Text = NFL
     # The game in words, such as "Dallas Cowboys at Kansas City Chiefs".
     event: Text

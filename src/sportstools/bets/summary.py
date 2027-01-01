@@ -12,7 +12,7 @@ from datetime import datetime
 from sportstools.bets.models import Bet
 from sportstools.bets.report import count, signed
 from sportstools.bets.steps import COMMANDS, Steps
-from sportstools.odds.models import BOOK_NAMES, OWNER_BOOKS
+from sportstools.odds.models import BOOK_NAMES, LOG_BOOKS
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.promos.report import money
 
@@ -90,7 +90,7 @@ def summarize(bets: Sequence[Bet], year: int) -> YearSummary:
     settled = [bet for bet in bets if not bet.is_open and year_of(bet) == year]
     by_book: dict[str, Totals] = {
         book: totals(bet for bet in settled if bet.book == book)
-        for book in OWNER_BOOKS
+        for book in LOG_BOOKS
         if any(bet.book == book for bet in settled)
     }
     return YearSummary(

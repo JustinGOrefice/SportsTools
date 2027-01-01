@@ -776,15 +776,21 @@ export interface Settled {
   payout: number | null;
 }
 
-/** A book the owner has an account at, by its key. `BOOKS` in forms.tsx has their names. */
+/**
+ * A book whose prices are read, where a promotion can be valued, by its key. `BOOKS` in
+ * forms.tsx has their names.
+ */
 export type Book = "fanduel" | "draftkings" | "betmgm";
+
+/** A book a bet can be logged at, by its key. `LOG_BOOKS` in forms.tsx has their names. */
+export type LogBook = Book | "fanatics";
 
 /**
  * A bet's details as the log has them, each as text for a box of the form that corrects it. A
  * detail the bet does not have is "".
  */
 export interface BetDetails {
-  book: Book;
+  book: LogBook;
   pick: string;
   player: string;
   /** The line, such as "-6.5". */

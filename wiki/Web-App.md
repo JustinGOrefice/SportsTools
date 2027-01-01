@@ -176,9 +176,10 @@ code the command line runs, so the two cannot disagree:
   they stand, and the year's record. The log can be narrowed to the open bets. **Add a bet**
   logs a bet you have placed with the fields of `bets add`, and says what that command
   would: the game can be looked up by a team's name, which costs no credits, so the bet can
-  get a closing price. The game is looked up in the sport chosen, the NFL unless you pick
-  college football, the NBA, college basketball, the NHL or MLB, as `--sport` does. Under
-  each open bet, **Settle** records how it ended, as `bets settle` does, with what the book
+  get a closing price. A bet at Fanatics can be logged too, but gets none, since no prices are
+  read there ([Bet log](Betting#bet-log)). The game is looked up in the sport chosen, the NFL
+  unless you pick college football, the NBA, college basketball, the NHL or MLB, as `--sport`
+  does. Under each open bet, **Settle** records how it ended, as `bets settle` does, with what the book
   paid back for a cash-out, and says when the bet counts from and the year's record it is in.
   The form has no box for the date, so for a game of an earlier year it gives the `bets
   settle` command that moves the bet to that year. Under each settled bet, **Change result**
@@ -331,6 +332,12 @@ On any address, the service refuses a request larger than 256 KB, with a login o
 Only a very long text, pasted into a box such as a note, makes one that large. The page then
 says to shorten it, or, for one over 300 KB on a server, only that the service answered with
 an error (HTTP 413).
+
+It also holds at most 100 connections open, far more than your devices use. When another
+comes, an old one is closed: the one that has waited longest for its request to arrive or, when
+most are being answered, the one that has been longest without an answer. So connections that
+stall do not keep the app from answering. Over https a connection counts once it is set up, and
+one that never gets that far is dropped after a minute.
 
 ## Installing it
 

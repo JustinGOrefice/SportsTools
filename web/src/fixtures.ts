@@ -1247,7 +1247,7 @@ export const betsPage: BetsPage = {
   ],
   open: "1 bet is open, with $10.00 at stake.",
   closing: {
-    lines: ["No open bet kicks off in the next 60 minutes. The next is bet #3, Sun Dec 20, 1:00 PM EST."],
+    lines: ["No open bet that can get a closing price kicks off in the next 60 minutes. The next is bet #3, Sun Dec 20, 1:00 PM EST."],
     can_read: false,
     main: false,
     credits: 0,

@@ -445,6 +445,24 @@ def test_the_report_does_not_send_you_to_read_a_closing_price_no_open_bet_can_ha
     assert "Run `sportstools bets close`" not in render_report([parlay], KICKOFF)
 
 
+def test_the_report_counts_the_bets_where_no_prices_are_read_and_says_they_are_left_out() -> None:
+    at_fanatics = [
+        settled("won", id=2, book="fanatics", odds=100, stake=10),
+        bet(id=3, book="fanatics"),
+    ]
+    left_out = "  Left out: 2 bets at Fanatics, where no prices are read.\n"
+
+    alone = render_report(at_fanatics, EVENING)
+    beside = render_report([settled("won", **closed()), *at_fanatics], EVENING)
+    none = render_report([settled("won", **closed())], EVENING)
+
+    assert "  Fanatics: 1 bet, $10.00 staked, profit +$10.00, a return of +100.0%\n" in alone
+    # No command would read a price for the open one, and nothing done to it would let one.
+    assert (f"  No bet has a closing price, and no open bet can be given one.\n{left_out}") in alone
+    assert left_out in beside
+    assert "Left out: " not in none
+
+
 def test_the_edge_at_the_close_leaves_bonus_bets_out() -> None:
     # A bonus bet's win pays without its stake, so the cash edge misstates it.
     bonus = settled("lost", id=2, bonus_bet=True, **closed(odds=150, closing_fair=0.45))

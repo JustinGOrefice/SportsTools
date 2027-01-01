@@ -24,7 +24,7 @@ def refusal(model: type[BaseModel], values: dict[str, Any]) -> str:
     [
         ({"stake": None}, ["The bet needs its stake."]),
         ({"selection": ""}, ["The bet needs its pick."]),
-        ({"book": "betrivers"}, ["The book is FanDuel, DraftKings or BetMGM."]),
+        ({"book": "betrivers"}, ["The book is FanDuel, DraftKings, BetMGM or Fanatics."]),
         ({"stake": 0, "boost": 0}, [
             "A profit boost is a percentage, more than 0 and at most 1000.",
             "The stake is a number of dollars, more than 0.",

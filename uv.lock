@@ -366,7 +366,7 @@ wheels = [
 
 [[package]]
 name = "fastapi"
-version = "0.170.1"
+version = "0.170.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
@@ -377,9 +377,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "typing-inspection" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/35/89/33e23bac180967ee06c8e160149ca753f8850057a3b1a3b49f5bd7962ffc/fastapi-0.170.1.tar.gz", hash = "sha256:b193cbcdd04fb9ceaab462039042ac651277c4bd9d03f9ad60b909f9c56607c9", size = 582134, upload-time = "2026-12-28T18:23:03.978Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/94/91/a3fd65972b31254ee279dc4c1c42d58444ea38deee46c0a23fc7caf108ef/fastapi-0.170.3.tar.gz", hash = "sha256:cf1487c3dd14e500d41cf15b3ffe0f926f31a167954941ebd3f4406f2a5c22c0", size = 582865, upload-time = "2026-12-29T15:49:28.579Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/ae/d3f3187ab0729655d8a0bff579a3f7fd390689c8e1107b5d685f8e030b15/fastapi-0.170.1-py3-none-any.whl", hash = "sha256:25253ed7e676f31d5d5b3992e106407feae8b679667a54630b7fee7c476b80d0", size = 170460, upload-time = "2026-12-28T18:23:02.631Z" },
+    { url = "https://files.pythonhosted.org/packages/31/7d/52223defcf5d50a218e447a5b37088757c78f2d1baf417762e4efa39e365/fastapi-0.170.3-py3-none-any.whl", hash = "sha256:1bc7bfcd9fdc0eea8817a9e97b1eb4dddbe0fa0fd1518e6635eb38e2412655f9", size = 170545, upload-time = "2026-12-29T15:49:27.02Z" },
 ]
 
 [[package]]
@@ -639,7 +639,7 @@ wheels = [
 
 [[package]]
 name = "nflreadpy"
-version = "0.2.0"
+version = "0.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "platformdirs" },
@@ -649,9 +649,9 @@ dependencies = [
     { name = "requests" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/68/4a/8a9b1ffe38188dff5a5411b81fd2ce831401d58c431985d0e146f8bd4e34/nflreadpy-0.2.0.tar.gz", hash = "sha256:4f5f0b64ed1abc48fba084f0c63a89409f11699aaa9042f0a7083b2a27cb3ad7", size = 32762, upload-time = "2026-12-22T20:10:03.959Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4c/fe/3d09e55a856f6f8e9ce4825cefd4971e95a7c9179dcc3d945557aaf80177/nflreadpy-0.2.1.tar.gz", hash = "sha256:66358bb96879033d6f0538161443d88be7733ccc0dfd8f70c8a619ff78e01fe2", size = 34284, upload-time = "2026-12-29T14:51:24.801Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d0/6d/9dfd626b90ed10672cb8035ce8108c78a6ddaa2f3e37111f8739f171cee2/nflreadpy-0.2.0-py3-none-any.whl", hash = "sha256:40542c8122bac51d02ae8ac45ccbc798d2623d34a9d3ededf0fc8ed249d001ce", size = 46588, upload-time = "2026-12-22T20:10:03.056Z" },
+    { url = "https://files.pythonhosted.org/packages/9a/0b/6f379303334b4fd5dc5e1399792e5424e29c8890aee4196d150521680f5d/nflreadpy-0.2.1-py3-none-any.whl", hash = "sha256:4ac3ced008ee10ec2521e11e75da749d513013750e4092027e613fb4ba67f91b", size = 48739, upload-time = "2026-12-29T14:51:23.726Z" },
 ]
 
 [[package]]
