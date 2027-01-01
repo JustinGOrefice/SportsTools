@@ -1402,8 +1402,8 @@ with Sleeper, FanDuel, DraftKings, the NFL or nflverse, that nothing in it is be
 advice, that sports betting is for people aged 21 and over, and where to call for help.
 The README has carried the same notice since Phase 0. The words are the service's, at
 `/api/notice`, so the front end makes none up, and a test holds them to the README's. The
-app asks for them once, when it opens, and shows no notice of its own if the service does
-not answer.
+app asks for them when it opens, and again every few seconds while the service does not
+answer. Until it does, the app shows no notice of its own.
 
 A Matchup tab followed on 2026-12-11, beside the league page's Lineup and Waivers tabs. The
 service answers `/api/leagues/{league_id}/matchup` from the same function as `matchups`,

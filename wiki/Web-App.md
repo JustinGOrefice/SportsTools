@@ -291,7 +291,14 @@ already, and the page then says so.
 
 The installed app still needs the service running, on your computer or the server, to
 show anything new. It keeps its own pages, so it opens without the service, but it never
-keeps an answer.
+keeps an answer. When the service cannot be reached, each page says what to check, by the
+address the app was opened at, since a browser does not tell an app why nothing answered:
+
+- **On the service's own computer:** start the service, with the command that does.
+- **On your home network:** that the device is on the same network as the computer, that the
+  service is running there, and that the certificate, which lasts a year, has not run out.
+- **On a server:** the device's connection, then, after a minute's wait, its certificate.
+  [Hosting](Hosting#day-to-day) says more.
 
 ### On a phone
 

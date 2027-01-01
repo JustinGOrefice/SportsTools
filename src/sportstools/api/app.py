@@ -638,7 +638,7 @@ def _add_routes(app: FastAPI, engine: Engine, login: Login | None, devices: Devi
         else:
             # The request got here, so its session is open.
             expires = login.session(request.cookies.get(COOKIE))
-            said = logins.NOT_LOGGED_IN if expires is None else login.until(expires)
+            said = login.not_logged_in if expires is None else login.until(expires)
         return schemas.SettingsOut(
             version=__version__,
             sleeper_username=engine.settings.sleeper_username,
@@ -708,7 +708,7 @@ def _add_login(app: FastAPI, login: Login) -> None:
             token = request.cookies.get(COOKIE)
             # The store may be read, so not on the loop that serves every request.
             if await run_in_threadpool(login.session, token) is None:
-                return _error(401, logins.NOT_LOGGED_IN if token is None else logins.RUN_OUT)
+                return _error(401, login.not_logged_in if token is None else logins.RUN_OUT)
         return await call_next(request)
 
     @app.exception_handler(RefusedError)

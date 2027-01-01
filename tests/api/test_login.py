@@ -26,6 +26,7 @@ from sportstools.api.login import (
     LOGGED_OUT,
     LONGEST_WAIT,
     NOT_LOGGED_IN,
+    NOT_LOGGED_IN_ON_SERVER,
     RUN_OUT,
     SESSION_LENGTH,
     WRONG,
@@ -364,6 +365,22 @@ def test_every_answer_under_api_needs_a_session(engine: Engine) -> None:
         assert (path, response.status_code) == (path, 401)
         assert response.json() == {"detail": NOT_LOGGED_IN}
         assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_a_service_on_a_server_does_not_say_it_is_on_your_network(engine: Engine) -> None:
+    login = Login(parse_hash(PASSWORD_HASH), None, behind_proxy=True, clock=lambda: NOW)
+    client = network_client(engine, login)
+
+    refused = client.get("/api/bets")
+
+    assert (refused.status_code, refused.json()) == (401, {"detail": NOT_LOGGED_IN_ON_SERVER})
+    assert "on a server" in NOT_LOGGED_IN_ON_SERVER
+    assert "network" not in NOT_LOGGED_IN_ON_SERVER
+    assert "computer" not in NOT_LOGGED_IN_ON_SERVER
+    # A login that has run out is said the same way wherever the service is.
+    client.cookies.set(COOKIE, "made-up-token")
+    run_out = client.get("/api/bets")
+    assert run_out.json() == {"detail": RUN_OUT}
 
 
 def test_the_notice_and_the_app_itself_load_without_a_session(

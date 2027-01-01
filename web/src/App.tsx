@@ -17,7 +17,10 @@ import type { Route } from "./router";
 import { SettingsPage } from "./SettingsPage";
 import { SmartBetsPage } from "./SmartBetsPage";
 import type { Notice } from "./types";
-import { useReport } from "./useReport";
+import { useFollow, useReport } from "./useReport";
+
+// How soon the notice is asked for again while the service has not given it.
+const NOTICE_SECONDS = 5;
 
 function Page({ route }: { route: Route }) {
   switch (route.page) {
@@ -72,11 +75,14 @@ function Page({ route }: { route: Route }) {
 }
 
 /**
- * The notice under every page. Its words are the service's, and it is asked for once,
- * when the app opens. Until the service answers there is nothing to show.
+ * The notice under every page. Its words are the service's, so until the service answers
+ * there is nothing to show. It is asked for when the app opens. An app opened while the
+ * service was away asks again until it has the notice, as its pages load once the service is
+ * back.
  */
 function NoticeFooter() {
-  const { report } = useReport<Notice>(paths.notice);
+  const { report, look } = useReport<Notice>(paths.notice);
+  useFollow(report.status === "error" ? NOTICE_SECONDS : null, look);
   if (report.status !== "ready") return null;
   return (
     <footer className="notice soft">

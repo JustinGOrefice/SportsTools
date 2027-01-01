@@ -8,13 +8,18 @@
 const CACHE = "sportstools-shell-v2";
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png"];
 
+// Keep the app's files, with the script and styles its page names, so an app opened only once
+// opens without the service too: the page is blank without them. All are kept or none is. The
+// page is asked for anew, as one the browser held may name files the service no longer has.
+async function keepShell() {
+  const page = await fetch("/", { cache: "no-cache" });
+  const named = (await page.text()).match(/\/assets\/[^"]+/g) ?? [];
+  const cache = await caches.open(CACHE);
+  await cache.addAll([...new Set([...SHELL, ...named])]);
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(SHELL))
-      .then(() => self.skipWaiting()),
-  );
+  event.waitUntil(keepShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -36,12 +41,17 @@ async function keep(request, response) {
   return response;
 }
 
-// The page itself: the newest copy when the service answers, the kept one when it does not.
-// Only the app's own page is kept as "/", so opening a file such as the icon in a tab
-// cannot take its place.
+// What a proxy in front of the service answers while the service does not, as while it starts
+// again after an update. The service never answers a page with these.
+const FROM_PROXY = [502, 503, 504];
+
+// The page itself: the newest copy when the service answers, the kept one when it does not,
+// whether nothing answers or a proxy does in its place. Only the app's own page is kept as
+// "/", so opening a file such as the icon in a tab cannot take its place.
 async function page(request) {
   try {
     const response = await fetch(request);
+    if (FROM_PROXY.includes(response.status)) return (await caches.match("/")) ?? response;
     const { pathname } = new URL(request.url);
     return pathname === "/" || pathname === "/index.html" ? keep("/", response) : response;
   } catch {
