@@ -240,20 +240,23 @@ describe("correcting a bet", () => {
     });
   });
 
-  it("keeps a bet at BetMGM there when another box changes", async () => {
-    const same = await sentFor(betDetails({ book: "betmgm" }), () => {
-      expect(card(COWBOYS).getByLabelText("Book")).toHaveProperty("value", "betmgm");
-      type(COWBOYS, "Odds", "+120");
-    });
-    expect(same).toEqual({ ...VERSION, odds: 120 });
-  });
+  it.each(["betmgm", "fanatics"] as const)(
+    "keeps a bet at %s there when another box changes",
+    async (book) => {
+      const same = await sentFor(betDetails({ book }), () => {
+        expect(card(COWBOYS).getByLabelText("Book")).toHaveProperty("value", book);
+        type(COWBOYS, "Odds", "+120");
+      });
+      expect(same).toEqual({ ...VERSION, odds: 120 });
+    },
+  );
 
-  it("moves a bet to BetMGM", async () => {
+  it.each(["betmgm", "fanatics"])("moves a bet to %s", async (book) => {
     const body = await sentFor(betDetails(), () => {
-      type(COWBOYS, "Book", "betmgm");
+      type(COWBOYS, "Book", book);
     });
 
-    expect(body).toEqual({ ...VERSION, book: "betmgm" });
+    expect(body).toEqual({ ...VERSION, book });
   });
 
   it("sends a box emptied as null, which clears it, and a note emptied as no words", async () => {

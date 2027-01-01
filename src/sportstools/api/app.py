@@ -105,8 +105,8 @@ CREDITS = (
 # it is not, and where to get help. The legal rules in ROADMAP.md ask for it.
 NOTICE = (
     "This is a personal project. It is not affiliated with Sleeper, FanDuel, DraftKings, "
-    "BetMGM, the NFL, nflverse, CollegeFootballData or CollegeBasketballData, and nothing in it is "
-    "betting advice.",
+    "BetMGM, Fanatics, the NFL, nflverse, CollegeFootballData or CollegeBasketballData, and "
+    "nothing in it is betting advice.",
     "Sports betting is for people aged 21 and over. If gambling is a problem for you or "
     "someone you know, call 1-800-GAMBLER.",
 )
