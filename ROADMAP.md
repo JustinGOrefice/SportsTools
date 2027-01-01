@@ -8923,7 +8923,9 @@ web/             React and TypeScript PWA
   thin layers over it.
 - Every outside data source sits behind an adapter, so a provider can be replaced.
 - Tests never call a live service, apart from the few behind the `integration` marker,
-  which run only when asked for.
+  which run only when asked for. Since 2027-01-01 CI runs nflverse's once a week, as the owner
+  chose ([#450](https://github.com/JustinGOrefice/SportsTools/issues/450)). Sleeper's and The
+  Odds API's stay manual.
 - Responses are cached, because odds providers charge by request.
 
 ## Phase 0 findings
@@ -9051,7 +9053,8 @@ its own, and Sleeper's player list carries the NFL id for only a small share of 
 The link comes from DynastyProcess's player id table, which `nflreadpy` reads with
 `load_ff_playerids`. Its repository is licensed GPL-3.0 and states no separate terms for
 the data. That licence puts its conditions on passing a work on, and the table is only
-downloaded and used on the owner's machine: it is never committed or redistributed.
+downloaded and used on the owner's machine, and by CI's weekly run of nflverse's tests, which
+keeps no copy: it is never committed or redistributed.
 
 ### Odds providers
 
