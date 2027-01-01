@@ -82,11 +82,10 @@ def test_a_player_back_from_the_reserve_list_takes_the_spot_of_the_one_worth_lea
     hurt = star()
     lineup = on_reserve(team_lineup([("WR", first), ("WR", second)]), hurt)
     outlooks = {item.player_id: item for item in (first, second, hurt)}
-    worth = {"First": 30.0, "Second": 18.0}
 
     def week(number: int, limit: int | None) -> tuple[TeamLineup, dict[str, PlayerOutlook]]:
         return back_on_roster(
-            lineup, outlooks, number, {"Star": BACK}, limit=limit, worth=worth.get
+            lineup, outlooks, number, {"Star": BACK}, limit=limit, order=lambda: ["Second", "First"]
         )
 
     # Not back before week 16: no change.
@@ -109,10 +108,14 @@ def test_a_player_moved_to_reserve_takes_a_roster_spot_again_once_back() -> None
     # Star is on the bench, and a move sends him to reserve for Wire: he holds no spot.
     lineup = team_lineup([("WR", first)], [hurt, wire])
     outlooks = {item.player_id: item for item in (first, hurt, wire)}
-    worth = {"First": 30.0, "Wire": 15.0, "Star": 40.0}
-
     team, found = back_on_roster(
-        lineup, outlooks, 17, {"Star": BACK}, limit=2, worth=worth.get, moved={"Star"}
+        lineup,
+        outlooks,
+        17,
+        {"Star": BACK},
+        limit=2,
+        order=lambda: ["Wire", "Star", "First"],
+        moved={"Star"},
     )
 
     assert team == lineup
