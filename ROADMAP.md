@@ -1953,11 +1953,18 @@ An update of the server refreshes its container images too since 2026-12-31
 pulled a newer rclone, nor made sure of the newest Python and Node. The
 [Hosting guide](wiki/Hosting.md)'s command now pulls and builds first, and starts anything
 again only once both went through. CI's `Deploy test` runs that pull and build. Dependabot
-raises uv in the `Dockerfile` and tells of a new major version of rclone, and the owner
-merges those, as updates to GitHub Actions: an image is new code beside the owner's data,
-and Claude's review skips Dependabot's pull requests. Python and Node are raised by hand,
-with the versions the rest of the project uses. The command has not yet been run on the
-server.
+raises uv in the `Dockerfile` and rclone in the compose file, and the owner merges those, as
+updates to GitHub Actions: an image is new code beside the owner's data, and Claude's review
+skips Dependabot's pull requests. Python and Node are raised by hand, with the versions the
+rest of the project uses. The command has not yet been run on the server.
+
+Since 2027-01-01 uv and rclone are pinned to their images' digests, beside the full version
+([#467](https://github.com/JustinGOrefice/SportsTools/issues/467)). Neither builds a release
+again, so a pin keeps nothing away, and rclone's image is given the keys of the bucket.
+Python's and Node's are not pinned. Docker builds them again under the same tag with Debian's
+security fixes, and since May 2026 Dependabot's code can leave out a change of the digest alone
+(dependabot-core's #15103; whether GitHub has turned that on is not documented). Pinned, such a
+fix could wait for the next release. Not pinned, each update of the server brings it.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, and the owner's bet log and bankroll rules. Every path under `/api` answered, and each
@@ -8287,6 +8294,7 @@ short notification, #402 (#408), a sport on the Smart bets page and logging from
 what the app says when it cannot reach the service, #405 (#407), updates to the server's container
 images, #412 (#414), what the app says when a form's answer was lost, #415 (#421), `smart-bets` and
 a bet already in the log, and #417 (#424), money on a game counted twice, all filed on 2026-12-31,
+#467, the pins of uv's and rclone's images, filed on 2027-01-01,
 and before them #76 (#323), #270 (#277), #290
 (#303 to #307), #291 (#297), #292 (#299), #294 (#302), #295 (#301), #296 (#298), #308
 (#311), #309 (#310), #312 (#313), #314 (#315), #318 (#322), #319 (#324), #320 (#321), #326
