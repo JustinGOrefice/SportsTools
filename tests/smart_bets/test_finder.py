@@ -89,7 +89,7 @@ def test_a_line_that_too_few_books_price_is_not_listed() -> None:
 def test_a_line_only_the_owners_book_shows_is_not_listed() -> None:
     # Everyone else has the spread at 3.5. FanDuel alone shows 2.5, at a generous price.
     others = [
-        book(key, spread(-110, -110)) for key in ("betmgm", "betrivers", "pinnacle", "lowvig")
+        book(key, spread(-110, -110)) for key in ("betonlineag", "betrivers", "pinnacle", "lowvig")
     ]
     game = event(*others, book("fanduel", spread(+120, -140, point=-2.5)))
 
@@ -144,6 +144,19 @@ def test_the_same_price_at_both_books_lists_fanduel_first() -> None:
 
     assert found.leg.book == "fanduel"
     assert [leg.book for leg in found.others] == ["draftkings"]
+
+
+def test_a_bet_at_three_books_names_the_other_two_best_price_first() -> None:
+    game = game_with(
+        book("fanduel", moneyline(+104, -124)),
+        book("draftkings", moneyline(+106, -126)),
+        book("betmgm", moneyline(+112, -132)),
+    )
+
+    (found,) = find_bets([game], NOW)
+
+    assert found.leg.book == "betmgm"
+    assert [leg.book for leg in found.others] == ["draftkings", "fanduel"]
 
 
 def test_bets_come_largest_edge_first() -> None:

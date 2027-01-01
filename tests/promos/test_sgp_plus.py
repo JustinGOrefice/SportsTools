@@ -12,7 +12,7 @@ from sportstools import cli
 from sportstools.api.reports import same_game_check
 from sportstools.bets.bankroll import BankrollRules, standing
 from sportstools.betting import promo_markets
-from sportstools.odds.models import Event, Market
+from sportstools.odds.models import OWNER_BOOKS, Event, Market
 from sportstools.odds.the_odds_api import NBA, NCAAB, NFL
 from sportstools.promos import sgp_plus
 from sportstools.promos.models import AnyPromotion, ParlayBoost, ProfitBoost
@@ -77,8 +77,8 @@ def boost(**settings: object) -> ParlayBoost:
 
 
 def game(number: int, *markets: Market, sport: str = NFL) -> Event:
-    """A game between Hosts and Guests of this number, priced alike at both books: by
-    default at -110 a side for the spread and the total."""
+    """A game between Hosts and Guests of this number, priced alike at each of the owner's
+    books: by default at -110 a side for the spread and the total."""
     names = {"Home Team": f"Hosts {number}", "Away Team": f"Guests {number}"}
     priced = [
         replace(
@@ -91,8 +91,7 @@ def game(number: int, *markets: Market, sport: str = NFL) -> Event:
         for market in markets or (spread(-110, -110), total(-110, -110, 40.5 + number))
     ]
     return event(
-        book("fanduel", *priced),
-        book("draftkings", *priced),
+        *(book(key, *priced) for key in OWNER_BOOKS),
         event_id=f"game-{number}",
         home_team=names["Home Team"],
         away_team=names["Away Team"],
@@ -524,12 +523,13 @@ def test_two_near_certain_props_that_go_together_make_no_parlay(
     markets = ["totals", "player_pass_attempts", "player_pass_completions"]
     entry = boost(markets=markets, **settings)
     first = game(1)
-    fanduel, draftkings = first.books
+    fanduel, draftkings, betmgm = first.books
     first = replace(
         first,
         books=(
             replace(fanduel, markets=(*fanduel.markets, *low_lines(-5000, 1600))),
             replace(draftkings, markets=(*draftkings.markets, *low_lines(-900, 550))),
+            betmgm,
         ),
     )
 
@@ -630,6 +630,17 @@ def test_the_report_lists_them_after_the_same_game_parlays() -> None:
     assert any("parlay 1 to " in line for line in lines)
     # It takes them already, so it is not told to say that it does.
     assert not any("enter that with it" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    ("key", "name"), [("fanduel", "SGP+"), ("draftkings", "SGPx"), ("betmgm", "SGP+")]
+)
+def test_the_bet_has_the_name_its_book_gives_it(key: str, name: str) -> None:
+    found = found_for(boost(book=key), game(1), game(2))
+    text = render_text(PromoReport(LOCAL_NOW, (found,)))
+
+    assert any(parlay.others for parlay in found.same_game)
+    assert f"  {name} to look" in text
 
 
 def test_a_total_from_another_game_says_which() -> None:

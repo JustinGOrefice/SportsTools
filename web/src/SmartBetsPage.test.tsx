@@ -109,7 +109,7 @@ describe("the smart bets page", () => {
     expect(asked).toEqual(["/api/smart-bets", READ_NFL]);
     expect(headersSent()[0]).toEqual({ Accept: "application/json" });
     expect(headersSent()[1]).toEqual({ Accept: "application/json", "X-SportsTools": "1" });
-    expect(screen.getByText(/^1 price at FanDuel and DraftKings beats the fair price/)).toBeTruthy();
+    expect(screen.getByText(/^1 price at FanDuel, DraftKings and BetMGM beats the fair price/)).toBeTruthy();
     expect(screen.getByText(/^Stakes are 25% of the Kelly amount/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: BET_HEADING })).toBeTruthy();
     expect(screen.getByText("Estimated edge: 5.2%, or $5.20 for each $100 staked.")).toBeTruthy();

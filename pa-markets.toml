@@ -1,4 +1,5 @@
-# The markets offered in Pennsylvania at FanDuel and DraftKings, kept by hand by the owner.
+# The markets offered in Pennsylvania at FanDuel, DraftKings and BetMGM, kept by hand by the
+# owner.
 #
 # Every bet that smart-bets, promos and the web app recommend is checked against this list,
 # and so is every hedge. A market that is not here, at that book and for that sport, is
@@ -14,7 +15,7 @@
 # offered, or if it goes. See wiki/Betting.md#pennsylvania-markets-list.
 #
 # Each [[market]] entry has:
-#   books    "fanduel", "draftkings" or both
+#   books    "fanduel", "draftkings", "betmgm" or several of them
 #   sport    The Odds API's name for the sport, as in promos.toml: "americanfootball_nfl",
 #            or for a competition's futures: "americanfootball_nfl_super_bowl_winner"
 #   markets  The Odds API's names for the markets: "h2h" (moneyline), "spreads",
@@ -165,3 +166,97 @@ books = ["fanduel", "draftkings"]
 sport = "mma_mixed_martial_arts"
 markets = ["h2h"]
 note = "Listed on the owner's instruction, 2026-12-21. Not yet confirmed."
+
+# BetMGM's were added on 2027-01-01 with the book itself: the same markets as the other two
+# have above, so that they add no read. None has been confirmed in its app yet. Take out any
+# market the app turns out not to offer.
+
+[[market]]
+books = ["betmgm"]
+sport = "americanfootball_nfl"
+markets = [
+  "h2h", "spreads", "totals", "alternate_spreads", "alternate_totals", "player_pass_yds",
+  "player_pass_yds_alternate", "player_pass_tds", "player_pass_tds_alternate",
+  "player_pass_attempts", "player_pass_completions", "player_rush_yds",
+  "player_rush_yds_alternate", "player_rush_attempts", "player_receptions",
+  "player_receptions_alternate", "player_reception_yds", "player_reception_yds_alternate",
+  "player_anytime_td",
+]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "americanfootball_ncaaf"
+markets = ["h2h", "spreads", "totals", "alternate_spreads", "alternate_totals"]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "americanfootball_ncaaf_championship_winner"
+markets = ["outrights"]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "americanfootball_nfl_super_bowl_winner"
+markets = ["outrights"]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "basketball_nba"
+markets = [
+  "h2h", "spreads", "totals", "alternate_spreads", "alternate_totals", "player_points",
+  "player_points_alternate", "player_points_rebounds_assists",
+  "player_points_rebounds_assists_alternate", "player_rebounds", "player_rebounds_alternate",
+  "player_assists", "player_assists_alternate", "player_threes", "player_threes_alternate",
+]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "basketball_nba_championship_winner"
+markets = ["outrights"]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "basketball_ncaab"
+markets = ["h2h", "spreads", "totals", "alternate_spreads", "alternate_totals"]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "basketball_ncaab_championship_winner"
+markets = ["outrights"]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "icehockey_nhl"
+markets = ["h2h", "spreads", "totals", "player_goal_scorer_anytime"]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "soccer_epl"
+markets = ["h2h", "spreads", "totals"]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "soccer_spain_la_liga"
+markets = ["h2h", "spreads", "totals"]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "boxing_boxing"
+markets = ["h2h"]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."
+
+[[market]]
+books = ["betmgm"]
+sport = "mma_mixed_martial_arts"
+markets = ["h2h"]
+note = "Listed with the book, 2027-01-01. Not yet confirmed."

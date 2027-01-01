@@ -129,6 +129,12 @@ EARLY_WIN_FEW_MEASURED = (
 # past it: name its games, or allow more with --max-credits.
 DEFAULT_MAX_GAME_CREDITS = 20
 
+# Why a promotion has no hedge, at a book whose terms leave none to work out.
+NO_HEDGE_BOOK = (
+    "No hedge is worked out for a {book} promotion: its terms count hedging with bonus funds as "
+    "abuse."
+)
+
 # What the lines on a promotion's play and on its hedge are headed. The web app puts the
 # form that logs each bet under them.
 BEST_PLAY = "Best play:"
@@ -873,7 +879,9 @@ def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | 
     if option is None or option.hedge is None or option.hedge_leg is None:
         if recommendation.no_hedge is not None:
             return [f"  {recommendation.no_hedge}"]
-        other = BOOK_NAMES[promotion.other_book]
+        if promotion.hedge_book is None:
+            return [f"  {NO_HEDGE_BOOK.format(book=BOOK_NAMES[promotion.book])}"]
+        other = BOOK_NAMES[promotion.hedge_book]
         return [f"  No hedge: {other} does not price the other side of a bet that fits."]
     unhedged = recommendation.unhedged
     same = unhedged is not None and unhedged.legs == option.legs

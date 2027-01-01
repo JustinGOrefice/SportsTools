@@ -1332,7 +1332,7 @@ def _close_now(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> list[st
             return [_closing_hint(changed, None, now, fields)]
         return []
     if _legs_priced(bet):
-        text = "Its legs' closing prices were cleared, since they were read at the other book."
+        text = "Its legs' closing prices were cleared, since they were read at another book."
         if not changed.is_open:
             return [f"{text} They cannot be read again: the bet has settled."]
     else:

@@ -109,7 +109,7 @@ def test_a_payout_overrides_what_the_odds_would_pay() -> None:
         ({"odds": 50}, "American odds"),
         ({"closing_odds": 0, "closing_seen": "2026-12-13"}, "American odds"),
         ({"stake": 0}, "greater than 0"),
-        ({"book": "betmgm"}, "fanduel"),
+        ({"book": "betrivers"}, "fanduel"),
         ({"closing_fair": 1.2}, "less than 1"),
         ({"unknown": 1}, "Extra inputs"),
         ({"player": "Quinn Backer"}, "a moneyline, a spread or a total is on a team"),
@@ -163,6 +163,7 @@ def test_a_book_and_a_result_are_read_as_a_spreadsheet_writes_them() -> None:
     written = bet(book=" FanDuel ", result="Cash out", payout=12, settled=KICKOFF)
 
     assert (written.book, written.result) == ("fanduel", "cash_out")
+    assert bet(book="BetMGM").book == "betmgm"
     assert bet(book="DRAFTKINGS", result="Cash-Out", payout=12).result == "cash_out"
     with pytest.raises(ValidationError):
         bet(book="another book")

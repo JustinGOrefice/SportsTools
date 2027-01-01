@@ -221,7 +221,7 @@ def _unlisted(report: SmartBetReport) -> str | None:
     by_book: dict[str, list[str]] = {}
     for book, market in report.unlisted:
         by_book.setdefault(book, []).append(market)
-    left_out = ", ".join(
+    left_out = "; ".join(
         f"{_and(markets)} at {BOOK_NAMES.get(book, book)}" for book, markets in by_book.items()
     )
     return (

@@ -42,7 +42,7 @@ EASTERN = ZoneInfo("America/New_York")
 # Three days before the fake games kick off, and six hours after their prices were seen.
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC).astimezone(EASTERN)
 
-OTHER_BOOKS = ("betmgm", "betrivers", "pinnacle", "lowvig")
+OTHER_BOOKS = ("betonlineag", "betrivers", "pinnacle", "lowvig")
 
 # Made-up bankroll rules, and the Sunday before, when a made-up bet was settled.
 RULES = "budget = 2000\nmax_stake = 40\nloss_limit = 500\n"
@@ -116,7 +116,10 @@ def test_smart_bets_lists_the_price_that_beats_the_fair_price(
     lines = capsys.readouterr().out.splitlines()
     assert lines[:9] == [
         "Smart bets for the NFL at Thu Dec 10, 4:00 PM EST",
-        "1 price at FanDuel and DraftKings beats the fair price by 1% or more, in 1 upcoming game.",
+        (
+            "1 price at FanDuel, DraftKings and BetMGM beats the fair price by 1% or more, in 1 "
+            "upcoming game."
+        ),
         "",
         "1. Dallas Cowboys moneyline +195 at FanDuel",
         "     Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
@@ -213,7 +216,8 @@ def test_smart_bets_lists_nothing_below_the_smallest_edge(
 
     lines = capsys.readouterr().out.splitlines()
     assert lines[1].startswith(
-        "No price at FanDuel or DraftKings beats the fair price by 1.2% or more, in 1 upcoming "
+        "No price at FanDuel, DraftKings or BetMGM beats the fair price by 1.2% or more, in 1 "
+        "upcoming "
     )
     assert not any(line.startswith("1. ") for line in lines)
 
@@ -820,7 +824,8 @@ def test_smart_bets_reads_only_the_markets_on_the_pennsylvania_list(
     lines = capsys.readouterr().out.splitlines()
     assert lines[2] == (
         "Left out, because your Pennsylvania markets list (pa-markets.toml) does not have "
-        "them for the NFL: totals at FanDuel, spreads and totals at DraftKings."
+        "them for the NFL: totals at FanDuel; spreads and totals at DraftKings; h2h, spreads and "
+        "totals at BetMGM."
     )
 
 
@@ -835,7 +840,7 @@ def test_smart_bets_reads_nothing_when_no_market_asked_for_is_on_the_list(
     assert odds_api.requests == []
     assert capsys.readouterr().out.splitlines()[1] == (
         "None of the markets asked for is on your Pennsylvania markets list for "
-        "the NFL at FanDuel or DraftKings, so no prices were read. Add a market "
+        "the NFL at FanDuel, DraftKings or BetMGM, so no prices were read. Add a market "
         "to pa-markets.toml once you have seen it offered there in Pennsylvania."
     )
 

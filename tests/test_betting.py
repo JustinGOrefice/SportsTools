@@ -344,7 +344,7 @@ class Prices(Games):
 def test_the_smart_bets_list_a_prop_read_one_game_at_a_time() -> None:
     sides = [
         book(key, passing_yards(250.5, -110, -110))
-        for key in ("betmgm", "betrivers", "pinnacle", "lowvig")
+        for key in ("betonlineag", "betrivers", "pinnacle", "lowvig")
     ]
     props = event(*sides, book("fanduel", passing_yards(250.5, +115, -140)))
     source = Prices(props, event(event_id="game-1"))
@@ -365,7 +365,7 @@ def test_the_smart_bets_list_a_prop_read_one_game_at_a_time() -> None:
 
 def test_a_smart_bet_in_the_log_leaves_the_room_under_the_limits_to_the_others() -> None:
     def better(event_id: str) -> Event:
-        sides = [book(key, moneyline(-110, -110)) for key in ("betmgm", "pinnacle", "lowvig")]
+        sides = [book(key, moneyline(-110, -110)) for key in ("betonlineag", "pinnacle", "lowvig")]
         fanduel = book("fanduel", moneyline(+115, -140))
         return event(*sides, book("betrivers", moneyline(-110, -110)), fanduel, event_id=event_id)
 
@@ -412,7 +412,7 @@ def test_with_no_rules_a_smart_bet_in_the_log_still_counts_on_its_game(
         return moneyline(home, -110), total(over, -110)
 
     sides = [
-        book(key, *better(-110, -110)) for key in ("betmgm", "betrivers", "pinnacle", "lowvig")
+        book(key, *better(-110, -110)) for key in ("betonlineag", "betrivers", "pinnacle", "lowvig")
     ]
     game = event(*sides, book("fanduel", *better(+115, +114)))
     source = Games(game)
@@ -449,7 +449,7 @@ def test_the_smart_bets_say_how_many_of_the_games_read_have_started() -> None:
 def test_the_smart_bets_count_a_push_and_say_when_its_chance_could_not_be_read() -> None:
     sides = [
         book(key, spread(-110, -110, point=-3.0))
-        for key in ("betmgm", "betrivers", "pinnacle", "lowvig")
+        for key in ("betonlineag", "betrivers", "pinnacle", "lowvig")
     ]
     game = event(*sides, book("fanduel", spread(+115, -135, point=-3.0)))
     source = Games(game)
@@ -644,7 +644,7 @@ def test_the_smart_bets_page_offers_the_sports_the_list_has_a_main_market_for() 
                 ("fanduel", "americanfootball_ncaaf", "outrights"),
                 ("fanduel", "soccer_epl", "h2h"),
                 # A book the owner has no account at.
-                ("betmgm", "icehockey_nhl", "h2h"),
+                ("betrivers", "icehockey_nhl", "h2h"),
             }
         )
     )

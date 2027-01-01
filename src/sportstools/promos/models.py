@@ -33,6 +33,7 @@ from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.models import (
     ALTERNATE_SPREADS,
     ALTERNATE_TOTALS,
+    BETMGM,
     DRAFTKINGS,
     FANDUEL,
     FEATURED_MARKETS,
@@ -58,6 +59,15 @@ END_OF_DAY = time(23, 59, 59)
 # bonus bets, as a percentage. It is a rule of thumb for a bonus bet played at long odds;
 # a promotion can set its own with `bonus_bet_value`.
 DEFAULT_BONUS_BET_VALUE = 70.0
+
+# The owner's book that a promotion's hedge goes to, by the book the promotion is at. BetMGM's
+# has none, and no other book's hedge goes there: its Pennsylvania terms count hedging with
+# bonus funds as bonus abuse. ROADMAP.md, "Sportsbook terms", has what was read.
+HEDGE_BOOKS: dict[OwnerBook, OwnerBook | None] = {
+    FANDUEL: DRAFTKINGS,
+    DRAFTKINGS: FANDUEL,
+    BETMGM: None,
+}
 
 MIN_LEGS = 2
 
@@ -294,9 +304,9 @@ class Promotion(BaseModel):
         return None if self.max_odds is None else decimal_from_american(self.max_odds)
 
     @property
-    def other_book(self) -> str:
-        """The owner's other book, which is where a hedge goes."""
-        return DRAFTKINGS if self.book == FANDUEL else FANDUEL
+    def hedge_book(self) -> OwnerBook | None:
+        """The owner's book a hedge goes to, or None when none is worked out."""
+        return HEDGE_BOOKS[self.book]
 
     def active(self, now: datetime) -> bool:
         """Whether the promotion can still be used: its expiry has not passed, and nor has
@@ -607,8 +617,8 @@ class ParlayBoost(_Parlay, _TakesProps):
     game alone, or "across_games" for one leg from each game.
 
     `sgp_plus` says it also takes a same-game parlay with legs from other games in the same
-    bet, which FanDuel calls SGP+ and DraftKings SGPx. The number of legs then counts every
-    selection, whichever game it is from.
+    bet, which FanDuel and BetMGM call SGP+ and DraftKings SGPx. The number of legs then
+    counts every selection, whichever game it is from.
 
     `markets` may name player props, as a profit boost's can. A prop is then a leg of
     its own, and in a two-leg same-game parlay it is paired with its game's total and

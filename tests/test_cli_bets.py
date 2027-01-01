@@ -2405,7 +2405,7 @@ def test_a_parlay_moved_to_the_other_book_loses_its_legs_closing_prices(
     assert capsys.readouterr().out.splitlines()[1:] == [
         "    Book: DraftKings, in place of FanDuel.",
         (
-            "Its legs' closing prices were cleared, since they were read at the other book. Run "
+            "Its legs' closing prices were cleared, since they were read at another book. Run "
             "`sportstools bets close` within an hour of each leg's kickoff to read its closing "
             "price."
         ),
@@ -2421,7 +2421,7 @@ def test_a_parlay_moved_to_the_other_book_loses_its_legs_closing_prices(
     codes.append(bets("edit", "1", "--book", "fanduel"))
     assert set(codes) == {0}
     assert capsys.readouterr().out.splitlines()[2] == (
-        "Its legs' closing prices were cleared, since they were read at the other book. The "
+        "Its legs' closing prices were cleared, since they were read at another book. The "
         "parlay gets no closing price: a leg's game has kicked off since."
     )
 
@@ -2450,7 +2450,7 @@ def test_a_parlay_on_a_prop_says_how_its_legs_are_read_again(
 
     assert code == 0
     assert capsys.readouterr().out.splitlines()[-2] == (
-        f"Its legs' closing prices were cleared, since they were read at the other book. {again}"
+        f"Its legs' closing prices were cleared, since they were read at another book. {again}"
     )
 
 

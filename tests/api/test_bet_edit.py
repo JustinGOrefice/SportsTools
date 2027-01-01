@@ -598,7 +598,7 @@ def test_a_refusal_names_the_form_s_boxes_where_the_command_line_names_its_optio
     [
         ({"odds": "twenty"}, "The odds are a number, such as -110 or +150."),
         ({"stake": "ten"}, "The stake is a number of dollars, more than 0."),
-        ({"book": "betmgm"}, "The book is FanDuel or DraftKings."),
+        ({"book": "betrivers"}, "The book is FanDuel, DraftKings or BetMGM."),
         ({"pick": "  "}, "The bet needs its pick."),
         # What a correction cannot change: the bet is removed and added again.
         ({"market": "totals"}, "market: Extra inputs are not permitted"),

@@ -1159,7 +1159,7 @@ export const smartBetsRead: SmartBetsPage = {
     { key: "basketball_ncaab", name: "College basketball" },
   ],
   summary: [
-    "1 price at FanDuel and DraftKings beats the fair price by 2% or more, in 2 upcoming games.",
+    "1 price at FanDuel, DraftKings and BetMGM beats the fair price by 2% or more, in 2 upcoming games.",
     "Stakes are 25% of the Kelly amount on a bankroll of $500.00, with at most $25.00 on one game. Together they come to $6.20.",
   ],
   bets: [
