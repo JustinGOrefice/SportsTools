@@ -587,7 +587,7 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
         later_cap=context.later_cap,
         # The team's own players on injured reserve count from the week each may return too, and
         # those who come off its reserve list in full from the next week.
-        returns=returning(context, wanted) | off_reserve(lineup, ahead),
+        returns=returning(context, wanted) | (leaving := off_reserve(lineup, ahead)),
         roster_limit=len(league.roster_slots.starting) + league.roster_slots.bench,
         past=past_claims(
             league_transactions(context.client, league, [context.week]), context.players
@@ -599,10 +599,15 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
     # A pickup listed who has played has to wait, so the tags gone by then count for the line.
     played = any(target.player.player_id in started for target in advice.targets)
     moving = [player for target in advice.targets for player in target.to_reserve]
+    lapsing = brief if played else gone
     return replace(
         advice,
         caution=caution,
-        lock=_reserve_lock(league, lineup, brief if played else gone, moving=moving, played=played),
+        lock=_reserve_lock(league, lineup, lapsing, moving=moving, played=played),
+        lock_counted=all(
+            player.player_id in leaving
+            for player in _locking(league, lineup, lapsing, moving=moving)
+        ),
         last_two=_last_two(context, league, rosters),
     )
 
@@ -677,6 +682,20 @@ def _reserve_lock(
         for players in (lineup.reserve, moving)
     )
     return roster_will_lock(staying, going, played=played) if staying or going else None
+
+
+def _locking(
+    league: League,
+    lineup: TeamLineup,
+    lapsed: Collection[str] = (),
+    *,
+    moving: Iterable[LineupPlayer] = (),
+) -> list[LineupPlayer]:
+    """The players `_reserve_lock` names: those on the reserve list who no longer qualify, or else
+    those of `lapsed` on it or `moving` there."""
+    if locking := unqualified(league, lineup):
+        return list(locking)
+    return [player for player in (*lineup.reserve, *moving) if player.player_id in lapsed]
 
 
 def _guillotine_rosters(context: Week, league: League) -> Sequence[Roster] | None:
