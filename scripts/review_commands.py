@@ -39,15 +39,21 @@ UNFIT = re.compile(r"\n\s*#|\\\s|/proc/|[^\S \t\n]|[\x00-\x08\x0e-\x1f\x7f\u200b
 LONGEST = 9_900
 
 # A command up to its next quoted text, character or operator. What the shell would replace
-# ($ and backticks), a comment, a group, and a file to read from or write to match nothing
-# outside quotes. Only errors may be sent on: into what the command prints, or nowhere.
+# ($, backticks and braces), a comment, a group, and a file to read from or write to match
+# nothing outside quotes. Only errors may be sent on: into what the command prints, or nowhere.
 PIECE = re.compile(
     r"""(?P<text> \ 2>(?:&1|/dev/null)(?![^\ |&;\n])
-      | '[^']*' | "(?:[^"\\$`]|\\.)*" | \\. | [^'"\\$`\#<>()|&;\n] )
+      | '[^']*' | "(?:[^"\\$`]|\\.)*" | \\. | [^'"\\$`\#<>(){}|&;\n] )
       | (?P<next> [|&;\n] )""",
     re.VERBOSE | re.DOTALL,
 )
 ERRORS = re.compile(r" 2>(?:&1|/dev/null)$")
+
+# What the shell still replaces after that is ~, always with a folder, and a pattern for file
+# names. Where such a pattern could become an option, by a file that is named like one, it is
+# refused: at the start of a word, and in the name of an option.
+QUOTED = re.compile(r"""'[^']*'|"(?:[^"\\]|\\.)*"|\\.""", re.DOTALL)
+LOOSE = re.compile(r"(?:^|\s)(?:-[^\s=*?\[]*)?[*?\[]")
 
 # What may start a command, or a part of one after a pipe or `&&`.
 READERS = "cat cut diff echo find grep head ls nl pwd rg sed sort stat tail tr true uniq wc"
@@ -129,10 +135,12 @@ def refusal(number: int) -> str:
         f"This review may not run that. From gh, only these, exactly: {'; '.join(gh)}. "
         "The text goes in single quotes, with '\\'' for an apostrophe, and nothing follows it. "
         f"Otherwise only commands that read files in the working directory: {READERS}; with no "
-        "$ in them, no backtick, #, <, > or parenthesis outside quotes (2>&1 and 2>/dev/null are "
-        "fine), and no option that runs a program, writes, follows a file or reads a list of "
-        "files; sed only as sed -n '1,400p'. In all of them: no line that starts with #, no "
-        "backslash before a space or a new line, no /proc/, only plain spaces, no invisible "
+        "$ in them, no backtick, #, <, >, parenthesis or brace outside quotes (2>&1 and "
+        "2>/dev/null are fine), no pattern for file names at the start of a word (./*.md, or "
+        "'*.md' in quotes for find and grep), and no option that runs a program, writes, follows "
+        "a file or reads a list of files; sed only as sed -n '1,400p'. In all of them: no line "
+        "that starts with #, no backslash before a space or a new line, no /proc/, only plain "
+        "spaces, no invisible "
         f"characters, and {LONGEST} characters at most."
     )
 
@@ -154,10 +162,17 @@ def parts(command: str) -> list[str] | None:
     return [ERRORS.sub("", part.strip()) for part in found if part.strip()]
 
 
+def unquoted(quoted: re.Match[str]) -> str:
+    """A quoted text as the shell has it, but for what would mean something without the quotes."""
+    return re.sub(r"[*?\[\s]", "_", "".join(shlex.split(quoted[0])))
+
+
 def reading(part: str, number: int) -> bool:
     """Whether one part of a command only reads what the review may see."""
     if part in reads(number):
         return True
+    if LOOSE.search(QUOTED.sub(unquoted, part)):
+        return False
     program, *arguments = shlex.split(part)
     may_follow = ARGUMENTS.get(program, r"(?:\0[^\0]*)*")
     given = "".join(f"\0{argument}" for argument in arguments)
