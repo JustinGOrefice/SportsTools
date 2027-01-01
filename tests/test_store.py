@@ -116,12 +116,16 @@ def test_a_session_opened_with_another_salt_is_not_found(store: Store) -> None:
     assert store.find_session("another-token-hash", "made-up-salt", NOW) is None
 
 
-def test_an_ended_session_is_not_found(store: Store) -> None:
-    store.save_session("made-up-token-hash", "made-up-salt", NOW + timedelta(days=1), NOW)
+def test_ended_sessions_are_not_found_and_the_others_are(store: Store) -> None:
+    expires = NOW + timedelta(days=1)
+    hashes = ("first-token-hash", "second-token-hash", "third-token-hash")
+    for token in hashes:
+        store.save_session(token, "made-up-salt", expires, NOW)
 
-    store.end_session("made-up-token-hash")
+    store.end_sessions({"first-token-hash", "third-token-hash", "never-kept-hash"})
 
-    assert store.find_session("made-up-token-hash", "made-up-salt", NOW) is None
+    found = [store.find_session(token, "made-up-salt", NOW) for token in hashes]
+    assert found == [None, expires, None]
 
 
 def test_sessions_that_ran_out_are_dropped_when_one_is_saved(store: Store) -> None:
@@ -137,7 +141,7 @@ def test_sessions_that_ran_out_are_dropped_when_one_is_saved(store: Store) -> No
 
 def test_looking_for_a_session_makes_no_file(store: Store) -> None:
     assert store.find_session("made-up-token-hash", "made-up-salt", NOW) is None
-    store.end_session("made-up-token-hash")
+    store.end_sessions(["made-up-token-hash"])
 
     assert not store.path.exists()
 
@@ -438,6 +442,36 @@ def test_when_the_last_device_was_dropped_is_kept(two_devices: Store) -> None:
     assert one_left == Reach(devices=1)
     assert none_left == Reach(devices=0, dropped_at=LATER)
     assert again == none_left
+
+
+def test_why_the_last_device_was_dropped_is_kept(two_devices: Store) -> None:
+    two_devices.drop_device(FIRST.endpoint, NOW, unusable=True)
+    one_left = two_devices.reach()
+    two_devices.drop_device(SECOND.endpoint, LATER, unusable=True)
+    none_left = two_devices.reach()
+    two_devices.save_device(FIRST, LATER)
+    two_devices.turn_off_device(FIRST.endpoint)
+    turned_off = two_devices.reach()
+    two_devices.save_device(FIRST, LATER)
+    two_devices.drop_device(FIRST.endpoint, LATER)
+    ended = two_devices.reach()
+
+    assert one_left == Reach(devices=1)
+    assert none_left == Reach(dropped_at=LATER, unusable=True)
+    # Turning one on, or off in the app, ends it, and the next keeps its own reason.
+    assert turned_off == Reach()
+    assert ended == Reach(dropped_at=LATER)
+
+
+def test_the_later_of_two_reasons_an_older_version_left_holds(two_devices: Store) -> None:
+    two_devices.turn_off_device(SECOND.endpoint)
+    two_devices.drop_device(FIRST.endpoint, NOW, unusable=True)
+    # An older version, as after a rollback, leaves the tag it does not know beside its own.
+    two_devices.save_sent(DROPPED, LATER)
+
+    reach = two_devices.reach()
+
+    assert reach == Reach(dropped_at=LATER)
 
 
 def test_a_device_turned_on_ends_that_the_last_was_dropped(two_devices: Store) -> None:

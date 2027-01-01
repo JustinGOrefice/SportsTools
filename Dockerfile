@@ -18,20 +18,24 @@ RUN npm run build
 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 FROM python:3.15-slim
-COPY --from=uv /uv /usr/local/bin/uv
-
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
+    UV_NO_CACHE=1 \
     UV_PYTHON_DOWNLOADS=never \
     PYTHONUNBUFFERED=1
 
+# uv is only lent to the two commands that install with it, and keeps no cache. Nothing runs it
+# once the service is installed, so it is not in the image.
+#
 # Dependencies first, so a code change doesn't reinstall them.
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --no-install-project
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    uv sync --locked --no-dev --no-install-project
 COPY README.md LICENSE ./
 COPY src ./src
-RUN uv sync --locked --no-dev --no-editable
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    uv sync --locked --no-dev --no-editable
 COPY pa-markets.toml ./
 COPY --from=web /web/dist ./web/dist
 

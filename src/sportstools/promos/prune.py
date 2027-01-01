@@ -38,15 +38,27 @@ class Pruned:
 def prune_promotions(path: Path, now: datetime) -> Pruned:
     """The promotions in a file, once the ones whose time has passed are taken out of it."""
     text = read_promotions_file(path)
+    left, pruned = cut_over(text, now)
+    if pruned.removed and not write_file(path, left):
+        return Pruned(parse_promotions(text))
+    return pruned
+
+
+def cut_over(text: str, now: datetime) -> tuple[str, Pruned]:
+    """A promotions file's text without the promotions whose time has passed, and what that
+    leaves and takes out.
+
+    The text as it was when no promotion is over, or when the ones that are cannot be told
+    apart from the rest. It writes nothing, so a change to the file can be made with it in
+    one write.
+    """
     promotions = parse_promotions(text)
     over = [index for index, promotion in enumerate(promotions) if not promotion.active(now)]
-    if not over:
-        return Pruned(promotions)
+    left = take_out(text, promotions, over) if over else None
+    if left is None:
+        return text, Pruned(promotions)
     kept = [promotion for index, promotion in enumerate(promotions) if index not in over]
-    pruned = take_out(text, promotions, over)
-    if pruned is None or not write_file(path, pruned):
-        return Pruned(promotions)
-    return Pruned(kept, [promotions[index] for index in over])
+    return left, Pruned(kept, [promotions[index] for index in over])
 
 
 def take_out(text: str, promotions: Sequence[AnyPromotion], indexes: Collection[int]) -> str | None:

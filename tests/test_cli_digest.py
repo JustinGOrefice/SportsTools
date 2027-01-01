@@ -520,6 +520,36 @@ def test_the_watch_sends_a_device_whose_push_service_failed_it_again_alone(
     assert "made-up" not in out
 
 
+def test_the_other_devices_get_theirs_beside_one_that_cannot_be_sent_to(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # One of the three has an address that cannot be used, as in a damaged store.
+    laptop = replace(PHONE, endpoint="https://fcm.googleapis.com/fcm/send/made\tup")
+    for minute, device in enumerate([PHONE, laptop, TABLET]):
+        store(settings).save_device(device, FRIDAY + timedelta(minutes=minute))
+
+    codes = [watch(sleeper, settings, monkeypatch) for _ in range(2)]
+
+    assert codes == [0, 0]
+    out = capsys.readouterr().out
+    assert (
+        f"{HEADING}:\n{TITLE}\n{SHORT}\n"
+        "Sent to 2 devices. 1 device had an address or a key that could not be used, so it is "
+        "no longer sent to.\n"
+    ) in out
+    # One each, over the two runs together.
+    assert [str(request.url) for request in push_service.requests] == [
+        PHONE.endpoint,
+        TABLET.endpoint,
+    ]
+    assert store(settings).sent_at("digest-2026-15") == DUE
+    assert store(settings).devices() == [PHONE, TABLET]
+
+
 def test_without_a_key_the_watch_prints_the_digest(
     sleeper: FakeSleeper,
     settings: Settings,

@@ -41,13 +41,14 @@ The two watches that send notifications can look well while no device gets any, 
 The push service of every device may refuse what it is sent, as once the key they are signed
 with was replaced. Or the last device may have been dropped, as its push service said that
 its subscription had ended, which is most likely how the owner's phone got nothing for a week
-from 2026-12-24 with nobody noticing. The store keeps since when it is so (`push/notify.py`),
-and meanwhile both watches are flagged, as the owner chose for each on 2026-12-31. Turning the
-last device off in the app flags neither, which the owner chose too. The rest is Claude's
-choice. One device of two that is refused or dropped flags neither. Nor does having no device
-when none ever had them on, or no key, when nothing can be sent at all and the page says so,
-or a store that cannot be read. A watch with a problem of its own says that one, which comes
-first. No notification can tell of either, so the line says that it `reaches_none`, and
+from 2026-12-24 with nobody noticing, or as the address or a key kept for it could not be
+used. The store keeps since when it is so (`push/notify.py`), and meanwhile both watches are
+flagged, as the owner chose for each on 2026-12-31, but for the last reason, which is Claude's
+choice. Turning the last device off in the app flags neither, which the owner chose too. The
+rest is Claude's choice. One device of two that is refused or dropped flags neither. Nor does
+having no device when none ever had them on, or no key, when nothing can be sent at all and the
+page says so, or a store that cannot be read. A watch with a problem of its own says that one,
+which comes first. No notification can tell of either, so the line says that it `reaches_none`, and
 `push/overdue.py` sends none.
 
 `service_lines` alone decides what is flagged, and the page and the notification both take it
@@ -433,10 +434,15 @@ def _unreached(settings: Settings, now: datetime) -> str | None:
         # The page's part on the notifications says so.
         return None
     if reach.dropped_at is not None:
+        why = (
+            "the address or a key kept for it could not be used"
+            if reach.unusable
+            else "its push service said that they had ended there"
+        )
         return (
             "no device gets its notifications: the last one that had them on was dropped at "
-            f"{_when(reach.dropped_at, now)}, as its push service said that they had ended "
-            f"there. On each device, under Notifications on this page, turn them on again, {_TEST}"
+            f"{_when(reach.dropped_at, now)}, as {why}. On each device, under Notifications on "
+            f"this page, turn them on again, {_TEST}"
         )
     if reach.refused_since is not None:
         # Either watch's log may have what a push service answered, as may Send a test.

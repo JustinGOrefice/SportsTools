@@ -91,10 +91,11 @@ code the command line runs, so the two cannot disagree:
   `sportstools backtest`, `start-sit` or `waivers`, the notes on these tabs, the alerts and
   the review name the Backtest page and the league's Lineup and Waivers tabs.
 - **Promotions.** What `promos` prints: each active promotion in `promos.toml` with its
-  best play, with and without a hedge. Opening it takes promotions that are over out of
-  the file, as `promos` does. Under each best play is **Log this bet**, and under its hedge
-  **Log the hedge**. Place the bet yourself in the sportsbook's app first: the button only
-  records it in your bet log, and it places no bet and reaches no sportsbook. The form opens
+  best play, with and without a hedge. Promotions that are over are left out and named.
+  Opening the page leaves them in the file; reading prices, adding a promotion or removing
+  one takes them out, as `promos` does. Under each best play is **Log this bet**, and under
+  its hedge **Log the hedge**. Place the bet yourself in the sportsbook's app first: the
+  button only records it in your bet log, and it places no bet and reaches no sportsbook. The form opens
   with the report's odds and stake, for you to change to what the app gave you. With a
   profit boost, give the odds as they are before the boost, which is kept beside them with
   its cap. The bet is logged on its game, so it can get a closing price, and noted with its
@@ -138,9 +139,10 @@ code the command line runs, so the two cannot disagree:
 
   **Add a promotion** adds one to `promos.toml`, with a box for each setting its kind
   takes, and makes the file when there is none yet. It goes at the end of the file as a
-  `[[promotion]]` table, as you would type it, and every line already there stays as it
-  was. A promotion that is over already, or whose name another one has, is not added, and
-  a value that cannot be used is named by its box, such as "Fill in Amount, in dollars."
+  `[[promotion]]` table, as you would type it. Promotions that are over are taken out, and
+  every other line already there stays as it was. A promotion that is over already, or that
+  has the name of another still on offer, is not added, and a value that cannot be used is
+  named by its box, such as "Fill in Amount, in dollars."
   Under each promotion, **Remove** takes it out of the file once you have used it, with
   the comment lines just above it, after asking. Neither reads prices.
 - **Smart bets.** What `smart-bets` prints with its defaults, with the stakes held to your
@@ -231,13 +233,15 @@ code the command line runs, so the two cannot disagree:
   Its settings are read-only: they still live in `.env`. Under Notifications, a device
   turns the lineup alerts and the weekly digest on or off for itself and sends itself a
   test, as [Lineup alerts](Fantasy-Football#on-your-phone-before-each-round-of-kickoffs) describes.
-  A device whose push service said that its notifications had ended shows them as off, and
-  turning them on there again gives it a new address.
+  A device whose push service said that its notifications had ended, or whose address or a
+  key the service could not use, shows them as off, and turning them on there again gives it a
+  new address.
   Under **Backups and watches** it says when the last backup was made, when it was last
   copied off the server and when each watch last looked, and marks one that has stopped or
   keeps failing, with which log shows why. It marks the lineup alerts and the weekly digest
   too while every device's push service refuses their notifications, or once the last device
-  was dropped as its push service said that they had ended, with what to do.
+  was dropped as its push service said that they had ended or as it could not be sent to,
+  with what to do.
   [Hosting](Hosting#when-a-backup-or-a-watch-needs-a-look) has when one is marked, what to do
   then and the notification that says so. Only those that have run are listed, so a computer
   that never ran a watch or `backup --nightly` shows none. There, Ctrl+C takes a watch's line
@@ -278,9 +282,9 @@ when you add, match, name the player of, settle, correct or remove a bet or read
 prices on the Bets page, or log a bet on the Promotions or Smart bets page, as the `bets`
 commands would, keeping the row of a bet as it was in the log's history when you match it to its
 game, name its player, correct it, change its result or remove it, and the promotions file
-only when you add a promotion or remove one on the Promotions page. It cannot change a
-lineup, make a waiver claim or place a bet: those stay with Sleeper and you. The pages
-load nothing from outside the service: no fonts, scripts or logos. Besides the answers it
+only when you add a promotion, remove one or read prices on the Promotions page. It
+cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
+you. The pages load nothing from outside the service: no fonts, scripts or logos. Besides the answers it
 caches in your user cache directory, as the command line does, the bet log with its
 history and the promotions file, the only things it writes are the backtest runs it keeps,
 the devices that turn notifications on, which **Add a bet** forms logged a bet and, on a
@@ -305,14 +309,28 @@ A device without a session then gets the login page and nothing else: every answ
 own files load without one, since they hold no data and the login page is part of them. A
 login lasts 30 days on the device, also when the service is started again, so the app
 installed on a phone stays logged in. The Settings page says until when, and has a Log out
-button. After five wrong passwords in a row, each one makes the next try wait twice as
-long, from a second up to a quarter of an hour.
+button. If the service could not save a login in its file, the page says that it also ends
+when the service stops. After five wrong passwords in a row, each one makes the next try
+wait twice as long, from a second up to a quarter of an hour.
 
 The session is a random token in a cookie that the page's scripts cannot read, sent only
 over https and only with the app's own requests. The service keeps only a hash of it, in
 the SQLite file described under [Backtest](Betting#backtest), so logging out ends the session even
 for a copy of the cookie. [Hosting](Hosting#hosting) runs it on a server, where only your own
 devices can reach it.
+
+If the service cannot delete the hash from the file at a logout, as while another program
+is writing to it, it refuses the session all the same and tries the delete again until it
+works: at the next login, when a page is opened a minute or more after the last try, with or
+without a session, and once more as it stops. Only the running service knows that the
+session ended, so if it stops and the delete has not worked, a copy of the cookie works
+again once it starts. The login page says so after such a logout. If someone else may have a
+copy, set a new password and start the service again, which ends every session.
+
+On any address, the service refuses a request larger than 256 KB, with a login or without.
+Only a very long text, pasted into a box such as a note, makes one that large. The page then
+says to shorten it, or, for one over 300 KB on a server, only that the service answered with
+an error (HTTP 413).
 
 ## Installing it
 
