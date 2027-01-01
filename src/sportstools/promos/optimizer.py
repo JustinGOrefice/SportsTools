@@ -244,7 +244,8 @@ KING_NO_HEDGE = (
 # What it says when no book read has a line to work the chances of leading out from.
 KING_NO_LINES = (
     "No book read prices both sides of a points, rebounds and assists line for that night yet, "
-    "so no player's chance of leading it can be worked out. Books add them on the day."
+    "so no player's chance of leading it can be worked out. Books add them on the day. Once the "
+    "last game has started, it is too late to bet."
 )
 # What it says beside its play, since every player is taken to be worth about the same.
 KING_ANY_PLAYER = (
@@ -276,10 +277,12 @@ KING_UNPRICED = (
 KING_TOO_HIGH = (
     "With players missing, every chance of leading here is too high and every share too low."
 )
-# And of the others, as a book may have priced only some of their players.
+# And of the others, as a book may have priced only some of their players. A game already over is
+# in no list that is free to read: The Odds API's scores have it, at 2 credits a read.
 KING_COUNTED = (
-    "Players counted, by game: {games}. If one has only a few, or its star is missing, every "
-    "chance of leading here is too high and every share too low."
+    "Players counted, by game: {games}. A game already over is not in the list of games read, so "
+    "the tool cannot tell if one is missing. If one is, or if a game here has only a few players "
+    "or lacks its star, every chance of leading here is too high and every share too low."
 )
 
 # Why a futures bet has no hedge, as a parlay has none.
@@ -1058,17 +1061,24 @@ def _one_spelling(event: Event, first: str) -> Event:
     it, or else as the first book that prices him.
 
     Books write a name differently, with a stop after "Jr" or without. A player would otherwise
-    be in the running against himself, and his bet valued without the other books' prices.
+    be in the running against himself, and his bet valued without the other books' prices. Two
+    spellings at one book are taken for two players, such as a father and son, and left alone.
     """
     names: dict[str, str] = {}
+    apart: set[str] = set()
     for book in sorted(event.books, key=lambda each: each.book != first):
-        for market in book.markets:
-            for outcome in market.outcomes:
-                if outcome.description is not None:
-                    names.setdefault(name_key(outcome.description), outcome.description)
+        written = {
+            outcome.description
+            for market in book.markets
+            for outcome in market.outcomes
+            if outcome.description is not None
+        }
+        apart |= {key for key, count in Counter(map(name_key, written)).items() if count > 1}
+        for name in written:
+            names.setdefault(name_key(name), name)
 
     def respelled(outcome: Outcome) -> Outcome:
-        if outcome.description is None:
+        if outcome.description is None or name_key(outcome.description) in apart:
             return outcome
         return replace(outcome, description=names[name_key(outcome.description)])
 

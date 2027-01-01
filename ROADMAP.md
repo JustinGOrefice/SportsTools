@@ -5416,7 +5416,9 @@ copied its terms from the night of 2026-12-29:
   checked, only the spread and the sum over players. The check also knew who had played. A line
   should miss by less than a recent average does, so the favourites may lead a little more often
   than the report says. Six nights say little about the crowd, and nothing about players under 2.5%,
-  who are left out. A night of three pools, as DraftKings has run, is not covered.
+  who are left out. A night of three pools, as DraftKings has run, is not covered. A game already
+  over is in no list that is free to read, so the report says that it cannot tell if one is
+  missing. The Odds API's scores would show it, at 2 credits a read.
 - **The first real read**, on the evening of 2026-12-31 for the two games of the next day, came
   too early: one book had lines in one game, and DraftKings had none. The report gave the chances
   of that game's players as if the other game were not on, and said that no bet fitted. It now

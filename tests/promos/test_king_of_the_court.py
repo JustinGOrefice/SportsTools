@@ -157,6 +157,21 @@ def test_a_player_two_books_spell_differently_is_one_player(first: str) -> None:
     assert leg.chance.books == 2
 
 
+def test_two_players_one_book_tells_apart_by_a_suffix_stay_two() -> None:
+    family = (("Old Star", 44.5, -110, -110), ("Old Star Jr.", 20.5, -110, -110), GUARD)
+    slate = event(
+        book("draftkings", lines(*family)),
+        book("fanduel", lines(*family)),
+        sport=NBA,
+        kickoff=TONIGHT,
+    )
+
+    result = found(king(), [slate])
+
+    assert [each.player for each in result.contenders] == ["Old Star", "Star Guard"]
+    assert "3 in Away Team at Home Team" in result.remarks[-1]
+
+
 def test_the_play_is_the_cheapest_bet_that_qualifies() -> None:
     result = found(king(), SLATE)
 
@@ -302,8 +317,9 @@ def test_a_game_priced_in_part_shows_how_few_players_are_counted() -> None:
     assert result.remarks == (
         optimizer.KING_ANY_PLAYER,
         "Players counted, by game: 2 in Away Team at Home Team, 1 in Early Birds at Night Owls. "
-        "If one has only a few, or its star is missing, every chance of leading here is too high "
-        "and every share too low.",
+        "A game already over is not in the list of games read, so the tool cannot tell if one is "
+        "missing. If one is, or if a game here has only a few players or lacks its star, every "
+        "chance of leading here is too high and every share too low.",
     )
 
 

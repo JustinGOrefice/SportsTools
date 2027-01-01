@@ -349,7 +349,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
     read them then, and before the first game. A game already under way is not counted, nor is
     a player no book has a line on yet. Either makes every other chance too high and every share
     too low. The report says when games have started, names those with no lines yet, and says how
-    many players it counted in each of the others.
+    many players it counted in each of the others. It cannot tell when a game is already over, as
+    the free list of games leaves it out, so a read after the first game can miss one.
   - **What a share pays** depends on how many people backed the leader, which nobody knows
     beforehand. The tool takes 80,000 people to enter, or your own `entrants`, and takes them
     to back each player as often as he leads. So a likely leader pays little and a long shot a
