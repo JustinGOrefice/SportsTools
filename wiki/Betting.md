@@ -823,6 +823,12 @@ repository.
   kicked off when the watch sees it gets no closing price. If the list can't be read, the
   watch says so once and goes by the kickoffs in the log.
 
+  A bet that gets no closing price, such as a same-game parlay, an SGP+ or a bet on the
+  first half, has its kickoffs kept up in the same way, and the watch says that no price is
+  read for it. That keeps it under its game in [`exposure`](Fantasy-Football#exposure), which finds a game by
+  its teams and its day. It works for a bet, or a parlay's legs, matched to a game: one in
+  your own words keeps the day you gave.
+
   The watch runs where the log is. For the hosted copy that is the server, where it runs
   on its own with `--props` (Hosting). On a computer, leave it running in a
   terminal, or start it when you log in: on Linux with a `systemd --user` service or a

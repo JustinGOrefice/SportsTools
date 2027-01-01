@@ -24,6 +24,7 @@ from sportstools.bets.closing import (
     line_gain,
     moved,
     next_due,
+    on_games,
     parlay_close,
     parlay_waiting,
     prop_reads,
@@ -777,6 +778,76 @@ def test_a_move_changes_the_kickoff_of_its_bet_or_its_leg_and_nothing_else() -> 
         parlay(leg(kickoff=EARLIER), lions(kickoff=KICKOFF), id=2),
         other,
     ]
+
+
+@pytest.mark.parametrize(
+    ("placed", "legs"),
+    [
+        (parlay(leg(), leg(market="totals", selection="Over", point=47.5)), [0, 1]),
+        (parlay(leg(), leg(market="h2h_h1")), [0, 1]),
+        (parlay(leg(), lions()), [0, 1]),
+        (parlay(leg()), [0]),
+        (parlay(), []),
+        (bet(), [None]),
+        (bet(market="h2h_h1", point=None), [None]),
+        # A bet in the owner's own words is on no game the provider knows.
+        (bet(event_id=None), []),
+        (bet(market="outrights", point=None), []),
+        (settled("won"), []),
+    ],
+    ids=[
+        "a same-game parlay",
+        "a leg no close is read for",
+        "a parlay across games",
+        "a leg still to match",
+        "no leg matched",
+        "a single bet",
+        "a single no close is read for",
+        "in the owner's own words",
+        "a futures bet",
+        "a settled bet",
+    ],
+)
+def test_every_game_an_open_bet_is_on_is_known_whether_or_not_a_close_is_read(
+    placed: Bet, legs: list[int | None]
+) -> None:
+    assert [target.leg for target in on_games(placed)] == legs
+
+
+SECONDS = timedelta(seconds=30)
+
+
+@pytest.mark.parametrize(
+    ("listed_at", "count", "then"),
+    [
+        # As the promotions log it: to the minute, where a leg has its game's own seconds.
+        (KICKOFF, 2, EARLIER),
+        # At a time of the owner's own, or with a leg still to come, which may start first.
+        (KICKOFF - timedelta(hours=1), 2, KICKOFF - timedelta(hours=1)),
+        (KICKOFF, 3, KICKOFF),
+        (None, 2, None),
+    ],
+    ids=["at its first leg's kickoff", "at another time", "a leg to match", "at no time"],
+)
+def test_a_parlay_listed_at_its_first_leg_s_kickoff_moves_with_it(
+    listed_at: datetime | None, count: int, then: datetime | None
+) -> None:
+    both = (leg(kickoff=KICKOFF + SECONDS), leg(kickoff=KICKOFF + SECONDS, market="totals"))
+    placed = parlay(*both, count=count, kickoff=listed_at)
+
+    (changed,) = rescheduled([placed], moved(on_games(placed), {EVENT_ID: EARLIER}))
+
+    assert {each.kickoff for each in changed.legs} == {EARLIER}
+    assert changed.kickoff == then
+
+
+def test_a_parlay_is_listed_at_the_first_of_its_games_after_one_moves_past_the_other() -> None:
+    placed = parlay(leg(), lions(), kickoff=KICKOFF)
+    much_later = LATER + timedelta(days=1)
+
+    (changed,) = rescheduled([placed], moved(on_games(placed), {EVENT_ID: much_later}))
+
+    assert changed.kickoff == LATER
 
 
 # Alternate spreads and totals: a game's lines at other numbers than the main one. The
