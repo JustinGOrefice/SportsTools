@@ -22,6 +22,7 @@ nothing (`api/logged_forms.py`).
 """
 
 import threading
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
@@ -468,6 +469,19 @@ def _game_cost(
 def sentence(message: str) -> str:
     """An error as the command line words it, with the capital a page starts it with."""
     return message[:1].upper() + message[1:]
+
+
+def _may_be_on(bet: Bet, games: Sequence[str]) -> bool:
+    """Whether a parlay in the log can be the one on these games, its own game first.
+
+    A leg on any other game rules it out. So does having the most legs on another of them: when
+    two teams meet twice, two SGP+ of one name are on the same two games the other way round. A
+    bet with no leg matched names no game, and may be.
+    """
+    legs = Counter(leg.event_id for leg in bet.legs)
+    if not legs.keys() <= set(games):
+        return False
+    return len(bet.legs) != bet.leg_count or legs[games[0]] == max(legs.values())
 
 
 def _decimal(price: str) -> float:
@@ -955,11 +969,16 @@ class Engine:
             return players_from(client)
 
     def _check_same_game(
-        self, promotion: str, number: int, price: float, pair: str | None
+        self, promotion: str, number: int, price: float, pair: str | None, games: list[str] | None
     ) -> tuple[ParlayBoost, SameGameCheck, datetime, Standing | None]:
         """The check of `price`, in decimal odds, for same-game parlay `number` of
         `promotion`, the promotion it is for, when it was made, and where the bankroll
-        stood then."""
+        stood then.
+
+        It is refused when that parlay is no longer the one the page named: when it has
+        another name than `pair`, or is on other games than `games`, since two can share a
+        name, as when two teams meet twice. Either is None when the page did not give it.
+        """
         pruned = self._promotions()
         if isinstance(pruned, str):
             raise CannotError(pruned)
@@ -986,20 +1005,29 @@ class Engine:
         except OddsNotKeptError:
             raise CannotError(PRICES_NOT_KEPT) from None
         boost, checked = check_same_game(report, number, price)
-        if pair is not None and pair != pair_name(checked.parlay):
+        renamed = pair is not None and pair != pair_name(checked.parlay)
+        if renamed or (games is not None and games != checked.parlay.event_ids):
             raise CannotError(PAIRS_CHANGED)
         return boost, checked, now, rules
 
     def check_same_game(
-        self, promotion: str, number: int, price: str, pair: str | None = None
+        self,
+        promotion: str,
+        number: int,
+        price: str,
+        pair: str | None = None,
+        games: list[str] | None = None,
     ) -> reports.SameGameCheckOut:
         """What `price`, typed in American odds, is worth for same-game parlay `number` of
         `promotion`, as `promos --same-game` says on the command line.
 
         It reads no prices: it checks against the prices the page shows, so a check costs no
-        credits. With `pair`, the parlay must still be the one the page named.
+        credits. With `pair` and `games`, the parlay must still be the one the page named, on
+        the same games.
         """
-        boost, checked, now, rules = self._check_same_game(promotion, number, _decimal(price), pair)
+        boost, checked, now, rules = self._check_same_game(
+            promotion, number, _decimal(price), pair, games
+        )
         return reports.same_game_check(checked, boost, now, self._logged_bets(), rules)
 
     def log_same_game(self, placed: reports.SameGameLogIn) -> reports.BetChangedOut:
@@ -1013,7 +1041,7 @@ class Engine:
         price = _decimal(f"{placed.odds:+g}")
         try:
             boost, checked, now, _ = self._check_same_game(
-                placed.promotion, placed.number, price, placed.pair
+                placed.promotion, placed.number, price, placed.pair, placed.games
             )
         except (CannotError, PromoFileError) as error:
             why = sentence(str(error)).removesuffix(".")
@@ -1036,11 +1064,13 @@ class Engine:
 
         It may not be listed any more, so it is known by its name on the page and its
         promotion's. Without this, a page left open from before it was logged would say to
-        add it to the log by hand, a second time.
+        add it to the log by hand, a second time. One on other games than its `games` is
+        another of the same name, as when two teams meet twice.
         """
         wanted = (same_game_note(placed.promotion), placed.pair)
         for bet in self._logged_bets():
-            if bet.is_open and (bet.notes, bet.selection) == wanted:
+            here = placed.games is None or _may_be_on(bet, placed.games)
+            if bet.is_open and here and (bet.notes, bet.selection) == wanted:
                 return sentence(PLAY_LOGGED.format(id=bet.id, bet=pick(bet)))
         return None
 

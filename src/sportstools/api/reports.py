@@ -156,6 +156,10 @@ class SameGameOut(Schema):
     number: int
     # The parlay as the report names it, such as Kansas City Chiefs -6.5 + Under 47.5.
     pair: str
+    # The odds provider's id of each game it is on, its own first and then those an SGP+ or
+    # SGPx takes its other legs from. They tell two of one name apart, as when two teams meet
+    # twice, and the page sends them back with a price to check or a bet to log.
+    games: list[str]
     # Changes when new prices, other terms of its promotion or a game that moved can change what
     # a check of it says. A check carries it too, so the page can tell one that no longer holds.
     version: str
@@ -276,6 +280,11 @@ class SameGameLogIn(Schema):
     pair: Annotated[
         str, Field(min_length=1, description="The pair the page named, to check it is the same.")
     ]
+    # Left out by a page opened before the service gave them.
+    games: Annotated[
+        list[str] | None,
+        Field(description="The pair's `games` as the page has them, to check they are the same."),
+    ] = None
     odds: Annotated[
         Figure, Field(description="American odds as the app gave them, before the boost.")
     ]
@@ -1317,6 +1326,7 @@ def same_game_out(report: PromoReport, log: Sequence[Bet]) -> list[SameGameOut]:
                     promotion=recommendation.promotion.name,
                     number=number,
                     pair=pair_name(parlay),
+                    games=parlay.event_ids,
                     version=check_version(boost, parlay),
                     logged=_in_the_log(values, report.generated, log),
                 )
