@@ -88,7 +88,7 @@ def totals(bets: Iterable[Bet]) -> Totals:
 def summarize(bets: Sequence[Bet], year: int) -> YearSummary:
     """The year's settled bets added up, overall and for each book."""
     settled = [bet for bet in bets if not bet.is_open and year_of(bet) == year]
-    by_book = {
+    by_book: dict[str, Totals] = {
         book: totals(bet for bet in settled if bet.book == book)
         for book in OWNER_BOOKS
         if any(bet.book == book for bet in settled)

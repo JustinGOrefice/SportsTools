@@ -7,6 +7,7 @@ option. No test reads a real file or calls The Odds API: the log is in the test'
 folder, and the games come from a stand-in that counts each request it gets.
 """
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -23,6 +24,7 @@ from sportstools.api.reports import BET_FORM
 from sportstools.bets.log import read_log
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.odds.models import BOOK_NAMES, OWNER_BOOKS
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.sleeper.cache import MemoryCache
 from tests.api.builders import (
@@ -583,6 +585,19 @@ def test_the_boxes_a_refusal_names_are_on_the_add_a_bet_form() -> None:
         assert f'label="{box}"' in form
     # The choice to name the game in your own words, beside looking it up by a team.
     assert "In my own words" in form
+
+
+# Where the web app's forms have the books to choose from.
+FORMS = Path(__file__).parents[2] / "web" / "src" / "forms.tsx"
+
+
+def test_the_forms_offer_the_owners_books_by_the_names_the_engine_has() -> None:
+    form = FORMS.read_text(encoding="utf-8")
+    listed = form.split("export const BOOKS: [Book, string][] = [", 1)[1].split("];", 1)[0]
+
+    offered = re.findall(r'\["([^"]+)", "([^"]+)"\]', listed)
+
+    assert offered == [(book, BOOK_NAMES[book]) for book in OWNER_BOOKS]
 
 
 @pytest.mark.parametrize(

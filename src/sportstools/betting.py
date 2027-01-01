@@ -419,7 +419,7 @@ class SmartBetChoices:
 
 def smart_bet_markets(choices: SmartBetChoices, offered: PaMarkets) -> list[str]:
     """The markets to read: those asked for that the Pennsylvania markets list has, for
-    the sport, at one of the owner's books or both."""
+    the sport, at one or more of the owner's books."""
     return _listed(choices.markets, choices.sport, offered)
 
 
@@ -430,7 +430,7 @@ PAGE_SPORTS = (NFL, NBA, NHL, NCAAF, NCAAB)
 
 def page_sports(offered: PaMarkets, shown: str) -> list[str]:
     """The sports the Smart bets page offers: those the Pennsylvania markets list has a
-    moneyline, a spread or a total for, at one of the owner's books or both, and the one
+    moneyline, a spread or a total for, at one or more of the owner's books, and the one
     `shown`, so that the page never names another than the one it is about."""
     return [
         sport
@@ -460,7 +460,7 @@ def smart_prop_reads(
     Every game of the sport that has not kicked off and, when `choices.teams` names any,
     that one of them plays in. Listing the games is free; each read costs a credit for
     each prop market. None when no prop market asked for is on the Pennsylvania markets
-    list at either book.
+    list at any of the owner's books.
     """
     markets = tuple(smart_prop_markets(choices, offered))
     if not markets:
@@ -521,7 +521,7 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
     """Read the prices, and list the bets that beat the fair price.
 
     A price counts only in a market the Pennsylvania markets list, `offered`, has at its
-    book for the sport. A market that neither book has there is not read at all. The
+    book for the sport. A market that no book of the owner's has there is not read at all. The
     player props are read one game at a time, in the games `smart_prop_reads` names.
 
     `pushes` gives the chance of a push on a whole-number spread or total. It reads

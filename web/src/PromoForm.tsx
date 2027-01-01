@@ -3,8 +3,8 @@ import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Outline, Prose } from "./components";
-import { failure, Field, figure, list, moment, SPORTS, wasLost, words } from "./forms";
-import type { PromoChanged } from "./types";
+import { BookSelect, failure, Field, figure, list, moment, SPORTS, wasLost, words } from "./forms";
+import type { Book, PromoChanged } from "./types";
 
 // The form that adds a promotion to the promotions file, as typing a `[[promotion]]` table
 // into promos.toml does. Each value goes to the service under the setting's name in the
@@ -93,7 +93,7 @@ const ANOTHER = "another";
 
 interface Draft {
   name: string;
-  book: "fanduel" | "draftkings";
+  book: Book;
   kind: Kind;
   /** Whether it is for a futures bet, for a kind that can be. */
   futures: boolean;
@@ -606,16 +606,13 @@ export function AddPromotion({ onAdded, onLost }: { onAdded: () => void; onLost:
           {text("name", "promo-name", { hinted: true })}
         </Field>
         <Field id="promo-book" label="Book">
-          <select
+          <BookSelect
             id="promo-book"
             value={draft.book}
-            onChange={(event) => {
-              set("book", event.target.value === "draftkings" ? "draftkings" : "fanduel");
+            onPick={(book) => {
+              set("book", book);
             }}
-          >
-            <option value="fanduel">FanDuel</option>
-            <option value="draftkings">DraftKings</option>
-          </select>
+          />
         </Field>
         <Field id="promo-kind" label="Kind">
           <select

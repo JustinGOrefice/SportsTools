@@ -15,9 +15,11 @@ The list describes what Pennsylvania offers, not the owner's accounts, so it is 
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from sportstools.odds.models import OwnerBook
 
 # What the reports call the list.
 LIST_NAME = "your Pennsylvania markets list"
@@ -30,11 +32,11 @@ class MarketsListError(Exception):
 
 
 class _Entry(BaseModel):
-    """Markets offered for one sport at one book or both."""
+    """Markets offered for one sport at one or more of the owner's books."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    books: tuple[Literal["fanduel", "draftkings"], ...]
+    books: tuple[OwnerBook, ...]
     # The Odds API's name for the sport, such as "americanfootball_nfl".
     sport: Name
     # The Odds API's names for the markets, such as "h2h" or "player_points".

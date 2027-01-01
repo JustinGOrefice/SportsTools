@@ -48,7 +48,7 @@ from sportstools.betting import check_same_game
 from sportstools.exposure import report as exposure_report
 from sportstools.exposure.tally import Exposure
 from sportstools.odds.consensus import alternate_line
-from sportstools.odds.models import MONEYLINE, SPREADS, TOTALS, Usage
+from sportstools.odds.models import MONEYLINE, SPREADS, TOTALS, OwnerBook, Usage
 from sportstools.odds.the_odds_api import API_KEY_SETTING, NFL, ODDS_MAX_AGE
 from sportstools.outline import Item, nest
 from sportstools.places import WEB_APP
@@ -383,7 +383,7 @@ class BetDetailsOut(Schema):
     """A bet's details as the log has them, which the form that corrects them starts from:
     each as the text of its box, and "" for one the bet does not have."""
 
-    book: Literal["fanduel", "draftkings"]
+    book: OwnerBook
     pick: str
     player: str
     point: str
@@ -597,9 +597,7 @@ class BetIn(Schema):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    book: Annotated[
-        Literal["fanduel", "draftkings"], Field(description="The book it was placed at.")
-    ]
+    book: Annotated[OwnerBook, Field(description="The book it was placed at.")]
     sport: Annotated[
         Words,
         Field(description="The odds provider's name for the sport, such as basketball_nba."),
@@ -828,9 +826,7 @@ class EditIn(Schema):
             )
         ),
     ] = ""
-    book: Annotated[
-        Literal["fanduel", "draftkings"] | None, Field(description="The book it was placed at.")
-    ] = None
+    book: Annotated[OwnerBook | None, Field(description="The book it was placed at.")] = None
     pick: Annotated[Words | None, Field(description="The side: a team, over or under.")] = None
     player: Annotated[Words | None, Field(description="For a player prop, the player.")] = None
     point: Annotated[Figure | None, Field(description="The line, such as -6.5 or 44.5.")] = None

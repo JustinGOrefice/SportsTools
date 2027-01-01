@@ -3,8 +3,8 @@ import type { SubmitEvent } from "react";
 
 import { ApiError, paths, post } from "./api";
 import { Outline, Prose } from "./components";
-import { failure, Field, figure, moment, SPORTS, wasLost, words } from "./forms";
-import type { BetChanged, Settled } from "./types";
+import { BookSelect, failure, Field, figure, moment, SPORTS, wasLost, words } from "./forms";
+import type { BetChanged, Book, Settled } from "./types";
 import { LOST_MS } from "./useReport";
 
 // The forms that add a bet to the log and settle one, or change a settled bet's result, as
@@ -36,7 +36,7 @@ const MARKETS: [string, string][] = [
 const WITH_A_LINE = new Set(["spreads", "totals", "alternate_spreads", "alternate_totals", "other"]);
 
 interface Draft {
-  book: "fanduel" | "draftkings";
+  book: Book;
   sport: string;
   /** Whether the game is looked up by a team's name, or given in your own words. */
   lookup: boolean;
@@ -193,16 +193,13 @@ export function AddBet({ onAdded, readAt }: { onAdded: () => void; readAt: numbe
       <summary>Add a bet</summary>
       <form onSubmit={submit}>
         <Field id="bet-book" label="Book">
-          <select
+          <BookSelect
             id="bet-book"
             value={draft.book}
-            onChange={(event) => {
-              set("book", event.target.value === "draftkings" ? "draftkings" : "fanduel");
+            onPick={(book) => {
+              set("book", book);
             }}
-          >
-            <option value="fanduel">FanDuel</option>
-            <option value="draftkings">DraftKings</option>
-          </select>
+          />
         </Field>
         <Field id="bet-sport" label="Sport">
           <select
