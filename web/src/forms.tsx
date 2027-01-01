@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { ApiError } from "./api";
-import type { Book } from "./types";
+import type { Book, LogBook } from "./types";
 
 // What the forms that write to the owner's files share: the Add a bet form and the form
 // under each open bet on the Bets page, and the Add a promotion form on the Promotions
@@ -65,8 +65,8 @@ export const SPORTS: [string, string][] = [
 ];
 
 /**
- * The books a bet or a promotion can be at, as the engine's OWNER_BOOKS and BOOK_NAMES have
- * them, which a test in tests/api/test_bet_log.py holds this list to.
+ * The books a promotion can be at, as the engine's OWNER_BOOKS and BOOK_NAMES have them, which
+ * a test in tests/api/test_bet_log.py holds this list and the next to.
  */
 export const BOOKS: [Book, string][] = [
   ["fanduel", "FanDuel"],
@@ -74,26 +74,31 @@ export const BOOKS: [Book, string][] = [
   ["betmgm", "BetMGM"],
 ];
 
-/** The list a form picks the book from. */
-export function BookSelect({
+/** The books a bet can be logged at, as the engine's LOG_BOOKS has them. */
+export const LOG_BOOKS: [LogBook, string][] = [...BOOKS, ["fanatics", "Fanatics"]];
+
+/** The list a form picks the book from, among the `books` it takes. */
+export function BookSelect<Key extends LogBook>({
   id,
+  books,
   value,
   onPick,
 }: {
   id: string;
-  value: Book;
-  onPick: (book: Book) => void;
+  books: [Key, string][];
+  value: Key;
+  onPick: (book: Key) => void;
 }) {
   return (
     <select
       id={id}
       value={value}
       onChange={(event) => {
-        const picked = BOOKS.find(([key]) => key === event.target.value);
+        const picked = books.find(([key]) => key === event.target.value);
         if (picked !== undefined) onPick(picked[0]);
       }}
     >
-      {BOOKS.map(([key, name]) => (
+      {books.map(([key, name]) => (
         <option key={key} value={key}>
           {name}
         </option>

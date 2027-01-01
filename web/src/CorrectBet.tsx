@@ -3,7 +3,7 @@ import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Prose } from "./components";
-import { BookSelect, failure, Field, figure, moment, wasLost, words } from "./forms";
+import { BookSelect, failure, Field, figure, LOG_BOOKS, moment, wasLost, words } from "./forms";
 import type { BetChanged, BetDetails } from "./types";
 
 // The form under every bet on the Bets page, open or settled, that corrects its details, as
@@ -169,6 +169,7 @@ export function CorrectBet({
       <Field id={`${id}-book`} label="Book">
         <BookSelect
           id={`${id}-book`}
+          books={LOG_BOOKS}
           value={boxes.book}
           onPick={(book) => {
             set("book", book);

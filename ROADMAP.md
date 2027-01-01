@@ -12,9 +12,12 @@ The short answer to what to work on, checked against the open issues on 2026-12-
 issues" below has the detail. A pull request that finishes, adds or unblocks an item here
 changes this list too.
 
-**Ready to build.** Nothing is left of the issues filed on 2026-12-28 from a sweep of this file,
-the code and past pull requests. Issues filed since 2026-12-31 that are still open are not sorted
-into these lists yet.
+**Ready to build.** A check of a price that the owner types in, against the fair chance from the
+other books, which is the second half of what they chose for Fanatics on 2027-01-01
+([#519](https://github.com/JustinGOrefice/SportsTools/issues/519); "Fanatics" in Phase 5).
+Nothing is left of the issues filed on 2026-12-28 from a sweep of this file, the code and past
+pull requests. Issues filed since 2026-12-31 that are still open are not sorted into these lists
+yet.
 
 **Needs the owner first**
 
@@ -24,7 +27,7 @@ into these lists yet.
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
-| BetMGM ([#519](https://github.com/JustinGOrefice/SportsTools/issues/519)) | Its markets confirmed in the app, and a few prices compared with the tool's, since The Odds API does not promise Pennsylvania's. Which books follow is for later, as the owner said on 2027-01-01 |
+| BetMGM ([#519](https://github.com/JustinGOrefice/SportsTools/issues/519)) | Its markets confirmed in the app, and a few prices compared with the tool's, since The Odds API does not promise Pennsylvania's |
 | A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
 
 **Waiting for a date or an event**
@@ -223,9 +226,9 @@ sportsbook accounts. Opening it to other people would raise its own legal questi
 advertising rules, redistribution terms for odds data, app store review) and is not planned.
 
 The owner bets in Pennsylvania, where online sports betting is legal for people aged 21 and
-over who are physically in the state, and where FanDuel, DraftKings and BetMGM operate. Only
-promotions and markets offered in Pennsylvania are considered: the markets are the ones on
-`pa-markets.toml`, a list the owner keeps by hand, which may hold a market before it is
+over who are physically in the state, and where FanDuel, DraftKings, BetMGM and Fanatics
+operate. Only promotions and markets offered in Pennsylvania are considered: the markets are the
+ones on `pa-markets.toml`, a list the owner keeps by hand, which may hold a market before it is
 confirmed in the book's app, as Phase 5 describes.
 
 Paid services start on their free tiers: odds data, projections and hosting. Each is upgraded
@@ -276,6 +279,7 @@ issue of its own before any code changes. The next re-read is due in August 2027
 | The Odds API's terms | Personal use on the free plan, caching, redistribution ("Odds providers") | 2026-12-10, and again in Phase 5; terms last updated 2026-08-31 |
 | FanDuel's and DraftKings' Pennsylvania terms and house rules | Automated access, account sharing, hedging, arbitrage and misuse of promotions. Both sites refuse an automated reader, so the owner reads them in a browser ("Sportsbook terms") | 2026-12-10, by the owner |
 | BetMGM's Pennsylvania terms and house rules | The same, with its policy on AI and on tools that advise a player ("Sportsbook terms") | The terms on 2027-01-01, by Claude and by the owner, dated 2026-10-06. Its house rules are still to be read |
+| Fanatics' Pennsylvania terms and house rules | Automated access, hedging and misuse of promotions. Its site refused a plain download, so they were read through a page reader ("Sportsbook terms") | 2027-01-01, by Claude; the terms dated 2025-06-09 and the house rules 2026-08-31 |
 | nflverse's data licence and DynastyProcess's id table | CC BY 4.0 attribution for nflverse, the rankings' terms, and the id table's GPL-3.0 ("Projection sources") | 2026-12-10 |
 | CollegeBasketballData's and CollegeFootballData's terms | Use through their own API with the owner's own key, nothing fetched committed | 2026-12-21 |
 | Bet Better's data and SportsDataverse's data-use terms | CC BY 4.0 attribution, and the files SportsDataverse builds from ESPN | 2026-12-21 |
@@ -5755,8 +5759,9 @@ every online book in Pennsylvania). Built that day, in two steps:
 - **One list of books.** `odds/models.py` has it, as `OwnerBook`, `OWNER_BOOKS` and
   `BOOK_NAMES` (#521). `HEDGE_BOOKS` in `promos/models.py` and `NAMES` in `promos/sgp_plus.py`
   add something for each book, the web app's forms have a list of their own, and the notice
-  under every page names the books. Tests hold all of these to the list. The bet log reads no
-  other book, so a book can be added and not taken out again while the log has a bet there.
+  under every page names the books. Tests hold all of these to the list. The bet log reads
+  these and Fanatics (below) alone, so a book can be added and not taken out again while the log
+  has a bet there.
 - **Prices.** BetMGM was already one of the ten books a fair chance is averaged over, so nothing
   about the fair chance or the credits changes. The smart bets list its price when it is the
   best, or name it beside the best. Promotions entered at BetMGM are valued like any other,
@@ -5769,6 +5774,28 @@ every online book in Pennsylvania). Built that day, in two steps:
   others, 60 in all, which adds no read. None is confirmed in the app yet, and each note says so.
 - **What was not checked.** No price was read for this, so that no credit was spent. The Odds
   API links BetMGM to its New Jersey site, so its prices may not be Pennsylvania's.
+
+#### Fanatics
+
+The owner asked about Fanatics next, also on 2027-01-01. The Odds API has its prices on the paid
+plans alone, from $30 a month. No free source was found that both says where its Fanatics prices
+come from and has player props ([#519](https://github.com/JustinGOrefice/SportsTools/issues/519),
+with the research in
+[a comment](https://github.com/JustinGOrefice/SportsTools/issues/519#issuecomment-8289016659)).
+So the owner chose what needs no prices from Fanatics, in two steps:
+
+- **The bet log takes it** (#525). `LOG_BOOKS` in `odds/models.py` is the books whose prices are
+  read, `OWNER_BOOKS`, and Fanatics. A bet at Fanatics counts in the results, the year's summary
+  and the bankroll, and, once it is matched to its game, in `exposure` and the smart bets' stake
+  limits. It gets no closing price and costs no credits, and `bets report` says how many such bets
+  its closing-line value leaves out. The watch still follows its game when the game moves.
+  Nothing is recommended at Fanatics, and the promotions file and `pa-markets.toml` refuse it.
+- **A typed-in price check**, which is still to be built. The owner types a bet and the price that
+  an app shows, at any book, and gets the edge, the fair price and the stake against the other
+  books' fair chance. It can judge a bet and cannot search for one.
+
+A version from before the first step cannot read a log with a bet at Fanatics in it, so the
+server takes that step before the first such bet is logged, and does not go back past it after.
 
 ### Phase 6: Smart bets and tracking
 
@@ -8499,7 +8526,7 @@ review's issue, #33, is closed.
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | A player whose game has started named as the drop for a pickup who has played himself, the move said to be a claim for the league's clear day and counted from next week on (#422) | Nothing | Whether a player whose game has started can be the drop for a pickup yet to play where the league's `bench_lock` is off, which the issue leaves to settle first and which is not built: that rule is kept as it was |
 | [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and how much of the draft board's miss the other way is its count, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | The steps by the games played, tried with the fit after week 18, about 2027-01-12, and taken only if they bring the league with two quarterback slots closer and miss by more, beyond chance, in neither size of league | Nothing until that fit: the owner chose on 2026-12-31 to change no value before it |
 | [#425](https://github.com/JustinGOrefice/SportsTools/issues/425) | Nothing yet | For a dynasty team with no week left that counts, a player who has played named as the drop for a stash who has played, as #392 does in `targets.py`; `stashes.py` never names one | Whether to build it, as it was filed on 2026-12-31 and not picked up |
-| [#519](https://github.com/JustinGOrefice/SportsTools/issues/519) | The research on Pennsylvania's other online books; one list of the owner's books (#521); BetMGM, for its prices and its promotions, with no hedge | Three of the ten books read for a fair chance, which the free plan probably leaves out | BetMGM's markets in the app and a few of its prices; then which books come next, and which take the three places |
+| [#519](https://github.com/JustinGOrefice/SportsTools/issues/519) | The research on Pennsylvania's other online books; one list of the owner's books (#521); BetMGM, for its prices and its promotions, with no hedge (#522); Fanatics in the bet log, where no prices are read (#525) | The check of a price typed in by the owner; three of the ten books read for a fair chance, which the free plan probably leaves out | BetMGM's markets in the app and a few of its prices; which books come after Fanatics, and which take the three places |
 
 ## Other features worth building
 
@@ -9404,6 +9431,19 @@ chose the same day to go on with BetMGM:
   The policy's penalties go as far as closing the account and keeping its funds. This tool
   recommends bets, which the owner then places by hand. It uses no AI when it runs, and never
   connects to BetMGM. Nothing read says whether the policy covers such a tool.
+
+**Fanatics.** Its [Pennsylvania terms](https://sportsbook.fanatics.com/legal/pa/terms-of-service),
+dated 2025-06-09, and its [house rules](https://sportsbook.fanatics.com/legal/pa/house-rules),
+dated 2026-08-31, were read by Claude through a page reader on 2027-01-01, for
+[#519](https://github.com/JustinGOrefice/SportsTools/issues/519):
+
+- **Tools.** They prohibit automated use, such as a "bot" that plays, and taking data from the
+  platform by software for others or for commercial use. Nothing was found on AI, advice or
+  comparing odds. This tool never connects to Fanatics: the owner types in each bet placed there.
+- **Hedging and promotions.** Hedging is not named. "Abuse of any offers, promotions, or Bonuses"
+  is prohibited, is not defined, and is Fanatics' to judge. The tool values no Fanatics promotion
+  and sends no hedge there.
+- **Limits.** Fanatics may cut stakes without any breach of its terms.
 
 ### Pennsylvania's sports wagering regulations
 

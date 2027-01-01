@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pydantic_core import ErrorDetails
 
 from sportstools.bets.models import CAP_WITHOUT_BOOST, MAX_BOOST
-from sportstools.odds.models import owner_books
+from sportstools.odds.models import log_books
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ _LEGS = Value("number of legs", "A parlay has a whole number of legs, 2 or more.
 # for selection. The request's legs is the bet's leg_count: the bet's own legs, the ones
 # matched to a game, are never typed in. A value not here is named as it was given.
 VALUES = {
-    "book": Value("book", f"The book is {owner_books('or')}."),
+    "book": Value("book", f"The book is {log_books('or')}."),
     "sport": Value("sport"),
     "game": Value("game"),
     "event": Value("game"),

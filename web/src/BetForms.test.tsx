@@ -156,9 +156,10 @@ describe("adding a bet", () => {
       ["fanduel", "FanDuel"],
       ["draftkings", "DraftKings"],
       ["betmgm", "BetMGM"],
+      ["fanatics", "Fanatics"],
     ]);
 
-    fireEvent.change(book, { target: { value: "betmgm" } });
+    fireEvent.change(book, { target: { value: "fanatics" } });
     type("Team", "chiefs");
     type("Pick", "cowboys");
     type("Odds", "180");
@@ -166,7 +167,7 @@ describe("adding a bet", () => {
     fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
 
     await screen.findByText(/^Logged bet #4/);
-    expect(sent(1)).toMatchObject({ book: "betmgm", game: "chiefs" });
+    expect(sent(1)).toMatchObject({ book: "fanatics", game: "chiefs" });
   });
 
   it("looks a game up in the sport chosen, and keeps the sport for the next bet", async () => {

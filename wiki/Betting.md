@@ -751,6 +751,16 @@ repository.
   (below), as `named`. Naming another player in place of one corrects the bet, as `bets
   edit` does (below), so on a settled bet it needs `--reason`. Naming the player of a prop
   logged without one needs no reason, and a reason given is kept with the earlier row.
+- **Fanatics.** The log takes a bet at Fanatics, with `--book fanatics`, as well as at
+  FanDuel, DraftKings and BetMGM. No prices are read there, since The Odds API has Fanatics'
+  on its paid plans alone. So nothing is recommended at Fanatics, and a bet there costs no
+  credits and gets no closing price, beyond one in a file you import. `bets report` says how
+  many such bets its closing-line value leaves out. They count everywhere else: in the
+  results, the year's summary and the bankroll and, once matched to their games, in
+  [`exposure`](Fantasy-Football#exposure) and the stake limits of `smart-bets`. `smart-bets`
+  knows such a bet only at Fanatics, so it can still list the same side at another book.
+  Before you log the first one, update every copy of the tool that reads the log, such as the
+  one on a server: an older version cannot read a log with a bet at Fanatics in it.
 - **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
   in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
   winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside
@@ -819,7 +829,7 @@ repository.
   book, so changing the book, the pick or the player clears it, and so does changing the
   line of an alternate line, a player's too, whose price is read at your number, or of
   any other prop, read at the line nearest yours. It can be read again until the game
-  kicks off. A main spread's
+  kicks off, unless the bet is now at Fanatics, where no prices are read. A main spread's
   or total's stays when its line is corrected, which the answer says: the book lists one
   closing line for each side, read whatever your line, and your line as corrected is
   compared with it, as after a fresh read. A price imported without its closing line has
@@ -901,9 +911,10 @@ repository.
   kicked off when the watch sees it gets no closing price. If the list can't be read, the
   watch says so once and goes by the kickoffs in the log.
 
-  A bet that gets no closing price, such as a same-game parlay, an SGP+ or a bet on the
-  first half, has its kickoffs kept up in the same way, and the watch says that no price is
-  read for it. That keeps it under its game in [`exposure`](Fantasy-Football#exposure), which finds a game by
+  A bet that gets no closing price, such as a same-game parlay, an SGP+, a bet on the first
+  half or one at Fanatics, has its kickoffs kept up in the same way, and the watch says that
+  no price is read for it. That keeps it under its game in
+  [`exposure`](Fantasy-Football#exposure), which finds a game by
   its teams and its day. It works for a bet, or a parlay's legs, matched to a game: one in
   your own words keeps the day you gave.
 

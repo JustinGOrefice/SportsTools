@@ -259,7 +259,7 @@ def test_every_problem_in_a_history_is_reported_with_its_line() -> None:
             "  line 4: change: Input should be 'removed', 'resettled', 'corrected', 'matched' "
             "or 'named'"
         ),
-        "  line 5: book: Input should be 'fanduel', 'draftkings' or 'betmgm'",
+        "  line 5: book: Input should be 'fanduel', 'draftkings', 'betmgm' or 'fanatics'",
     ]
 
 

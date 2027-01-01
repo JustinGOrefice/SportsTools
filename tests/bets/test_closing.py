@@ -18,6 +18,7 @@ from sportstools.bets.closing import (
     capturable,
     capture,
     closing_value,
+    counted_by,
     due,
     is_prop,
     lead_time,
@@ -88,6 +89,22 @@ def test_only_an_open_bet_on_a_looked_up_game_and_a_featured_market_can_be_captu
 def test_a_spread_or_a_total_without_its_line_is_not_captured(market: str) -> None:
     assert not capturable(bet(market=market, point=None))
     assert capturable(bet(market="h2h", point=None))
+
+
+def test_a_bet_at_a_book_whose_prices_are_not_read_is_never_read_for() -> None:
+    single = bet(book="fanatics")
+    legs = parlay(leg(), lions(), id=2, book="fanatics")
+
+    for placed in (single, legs):
+        assert not capturable(placed)
+        assert targets(placed) == []
+        assert due([placed], NOW) == []
+        assert next_due([placed], NOW) is None
+    assert parlay_waiting(legs, steps=COMMANDS) == (
+        "It will not get a closing price: no prices are read at Fanatics."
+    )
+    # Their games are still followed, since the log keeps when each kicks off.
+    assert [target.leg for target in [*on_games(single), *on_games(legs)]] == [None, 0, 1]
 
 
 def test_a_bet_is_due_when_its_game_kicks_off_inside_the_window() -> None:
@@ -635,6 +652,27 @@ def test_a_parlay_whose_leg_s_line_moved_has_no_closing_price() -> None:
         "The line moved on leg 1, so the closes of its legs are prices for another parlay "
         "and give it no closing price."
     )
+
+
+NBA = "basketball_nba"
+
+
+@pytest.mark.parametrize(
+    ("placed", "counted"),
+    [
+        (bet(), "exposure and your stake limits count"),
+        (bet(bonus_bet=True), "exposure counts"),
+        (bet(sport=NBA), "your stake limits count"),
+        (bet(sport=NBA, bonus_bet=True), None),
+        # One of its legs can be on an NFL game.
+        (parlay(sport=NBA), "exposure and your stake limits count"),
+        (parlay(sport=NBA, bonus_bet=True), "exposure counts"),
+    ],
+)
+def test_a_bet_is_matched_for_what_would_count_it_on_its_game(
+    placed: Bet, counted: str | None
+) -> None:
+    assert counted_by(placed) == counted
 
 
 def test_a_parlay_still_to_be_matched_says_how_many_legs_are_in() -> None:
