@@ -2823,13 +2823,18 @@ class _Bracket:
         first = min(match.round_number for match in self.path if team in match.teams)
         return self._weeks_from(first)
 
-    def weeks_after_a_bye(self) -> frozenset[int] | None:
-        """The weeks of each round after the first: all that count for a team in no first-round
-        match, which may have a bye. None while one of those matches has a side nobody is in."""
-        opening = [match for match in self.path if match.round_number == 1]
-        if any(match.team1 is None or match.team2 is None for match in opening):
-            return None
+    def weeks_after_a_bye(self) -> frozenset[int]:
+        """The weeks of each round after the first: all that count for a team that may have a bye
+        in it."""
         return self._weeks_from(2)
+
+    def may_lack(self, team: int) -> bool:
+        """Whether a team in none of its matches may be the one a side of the first round is
+        still open for."""
+        opening = [match for match in self.path if match.round_number == 1]
+        return team not in self.teams and any(
+            match.team1 is None or match.team2 is None for match in opening
+        )
 
     def _weeks_from(self, first: int) -> frozenset[int]:
         return frozenset(
@@ -2943,7 +2948,8 @@ def _place_weeks(  # noqa: PLR0911 - one return for each way it can and cannot b
     Where the re-seeding cannot be followed, or a later round names neither its teams nor where
     they come from, a team still in has every round from the first that names it
     (`weeks_from_first`), and a team in no match is out unless it may have a bye Sleeper has yet
-    to name (`_may_have_bye`), which then has every round after the first.
+    to name (`_may_have_bye`), which then has every round after the first. Nothing can be told of
+    a team in no match while a side of the first round is open (`may_lack`).
     Raises SleeperNotFoundError when Sleeper has no bracket, or no games, to read.
     """
     found = context.client.winners_bracket(league.league_id)
@@ -2957,9 +2963,13 @@ def _place_weeks(  # noqa: PLR0911 - one return for each way it can and cannot b
     if has_lost(odds, roster_id):
         return place_weeks(odds, third, bracket.weeks, roster_id)
     records = {roster.roster_id: _record(roster) for roster in rosters}
-    if _final(league, rosters) is None or (
-        not in_playoffs(league, context.this_week)
-        and not _follows_standings(league, records, found)
+    if (
+        _final(league, rosters) is None
+        or (
+            not in_playoffs(league, context.this_week)
+            and not _follows_standings(league, records, found)
+        )
+        or bracket.may_lack(roster_id)
     ):
         return None
     followed = bracket.says_who_plays

@@ -16,6 +16,8 @@ let shown: ReturnType<typeof vi.fn>;
 let matchAll: ReturnType<typeof vi.fn>;
 let openWindow: ReturnType<typeof vi.fn>;
 let match: ReturnType<typeof vi.fn>;
+let addAll: ReturnType<typeof vi.fn>;
+let skipWaiting: ReturnType<typeof vi.fn>;
 let fetched: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
@@ -24,14 +26,17 @@ beforeEach(() => {
   matchAll = vi.fn(() => Promise.resolve([]));
   openWindow = vi.fn(() => Promise.resolve(null));
   match = vi.fn(() => Promise.resolve(undefined));
+  addAll = vi.fn(() => Promise.resolve());
+  skipWaiting = vi.fn(() => Promise.resolve());
   fetched = vi.fn(() => Promise.reject(new TypeError("offline")));
   vi.stubGlobal("self", {
     addEventListener: (name: string, listener: Listener) => listeners.set(name, listener),
     location: { origin: ORIGIN },
     registration: { showNotification: shown },
     clients: { matchAll, openWindow },
+    skipWaiting,
   });
-  vi.stubGlobal("caches", { match });
+  vi.stubGlobal("caches", { match, open: () => Promise.resolve({ addAll }) });
   vi.stubGlobal("fetch", fetched);
   // The file is the app's own, as it is served.
   (0, eval)(`(() => {${source}})()`);
@@ -54,6 +59,58 @@ async function tap(url: unknown): Promise<ReturnType<typeof vi.fn>> {
   await tell("notificationclick", { notification: { close, data: { url } } });
   return close;
 }
+
+/** Open the app at an address, and give what the worker answers the browser with. */
+async function opening(address: string): Promise<unknown> {
+  // What a browser asks for: the part after the # stays on the phone, for the app to read.
+  const url = new URL(address, ORIGIN);
+  const request = { method: "GET", mode: "navigate", url: `${url.origin}${url.pathname}` };
+  const respondWith = vi.fn();
+  listeners.get("fetch")?.({ request, respondWith });
+  expect(fetched).toHaveBeenCalledWith(request);
+  expect(respondWith).toHaveBeenCalledOnce();
+  const answered: unknown = await respondWith.mock.calls[0]?.[0];
+  return answered;
+}
+
+describe("the files the service worker keeps when it is installed", () => {
+  // The lines the build writes into the page.
+  const PAGE = `<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <script type="module" crossorigin src="/assets/index-rI8XYmP6.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-aT8LypeF.css">`;
+
+  it("are the page and all it needs, so an app opened once opens without the service", async () => {
+    fetched.mockResolvedValue(new Response(PAGE));
+
+    await tell("install", {});
+
+    expect(fetched).toHaveBeenCalledWith("/", { cache: "no-cache" });
+    // All in one go, so a page is never kept without its script.
+    expect(addAll.mock.calls).toEqual([
+      [
+        [
+          "/",
+          "/manifest.webmanifest",
+          "/icon.svg",
+          "/icon-192.png",
+          "/assets/index-rI8XYmP6.js",
+          "/assets/index-aT8LypeF.css",
+        ],
+      ],
+    ]);
+    expect(skipWaiting).toHaveBeenCalledOnce();
+  });
+
+  it("are tried again at the next opening when one cannot be had", async () => {
+    fetched.mockResolvedValue(new Response(PAGE));
+    addAll.mockRejectedValue(new TypeError("Request failed"));
+
+    // The browser drops a worker whose install fails, and installs it anew the next time.
+    await expect(tell("install", {})).rejects.toThrow("Request failed");
+
+    expect(skipWaiting).not.toHaveBeenCalled();
+  });
+});
 
 describe("the service worker's notifications", () => {
   it("shows the digest as it was sent, with the page a tap opens", async () => {
@@ -106,17 +163,44 @@ describe("the service worker's notifications", () => {
   it("answers the page's address with the kept app when the service cannot be reached", async () => {
     const kept = new Response("the kept app");
     match.mockResolvedValue(kept);
-    const respondWith = vi.fn();
-    // What a browser asks for: the part after the # stays on the phone, for the app to read.
-    const url = new URL(DIGEST, ORIGIN);
-    const request = { method: "GET", mode: "navigate", url: `${url.origin}${url.pathname}` };
 
-    listeners.get("fetch")?.({ request, respondWith });
+    const answered = await opening(DIGEST);
 
-    expect(fetched).toHaveBeenCalledWith(request);
-    expect(respondWith).toHaveBeenCalledOnce();
-    expect(await respondWith.mock.calls[0]?.[0]).toBe(kept);
+    expect(answered).toBe(kept);
     expect(match).toHaveBeenCalledWith("/");
+  });
+
+  it.each([502, 503, 504])(
+    "answers with the kept app when a proxy answers %i for the service",
+    async (status) => {
+      const kept = new Response("the kept app");
+      match.mockResolvedValue(kept);
+      fetched.mockResolvedValue(new Response("", { status }));
+
+      const answered = await opening("/");
+
+      expect(answered).toBe(kept);
+    },
+  );
+
+  it("gives the proxy's answer when no copy of the app is kept", async () => {
+    const from = new Response("", { status: 502 });
+    fetched.mockResolvedValue(from);
+
+    const answered = await opening("/");
+
+    expect(answered).toBe(from);
+  });
+
+  it("gives the service's own answer, an error of its own too, and not the kept app", async () => {
+    match.mockResolvedValue(new Response("the kept app"));
+    const own = new Response("Internal Server Error", { status: 500 });
+    fetched.mockResolvedValue(own);
+
+    const answered = await opening("/");
+
+    expect(answered).toBe(own);
+    expect(match).not.toHaveBeenCalled();
   });
 
   it("keeps no answer of the service's, so no digest is shown out of date", () => {

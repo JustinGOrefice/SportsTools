@@ -18,7 +18,13 @@ from sportstools.api.command import (
     is_local,
     with_setting,
 )
-from sportstools.api.login import LEAST_COST, NOT_LOGGED_IN, hash_password, parse_hash
+from sportstools.api.login import (
+    LEAST_COST,
+    NOT_LOGGED_IN,
+    NOT_LOGGED_IN_ON_SERVER,
+    hash_password,
+    parse_hash,
+)
 from sportstools.cli import main
 from sportstools.config import PASSWORD_HASH, Settings
 from tests.api.builders import FROM_APP, PASSWORD, log_in
@@ -203,7 +209,8 @@ def test_serve_behind_a_proxy_takes_what_it_forwards_and_asks_for_the_password(
     assert capsys.readouterr().out.startswith(BEHIND_PROXY.format(days=30) + "\n")
     # Reached by the name the proxy is reached by.
     client = TestClient(app, base_url="https://leagues.example")
-    assert client.get("/api/bets").status_code == 401
+    response = client.get("/api/bets")
+    assert (response.status_code, response.json()) == (401, {"detail": NOT_LOGGED_IN_ON_SERVER})
     assert log_in(client).is_success
     assert client.get("/api/bets").is_success
 

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { notLoggedIn, overview, settings, settingsOnNetwork } from "./fixtures";
+import { notLoggedIn, notLoggedInOnServer, overview, settings, settingsOnNetwork } from "./fixtures";
 import { bodiesSent, headersSent, open, Refusal, serve } from "./testing";
 
 const WRONG = "That is not the password set for this service.";
@@ -14,14 +14,17 @@ function logIn(password: string) {
 }
 
 describe("the login page", () => {
-  it("shows when the service asks for the password, in the service's words", async () => {
-    serve({ "/api/overview": new Refusal(401, notLoggedIn) });
+  it.each([
+    ["on a network", notLoggedIn],
+    ["on a server", notLoggedInOnServer],
+  ])("shows when a service %s asks for the password, in its words", async (_, said) => {
+    serve({ "/api/overview": new Refusal(401, said) });
 
     open("");
 
     expect(await screen.findByRole("heading", { name: "Log in" })).toBeTruthy();
     expect(screen.getByText(/so it asks for a password/).textContent).toBe(
-      notLoggedIn.replaceAll("`", ""),
+      said.replaceAll("`", ""),
     );
     // Nothing else of the app is offered until the password is given.
     expect(screen.queryByRole("navigation")).toBeNull();
@@ -62,6 +65,19 @@ describe("the login page", () => {
     expect(screen.getByRole("heading", { name: "Log in" })).toBeTruthy();
     // The page still says why it asks, not what went wrong.
     expect(screen.getByText(/so it asks for a password/)).toBeTruthy();
+  });
+
+  it("says what to do when the service stops answering before the password is sent", async () => {
+    serve({ "/api/overview": new Refusal(401, notLoggedInOnServer) });
+    open("");
+    await screen.findByRole("heading", { name: "Log in" });
+    // What Caddy answers while the service starts again after an update.
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("", { status: 502 }));
+
+    logIn("made-up horse battery staple");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("wait a minute and try again");
+    expect(screen.getByRole("heading", { name: "Log in" })).toBeTruthy();
   });
 
   it("says how long to wait after too many wrong passwords", async () => {

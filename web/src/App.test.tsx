@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -1352,7 +1352,7 @@ describe("the notice under every page", () => {
     expect(asked).toEqual(["/api/overview", "/api/settings"]);
   });
 
-  it("is asked for once, and is not made up when the service does not answer", async () => {
+  it("is not made up when the service does not answer", async () => {
     const asked = serve({
       "/api/overview": overview,
       "/api/settings": settings,
@@ -1367,5 +1367,30 @@ describe("the notice under every page", () => {
     expect(asked.filter((address) => address === "/api/notice")).toHaveLength(1);
     expect(screen.queryByRole("contentinfo")).toBeNull();
     expect(screen.queryByText(/GAMBLER/)).toBeNull();
+  });
+
+  it("shows once the service is back, in an app opened while it was away", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // What Caddy answers while the service starts again after an update.
+      vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+        Promise.resolve(new Response("", { status: 502 })),
+      );
+      open("");
+      expect((await screen.findByRole("alert")).textContent).toContain("wait a minute");
+      expect(screen.queryByRole("contentinfo")).toBeNull();
+
+      const asked = serve({ "/api/settings": settings, "/api/notice": notice });
+      follow(links.settings);
+      expect(await screen.findByText("test_manager")).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+
+      expect(screen.getByRole("contentinfo").textContent).toContain("1-800-GAMBLER");
+      // Once it has the notice, the app does not ask for it again.
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(asked).toEqual(["/api/settings", "/api/notice"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
