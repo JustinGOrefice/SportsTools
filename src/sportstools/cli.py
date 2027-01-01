@@ -687,7 +687,9 @@ def show_alerts(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on 
     """The alerts on each lineup as it is set. They need the schedule and no projections."""
     if not has_games(args, schedule, chosen):
         return 1
-    context = GameWeek(schedule, chosen.season, chosen.week, pennsylvania_now())
+    context = GameWeek(
+        schedule, chosen.season, chosen.week, pennsylvania_now(), current=chosen.first
+    )
     report = lineup_alerts(client, user, context, lineups)
     print(alerts.render_text(report))
     return 0

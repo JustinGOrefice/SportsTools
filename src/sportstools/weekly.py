@@ -271,7 +271,9 @@ class Week:
 
     def game_week(self) -> GameWeek:
         """The week as the lineup alerts check it: its games, without projections."""
-        return GameWeek(self.projector.dataset.schedule, self.season, self.week, self.now)
+        return GameWeek(
+            self.projector.dataset.schedule, self.season, self.week, self.now, self.current
+        )
 
     @property
     def season_notes(self) -> tuple[str, ...]:
@@ -1694,7 +1696,9 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
         skipped = why_empty(league, lineup, context.week, rosters, earliest=earliest)
     if skipped is not None:
         return TeamAdvice(entry, None, skipped=skipped)
-    outlooks = {outlook.player_id: outlook for outlook in roster_outlooks(context, entry)}
+    outlooks = context.projector.for_lineups(
+        roster_outlooks(context, entry), context.season, context.week
+    )
     return TeamAdvice(entry, advise(lineup, outlooks, context.now, stale_statuses=stale_statuses))
 
 
@@ -1912,12 +1916,11 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
         # Sleeper pairs other teams in the round's other week, so the week stands alone.
         return TeamMatchup(entry, skipped=matchup_report.LOCKED)
     # One run of the projections for both teams, because each run projects every player.
-    outlooks = {
-        outlook.player_id: outlook
-        for outlook in context.projector.outlooks(
-            league, [*places(entry), *their_ids], context.players, context.season, context.week
-        )
-    }
+    projector = context.projector
+    found = projector.outlooks(
+        league, [*places(entry), *their_ids], context.players, context.season, context.week
+    )
+    outlooks = projector.for_lineups(found, context.season, context.week)
     scored = {**theirs.players_points, **mine.players_points}
     now = context.now
     ours = side(
@@ -2184,12 +2187,10 @@ def _best_ball_matchup(
     ids = [*places(entry), *roster.players]
     if plays:
         ids += [player_id for found in others for player_id in found.players]
-    outlooks = {
-        outlook.player_id: outlook
-        for outlook in context.projector.outlooks(
-            league, ids, context.players, context.season, context.week
-        )
-    }
+    projected = context.projector.outlooks(
+        league, ids, context.players, context.season, context.week
+    )
+    outlooks = context.projector.for_lineups(projected, context.season, context.week)
     scored = {
         player_id: points
         for side_of in (*everyone, theirs, mine)
@@ -2425,7 +2426,9 @@ class _LeagueWeeks:
                     self.league, missing, self.context.players, self.context.season, week
                 )
                 outlooks |= {outlook.player_id: outlook for outlook in found}
-            self._outlooks[week] = outlooks
+            self._outlooks[week] = self.context.projector.for_lineups(
+                outlooks.values(), self.context.season, week
+            )
         return self._outlooks[week]
 
 
