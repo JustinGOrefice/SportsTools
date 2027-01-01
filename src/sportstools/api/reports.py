@@ -1091,7 +1091,7 @@ class PriceState:
     usage: Usage | None = None
     # False when there is nothing to read prices for.
     needed: bool = True
-    # What each game a profit boost reads player props or alternate lines in adds to
+    # What each game a promotion reads player props or alternate lines in adds to
     # `cost`, when the list of games is not kept and they cannot be counted. 0 when `cost`
     # is the whole of it.
     per_game: int = 0

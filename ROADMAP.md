@@ -3443,6 +3443,9 @@ in building it:
   the promotion.
 - A bet in the log already for the same promotion is refused with its number, so a double
   press logs it once, and the page says so in place of the button.
+  Since 2026-12-31 a side or a player typed in another case is the same bet too
+  ([#394](https://github.com/JustinGOrefice/SportsTools/issues/394)): a parlay typed in by
+  hand was offered again once its last leg was matched, if a prop's side was "over" for "Over".
 - A parlay with a leg no closing price is read for, such as who wins the first half, says it
   gets none. Its other legs are then not read, since those reads would cost credits for
   nothing.
@@ -3979,8 +3982,17 @@ credits, past the 20 allowed by default. Built that day:
   whole, since a line is never priced from part of it. On the same answer the boost then
   found a play at FanDuel, valued across four books and hedged at DraftKings.
 
-The bet log caught up the same day. A bet the promotions recommend on an alternate line
-had no way to get a closing price: `bets close` read only the three main markets and the
+Since 2026-12-31 a bonus bet and a no-sweat bet can name them too
+([#393](https://github.com/JustinGOrefice/SportsTools/issues/393)). Both are worth most at long
+odds, and among the main lines only an underdog's moneyline has any. They are read under the
+same rule and at the same cost, and a promotion that does not name them reads none. On the
+real prices above, a bonus bet was worth 53% of its face value on FanDuel's best line near
+even, and 70% on its best of all, a little past +400. The longest prices came out lower, since
+the power method takes more of the margin from them. At long odds the figure leans on that
+choice: with the margin taken out in proportion instead, the same bet came out at 83%.
+
+The bet log caught up the same day, 2026-12-21. A bet the promotions recommend on an alternate
+line had no way to get a closing price: `bets close` read only the three main markets and the
 player props, and a bet logged as a main total at an alternate number, over 52.5 when the
 main total was 44.5, was compared with the main total and reported an 8-point move. Built
 that day:

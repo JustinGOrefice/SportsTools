@@ -310,8 +310,6 @@ describe("adding a promotion", () => {
   it("sends the alternate spreads and totals ticked for a kind that takes them", async () => {
     await openPage({ "POST /api/promos": added });
     pick("Kind", "parlay_boost");
-    // A bonus bet cannot be used on them, so they are offered only once the kind can.
-    expect(screen.getByLabelText("Alternate total")).toBeTruthy();
     type("Name", "Alternate boost");
     type("Boost, in percent", "25");
     type("Stake up to, in dollars", "10");
@@ -326,11 +324,39 @@ describe("adding a promotion", () => {
     });
   });
 
-  it("offers no alternate lines to a kind that cannot be used on them", async () => {
-    await openPage();
+  it.each([
+    ["bonus_bet", "Amount, in dollars"],
+    ["no_sweat", "Stake up to, in dollars"],
+  ])("sends the alternate lines ticked for a %s, and says what they cost", async (kind, size) => {
+    await openPage({ "POST /api/promos": added });
+    pick("Kind", kind);
+    type("Name", "Long odds");
+    type(size, "10");
+    expect(screen.getByText("Each alternate market ticked costs a credit for each game read.")).toBeTruthy();
+    // It takes no player props, so it has no box for them.
+    expect(screen.queryByLabelText("Prop markets")).toBeNull();
+    fireEvent.click(screen.getByLabelText("Alternate spread"));
+    add();
+    await screen.findByText("Added to the promotions file:");
+
+    expect(sent(1)).toMatchObject({ kind, markets: ["h2h", "spreads", "totals", "alternate_spreads"] });
+  });
+
+  it("offers no alternate lines to a kind that cannot be used on them, and sends none", async () => {
+    await openPage({ "POST /api/promos": added });
+    fireEvent.click(screen.getByLabelText("Alternate total"));
+    pick("Kind", "deposit_match");
 
     expect(screen.getByLabelText("Total")).toBeTruthy();
     expect(screen.queryByLabelText("Alternate total")).toBeNull();
+    expect(screen.queryByText(/Each alternate market ticked/)).toBeNull();
+    type("Name", "Match");
+    type("Bonus, in dollars", "10");
+    add();
+    await screen.findByText("Added to the promotions file:");
+
+    // Ticked for the kind picked before, it is left out, and so is the file's default.
+    expect(sent(1)).not.toHaveProperty("markets");
   });
 
   it("sends a market ticked off, and none at all, for the service to check", async () => {

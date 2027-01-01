@@ -30,6 +30,8 @@ from pydantic_core import PydanticCustomError
 
 from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.models import (
+    ALTERNATE_SPREADS,
+    ALTERNATE_TOTALS,
     DRAFTKINGS,
     FANDUEL,
     FEATURED_MARKETS,
@@ -109,6 +111,8 @@ KING_SOME_GAMES = "king_some_games"
 
 # The markets a promotion can name: a game's featured markets, or a competition's futures.
 PROMO_MARKETS = FEATURED_MARKETS | {OUTRIGHTS}
+# The markets some kinds can name as well: a game's alternate spreads and totals.
+ALTERNATE_MARKETS = frozenset({ALTERNATE_SPREADS, ALTERNATE_TOTALS})
 
 
 class Promotion(BaseModel):
@@ -123,6 +127,8 @@ class Promotion(BaseModel):
 
     # Whether the kind can be played on a futures bet.
     takes_futures: ClassVar[bool] = False
+    # Whether the kind can name a game's alternate spreads and totals beside its main markets.
+    takes_alternates: ClassVar[bool] = False
 
     name: Annotated[str, Field(min_length=1)]
     # Bets are only ever recommended at the books the owner has accounts at.
@@ -180,9 +186,9 @@ class Promotion(BaseModel):
     @field_validator("markets")
     @classmethod
     def _priced_markets(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        other = sorted(set(value) - PROMO_MARKETS)
-        if other or not value:
-            allowed = ", ".join(sorted(PROMO_MARKETS))
+        markets = PROMO_MARKETS | ALTERNATE_MARKETS if cls.takes_alternates else PROMO_MARKETS
+        if not value or not markets.issuperset(value):
+            allowed = ", ".join(sorted(markets))
             raise ValueError(f"only these markets are priced so far: {allowed}")
         if OUTRIGHTS in value and len(set(value)) > 1:
             raise ValueError(
@@ -245,6 +251,17 @@ class Promotion(BaseModel):
         every sport it covers, but for a kind measured in some sports alone."""
         return self.sports
 
+    @property
+    def prop_markets(self) -> tuple[str, ...]:
+        """The markets it names that are read one game at a time: its player props and
+        alternate lines. None for a kind that takes neither."""
+        return tuple(market for market in self.markets if market not in PROMO_MARKETS)
+
+    @property
+    def main_markets(self) -> tuple[str, ...]:
+        """The markets it names that are read for every game, or the competition, at once."""
+        return tuple(market for market in self.markets if market in PROMO_MARKETS)
+
     def covers(self, kickoff: datetime) -> bool:
         """Whether a game that kicks off then is one of the promotion's games."""
         first, last = self.kickoff_from, self.kickoff_to
@@ -296,17 +313,22 @@ class _PaysInBonusBets(Promotion):
 
 
 class BonusBet(Promotion):
-    """A bet whose stake is not returned: a win pays only the profit."""
+    """A bet whose stake is not returned: a win pays only the profit.
+
+    It is worth most at long odds, which a game's alternate lines have when its moneyline
+    does not, so it can name them.
+    """
 
     takes_futures: ClassVar[bool] = True
+    takes_alternates: ClassVar[bool] = True
 
     kind: Literal["bonus_bet"]
     amount: Dollars
 
 
 class _TakesProps(Promotion):
-    """A kind that can name player prop markets and a game's alternate lines as well as
-    its main markets.
+    """A kind that can name any market read one game at a time, player props among them, as
+    well as its main markets.
 
     Props are named by The Odds API's keys, such as `player_pass_yds` and its alternate
     lines, `player_pass_yds_alternate`. A game's own alternate lines are
@@ -330,17 +352,6 @@ class _TakesProps(Promotion):
                 "with the competition as the sport, and no other market"
             )
         return tuple(sorted(set(value)))
-
-    @property
-    def prop_markets(self) -> tuple[str, ...]:
-        """The markets it names that are read one game at a time: its player props and
-        alternate lines."""
-        return tuple(market for market in self.markets if market not in PROMO_MARKETS)
-
-    @property
-    def main_markets(self) -> tuple[str, ...]:
-        """The markets it names that are read for every game, or the competition, at once."""
-        return tuple(market for market in self.markets if market in PROMO_MARKETS)
 
 
 def _check_sgp_plus(parlay_type: ParlayType, *, sgp_plus: bool) -> None:
@@ -432,9 +443,13 @@ class ProfitBoost(_TakesProps):
 
 
 class NoSweat(_PaysInBonusBets):
-    """A bet that is refunded if it loses. Also called a second-chance bet."""
+    """A bet that is refunded if it loses. Also called a second-chance bet.
+
+    Like a bonus bet it is worth most at long odds, so it can name a game's alternate lines.
+    """
 
     takes_futures: ClassVar[bool] = True
+    takes_alternates: ClassVar[bool] = True
 
     kind: Literal["no_sweat"]
     max_stake: Dollars
@@ -826,7 +841,7 @@ class EarlyWin(Promotion):
 ONE_NIGHT = timedelta(days=1)
 
 
-class KingOfTheCourt(_TakesProps, _PaysInBonusBets):
+class KingOfTheCourt(_PaysInBonusBets):
     """A qualifying bet on an NBA player that earns a share of a pool of bonus bets when he
     has the night's most points, rebounds and assists: DraftKings' King of the Court.
 

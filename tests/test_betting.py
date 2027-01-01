@@ -4,6 +4,8 @@ from collections.abc import Sequence
 from dataclasses import replace
 from datetime import timedelta
 
+import pytest
+
 from sportstools.betting import (
     GameRead,
     SmartBetChoices,
@@ -184,6 +186,26 @@ def test_a_boost_on_alternate_lines_reads_every_game_it_covers_unless_it_names_t
         "parlay_boost", boost=50, legs=2, max_stake=25, markets=[*ALTERNATES, *PROPS]
     )
     assert pairs_props([with_props], EVERYTHING)
+
+
+@pytest.mark.parametrize(
+    ("kind", "size"), [("bonus_bet", {"amount": 25}), ("no_sweat", {"max_stake": 25})]
+)
+def test_a_bonus_bet_or_a_no_sweat_bet_reads_alternate_lines_as_a_boost_does(
+    kind: str, size: dict[str, int]
+) -> None:
+    every = promotion(kind, **size, markets=["h2h", *ALTERNATES])
+    named = promotion(kind, **size, markets=["h2h", *ALTERNATES], games=["Other Away"])
+    plain = promotion(kind, **size)
+
+    assert promo_markets([every], EVERYTHING) == {NFL: ["h2h"]}
+    assert game_reads([every], SCHEDULE, NOW, EVERYTHING) == [
+        GameRead(NFL, "game-1", ALTERNATES),
+        GameRead(NFL, "game-2", ALTERNATES),
+    ]
+    assert game_reads([named], SCHEDULE, NOW, EVERYTHING) == [GameRead(NFL, "game-2", ALTERNATES)]
+    # One that does not name them costs what it always did.
+    assert read_cost([plain], SCHEDULE, NOW, EVERYTHING).one_game == 0
 
 
 def test_a_prop_market_off_the_pennsylvania_list_is_not_read() -> None:

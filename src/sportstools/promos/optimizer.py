@@ -387,7 +387,7 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
         if len(left_out) == len(sports) * len(promotion.markets):
             recommendations.append(_nothing_to_read(promotion, left_out))
             continue
-        props = promotion.prop_markets if isinstance(promotion, ProfitBoost | ParlayBoost) else ()
+        props = promotion.prop_markets
         chances = fair_chances(games, method)
         if props:
             # A prop is valued across its market and the alternate lines beside it.
