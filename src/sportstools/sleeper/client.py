@@ -107,6 +107,11 @@ _TRANSACTIONS = TypeAdapter(list[Transaction])
 
 # JSON text that holds an object begins with "{", after any whitespace.
 _AN_OBJECT = re.compile(r"\s*\{")
+# What a player in the player list's text is read as while the text is checked.
+_A_PLAYER = object()
+
+NOT_A_PLAYER_LIST = "Sleeper's player list was not in the expected format"
+NO_PLAYERS = "Sleeper's player list had no players in it"
 
 
 class SleeperError(Exception):
@@ -284,15 +289,16 @@ class SleeperClient:
         """Every NFL player, keyed by player id.
 
         The response is about 5 MB. It is cached for a day, whatever `refresh` says. When
-        it is due again and Sleeper cannot give it, an older copy from the cache is used,
-        and `players_refresh_failed` says so. While `refresh --watch` has a fetch planned
-        (`plan_players_fetch`), the cache's copy is used until then, even when it is over a
-        day old.
+        it is due again and Sleeper cannot give it, or answers with something that is not a
+        player list, an older copy from the cache is used, and `players_refresh_failed` says
+        so. An answer that is not a player list is never kept. While `refresh --watch` has a
+        fetch planned (`plan_players_fetch`), the cache's copy is used until then, even when
+        it is over a day old.
         """
         if self._players is None:
             stored_at, data = self._players_entry()
             if not isinstance(data, dict):
-                raise SleeperError("Sleeper's player list was not in the expected format")
+                raise SleeperError(NOT_A_PLAYER_LIST)
             self._players = _parse_players(data)
             self._players_as_of = datetime.fromtimestamp(stored_at, UTC)
         return self._players
@@ -322,10 +328,11 @@ class SleeperClient:
         """Fetch the player list again once the cache's copy is a day old, and keep it there.
 
         The cache keeps it as Sleeper sent it, with the time it was asked for, so the next
-        fetch, a day on, is a day after this one. It is checked to be a JSON object, but not
-        read into players, so it takes a small part of the memory that `players` does. When
-        the cache's copy is under a day old, nothing is fetched. Raises SleeperError when
-        Sleeper cannot give it, and the cache's copy stays as it was.
+        fetch, a day on, is a day after this one. It is checked to hold players, one row at a
+        time, but not kept as players, so it takes a small part of the memory that `players`
+        does. When the cache's copy is under a day old, nothing is fetched. Raises
+        SleeperError when Sleeper cannot give it, or answers with something else, and the
+        cache's copy stays as it was.
         """
         now = self._clock()
         stored_at = self._cache.stored_at(PLAYERS_PATH)
@@ -333,7 +340,7 @@ class SleeperClient:
             return Refreshed(datetime.fromtimestamp(stored_at, UTC), fetched=False)
         response = _answered(self._respond(PLAYERS_PATH, None), PLAYERS_PATH)
         text = response.text
-        _check_object(text, PLAYERS_PATH, "player list")
+        _check_players_text(text, PLAYERS_PATH)
         self._cache.set_json(PLAYERS_PATH, text, now)
         return Refreshed(datetime.fromtimestamp(now, UTC), fetched=True)
 
@@ -351,7 +358,9 @@ class SleeperClient:
         if held is not None:
             return held
         try:
-            return self._get_entry(path, max_age=PLAYERS_MAX_AGE, ignore_refresh=True)
+            return self._get_entry(
+                path, max_age=PLAYERS_MAX_AGE, ignore_refresh=True, check=_check_players
+            )
         except SleeperError as error:
             older = self._cache.entry(path, PLAYERS_FALLBACK_MAX_AGE)
             if older is None:
@@ -418,8 +427,13 @@ class SleeperClient:
         max_age: float,
         params: Mapping[str, int] | None = None,
         ignore_refresh: bool = False,
+        check: Callable[[object], None] | None = None,
     ) -> tuple[float, object]:
-        """The response and when it was fetched, from the cache if it holds a recent one."""
+        """The response and when it was fetched, from the cache if it holds a recent one.
+
+        `check` raises SleeperError for an answer that cannot be used, which is then not kept
+        and leaves the cache's copy as it was.
+        """
         key = f"{path}?{urlencode(sorted(params.items()))}" if params else path
         # The oldest copy to take. A refresh takes none from before its own fetch: where the cache
         # could not be written, what it holds is still what another run kept.
@@ -430,6 +444,8 @@ class SleeperClient:
                 return cached
         fetched_at = self._clock()
         data = self._fetch(path, params)
+        if check is not None:
+            check(data)
         if data is not None:
             self._fetched[key] = self._clock()
             self._cache.set(key, data)
@@ -479,20 +495,47 @@ def _decode(response: httpx.Response, path: str) -> object:
     return data
 
 
-def _check_object(text: str, path: str, what: str) -> None:
-    """Check that `text` is JSON that holds an object, without keeping what is in it."""
+def _check_players(data: object) -> None:
+    """Check that an answer is a player list: an object with a player in it that can be read.
+
+    An empty object, or one that holds an error, would otherwise pass for a league without
+    players.
+    """
+    if not isinstance(data, dict):
+        raise SleeperError(NOT_A_PLAYER_LIST)
+    if not any(_is_player(row) for row in data.values()):
+        raise SleeperError(NO_PLAYERS)
+
+
+def _check_players_text(text: str, path: str) -> None:
+    """Check JSON text as `_check_players` checks an answer, without keeping what is in it."""
+    holds_players = False
+
+    def read(pairs: list[tuple[str, object]]) -> object:
+        """What an object in the text is read as: `_A_PLAYER`, or nothing."""
+        nonlocal holds_players
+        # An object is read after those in it, so the last one read is the whole list.
+        holds_players = any(value is _A_PLAYER for _, value in pairs)
+        return _A_PLAYER if _is_player(dict(pairs)) else None
+
     try:
-        # Each object read is dropped as soon as it is read, so the check holds little at
+        # Each object read is dropped as soon as it is checked, so the check holds little at
         # once, where reading the player list into values takes many times its size.
-        json.loads(text, object_pairs_hook=_drop)
+        json.loads(text, object_pairs_hook=read)
     except ValueError as error:
         raise SleeperError(f"Sleeper's answer for {path} was not JSON") from error
     if _AN_OBJECT.match(text) is None:
-        raise SleeperError(f"Sleeper's {what} was not in the expected format")
+        raise SleeperError(NOT_A_PLAYER_LIST)
+    if not holds_players:
+        raise SleeperError(NO_PLAYERS)
 
 
-def _drop(pairs: list[tuple[str, object]]) -> None:
-    """What an object in JSON text is read as, to check the text: nothing."""
+def _is_player(row: object) -> bool:
+    try:
+        _PLAYER.validate_python(row)
+    except ValidationError:
+        return False
+    return True
 
 
 def _retry_after(response: httpx.Response) -> float | None:
