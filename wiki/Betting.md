@@ -759,7 +759,12 @@ repository.
   it applies to an import and to the bets in the log already.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
-  cash-out needs.
+  cash-out needs. The bet counts from now, or from the time `--on` gives, and the answer says
+  which, with the year's summary it is in. The log does not know when the book settled it, so
+  a bet on a December 31 game settled the next morning goes in the new year. When the game
+  started in an earlier year and `--on` was left out, the answer also gives the command that
+  moves the bet to that year. A parlay goes by the last of its games
+  in the log.
 - **Changing a result.** Settle a bet again to change its result, such as one picked wrong,
   with the reason, which must be given: `bets settle 1 lost --reason "picked the wrong
   result"`. Nothing is lost: the bet's row as it was goes to the log's history (below), with

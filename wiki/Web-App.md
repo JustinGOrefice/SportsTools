@@ -166,8 +166,10 @@ code the command line runs, so the two cannot disagree:
   get a closing price. The game is looked up in the sport chosen, the NFL unless you pick
   college football, the NBA, college basketball, the NHL or MLB, as `--sport` does. Under
   each open bet, **Settle** records how it ended, as `bets settle` does, with what the book
-  paid back for a cash-out. Under each settled bet, **Change result** opens the same form at
-  the result it has, with a box for the reason, as `bets settle --reason` does: the service
+  paid back for a cash-out, and says when the bet counts from and the year's record it is in.
+  The form has no box for the date, so for a game of an earlier year it gives the `bets
+  settle` command that moves the bet to that year. Under each settled bet, **Change result**
+  opens the same form at the result it has, with a box for the reason, as `bets settle --reason` does: the service
   keeps the bet's earlier row and the reason in the log's history and says what it won or
   lost before and now. Under every bet, open or settled, **Correct bet** corrects its
   details, as `bets edit` does: the form starts from the bet as the log has it, and only

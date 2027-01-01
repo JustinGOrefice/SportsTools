@@ -3528,6 +3528,16 @@ on a phone and a wrong result is easy to pick:
 
 It was tested with made-up bets.
 
+Since 2027-01-01 settling an open bet also says when it counts from and the year's summary
+it is in ([#442](https://github.com/JustinGOrefice/SportsTools/issues/442)). A bet settled
+with no `--on` counts from that moment, so one on a December 31 game settled the next
+morning went in the new year's record, and the answer did not say so. The owner chose that
+day to keep that default and say the date, since the log does not know when the book settled
+a bet, over dating it by its game's start. When the game started in an earlier year and no
+date was given, the answer adds the command that moves the bet there. That a parlay goes by
+the last of its games in the log is Claude's choice. The Bets page says the same, command
+included, as its form has no box for the date. It was tested with made-up bets.
+
 What merged from #204 to #226 went to the server together on 2026-12-23, after a backup:
 the bets, alerts, digest, waiver and promotion changes of those days, and `refresh-watch`,
 which joined the services there. No setting was added. It went before week 16's digest and
