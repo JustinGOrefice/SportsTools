@@ -5,7 +5,7 @@ prices, so a figure in the browser is the figure the terminal prints.
 """
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
@@ -44,13 +44,12 @@ from sportstools.smart_bets.finder import (
     DEFAULT_KELLY_FRACTION,
     DEFAULT_MIN_EDGE,
     SmartBet,
-    StakeLimits,
     find_bets,
     size_stakes,
 )
 from sportstools.smart_bets.pushes import LazyPushes
 from sportstools.smart_bets.report import SmartBetReport
-from sportstools.smart_bets.rules import StakePlan, money_on_games, plan_from_rules
+from sportstools.smart_bets.rules import StakePlan, plan_for_budget, plan_from_rules
 
 logger = logging.getLogger(__name__)
 
@@ -514,6 +513,7 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
     *,
     pushes: LazyPushes | None = None,
     in_log: Callable[[SmartBet], Sequence[Bet]] | None = None,
+    log_error: str | None = None,
 ) -> SmartBetReport:
     """Read the prices, and list the bets that beat the fair price.
 
@@ -527,9 +527,9 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
 
     `in_log` gives a listed bet as it is in the bet log: more than once when it was placed
     again, and empty when it is not there. One that is there is given no stake, and leaves the
-    room under the limits to the others. Its own money, each time it was placed, counts on its
-    game even without bankroll rules, when no other open bet does, so the others cannot take
-    the game past its maximum stake. Without `in_log`, no bet is looked for in the log.
+    room under the limits to the others: the plan's limits count its money on its game already,
+    as they do every open bet's. Without `in_log`, no bet is looked for in the log. `log_error`
+    is why the log could not be read, when it could not, for the report to say.
     """
     markets = smart_bet_markets(choices, offered)
     props = smart_prop_markets(choices, offered)
@@ -549,14 +549,9 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
     )
     limits = plan.limits
     if in_log is not None:
-        there = [in_log(bet) for bet in bets]
         bets = [
-            replace(bet, logged=known[0].id if known else None)
-            for bet, known in zip(bets, there, strict=True)
+            replace(bet, logged=known[0].id if (known := in_log(bet)) else None) for bet in bets
         ]
-        if limits is not None and not plan.from_rules:
-            placed = [bet for known in there for bet in known if bet.is_open]
-            limits = replace(limits, on_games=money_on_games(placed))
     if limits is not None:
         bets = size_stakes(bets, limits, choices.kelly)
     games = sum(1 for event in events if event.books and not event.started(now))
@@ -590,24 +585,28 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
         push_error=None if pushes is None else pushes.error,
         part_counted=part_counted,
         uncounted_parlays=tuple(bet.id for bet in uncounted if bet.is_parlay),
+        log_error=log_error,
     )
 
 
 def stake_plan(
     settings: Settings,
     now: datetime,
+    log: Iterable[Bet],
     bankroll: float | None = None,
     max_stake: float | None = None,
 ) -> StakePlan:
     """How the stakes are set.
 
     The bankroll rules set the stakes when the owner has a rules file, with the bet log
-    counted in. A `bankroll` and a `max_stake` can then lower a figure and never raise it.
-    Without rules they are the budget, and without either the stakes are shares.
+    counted in, which is read again with them. A `bankroll` and a `max_stake` can then lower a
+    figure and never raise it. Without rules they are the budget, with the open bets of `log`,
+    each bet in it once, counted toward the maximum stake on their games. Without either the
+    stakes are shares, which no open bet changes.
     """
     where = rules_standing(settings, now)
     if where is not None:
         return plan_from_rules(where, bankroll, max_stake)
     if bankroll is None:
         return StakePlan()
-    return StakePlan(StakeLimits.for_budget(bankroll, max_stake))
+    return plan_for_budget(bankroll, max_stake, log)

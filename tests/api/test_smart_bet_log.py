@@ -692,6 +692,52 @@ def test_a_history_that_cannot_be_read_does_not_hide_the_bets_in_the_log(
     assert after["logged"] == "This bet is in your log, as bet #1."
 
 
+NOT_A_LOG = "not,a,bet,log\n1,2,3,4\n"
+
+
+def test_without_rules_a_log_that_cannot_be_read_stops_no_list_and_the_page_says_so(
+    client: TestClient, settings: Settings
+) -> None:
+    settings.bankroll_file.unlink()
+    (form,) = read_page(client, NFL)["to_log"]
+    press(client, NFL, form, stake=5)
+    known = page_of(client, NFL)
+    settings.bets_file.write_text(NOT_A_LOG, encoding="utf-8")
+
+    page = page_of(client, NFL)
+    again = press(client, NFL, form, stake=5)
+
+    # The reason does not say where the log is on the server.
+    says = (
+        "Your bet log could not be read, so no bet listed here is looked for in it, and one you "
+        "have logged already can be listed with a new stake. The reason: the bet log has "
+        "problems: it has no placed column, and 11 more problems."
+    )
+    assert page["summary"] == [*known["summary"], says]
+    assert (known["to_log"][0]["logged"], page["to_log"][0]["logged"]) == (
+        "This bet is in your log, as bet #1.",
+        None,
+    )
+    assert str(settings.bets_file) not in str(page)
+    # Nothing is logged either until the log can be read, and the refusal says why.
+    assert again.status_code == 409
+    assert settings.bets_file.read_text(encoding="utf-8") == NOT_A_LOG
+
+
+def test_with_rules_a_log_that_cannot_be_read_stops_the_page_with_the_reason_once(
+    client: TestClient, settings: Settings
+) -> None:
+    read_page(client, NFL)
+    settings.bets_file.write_text(NOT_A_LOG, encoding="utf-8")
+
+    response = client.get(PAGE)
+
+    assert response.status_code == 409
+    why = response.json()["detail"]
+    assert why.startswith("The bet log at ")
+    assert "could not be read" not in why
+
+
 @pytest.mark.parametrize(
     ("placed", "how", "left"),
     [

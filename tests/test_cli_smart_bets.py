@@ -501,7 +501,7 @@ def test_smart_bets_says_that_the_log_the_rules_count_cannot_be_read(
 
 @UNREADABLE
 @pytest.mark.parametrize("budget", [[], ["--bankroll", "2000"]])
-def test_smart_bets_without_rules_go_on_when_the_log_cannot_be_read(
+def test_smart_bets_without_rules_go_on_when_the_log_cannot_be_read_and_say_so(
     odds_api: FakeOddsApi,
     settings: Settings,
     capsys: pytest.CaptureFixture[str],
@@ -516,6 +516,27 @@ def test_smart_bets_without_rules_go_on_when_the_log_cannot_be_read(
     captured = capsys.readouterr()
     assert "1. Dallas Cowboys moneyline +195 at FanDuel" in captured.out
     assert captured.err == ""
+    (said,) = [line for line in captured.out.splitlines() if "could not be read" in line]
+    assert said.startswith(
+        "Your bet log could not be read, so no bet listed here is looked for in it, and one you "
+        "have logged already can be listed with a new stake. "
+    )
+    # A share of a bankroll never counts the open bets.
+    assert ("Nor does any open bet count toward its game's maximum stake. " in said) == bool(budget)
+    assert f"The reason: the bet log at {settings.bets_file} has problems: " in said
+
+
+@pytest.mark.parametrize("budget", [[], ["--bankroll", "2000"]])
+def test_smart_bets_say_nothing_of_a_log_that_is_not_there_yet(
+    odds_api: FakeOddsApi,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    budget: list[str],
+) -> None:
+    code = main(["smart-bets", *budget], settings=settings, odds=odds_api.client())
+    assert code == 0
+
+    assert "could not be read" not in capsys.readouterr().out
 
 
 # A bet that is in the log already
@@ -610,8 +631,7 @@ def test_smart_bets_never_call_a_bet_logged_that_the_limits_did_not_count(
 def test_smart_bets_with_a_bankroll_and_no_rules_count_a_logged_bet_on_its_game(
     two_bets: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # The open bets are counted under the rules alone, so the one not listed here is not.
-    write_log(settings.bets_file, [first_bet(), bet(id=2, stake=15)])
+    write_log(settings.bets_file, [first_bet()])
     arguments = ["smart-bets", "--bankroll", "2000", "--max-stake", "20"]
 
     code = main(arguments, settings=settings, odds=two_bets.client())
@@ -622,7 +642,7 @@ def test_smart_bets_with_a_bankroll_and_no_rules_count_a_logged_bet_on_its_game(
     assert logged == IN_LOG
     assert left.startswith(
         "$2.44, because bets on one game share one maximum stake, and you have $17.56 on this "
-        "game in bets listed here."
+        "game in open bets."
     )
     assert (
         "on a budget of $2,000.00, with at most $20.00 on one game. Together they come to $2.44."
@@ -641,7 +661,61 @@ def test_smart_bets_with_a_bankroll_and_no_rules_count_a_bet_placed_twice_in_ful
     logged, left = stakes(capsys.readouterr().out)
     assert logged == IN_LOG
     assert left.startswith("$2.00, because ")
-    assert "you have $18.00 on this game in bets listed here" in left
+    assert "you have $18.00 on this game in open bets" in left
+
+
+def test_smart_bets_with_a_bankroll_and_no_rules_count_every_open_bet_on_its_game(
+    two_bets: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    words = {"event": "Cowboys at Chiefs", "event_id": None}
+    write_log(
+        settings.bets_file,
+        [
+            # Neither is on the list: a spread, and a parlay with a leg in another game.
+            bet(id=1, stake=3),
+            parlay(EVENT_ID, OTHER_EVENT_ID, id=2, stake=5),
+            # None of the owner's money is on a bonus bet, nor still on a bet that has ended.
+            bet(id=3, stake=40, bonus_bet=True),
+            lost(40).model_copy(update={"id": 4}),
+            # Which game these are on is not known, or not for each leg.
+            bet(id=5, stake=6, **words),
+            parlay(OTHER_EVENT_ID, id=6, stake=7, leg_count=2),
+        ],
+    )
+    arguments = ["smart-bets", "--bankroll", "2000", "--max-stake", "20"]
+
+    code = main(arguments, settings=settings, odds=two_bets.client())
+    assert code == 0
+
+    out = capsys.readouterr().out
+    first, second = stakes(out)
+    on_game = "because bets on one game share one maximum stake, and you have $8.00 on this game in"
+    assert first.startswith(f"$12.00, {on_game} open bets.")
+    assert second.startswith(f"nothing, {on_game} open bets.")
+    # The money on open bets is not taken off the budget given for the run.
+    assert (
+        "on a budget of $2,000.00, with at most $20.00 on one game. Together they come to $12.00."
+    ) in out
+    assert "1 open bet (number 5) was logged in your own words, with no game at the odds" in out
+    assert "1 open parlay (number 6) has one or more legs not matched to a game, so it" in out
+
+
+def test_smart_bets_with_a_bankroll_and_no_rules_count_a_bet_with_a_later_note_once(
+    two_bets: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_log(settings.bets_file, [first_bet(stake=12)])
+    code = main(["bets", "edit", "1", "--note", "price moved late"], settings=settings)
+    assert code == 0
+    capsys.readouterr()
+    arguments = ["smart-bets", "--bankroll", "2000", "--max-stake", "20"]
+
+    code = main(arguments, settings=settings, odds=two_bets.client())
+    assert code == 0
+
+    logged, left = stakes(capsys.readouterr().out)
+    assert logged == IN_LOG
+    assert left.startswith("$8.00, because ")
+    assert "you have $12.00 on this game in open bets" in left
 
 
 def test_smart_bets_with_rules_and_a_bankroll_count_a_logged_bet_once(

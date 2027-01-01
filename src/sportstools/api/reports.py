@@ -26,6 +26,7 @@ from sportstools.bets.commands import (
     Due,
     Fields,
     Link,
+    LoggedBets,
     MatchFields,
     NewLeg,
     Placed,
@@ -42,6 +43,7 @@ from sportstools.bets.commands import (
 )
 from sportstools.bets.log import cells, version
 from sportstools.bets.models import TEAM_MARKETS, Bet
+from sportstools.bets.report import log_unread
 from sportstools.bets.steps import Steps
 from sportstools.bets.summary import YearSummary
 from sportstools.betting import check_same_game
@@ -104,6 +106,13 @@ SAME_SIDE = (
     "Bet #{id} in your log is on the same side and line at the same book, {how}. "
     "If it is this bet, do not log it again."
 )
+# What a bet log that could not be read means for the Promotions page, and for one same-game
+# parlay there, as `log_unread` says it.
+NO_BET_LOOKED_FOR = (
+    "no bet on this page is looked for in it, and one you have logged already is shown as if "
+    "you had not"
+)
+MAY_BE_LOGGED = "this parlay may be in it already"
 REUSED = (
     f"Prices under {ODDS_MAX_AGE / 60:g} minutes old are reused, so reading again now "
     "costs nothing."
@@ -217,6 +226,9 @@ class PromosPage(Schema):
     # Both are empty until prices are read.
     plays: list[PlayOut]
     not_logged: list[NotLoggedOut]
+    # That the bet log could not be read, so none of the bets above is known to be in it, and
+    # why. None when it was read, and when the page has no bet to look for.
+    log_unread: str | None
 
 
 class PromoRemoveIn(Schema):
@@ -250,7 +262,8 @@ class LogOut(Schema):
 class SameGameCheckOut(Schema):
     """What the price the owner typed is worth for a same-game parlay, with the boost."""
 
-    # The lines the command line prints for the check.
+    # The lines the command line prints for the check, and that the bet log could not be read
+    # when it could not.
     lines: list[ItemOut]
     worth_taking: bool
     # The `version` of the parlay as it was checked.
@@ -1204,10 +1217,16 @@ def credits(count: int) -> str:
     return "1 credit" if count == 1 else f"{count} credits"
 
 
-def promos_page(report: PromoReport, state: PriceState, log: Sequence[Bet] = ()) -> PromosPage:
+def promos_page(report: PromoReport, state: PriceState, log: LoggedBets) -> PromosPage:
     """The promotions with the best use of each, from prices already read. A bet recommended
-    that is in the owner's `log` already is said to be."""
+    that is in the owner's `log` already is said to be, and so is a log that could not be
+    read."""
     shown = cards(promos_report.sections(report))
+    same_game = same_game_out(report, log.known)
+    recommended = plays_out(report, shown, log.known)
+    unread = None
+    if log.error is not None and (recommended or same_game):
+        unread = log_unread(NO_BET_LOOKED_FOR, log.error)
     return PromosPage(
         heading=promos_report.title(report),
         promotions=shown,
@@ -1215,8 +1234,8 @@ def promos_page(report: PromoReport, state: PriceState, log: Sequence[Bet] = ())
         remarks=promos_report.remarks(report),
         notes=promos_report.footnotes(report),
         prices=prices_out(state, report.generated),
-        same_game=same_game_out(report, log),
-        plays=plays_out(report, shown, log),
+        same_game=same_game,
+        plays=recommended,
         not_logged=[
             NotLoggedOut(
                 section=section,
@@ -1226,6 +1245,7 @@ def promos_page(report: PromoReport, state: PriceState, log: Sequence[Bet] = ())
             for section, recommendation in enumerate(report.recommendations)
             if (why := not_logged(recommendation)) is not None
         ],
+        log_unread=unread,
     )
 
 
@@ -1298,14 +1318,16 @@ def same_game_check(
     checked: SameGameCheck,
     promotion: ParlayBoost,
     now: datetime,
-    log: Sequence[Bet] = (),
+    log: LoggedBets,
     standing: Standing | None = None,
 ) -> SameGameCheckOut:
     """A price checked for a same-game parlay, in the words the command line prints. One in
-    the owner's `log` already is said to be, in place of how to log it."""
-    logged = _in_the_log(promos_report.log_values(checked, promotion), now, log)
+    the owner's `log` already is said to be, in place of how to log it. When the log could not
+    be read, that is said after them."""
+    logged = _in_the_log(promos_report.log_values(checked, promotion), now, log.known)
+    unread = [] if log.error is None else [log_unread(MAY_BE_LOGGED, log.error)]
     return SameGameCheckOut(
-        lines=outline(promos_report.check_lines(checked, promotion, now, standing)),
+        lines=outline([*promos_report.check_lines(checked, promotion, now, standing), *unread]),
         worth_taking=checked.worth_taking,
         version=check_version(promotion, checked.parlay),
         log=_log_out(checked, promotion) if checked.worth_taking and logged is None else None,
@@ -1390,6 +1412,7 @@ def promos_unread(
         same_game=[],
         plays=[],
         not_logged=[],
+        log_unread=None,
     )
 
 
@@ -1406,6 +1429,7 @@ def promos_missing(notice: str, now: datetime) -> PromosPage:
         same_game=[],
         plays=[],
         not_logged=[],
+        log_unread=None,
     )
 
 

@@ -976,6 +976,7 @@ export const promosUnread: PromosPage = {
   same_game: [],
   plays: [],
   not_logged: [],
+  log_unread: null,
 };
 
 /** The same page once the button has read prices. */
@@ -1056,6 +1057,7 @@ export const promosRead: PromosPage = {
     },
   ],
   not_logged: [],
+  log_unread: null,
 };
 
 /** The first promotion's play above, logged at +145 for $20. */

@@ -14,6 +14,7 @@ from sportstools.smart_bets.rules import (
     NO_BUDGET,
     OPEN_BETS_AT_LIMIT,
     StakePlan,
+    plan_for_budget,
     plan_from_rules,
 )
 from tests.bets.builders import NOW, bet, parlay, settled
@@ -141,6 +142,37 @@ def test_a_parlay_logged_with_its_game_counts_there_once_with_its_legs() -> None
     assert plan.limits is not None
     assert plan.limits.on_games == {EVENT_ID: 6.0}
     assert plan.part_matched == ()
+
+
+def test_without_rules_every_open_bet_counts_on_its_games_as_with_them() -> None:
+    bets = [
+        bet(id=1, stake=10),
+        parlay(EVENT_ID, OTHER_EVENT_ID, id=2, stake=4),
+        # Named as not counted, or not on each of its games.
+        bet(id=3, stake=5, event="Cowboys at Chiefs", event_id=None),
+        parlay(OTHER_EVENT_ID, id=4, stake=3, leg_count=2),
+        parlay(id=5, stake=2, leg_count=2),
+        # None of the owner's money is riding on these.
+        bet(id=6, stake=50, bonus_bet=True),
+        settled("won", id=7, stake=12),
+    ]
+
+    plan = plan_for_budget(200.0, 8.0, bets)
+    by_default = plan_for_budget(200.0, None, bets)
+
+    on_games = {EVENT_ID: 14.0, OTHER_EVENT_ID: 7.0}
+    # The budget is what the owner says he has now, so the $24 on open bets is not taken off it.
+    assert plan.limits == StakeLimits(200.0, 8.0, None, on_games)
+    assert by_default.limits == StakeLimits(200.0, 4.0, None, on_games)
+    assert not plan.from_rules
+    assert ([each.id for each in plan.unmatched], [each.id for each in plan.part_matched]) == (
+        [3, 5],
+        [4],
+    )
+    with_rules = plan_from_rules(standing(RULES, bets, NOW))
+    assert with_rules.limits is not None
+    assert with_rules.limits.on_games == on_games
+    assert (with_rules.unmatched, with_rules.part_matched) == (plan.unmatched, plan.part_matched)
 
 
 def test_room_before_the_loss_limit_below_the_maximum_stake_holds_each_stake() -> None:

@@ -23,7 +23,8 @@ import { useReport } from "./useReport";
  * taken out of it with the button under it. Neither reads prices.
  *
  * Under each promotion's best play, and under its hedge, a button opens a form that adds the
- * bet to the bet log once it is placed. It records the bet and places nothing.
+ * bet to the bet log once it is placed. It records the bet and places nothing. When the log could
+ * not be read, the page says above them that none was looked for in it.
  *
  * Under a parlay boost, each same-game parlay listed has a form to check the price the
  * book's app offers for it. A check reads no prices, so it costs nothing. A price worth
@@ -52,6 +53,12 @@ export function PromosPage() {
                 act(paths.promoPrices);
               }}
             />
+            {page.log_unread !== null && (
+              // Above every bet, since one of them may be placed already.
+              <p className="error" role="alert">
+                <Prose text={page.log_unread} />
+              </p>
+            )}
             <LostLines
               lost={lost}
               listed={(key) =>

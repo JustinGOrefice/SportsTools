@@ -201,6 +201,12 @@ def count(number: int, noun: str) -> str:
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
 
 
+def log_unread(means: str, error: str) -> str:
+    """What a list that went on without the bet log says: that it could not be read, what that
+    `means` there, and the `error` the log gave."""
+    return f"Your bet log could not be read, so {means}. The reason: {error}."
+
+
 def by_game_count(wanted: Sequence[Target]) -> str:
     """How many player props and alternate lines are among the wanted bets and legs, read
     one game at a time, in words, as in "1 player prop and 2 alternate lines"."""
