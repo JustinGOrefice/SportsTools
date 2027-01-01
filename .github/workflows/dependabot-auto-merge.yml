@@ -30,12 +30,27 @@ jobs:
       # The ecosystem comes from the branch name (dependabot/github_actions/...,
       # dependabot/docker/..., dependabot/docker_compose/...); both spellings are
       # refused, so a change of name can't let one through.
+      #
+      # Each package's update must be known to be minor or patch. Anything else waits for
+      # the owner. The metadata's own update-type can't tell: it is the highest type found,
+      # and passes over a package with none, which one that only a lock file names may be.
+      #
+      # The message is given here because GitHub's would be the pull request's text: the
+      # packages' release notes, other people's words in the history that agents read.
       - name: Turn on auto-merge for minor and patch updates, except actions and images
         if: >-
-          steps.metadata.outputs.update-type != 'version-update:semver-major' &&
           !contains(fromJSON('["github_actions", "github-actions", "docker", "docker_compose", "docker-compose"]'),
                     steps.metadata.outputs.package-ecosystem)
-        run: gh pr merge --auto --squash "$PR_URL"
+        run: |
+          if jq --exit-status 'length > 0 and all(.[]; .updateType |
+              IN("version-update:semver-minor", "version-update:semver-patch"))' <<< "$UPDATES"
+          then
+            gh pr merge --auto --squash "$PR_URL" \
+              --body "Raised by Dependabot. The release notes are in the pull request."
+          else
+            echo "Not every update is known to be minor or patch, so this waits for the owner"
+          fi
         env:
+          UPDATES: ${{ steps.metadata.outputs.updated-dependencies-json }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

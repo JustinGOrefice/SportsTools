@@ -21,10 +21,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The uv that the image is built with, which Dependabot raises in the Dockerfile. setup-uv
+      # takes the newest when it is given none, so `grep` stops the job if none is found.
+      - name: Read uv's version from the Dockerfile
+        id: uv
+        run: >-
+          sed -n 's|^FROM ghcr.io/astral-sh/uv:\([0-9.]*\).*|version=\1|p' Dockerfile
+          | grep '[0-9]$' >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: ${{ steps.uv.outputs.version }}
           enable-cache: true
       - run: uv sync --locked
+      # The hooks in .pre-commit-config.yaml, for a commit made where they aren't installed.
+      # Those skipped run by themselves: ruff and mypy below, gitleaks in the job `secrets`.
+      - name: File checks
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+        env:
+          SKIP: ruff,mypy,gitleaks
       - name: Lint
         run: uv run ruff check --output-format github
       - name: Format
@@ -65,8 +79,14 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read uv's version from the Dockerfile
+        id: uv
+        run: >-
+          sed -n 's|^FROM ghcr.io/astral-sh/uv:\([0-9.]*\).*|version=\1|p' Dockerfile
+          | grep '[0-9]$' >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: ${{ steps.uv.outputs.version }}
           enable-cache: true
       - run: uv sync --locked
       - name: Type check
@@ -80,15 +100,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read uv's version from the Dockerfile
+        id: uv
+        run: >-
+          sed -n 's|^FROM ghcr.io/astral-sh/uv:\([0-9.]*\).*|version=\1|p' Dockerfile
+          | grep '[0-9]$' >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      # Audit exactly what uv.lock pins, dev tools included.
+        with:
+          version: ${{ steps.uv.outputs.version }}
+      # Audit exactly what uv.lock pins, dev tools and pip-audit itself included.
       - name: Export locked dependencies
         run: >-
           uv export --locked --all-groups --all-extras --no-emit-project
           --format requirements.txt --output-file "$RUNNER_TEMP/requirements.txt"
       - name: Audit locked dependencies
         run: >-
-          uvx pip-audit --no-deps --disable-pip
+          uv run --locked --only-group audit pip-audit --no-deps --disable-pip
           --requirement "$RUNNER_TEMP/requirements.txt"
       # The web app's packages, dev tools included, as web/package-lock.json pins them.
       - name: Audit the web app's locked dependencies

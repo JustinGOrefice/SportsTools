@@ -3,9 +3,12 @@
 default_install_hook_types: [pre-commit, pre-push]
 default_stages: [pre-commit]
 
+# Hooks are code that runs on your computer, so each repository is pinned to a commit: a tag
+# can be moved. Dependabot raises the commit and the version in its comment together. By hand:
+# uv run pre-commit autoupdate --freeze
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
@@ -15,16 +18,20 @@ repos:
       - id: check-json
         exclude: ^\.vscode/  # VS Code settings allow comments
       - id: check-toml
+      # These two look only at a merge under way and at files being added, unless told to look
+      # at every file they are given, as CI needs.
       - id: check-merge-conflict
+        args: [--assume-in-merge]
       - id: check-added-large-files
-        args: [--maxkb=500]
+        args: [--maxkb=500, --enforce-all]
+        exclude: ^ROADMAP\.md$  # past the limit already, and all text
       - id: detect-private-key
       - id: debug-statements
 
   # Secret scanning: blocks commits containing API keys, tokens or passwords.
   # Keep the version in step with the gitleaks job in .github/workflows/ci.yml.
   - repo: https://github.com/gitleaks/gitleaks
-    rev: v8.30.1
+    rev: 83d9cd684c87d95d656c1458ef04895a7f1cbd8e  # frozen: v8.30.1
     hooks:
       - id: gitleaks
 

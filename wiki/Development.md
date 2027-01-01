@@ -46,6 +46,23 @@ into the branch, so the ruleset asks for the last push to be approved as well. C
 skips drafts, Dependabot's pull requests and any pull request that changes the workflow
 file, because the action runs only the copy on `main`.
 
+The tools behind the checks are pinned too. GitHub Actions and the hooks in
+`.pre-commit-config.yaml` are pinned to commits, with the version in a comment. CI takes
+uv's version from the `Dockerfile` and pip-audit's from `uv.lock`, where it has a group of
+its own, `audit`, that `uv sync` leaves out. Dependabot raises all of these. gitleaks is
+raised by hand: its commit in `.pre-commit-config.yaml`, and its version and checksum in
+`ci.yml`. CI runs the hooks' file checks as well, so a commit made without the hooks is
+held to them.
+
+Auto-merge is turned on only when each package in Dependabot's pull request is known to be
+a minor or patch update. It gives the commit a short message of its own, in place of the
+packages' release notes. A merge by hand on GitHub's page starts from the release notes, so
+clear them there, or merge with a message:
+
+```bash
+gh pr merge 123 --squash --body "Raised by Dependabot. The release notes are in the pull request."
+```
+
 ## Layout
 
 ```
