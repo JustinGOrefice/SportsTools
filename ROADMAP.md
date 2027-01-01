@@ -8364,7 +8364,8 @@ that turned off this week's injury statuses, #436 (#460), a player listed Out or
 counted as out of every later week's lineups, and #427 (#428), a fit, Out or Doubtful player on
 the reserve list, the last three filed on 2027-01-01.
 Filed and closed on 2027-01-01 too: #467 (#469), the pins of uv's and rclone's images; #463
-(#511), a bet logged twice when its form was sent twice.
+(#511), a bet logged twice when its form was sent twice; #464 (#492), a stake of exactly what the
+bankroll rules leave.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
