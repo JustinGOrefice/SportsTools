@@ -800,7 +800,7 @@ def boosted(**settings: object) -> AnyPromotion:
         "player": "Scorer",
         "pick": "Over",
         "point": 29.5,
-        "expires": NOW + timedelta(days=30),
+        "kickoff_to": NOW + timedelta(days=30),
     }
     # A setting given as None is left out of the file, as a bet on a team has no player.
     entered = {key: value for key, value in (values | settings).items() if value is not None}
@@ -1060,13 +1060,25 @@ def test_part_of_a_name_that_fits_both_teams_is_not_valued() -> None:
     )
 
 
+def test_a_boosted_price_without_the_day_of_its_game_is_not_valued() -> None:
+    game = event(book("draftkings", points("Star Scorer", 29.5, -120, -106)))
+    expiry_alone = boosted(kickoff_to=None, expires=NOW + timedelta(days=30))
+
+    found = one(expiry_alone, [game])
+    # It asks for the day before it says that the market is off the list.
+    unlisted = checked(expiry_alone, listed(("fanduel", NFL, "player_points")), [game])
+
+    assert found.remarks == unlisted.remarks == (optimizer.NO_DAY,)
+    assert (found.unhedged, found.hedged) == (None, None)
+
+
 def test_a_boosted_price_with_no_game_still_to_come_says_so() -> None:
     game = event(book("draftkings", points("Star Scorer", 29.5, -120, -106)))
 
     elsewhere = one(boosted(games=["Elsewhere"]), [game])
     too_late = one(boosted(kickoff_to=KICKOFF - timedelta(days=1)), [game])
 
-    assert elsewhere.remarks == (optimizer.NO_GAME, optimizer.NO_GAME_DAY)
+    assert elsewhere.remarks == (optimizer.NO_GAME,)
     assert too_late.remarks == (optimizer.NO_GAME,)
     assert (elsewhere.unhedged, elsewhere.hedged) == (None, None)
 

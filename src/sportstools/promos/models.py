@@ -23,6 +23,7 @@ from pydantic import (
     Field,
     TypeAdapter,
     ValidationError,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -715,6 +716,8 @@ class BoostedPrice(Promotion):
     Every other kind is given a rule and finds its own best bet. This one is told its bet:
     the game, the market, the side, the line and, for a prop, the player. The price is
     the promotion's, so what is read is what the books pay for the same bet without it.
+
+    It is valued only when `kickoff_to` gives the day of its game: see `dated`.
     """
 
     kind: Literal["boosted_price"]
@@ -749,7 +752,7 @@ class BoostedPrice(Promotion):
         return value
 
     @model_validator(mode="after")
-    def _names_its_game(self) -> Self:
+    def _names_its_game(self, info: ValidationInfo) -> Self:
         # Every game read costs a credit for each market, so the bet's game is asked for.
         if not self.games:
             raise PydanticCustomError(
@@ -760,29 +763,25 @@ class BoostedPrice(Promotion):
             raise PydanticCustomError(
                 BOOSTED_SPORTS, "a boosted price is on one game, so it names one sport"
             )
-        # A team's name fits its next game as well as this one. Without a day, the bet
-        # would pass to that game once this one is over and off the list: see `covers`.
-        if self.kickoff_to is None and self.expires is None:
+        # One already in the file with its expiry alone is kept, so that the rest of the file
+        # can still be read, and the report asks for the day. A new one is not added without.
+        if not self.dated and (self.expires is None or info.context == _NEW):
             raise PydanticCustomError(
                 BOOSTED_NO_DAY,
-                "a boosted price needs the day of its game or its expiry: "
-                "kickoff_to = 2026-12-13, or expires",
+                "a boosted price needs the day of its game: kickoff_to = 2026-12-13",
             )
         return self
 
-    def covers(self, kickoff: datetime) -> bool:
-        """Whether a game that kicks off then can be the bet's game.
+    @property
+    def dated(self) -> bool:
+        """Whether the promotion gives the day of its game, without which it is not valued.
 
-        Without `kickoff_to`, the last day it can be on is the day the promotion expires.
-        A finished game leaves the list while the promotion lasts, and the first game left
-        for its team is then another one. The whole day counts, in Eastern time, since a
-        boost can expire a little before its game kicks off.
+        A team's name fits its next game as well as this one. A finished game leaves the
+        list while the promotion can still be active, so without the day the bet would pass
+        to the next game. The expiry does not say it: the team can play again before then,
+        and a boost can expire before the day of its game.
         """
-        if self.kickoff_to is None and self.expires is not None:
-            last_day = self.expires.astimezone(PENNSYLVANIA).date()
-            if kickoff.astimezone(PENNSYLVANIA).date() > last_day:
-                return False
-        return super().covers(kickoff)
+        return self.kickoff_to is not None
 
     def its_game(self, events: Iterable[Event]) -> Event | None:
         """The one game the bet is on, among a sport's games. None when there is none.
@@ -791,8 +790,7 @@ class BoostedPrice(Promotion):
         to kick off, which is how `bets add --game` takes a team's name too, and a kickoff
         window chooses a later one. A game in play is still listed and still the bet's
         game, so the caller asks whether it has started: the bet does not pass to the
-        team's next game when this one kicks off. Once it is over and off the list, the
-        next game is not taken for it when it is on a later day than `covers` allows.
+        team's next game when this one kicks off.
         """
         games = [event for event in events if self.names(event)]
         return min(games, key=lambda event: event.kickoff, default=None)
@@ -943,6 +941,9 @@ OnePromotion = Annotated[AnyPromotion, Field(discriminator="kind")]
 
 _ONE = TypeAdapter[AnyPromotion](OnePromotion)
 
+# What the checks are told of a promotion being added, which the file does not hold yet.
+_NEW = "new"
+
 
 class _File(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -963,12 +964,12 @@ def parse_promotions(text: str) -> list[AnyPromotion]:
 
 
 def validate_promotion(settings: object) -> AnyPromotion:
-    """One promotion from its settings, as a `[[promotion]]` table of the file holds them.
+    """One new promotion from its settings, as a `[[promotion]]` table of the file holds them.
 
     A promotion that cannot be used raises pydantic's `ValidationError`, whose problems
     are placed under the kind it was checked as, or nowhere when the kind itself is wrong.
     """
-    return _ONE.validate_python(settings)
+    return _ONE.validate_python(settings, context=_NEW)
 
 
 def load_promotions(path: Path) -> list[AnyPromotion]:

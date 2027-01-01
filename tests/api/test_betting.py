@@ -33,6 +33,7 @@ from sportstools.bets.log import read_log, write_log
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.nflverse import NflverseError
+from sportstools.promos.optimizer import NO_DAY
 from sportstools.sleeper.cache import MemoryCache
 from sportstools.smart_bets.pushes import PastGame, PushChances
 from sportstools.smart_bets.report import HELPLINE
@@ -429,6 +430,23 @@ def test_a_boosted_price_is_read_for_its_one_game_and_the_page_says_what_that_co
     assert later["prices"]["read"] is True
     assert later["prices"]["credits"] == 2
     assert later["prices"]["lines"][0].startswith("Prices read 30 min ago")
+
+
+def test_a_boosted_price_without_the_day_of_its_game_costs_nothing_and_asks_for_it(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    undated = BOOSTED.replace("kickoff_to = 2026-12-13", "expires = 2026-12-27")
+    write_promos(settings, PROMOS + undated)
+
+    unread = client.get("/api/promos").json()
+    page = client.post("/api/promos/prices", headers=FROM_APP).json()
+
+    # The bonus bet has the sport read for its three markets, and the boost adds no read.
+    assert unread["prices"]["credits"] == 3
+    assert [request.partition("?")[0] for request in odds_api.requests] == [ODDS_PATH]
+    lines = flat(page["promotions"])
+    assert NO_DAY in lines
+    assert "The bet, at its boosted price:" not in lines
 
 
 def test_a_boosted_price_on_a_market_the_sport_is_read_for_adds_nothing_to_the_cost(

@@ -89,11 +89,10 @@ NO_GAME = (
     "No game that is still to kick off matches this promotion. Check the team's name, the "
     "sport and the days it is for."
 )
-# Beside it, when the promotion gives an expiry and no day for its game: a game on a later
-# day is not taken for it, and for a boost that ends the day before its game, it is the one.
-NO_GAME_DAY = (
-    "Without the day of its game (kickoff_to), only games up to the day it expires count, as "
-    "a later one can be the team's next game. If its own game is later, add the day."
+# When it does not give the day of its game, so that game cannot be told from the next one.
+NO_DAY = (
+    "No bet is shown until it gives the day of its game, as its team's name fits the next "
+    "game too. Add the day in the promotions file, as in kickoff_to = 2026-12-20."
 )
 # When its game is in play.
 KICKED_OFF = "Its game has kicked off, so the boosted price can no longer be taken."
@@ -1323,6 +1322,8 @@ def _boosted_game(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passe
         return Recommendation(
             promotion, remarks=(BOOST_PAST_THE_LOG.format(odds=f"{promotion.odds:+,.0f}"),)
         )
+    if not promotion.dated:
+        return Recommendation(promotion, remarks=(NO_DAY,))
     if offered is not None:
         left_out = offered.unlisted(promotion.book, promotion.sports, promotion.market_keys)
         if len(left_out) == len(promotion.market_keys):
@@ -1331,8 +1332,7 @@ def _boosted_game(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passe
         [event for sport in promotion.sports for event in events.get(sport, ())]
     )
     if game is None:
-        undated = promotion.kickoff_to is None
-        return Recommendation(promotion, remarks=(NO_GAME, NO_GAME_DAY) if undated else (NO_GAME,))
+        return Recommendation(promotion, remarks=(NO_GAME,))
     if game.started(now):
         return Recommendation(promotion, remarks=(KICKED_OFF,))
     return _boosted(promotion, game, method, offered, pushes)
