@@ -80,9 +80,23 @@ RESEEDS_ROUNDS = (
     "This league re-seeds its bracket after each round, and its bracket's rounds do not pair "
     "the teams left in each, so the chance to win the title is left out."
 )
+# Where Sleeper's bracket names neither the teams of a later round nor where they come from,
+# for a team that has not lost on the way to the title.
+UNSOURCED = (
+    "Sleeper's bracket does not say who plays in its later rounds, so the chance to win the "
+    "title is left out."
+)
 # Why there is no chance at the title to give for a team that may still win it.
 MAY_STILL_WIN = frozenset(
-    {NO_BRACKET, BYES_UNNAMED, RESEEDS, RESEEDS_DIVISIONS, RESEEDS_NO_SPOTS, RESEEDS_ROUNDS}
+    {
+        NO_BRACKET,
+        BYES_UNNAMED,
+        RESEEDS,
+        RESEEDS_DIVISIONS,
+        RESEEDS_NO_SPOTS,
+        RESEEDS_ROUNDS,
+        UNSOURCED,
+    }
 )
 IN_FINAL = "You are in the final."
 TABLE_LEAD = "Each team that can still win it, with its chance to reach the final and to win it:"
