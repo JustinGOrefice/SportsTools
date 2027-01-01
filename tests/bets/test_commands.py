@@ -112,6 +112,55 @@ def test_a_line_the_book_now_shows_in_the_other_market_is_the_same_bet(
     assert logged_already([logged], fields(logged, market=alternate)) == logged
 
 
+PROP = {
+    "market": "player_pass_yds",
+    "selection": "Over",
+    "player": "Quinn Backer",
+    "point": 251.5,
+}
+
+
+@pytest.mark.parametrize(
+    "typed", [{"selection": "over"}, {"player": "quinn backer"}, {"selection": "OVER"}]
+)
+def test_a_prop_typed_in_another_case_is_the_same_bet(typed: dict[str, Any]) -> None:
+    logged = bet(notes="Sunday boost", **(PROP | typed))
+
+    assert logged_already([logged], fields(logged, **PROP)) == logged
+
+
+def same_game(**prop: Any) -> Bet:
+    """A parlay of a team and a player's prop in one game, every leg matched."""
+    whole = parlay(EVENT_ID, EVENT_ID, kickoff=KICKOFF, notes="same-game parlay for Boost")
+    team, other = whole.legs
+    return whole.model_copy(update={"legs": (team, other.model_copy(update=PROP | prop))})
+
+
+@pytest.mark.parametrize("typed", [{"selection": "over"}, {"player": "quinn backer"}])
+def test_a_parlay_is_found_once_its_last_leg_is_matched_in_another_case(
+    typed: dict[str, Any],
+) -> None:
+    offered = fields(same_game())
+    matched = same_game(**typed)
+    half = matched.model_copy(update={"legs": matched.legs[:1]})
+
+    assert logged_already([half], offered) == half
+    assert logged_already([matched], offered) == matched
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"selection": "under"},
+        {"player": "another backer"},
+        {"point": 260.5},
+        {"market": "player_rush_yds"},
+    ],
+)
+def test_a_parlay_with_another_prop_is_another_parlay(other: dict[str, Any]) -> None:
+    assert logged_already([same_game(**other)], fields(same_game())) is None
+
+
 def test_a_parlay_typed_in_is_found_by_its_words_until_its_legs_are_matched() -> None:
     whole = parlay(EVENT_ID, OTHER_EVENT_ID, kickoff=KICKOFF, notes="same-game parlay for Boost")
     typed = whole.model_copy(update={"legs": ()})

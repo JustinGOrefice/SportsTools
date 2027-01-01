@@ -26,7 +26,7 @@ from sportstools.bets.models import Bet, BetsError
 from sportstools.bets.watch import LOOK_BACK, RECHECK, Watch, keep_kickoffs
 from sportstools.cli import main
 from sportstools.config import Settings
-from sportstools.exposure.tally import games_spanned
+from sportstools.exposure.tally import game_of, games_spanned
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsSource, Usage
 from sportstools.projections.models import Game
@@ -5265,7 +5265,7 @@ def test_a_parlay_across_two_sports_gets_a_close_from_each(
     assert "The parlay: Closing price from its 2 legs: " in out
 
 
-def test_a_parlay_leg_moved_later_unseen_is_left_once_another_leg_kicked_off_without_a_close(
+def test_a_parlay_leg_moved_later_unseen_is_not_read_once_another_kicked_off_without_a_close(
     bets: Bets,
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
@@ -5280,13 +5280,125 @@ def test_a_parlay_leg_moved_later_unseen_is_left_once_another_leg_kicked_off_wit
 
     lines = capsys.readouterr().out.splitlines()
     assert codes == [0, 0, 0]
-    # The Lions' game kicked off with no close read, so the parlay gets no closing price.
+    # The Lions' game kicked off with no close read, so the parlay gets no closing price. The
+    # log still says when the Chiefs play.
     assert lines[1:] == [
+        f"{WAS}Sun Dec 13, 4:25 PM EST. No closing price is read for leg 1 of bet #1.",
+        "The log now has the new kickoff.",
         "No open bet is waiting for a closing price. The log is read again every 5 minutes.",
         "Stopped watching.",
     ]
     (parlay,) = read_log(settings.bets_file)
-    assert [leg.kickoff for leg in parlay.legs] == [LOGGED_KICKOFF, LOGGED_KICKOFF]
+    assert [leg.kickoff for leg in parlay.legs] == [MOVED_LATER, LOGGED_KICKOFF]
+
+
+NEXT_DAY = LOGGED_KICKOFF + timedelta(days=1)
+
+
+def a_parlay_on_one_game(runner: Bets) -> list[int]:
+    """A same-game parlay on the first fake game: the Chiefs and the over."""
+    total = ("--game", "chiefs", "--market", "totals", "--pick", "over", "--point", "47.5")
+    return [
+        runner("add", *PARLAY, "--legs", "2"),
+        runner("leg", "1", *CHIEFS_LEG),
+        runner("leg", "1", *total),
+    ]
+
+
+def test_a_same_game_parlay_follows_its_game_to_another_day_though_no_close_is_read(
+    bets: Bets, settings: Settings
+) -> None:
+    codes = [
+        *a_parlay_on_one_game(bets),
+        bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10"),
+    ]
+    bets.at(SUNDAY)
+    move_game(bets, NEXT_DAY)
+    said: list[str] = []
+    watcher = a_watch(bets, settings, bets.odds_api.client(), said)
+
+    waits = [watcher.step(), watcher.step()]
+
+    assert codes == [0, 0, 0, 0]
+    assert waits == [RECHECK, RECHECK]
+    # It is said once, with which of the bets on the game a price is read for.
+    assert said == [
+        (
+            f"{WAS}Mon Dec 14, 1:00 PM EST. Read before the new kickoff: bet #2. No closing "
+            "price is read for leg 1 of bet #1 and leg 2 of bet #1.\n"
+            "The log now has the new kickoff."
+        ),
+        (
+            "Next read at Mon Dec 14, 12:50 PM EST, for bet #2, Dallas Cowboys at Kansas City "
+            "Chiefs."
+        ),
+    ]
+    parlay, single = read_log(settings.bets_file)
+    assert {leg.kickoff for leg in parlay.legs} == {single.kickoff} == {NEXT_DAY}
+    # So the exposure view finds its game on the day it is now played.
+    game = Game(2026, 15, "KC", "DAL", kickoff=NEXT_DAY)
+    assert game_of(parlay, [game]) == game
+
+
+def test_a_game_only_a_same_game_parlay_is_on_is_followed_at_no_cost(
+    bets: Bets, settings: Settings
+) -> None:
+    codes = a_parlay_on_one_game(bets)
+    bets.at(SUNDAY)
+    said: list[str] = []
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), said)
+    asked = len(bets.odds_api.requests)
+    used = bets.odds_api.used
+    watcher.step()
+    still = {leg.kickoff for leg in read_log(settings.bets_file)[0].legs}
+    # Moved earlier, to a time already past, as the log has it still to start.
+    move_game(bets, STARTED)
+    watcher.step()
+
+    (parlay,) = read_log(settings.bets_file)
+    assert codes == [0, 0, 0]
+    assert still == {LOGGED_KICKOFF}
+    assert {leg.kickoff for leg in parlay.legs} == {STARTED}
+    looked = {request.partition("?")[0] for request in bets.odds_api.requests[asked:]}
+    assert looked == {EVENTS_PATH}
+    assert bets.odds_api.used == used
+
+
+def test_a_same_game_parlay_past_its_kickoff_moves_only_to_a_time_still_to_come(
+    bets: Bets, settings: Settings
+) -> None:
+    codes = a_parlay_on_one_game(bets)
+    now = LOGGED_KICKOFF + timedelta(minutes=30)
+    bets.at(now)
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [])
+
+    def kickoffs_once_listed_at(listed: datetime) -> set[datetime]:
+        move_game(bets, listed)
+        watcher.step()
+        return {leg.kickoff for leg in read_log(settings.bets_file)[0].legs}
+
+    # A game under way can be listed a few minutes after the time it was set for.
+    under_way = kickoffs_once_listed_at(LOGGED_KICKOFF + timedelta(minutes=4))
+    put_off = kickoffs_once_listed_at(NEXT_DAY)
+
+    assert codes == [0, 0, 0]
+    assert (under_way, put_off) == ({LOGGED_KICKOFF}, {NEXT_DAY})
+
+
+def test_a_futures_bet_has_no_game_to_follow(bets: Bets, settings: Settings) -> None:
+    competition = "americanfootball_nfl_super_bowl_winner"
+    write_log(
+        settings.bets_file,
+        [open_bet(sport=competition, market="outrights", event_id="futures", point=None)],
+    )
+    bets.at(SUNDAY)
+    asked = len(bets.odds_api.requests)
+    watcher = a_watch(bets, settings, bets.odds_api.client(), [])
+
+    watcher.step()
+
+    assert watcher.well
+    assert bets.odds_api.requests[asked:] == []
 
 
 @pytest.mark.parametrize(
