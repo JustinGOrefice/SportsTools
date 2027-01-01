@@ -116,7 +116,7 @@ class Play:
     @property
     def note(self) -> str:
         """What the log notes beside the bet: its promotion, by the name it was entered with.
-        Nothing for a smart bet, so that one typed in under Add a bet is known as the same."""
+        Nothing for a smart bet, so that it is known in the log whatever the owner notes."""
         if self.promotion is None:
             return ""
         name = " ".join(self.promotion.name.split())

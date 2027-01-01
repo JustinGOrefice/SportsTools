@@ -147,9 +147,13 @@ code the command line runs, so the two cannot disagree:
   to change to what the sportsbook's app gave you. Place the bet in the app first: the form
   only adds it to your bet log. It is matched to its game, so it can get a closing price,
   and its stake counts at once toward what the other bets on the list can be. A bet already
-  in your log is not logged again, and the page says which number it has. A bet no longer on
-  the list, as when prices were read again since the page loaded, is not logged either, and
-  the page says how to log it yourself.
+  in your log is not logged again, and the page says which number it has. It gets no new
+  stake, so what your bankroll rules leave goes to the bets you have not placed yet. A bet on
+  the same side and line at the same book is the same one whatever its note says, but a bonus
+  bet or a boosted bet with a note, as one logged for a promotion has, is another.
+  `smart-bets` does not look for its bets in your log, so it can still give one of them a
+  stake. A bet no longer on the list, as when prices were read again since the page loaded, is
+  not logged either, and the page says how to log it yourself.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
   three tabs: the log with its return and closing-line value, the bankroll rules and where
   they stand, and the year's record. The log can be narrowed to the open bets. **Add a bet**

@@ -66,7 +66,6 @@ def test_a_settled_bet_is_in_the_log_too() -> None:
         {"selection": "Dallas Cowboys"},
         {"point": -7.5},
         {"notes": "Another promotion"},
-        {"notes": None},
     ],
 )
 def test_a_bet_on_another_side_or_for_another_promotion_is_not_that_bet(
@@ -75,6 +74,23 @@ def test_a_bet_on_another_side_or_for_another_promotion_is_not_that_bet(
     logged = bet(notes="Sunday boost")
 
     assert logged_already([logged], fields(logged, **change)) is None
+
+
+@pytest.mark.parametrize("note", ["", "price moved late"])
+def test_a_bet_for_no_promotion_is_found_whatever_note_it_has_in_the_log(note: str) -> None:
+    logged = bet(id=4, notes=note)
+
+    assert logged_already([bet(id=3, point=-7.5), logged], fields(logged, notes="")) == logged
+
+
+@pytest.mark.parametrize("marks", [{"bonus_bet": True}, {"boost": 30}])
+def test_a_bet_logged_for_a_promotion_is_not_one_for_none(marks: dict[str, Any]) -> None:
+    promoted = bet(notes="Sunday boost", **marks)
+    unnoted = bet(**marks)
+
+    assert logged_already([promoted], fields(bet())) is None
+    # With no note, there is no promotion to say it is for.
+    assert logged_already([unnoted], fields(bet())) == unnoted
 
 
 def test_a_parlay_is_found_by_its_legs() -> None:

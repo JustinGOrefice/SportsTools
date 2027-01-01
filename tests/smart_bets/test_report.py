@@ -199,6 +199,24 @@ def test_a_stake_held_by_open_bets_on_its_game_says_how_much_is_on_it() -> None:
     assert "A parlay counts whole on each game its legs are matched to." in RULES_NOTE
 
 
+def test_a_bet_in_the_log_is_given_no_new_stake_and_is_left_out_of_the_total() -> None:
+    limits = StakeLimits(budget=440.0, max_stake=25.0, on_games={"game-1": 9.0})
+    logged = replace(bet(+100, 0.60), logged=7)
+    bets = size_stakes([logged, bet(+100, 0.52, "game-2")], limits)
+    report = SmartBetReport(THURSDAY, bets, games=2, limits=limits, from_rules=True)
+
+    with_rules = render_text(report)
+    withheld = render_text(replace(report, bets=[logged], limits=None, withheld="x"))
+    no_rules = render_text(replace(report, bets=[logged], limits=None, from_rules=False))
+
+    says = "     Stake: nothing more, because this bet is in your log already."
+    for out in (with_rules, withheld, no_rules):
+        assert out.splitlines().count(says) == 1
+    assert "Together they come to $4.40." in with_rules
+    assert with_rules.count("Stake: ") == 2
+    assert "of your bankroll, which is" not in no_rules
+
+
 def test_open_bets_logged_in_words_are_named_as_not_counted() -> None:
     limits = StakeLimits(budget=440.0, max_stake=25.0)
     report = one_bet_report(limits=limits, from_rules=True)
@@ -351,6 +369,20 @@ def test_no_games_is_said_plainly() -> None:
         "",
         HELPLINE,
     ]
+
+
+def test_games_that_have_all_started_are_not_taken_for_the_end_of_a_season() -> None:
+    started = SmartBetReport(THURSDAY, [], games=0, sport="icehockey_nhl", held=2, started=2)
+
+    all_started = render_text(started).splitlines()
+    unpriced = render_text(replace(started, started=1)).splitlines()
+
+    assert all_started[1] == (
+        "Every game in the prices last read for the NHL has started. A new read shows whether "
+        "others have prices now."
+    )
+    # A game still to come has no prices yet, so the season is not over.
+    assert unpriced[1] == "The odds provider shows no upcoming games with prices for the NHL."
 
 
 def test_the_credits_left_are_shown_last() -> None:
@@ -617,19 +649,23 @@ def sport_report(sport: str, *bets: SmartBet, games: int = 1) -> SmartBetReport:
 
 def test_a_sport_but_the_nfl_says_once_that_its_pushes_are_not_counted() -> None:
     says = (
-        "The chance of a push has been measured for the NFL only, so an edge on a whole-number "
-        "spread or total for college basketball does not count it, and is a little high."
+        "The chance of a push, when the result lands exactly on the line and the stake comes "
+        "back, has been measured for the NFL only. An edge on a whole-number spread or total "
+        "for college basketball does not count it, and is a little high."
     )
+    whole = spread_bet(None)
 
-    listed = render_text(sport_report("basketball_ncaab", bet(+110, 0.5), bet(+112, 0.5)))
+    listed = render_text(sport_report("basketball_ncaab", whole, whole, bet(+110, 0.5)))
+    cannot_push = render_text(sport_report("basketball_ncaab", bet(+110, 0.5)))
     empty = render_text(sport_report("basketball_ncaab"))
-    football = render_text(sport_report("americanfootball_nfl", bet(+110, 0.5)))
+    football = render_text(sport_report("americanfootball_nfl", whole))
 
     assert listed.splitlines()[0].startswith("Smart bets for college basketball at ")
     assert listed.count(says) == 1
-    # With no edge listed there is nothing for it to be said of.
+    # With no whole-number line listed there is nothing for it to be said of.
+    assert says not in cannot_push
     assert says not in empty
-    assert "The chance of a push has been measured" not in football
+    assert "has been measured for the NFL only" not in football
 
 
 def test_a_sport_with_no_name_is_named_by_its_key() -> None:

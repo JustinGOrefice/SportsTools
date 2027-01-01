@@ -1174,6 +1174,8 @@ class Engine:
         reads none."""
         choices = _smart_choices(sport)
         now = self._now()
+        # Read before the rules read it again, so a bet said to be in it is always counted there.
+        log = self._logged_bets()
         plan = stake_plan(self.settings, now)
         offered = self._offered()
         sports = page_sports(offered, sport)
@@ -1181,7 +1183,13 @@ class Engine:
         kept = KeptPrices(self._prices)
         try:
             report = smart_bet_report(
-                choices, plan, kept, now, offered, pushes=self._lazy_pushes(now)
+                choices,
+                plan,
+                kept,
+                now,
+                offered,
+                pushes=self._lazy_pushes(now),
+                in_log=lambda bet: reports.smart_bet_in(log, bet, now),
             )
         except OddsNotKeptError:
             report = None
@@ -1192,8 +1200,8 @@ class Engine:
             nothing=reports.NO_MARKET_TO_READ,
         )
         if report is None:
-            return reports.smart_bets_unread(now, state, sport, sports)
-        return reports.smart_bets_page(report, state, sports, self._logged_bets())
+            return reports.smart_bets_unread(now, state, sport, sports, markets)
+        return reports.smart_bets_page(report, state, sports)
 
     def read_smart_bet_prices(self, sport: str = NFL) -> reports.SmartBetsPage:
         """Read the prices the smart bets look through for one sport, then answer as

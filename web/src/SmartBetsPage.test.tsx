@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { notice, smartBetsBasketball, smartBetsRead, smartBetsUnread } from "./fixtures";
@@ -32,6 +32,24 @@ function withBetLogged(): SmartBetsPage {
   return {
     ...smartBetsRead,
     to_log: smartBetsRead.to_log.map((bet) => ({ ...bet, logged: IN_THE_LOG })),
+  };
+}
+
+/** The page with a second bet on the list, at the odds and the stake given. */
+function withSecondBet(
+  page: SmartBetsPage,
+  odds: string,
+  stake: string,
+  says: string[] = [],
+): SmartBetsPage {
+  const [card] = page.bets;
+  const [form] = page.to_log;
+  if (card === undefined || form === undefined) throw new Error("the page lists no bet");
+  const second = { ...form, bet: "Over 47.5 at FanDuel", version: "second", odds, stake, logged: null };
+  return {
+    ...page,
+    bets: [card, { ...card, text: `2. Over 47.5 ${odds} at FanDuel` }],
+    to_log: [form, { ...second, says: [...form.says, ...says] }],
   };
 }
 
@@ -149,7 +167,7 @@ describe("the sport on the smart bets page", () => {
     expect((await picker()).value).toBe(NBA);
     expect(screen.getByText("A new read costs 3 credits of The Odds API.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Read prices (3 credits)" })).toBeTruthy();
-    expect(screen.getByText(/^The chance of a push has been measured for the NFL only/)).toBeTruthy();
+    expect(screen.getByText(/^The chance of a push, .* has been measured for the NFL only/)).toBeTruthy();
     expect(asked).toEqual(["/api/smart-bets", NBA_PAGE]);
     // The address holds the choice, so a reload of the page stays on it.
     expect(window.location.hash).toBe(`#/smart-bets?sport=${NBA}`);
@@ -252,6 +270,81 @@ describe("logging a smart bet", () => {
     expect(screen.getByRole("status").textContent).toContain("It is matched to its game.");
     expect(screen.queryByText(IN_THE_LOG)).toBeNull();
     expect(screen.queryByRole("button", { name: OPEN_FORM })).toBeNull();
+  });
+
+  it("keeps what another open form started from when the list is read again", async () => {
+    const answers: Record<string, unknown> = {
+      "/api/smart-bets": withSecondBet(smartBetsRead, "+110", "4.73"),
+      [LOG]: LOGGED,
+    };
+    const asked = serve(answers);
+    open(links.smartBets());
+    fireEvent.click(await screen.findByRole("button", { name: OPEN_FORM }));
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet: Over 47.5 at FanDuel" }));
+    const first = within(screen.getByRole("form", { name: /^Log Dallas Cowboys/ }));
+    const second = within(screen.getByRole("form", { name: "Log Over 47.5 at FanDuel" }));
+
+    // The list read next has another price and no stake for the second bet, placed by then.
+    const gone = "The list gives no stake in dollars for this bet.";
+    answers["/api/smart-bets"] = withSecondBet(withBetLogged(), "+125", "", [gone]);
+    fireEvent.click(first.getByRole("button", { name: "Log it" }));
+
+    expect(await screen.findByRole("heading", { name: "2. Over 47.5 +125 at FanDuel" })).toBeTruthy();
+    expect(second.getByLabelText<HTMLInputElement>("Odds").value).toBe("+110");
+    expect(second.getByLabelText<HTMLInputElement>("Stake").value).toBe("4.73");
+    expect(second.queryByText(gone)).toBeNull();
+    fireEvent.click(second.getByRole("button", { name: "Log it" }));
+    await waitFor(() => {
+      expect(asked.filter((address) => address === LOG)).toHaveLength(2);
+    });
+    expect(JSON.parse(String(bodiesSent()[3]))).toMatchObject({ odds: 110, stake: 4.73 });
+  });
+
+  it("starts from the newest odds and stake once a form is closed and opened again", async () => {
+    const answers: Record<string, unknown> = {
+      "/api/smart-bets": withSecondBet(smartBetsRead, "+110", "4.73"),
+      [READ_NFL]: withSecondBet(smartBetsRead, "+125", "5.10"),
+    };
+    serve(answers);
+    open(links.smartBets());
+    const name = "Log this bet: Over 47.5 at FanDuel";
+    fireEvent.click(await screen.findByRole("button", { name }));
+    fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+    expect(await screen.findByRole("heading", { name: "2. Over 47.5 +125 at FanDuel" })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>("Odds").value).toBe("+110");
+
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    fireEvent.click(screen.getByRole("button", { name }));
+
+    expect(screen.getByLabelText<HTMLInputElement>("Odds").value).toBe("+125");
+    expect(screen.getByLabelText<HTMLInputElement>("Stake").value).toBe("5.10");
+  });
+
+  it("says the stakes are out of date when the list cannot be read again, until it is", async () => {
+    const answers: Record<string, unknown> = {
+      "/api/smart-bets": withSecondBet(smartBetsRead, "+110", "4.73"),
+      [LOG]: LOGGED,
+      [READ_NFL]: withSecondBet(withBetLogged(), "+110", ""),
+    };
+    serve(answers);
+    open(links.smartBets());
+    fireEvent.click(await screen.findByRole("button", { name: OPEN_FORM }));
+
+    answers["/api/smart-bets"] = new Refusal(502, "The service did not answer.");
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+
+    // Under the bet just logged, where the owner is looking.
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(
+      "The stakes on this page were worked out before this bet was logged. " +
+        "The service did not answer. Load the page again before you place another.",
+    );
+    expect(alert.closest("section")?.textContent).toContain(BET_HEADING);
+    expect(screen.getByRole("status").textContent).toContain("Logged bet 7");
+    fireEvent.click(screen.getByRole("button", { name: "Read prices again" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
   });
 
   it("says a bet is in the log already in place of the button", async () => {

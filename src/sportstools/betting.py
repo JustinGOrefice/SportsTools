@@ -1,11 +1,13 @@
 """What the command line and the web service share for promotions and smart bets.
 
 Both build their report here, from the same promotions file, bankroll rules, bet log and
-prices, so a figure in the browser is the figure the terminal prints.
+prices, so a figure in the browser is the figure the terminal prints. The one exception is a
+smart bet already in the log: the page, which logs them, gives it no new stake, and the
+command does not look for it (`smart_bet_report`).
 """
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 
@@ -41,6 +43,7 @@ from sportstools.sleeper import SleeperClient, SleeperError
 from sportstools.smart_bets.finder import (
     DEFAULT_KELLY_FRACTION,
     DEFAULT_MIN_EDGE,
+    SmartBet,
     StakeLimits,
     find_bets,
     size_stakes,
@@ -491,7 +494,7 @@ def smart_read_cost(
     return ReadCost(sport_wide, games)
 
 
-def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a default
+def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is by keyword
     choices: SmartBetChoices,
     plan: StakePlan,
     source: OddsSource,
@@ -499,6 +502,7 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
     offered: PaMarkets,
     *,
     pushes: LazyPushes | None = None,
+    in_log: Callable[[SmartBet], int | None] | None = None,
 ) -> SmartBetReport:
     """Read the prices, and list the bets that beat the fair price.
 
@@ -509,6 +513,10 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
     `pushes` gives the chance of a push on a whole-number spread or total. It reads
     nflverse only once such a line is found. Without it, such a line is listed as one that
     can push.
+
+    `in_log` gives a listed bet's number in the bet log, or None when it is not there. One
+    that is there is given no stake, and leaves the room under the limits to the others.
+    Without it, no bet is looked for in the log.
     """
     markets = smart_bet_markets(choices, offered)
     props = smart_prop_markets(choices, offered)
@@ -526,6 +534,8 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
         for book in OWNER_BOOKS
         for _, market in offered.unlisted(book, (choices.sport,), asked)
     )
+    if in_log is not None:
+        bets = [replace(bet, logged=in_log(bet)) for bet in bets]
     if plan.limits is not None:
         bets = size_stakes(bets, plan.limits, choices.kelly)
     games = sum(1 for event in events if event.books and not event.started(now))
@@ -550,7 +560,9 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
         plan.from_rules,
         tuple(bet.id for bet in uncounted),
         choices.sport,
-        unlisted,
+        held=len(events),
+        started=sum(1 for event in events if event.started(now)),
+        unlisted=unlisted,
         read=bool(markets or props),
         props=tuple(props),
         prop_games=len(prop_reads),

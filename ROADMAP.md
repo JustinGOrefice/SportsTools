@@ -5442,9 +5442,11 @@ each offered only while the Pennsylvania markets list has a main market for it. 
 on the NFL, each sport shows its own prices and cost, and choosing one reads nothing. Under
 each bet, **Log this bet** works as on the Promotions page: the service works the list out
 again from the prices it keeps, so a bet no longer listed, or in the log already, is not
-logged. The chance of a push has been counted for the NFL only, and the list says so for the
-other sports. It is tested with made-up prices, and has not been run against real ones for
-a sport other than the NFL.
+logged. A bet in the log gets no new stake on the page, so what the bankroll rules leave goes
+to the bets not placed yet. `smart-bets` does not look for its bets in the log, and can still
+give one of them a stake. The chance of a push has been counted for the NFL only, and the list
+says so for the other sports. It is tested with made-up prices, and has not been run against
+real ones for a sport other than the NFL.
 
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,

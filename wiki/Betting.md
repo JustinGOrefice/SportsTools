@@ -566,8 +566,8 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   price and the stake are the same with or without a push; only the edge shrinks. The results
   are read only when such a line could make the list, and kept for a day. If they cannot be
   read, the list says so and each such edge is a little high. The chance has been measured
-  for the NFL only, so a list for another sport says that its edges on whole-number lines
-  are a little high.
+  for the NFL only, so a list for another sport that has such a line says that its edge is a
+  little high.
 - **Player props** are read with `--props`, one game at a time, which costs a credit for
   each market in each game, so the command says what the read would cost first:
 

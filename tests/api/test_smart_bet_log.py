@@ -407,6 +407,24 @@ def test_a_sport_between_seasons_says_there_are_no_games(
     assert page["notes"][0] == HELPLINE
 
 
+def test_prices_whose_games_have_all_started_do_not_say_the_season_is_over(
+    client: TestClient, recorder: Recorder, odds_api: FakeOddsApi
+) -> None:
+    move(recorder, odds_api, SUNDAY - timedelta(hours=3))
+    read_page(client, NHL)
+    move(recorder, odds_api, SUNDAY + timedelta(minutes=5))
+
+    page = page_of(client, NHL)
+
+    assert page["prices"]["lines"][0].startswith("Prices read 3 h 5 min ago, ")
+    assert page["summary"] == [
+        (
+            "Every game in the prices last read for the NHL has started. A new read shows "
+            "whether others have prices now."
+        )
+    ]
+
+
 @pytest.mark.parametrize(
     ("sport", "named"),
     [
@@ -420,16 +438,28 @@ def test_a_sport_but_the_nfl_says_its_pushes_are_not_counted(
     client: TestClient, sport: str, named: str
 ) -> None:
     says = (
-        "The chance of a push has been measured for the NFL only, so an edge on a whole-number "
-        f"spread or total for {named} does not count it, and is a little high."
+        "The chance of a push, when the result lands exactly on the line and the stake comes "
+        "back, has been measured for the NFL only. An edge on a whole-number spread or total "
+        f"for {named} does not count it, and is a little high."
     )
 
     unread, read = page_of(client, sport), read_page(client, sport)
 
-    # Before a credit is spent, and with every list that has a bet on it.
+    # Before a credit is spent, and then only with a list that has a whole-number line on it, as
+    # the made-up hockey game's is.
     assert unread["summary"] == [says]
-    assert says in read["summary"]
+    assert (says in read["summary"]) == (sport == NHL)
     assert named in read["heading"]
+
+
+def test_a_sport_read_for_its_moneylines_alone_says_nothing_of_pushes(
+    client: TestClient, settings: Settings
+) -> None:
+    write_markets(settings.markets_file, entry(BOOKS, NHL, ("h2h",)))
+
+    page = page_of(client, NHL)
+
+    assert (page["prices"]["credits"], page["summary"]) == (1, [])
 
 
 def test_a_hockey_total_is_in_goals(client: TestClient) -> None:
@@ -497,8 +527,37 @@ def test_a_bet_is_logged_on_its_game_at_what_the_app_gave(
     assert len(odds_api.requests) == requests
 
 
+def two_bets(event_id: str = "nba-game", home: float = 2.1, over: float = 2.09) -> dict[str, Any]:
+    """A made-up game on which FanDuel pays more than the rest on the home team and the over."""
+
+    def markets(home: float, over: float) -> list[dict[str, Any]]:
+        sides = [{"name": "Made-up Hoops", "price": home}, {"name": "Dunkers", "price": EVEN}]
+        total = [{"name": name, "price": EVEN, "point": 220.5} for name in ("Over", "Under")]
+        total[0]["price"] = over
+        return [market_json("h2h", sides), market_json("totals", total)]
+
+    books = [book_json(key, key.title(), markets(EVEN, EVEN)) for key in OTHER_BOOKS]
+    return event_json(
+        event_id,
+        sport_key=NBA,
+        home_team="Made-up Hoops",
+        away_team="Dunkers",
+        commence_time=f"{SUNDAY:%Y-%m-%dT%H:%M:%SZ}",
+        bookmakers=[*books, book_json("fanduel", "FanDuel", markets(home, over))],
+    )
+
+
+def stakes(page: dict[str, Any]) -> list[str]:
+    """What each bet listed says of its stake, up to its first comma or stop."""
+    lines = [line for line in flat(page["bets"]) if line.startswith("Stake: ")]
+    return [line.removeprefix("Stake: ").partition(",")[0].rstrip(".") for line in lines]
+
+
+NOTHING_MORE = "Stake: nothing more, because this bet is in your log already."
+
+
 @pytest.mark.parametrize("sport", SPORTS)
-def test_a_bet_logged_counts_on_its_game_at_once_and_is_said_to_be_logged(
+def test_a_bet_logged_is_said_to_be_and_is_given_no_new_stake(
     client: TestClient, sport: str
 ) -> None:
     (form,) = read_page(client, sport)["to_log"]
@@ -509,11 +568,51 @@ def test_a_bet_logged_counts_on_its_game_at_once_and_is_said_to_be_logged(
     (after,) = page["to_log"]
     assert after["logged"] == "This bet is in your log, as bet #1."
     assert after["version"] == form["version"]
-    assert after["stake"] == "2.50"
-    assert any(
-        "share one maximum stake, and you have $7.50 on this game in open bets" in line
-        for line in flat(page["bets"])
+    assert after["stake"] == ""
+    assert NOTHING_MORE in flat(page["bets"])
+    assert page["summary"][1].endswith("Together they come to $0.00.")
+
+
+def test_what_a_logged_bet_leaves_of_its_game_s_stake_goes_to_the_other_bet_on_it(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    settings.bankroll_file.write_text(
+        "budget = 2000\nmax_stake = 20\nloss_limit = 500\n", encoding="utf-8"
     )
+    odds_api.routes[odds_path(NBA)] = [two_bets()]
+    before = read_page(client, NBA)
+    first, second = before["to_log"]
+
+    press(client, NBA, first)
+    after = page_of(client, NBA)
+
+    # The first bet's stake leaves the same for the second, whether it is listed or logged.
+    left = 20 - float(first["stake"])
+    assert 0 < left < float(first["stake"])
+    assert second["stake"] == after["to_log"][1]["stake"] == f"{left:.2f}"
+    assert [form["logged"] is None for form in after["to_log"]] == [False, True]
+    assert stakes(before) == [f"${first['stake']}", f"${left:.2f}"]
+    assert stakes(after) == ["nothing more", f"${left:.2f}"]
+    assert after["summary"][1].endswith(f"Together they come to ${left:.2f}.")
+
+
+def test_what_a_logged_bet_leaves_before_the_loss_limit_goes_to_another_game_s(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    settings.bankroll_file.write_text(
+        "budget = 1000\nmax_stake = 40\nloss_limit = 15\n", encoding="utf-8"
+    )
+    games = [two_bets("one", over=EVEN), two_bets("two", home=2.09, over=EVEN)]
+    odds_api.routes[odds_path(NBA)] = games
+    first, second = read_page(client, NBA)["to_log"]
+
+    press(client, NBA, first)
+    after = page_of(client, NBA)
+
+    left = 15 - float(first["stake"])
+    assert 0 < left < float(first["stake"])
+    assert second["stake"] == after["to_log"][1]["stake"] == f"{left:.2f}"
+    assert stakes(after) == ["nothing more", f"${left:.2f}"]
 
 
 def test_a_bet_that_used_up_its_game_s_stake_is_still_known_as_logged(
@@ -561,6 +660,48 @@ def test_a_bet_typed_in_under_add_a_bet_is_known_as_the_same(
     assert log == [typed]
 
 
+def test_a_note_added_to_a_bet_logged_here_does_not_offer_it_again(
+    client: TestClient, settings: Settings
+) -> None:
+    (form,) = read_page(client, NBA)["to_log"]
+    press(client, NBA, form)
+    (kept,) = client.get("/api/bets").json()["bets"]
+    change = {"version": kept["version"], "note": "price moved late"}
+
+    corrected = client.post("/api/bets/1/edit", json=change, headers=FROM_APP)
+    (after,) = page_of(client, NBA)["to_log"]
+    again = press(client, NBA, form)
+
+    assert corrected.status_code == 200, corrected.text
+    assert (after["logged"], after["stake"]) == ("This bet is in your log, as bet #1.", "")
+    assert again.status_code == 409
+    notes = [bet.notes for bet in read_log(settings.bets_file)]
+    assert notes == ["price moved late"]
+
+
+def test_a_bonus_bet_logged_for_a_promotion_is_another_bet(
+    client: TestClient, settings: Settings
+) -> None:
+    (form,) = read_page(client, NFL)["to_log"]
+    game = GAMES[NFL]
+    bonus = logged_bet(
+        event_id=game.event_id,
+        market=game.market,
+        selection=game.side,
+        point=None,
+        bonus_bet=True,
+        notes="Sunday bonus",
+    )
+    write_log(settings.bets_file, [bonus])
+
+    (after,) = page_of(client, NFL)["to_log"]
+    response = press(client, NFL, form)
+
+    # None of the owner's own money is on it, so the listed bet keeps its form and its stake.
+    assert (after["logged"], after["stake"]) == (None, "10.00")
+    assert response.status_code == 200, response.text
+
+
 def test_two_presses_at_once_log_one_bet(engine: Engine, settings: Settings) -> None:
     (form,) = engine.read_smart_bet_prices(NBA).to_log
     placed = SmartBetLogIn(sport=NBA, version=form.version, odds=106, stake=10)
@@ -598,13 +739,17 @@ def test_without_a_stake_to_give_the_form_asks_for_it(
     client: TestClient, settings: Settings
 ) -> None:
     settings.bankroll_file.unlink()
-    (form,) = read_page(client, NFL)["to_log"]
+    page = read_page(client, NFL)
+    (form,) = page["to_log"]
 
     refused = press(client, NFL, form, stake=None)
     typed = press(client, NFL, form, stake=5)
 
     assert (form["odds"], form["stake"]) == ("+106", "")
+    # The card gives a share of a bankroll, so the form does not say there is no stake at all.
+    assert any("of your bankroll, which is 25%" in line for line in flat(page["bets"]))
     assert form["says"][-1] == NO_STAKE
+    assert NO_STAKE.startswith("The list gives no stake in dollars for this bet")
     assert refused.status_code == 422
     assert refused.json()["detail"].startswith("The bet cannot be saved")
     assert "stake" in refused.json()["detail"]

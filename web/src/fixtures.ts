@@ -1197,7 +1197,7 @@ export const smartBetsBasketball: SmartBetsPage = {
   heading: "Smart bets for the NBA at Thu Dec 17, 7:00 AM EST",
   sport: "basketball_nba",
   summary: [
-    "The chance of a push has been measured for the NFL only, so an edge on a whole-number spread or total for the NBA does not count it, and is a little high.",
+    "The chance of a push, when the result lands exactly on the line and the stake comes back, has been measured for the NFL only. An edge on a whole-number spread or total for the NBA does not count it, and is a little high.",
   ],
   prices: {
     read: false,

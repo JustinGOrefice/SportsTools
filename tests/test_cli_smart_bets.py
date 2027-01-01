@@ -228,7 +228,7 @@ def test_smart_bets_leaves_out_a_game_that_has_kicked_off(
     assert main(["smart-bets"], settings=settings, odds=odds_api.client()) == 0
 
     out = capsys.readouterr().out
-    assert "The odds provider shows no upcoming games with prices for the NFL." in out
+    assert "Every game in the prices last read for the NFL has started." in out
 
 
 def test_smart_bets_needs_a_bankroll_for_a_maximum_stake(

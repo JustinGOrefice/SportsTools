@@ -85,6 +85,10 @@ class SmartBetReport:
     uncounted: Sequence[int] = ()
     # The sport looked through, by The Odds API's name for it.
     sport: str = NFL
+    # How many games the prices read hold, whether or not a book prices them yet, and how
+    # many of those have started.
+    held: int = 0
+    started: int = 0
     # Each book and market asked for that the Pennsylvania markets list does not have for
     # the sport, so no price in it was listed.
     unlisted: Sequence[tuple[str, str]] = ()
@@ -121,8 +125,9 @@ def pushes_unmeasured(sport: str) -> str | None:
     if sport == NFL:
         return None
     return (
-        "The chance of a push has been measured for the NFL only, so an edge on a whole-number "
-        f"spread or total for {sport_name(sport)} does not count it, and is a little high."
+        "The chance of a push, when the result lands exactly on the line and the stake comes "
+        "back, has been measured for the NFL only. An edge on a whole-number spread or total "
+        f"for {sport_name(sport)} does not count it, and is a little high."
     )
 
 
@@ -140,10 +145,7 @@ def _summary(report: SmartBetReport) -> str:
             "have seen it offered there in Pennsylvania."
         )
     if not report.games:
-        return (
-            "The odds provider shows no upcoming games with prices for "
-            f"{sport_name(report.sport)}. That is usual between seasons."
-        )
+        return _no_games(report)
     if not report.bets:
         return (
             f"No price at {' or '.join(BOOK_NAMES.values())} beats {floor}, in "
@@ -154,6 +156,19 @@ def _summary(report: SmartBetReport) -> str:
     prices = "1 price" if len(report.bets) == 1 else f"{len(report.bets)} prices"
     verb = "beats" if len(report.bets) == 1 else "beat"
     return f"{prices} at {books} {verb} {floor}, in {_games(report.games)}."
+
+
+def _no_games(report: SmartBetReport) -> str:
+    """Why no game could be looked through. The season is over only when there is no game at
+    all: prices are shown for up to a day, and every game in them can have started since."""
+    sport = sport_name(report.sport)
+    if report.held and report.started == report.held:
+        return (
+            f"Every game in the prices last read for {sport} has started. A new read shows "
+            "whether others have prices now."
+        )
+    none = f"The odds provider shows no upcoming games with prices for {sport}."
+    return none if report.held else f"{none} That is usual between seasons."
 
 
 def _limits(report: SmartBetReport) -> str | None:
@@ -329,7 +344,9 @@ def _bet(number: int, bet: SmartBet, report: SmartBetReport) -> str:
             "     Check before betting: an edge this large usually means a price has moved "
             "or the line is different."
         )
-    if bet.stake is not None:
+    if bet.logged is not None:
+        lines.append("     Stake: nothing more, because this bet is in your log already.")
+    elif bet.stake is not None:
         lines.append(f"     {_stake(bet, bet.stake, report)}")
     elif report.withheld is not None:
         lines.append("     Stake: nothing, under your bankroll rules.")
@@ -426,7 +443,7 @@ def summary(report: SmartBetReport) -> list[str]:
         _props(report),
         _limits(report),
         _push_error(report),
-        pushes_unmeasured(report.sport) if report.bets else None,
+        pushes_unmeasured(report.sport) if any(bet.can_push for bet in report.bets) else None,
         _unlisted(report),
         _uncounted(report),
         _part_counted(report),

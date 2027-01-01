@@ -59,6 +59,7 @@ export function LogForm({
   opens,
   bet,
   report,
+  hold = false,
   send,
 }: {
   id: string;
@@ -68,10 +69,17 @@ export function LogForm({
   bet: string;
   /** The report's odds and stake, which the boxes start from, and what the form says. */
   report: { odds: string; stake: string; says: string[] };
+  /**
+   * Whether an open form keeps what it opened with when the page is read again. By then the bet
+   * may be placed at those figures, and a new one would be logged in their place unseen.
+   */
+  hold?: boolean;
   send: (odds: Typed, stake: Typed) => Promise<BetChanged>;
 }) {
   const [asking, setAsking] = useState(false);
-  // What was typed, or null for a box not touched, which shows the report's figure as it now is.
+  const [opened, setOpened] = useState(report);
+  const shown = hold ? opened : report;
+  // What was typed, or null for a box not touched, which shows the report's figure.
   const [odds, setOdds] = useState<string | null>(null);
   const [stake, setStake] = useState<string | null>(null);
   const [sending, setSending] = useState<Sending>({ status: "idle" });
@@ -86,7 +94,7 @@ export function LogForm({
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setSending({ status: "sending" });
-    send(figure(odds ?? report.odds) ?? null, figure(stake ?? report.stake) ?? null).then(
+    send(figure(odds ?? shown.odds) ?? null, figure(stake ?? shown.stake) ?? null).then(
       (logged) => {
         setSending({ status: "done", logged });
       },
@@ -111,6 +119,7 @@ export function LogForm({
         // A page has a button like this for each promotion, so each says which bet is its own.
         aria-label={`${opens}: ${bet}`}
         onClick={() => {
+          setOpened(report);
           setAsking(true);
         }}
       >
@@ -124,14 +133,14 @@ export function LogForm({
       <p>
         <strong>{bet}</strong>
       </p>
-      <Lines lines={report.says} />
+      <Lines lines={shown.says} />
       <Field id={`${id}-odds`} label="Odds" hint="American odds, such as -110 or +150.">
         <input
           id={`${id}-odds`}
           type="text"
           aria-describedby={`${id}-odds-hint`}
           autoComplete="off"
-          value={odds ?? report.odds}
+          value={odds ?? shown.odds}
           onChange={(event) => {
             setOdds(event.target.value);
           }}
@@ -144,7 +153,7 @@ export function LogForm({
           inputMode="decimal"
           aria-describedby={`${id}-stake-hint`}
           autoComplete="off"
-          value={stake ?? report.stake}
+          value={stake ?? shown.stake}
           onChange={(event) => {
             setStake(event.target.value);
           }}

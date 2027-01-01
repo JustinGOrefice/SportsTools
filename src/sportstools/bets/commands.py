@@ -971,7 +971,8 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
 
 def logged_already(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | None:
     """The bet in the log that is the one `values` describe: the same side of the same game,
-    or a parlay of the same legs, at the same book with the same note.
+    or a parlay of the same legs, at the same book and for the same promotion, or none
+    (`_same_purpose`).
 
     Its odds and its stake can differ, since the owner may give them another way the second
     time. So can when its games start, and whether the book shows its line as the main one or
@@ -988,10 +989,24 @@ def logged_already(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | N
         (
             bet
             for bet in bets
-            if _side_taken(bet) == side or (_legs_missing(bet) and _in_words(bet) == words)
+            if _same_purpose(bet, wanted)
+            and (_side_taken(bet) == side or (_legs_missing(bet) and _in_words(bet) == words))
         ),
         None,
     )
+
+
+def _same_purpose(bet: Bet, wanted: Bet) -> bool:
+    """Whether a bet in the log is for what the one `wanted` is for, by their notes.
+
+    A bet for a promotion is noted with its name, so one on the same side for another is
+    another bet. One for none, as a smart bet is, has no note. The owner can add one to it, so
+    it is the same bet whatever the note in the log says, unless that bet was also placed with
+    a boost or as a bonus bet, as one for a promotion is.
+    """
+    if bet.notes == wanted.notes:
+        return True
+    return not wanted.notes and bet.boost is None and not bet.bonus_bet
 
 
 def _legs_missing(bet: Bet) -> bool:
@@ -1000,24 +1015,24 @@ def _legs_missing(bet: Bet) -> bool:
 
 
 def _in_words(bet: Bet) -> tuple[object, ...]:
-    """What a parlay is on by its words alone, with the book it is at and its note.
+    """What a parlay is on by its words alone, with the book it is at.
 
     Its game is known by its day, since it can move to another time of the day after the
     parlay was typed in, and two teams meet once in a day.
     """
     day = None if bet.kickoff is None else _day(bet.kickoff)
-    return (bet.book, bet.is_parlay, bet.notes, bet.event, day, bet.selection)
+    return (bet.book, bet.is_parlay, bet.event, day, bet.selection)
 
 
 def _side_taken(bet: Bet) -> tuple[object, ...]:
     """What a bet is on, by its game, its side and its line, or its legs' if it is a parlay,
-    with the book it is at and its note.
+    with the book it is at.
 
     A game keeps its id when it moves to another time, which can change the order of a
     parlay's legs, so they count in any order.
     """
     sides = [_on(pick) for pick in (bet.legs if bet.is_parlay else (bet,))]
-    return (bet.book, bet.is_parlay, bet.notes, *sorted(sides, key=repr))
+    return (bet.book, bet.is_parlay, *sorted(sides, key=repr))
 
 
 def _on(pick: Bet | Leg) -> tuple[object, ...]:
