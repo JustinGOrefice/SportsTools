@@ -573,7 +573,7 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
             later=later,
             started=started,
             lapsed=no_room,
-            brief=no_room_late,
+            brief=brief,
         ),
         brief=no_room_late,
         soon=brief,

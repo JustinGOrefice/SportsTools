@@ -827,6 +827,19 @@ def test_a_tag_that_lasts_through_the_bye_alone_makes_no_room_for_a_pickup_after
     assert not [line for target in moved for line in target.reasons if "Wednesday" in line]
 
 
+def test_before_the_bye_the_tag_that_lasts_through_it_uses_the_spot_first() -> None:
+    """Aaron Able comes first by name, and his tag goes on the Wednesday after week 14."""
+    fake = listed_with(listed_with(six(week=14, **RESERVE), "109", "Out"), "106", "Out")
+    fake.routes["/players/nfl"]["106"] |= {"full_name": "Aaron Able", "team": "MIA"}
+    context, entry = week_of(fake, week=14, now=FRIDAY - WEEK, dataset=dallas_off_in_15())
+
+    advice = team_waivers(context, entry, {})
+
+    assert advice is not None
+    assert advice.idle == (15,)
+    assert borrowed(advice) == ["Last Man"]
+
+
 @pytest.mark.parametrize("played", [False, True], ids=["nobody has played", "a pickup has"])
 def test_on_a_bye_the_line_on_a_roster_that_locks_goes_by_this_week(played: bool) -> None:
     """A claim this week runs while Hurt Runner may still be on reserve, unless the pickup has

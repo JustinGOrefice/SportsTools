@@ -1612,10 +1612,11 @@ Synthetic League (2026), week 15: Synthetic Squad
   - On your team's bye in the league's playoffs, a pickup is for the first week after it that
     counts. So an Out or Doubtful tag makes room only if it still holds in that week, as when the
     player's own NFL team has its bye then. Otherwise the move names a drop, unless there is
-    other room. The same goes for the week before your bye once its games are over, or for a
-    pickup who has played in it. The line that your roster will lock goes by this week, as at any
-    other time: during the bye it is there only once a pickup on the list has played, or the
-    week's games are over.
+    other room. The same goes for the week before your bye once its games are over and Sleeper's
+    standings have the results, which is when the tool knows of the bye. The line that your
+    roster will lock goes by this week, as at any other time. So during the bye it is there while
+    the player list still has last week's tags, and again once a pickup on the list has played or
+    the week's games are over.
   - A claim that waits for Wednesday can come after the tag has gone all the same, and the roster
     is locked then. So a move by an Out tag that covers this week alone says that the spot is
     often gone early on that Wednesday. Look at his status again before the claim runs.

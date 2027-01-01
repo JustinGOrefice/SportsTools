@@ -187,8 +187,8 @@ def reserve_spots(  # noqa: PLR0913 - the optional arguments are named
     (`unqualified`).
 
     With more such players than open reserve spots, the order is Claude's choice. During the
-    season those whose status lasts longest go first: `brief` are the players whose status does not
-    cover the week a pickup who has played is for, and they go last, and among them and the others
+    season those whose status lasts longest go first: `brief` are the players whose status covers
+    this week and not the next, and they go last, and among them and among the others
     `RESERVE_ORDER` decides. Then those `later` has no value for, then those it says are worth
     most after this season, and then the first by name.
 
