@@ -38,6 +38,7 @@ from tests.fakes import (
     kicking_off,
     league_json,
     roster_json,
+    unscored,
 )
 from tests.waivers.builders import waiver_dataset
 
@@ -256,6 +257,24 @@ def test_a_starter_who_only_changes_slot_is_not_counted_as_a_change(
     )
     assert (newcomer["player"]["name"], newcomer["changed"]) == ("Flex Option", True)
     assert team["changes"] == 1
+
+
+@pytest.mark.parametrize(("week", "cut"), [(15, True), (16, False)])
+def test_an_earlier_game_with_no_score_changes_no_lineup(
+    week: int, cut: bool, recorder: Recorder, client: TestClient, tmp_path: Path
+) -> None:
+    recorder.sleeper.routes["/players/nfl"]["103"]["injury_status"] = "Questionable"
+    without_games(recorder, 16)
+    stale = ReviewRecorder(recorder.sleeper, unscored(waiver_dataset(), 14))
+    late = make_client(make_engine(stale, make_settings(tmp_path)))
+    recorder.fetched = stale.fetched = NOW
+
+    complete = client.get(LINEUP, params={"week": week})
+
+    assert complete.status_code == 200
+    # It is week 15, so the status cuts his projection in that week alone.
+    assert ("so Wade Receiver's is cut by" in complete.text) is cut
+    assert late.get(LINEUP, params={"week": week}).json() == complete.json()
 
 
 def test_the_service_uses_the_projection_source_in_the_settings(

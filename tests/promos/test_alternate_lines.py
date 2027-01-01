@@ -423,7 +423,7 @@ def test_a_boosted_price_on_a_whole_number_says_it_can_push() -> None:
         market="alternate_spreads",
         pick="Home Team",
         point=-3,
-        expires=NOW + timedelta(days=7),
+        kickoff_to=NOW + timedelta(days=7),
     )
 
     found = one(entry, whole_spread())

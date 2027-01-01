@@ -7,7 +7,9 @@ out, because starting one takes a roster move first.
 Four things limit the choice:
 
 - A player whose game has kicked off is locked where he is, in the lineup or on the bench.
-- A player ruled out by his injury status, or on a bye, is not started.
+- A player ruled out by his injury status, or on a bye, is not started. Out and doubtful
+  cover only the next week to be played, so in a later week he counts at his projection,
+  with a warning.
 - A starter without a projection is left where the owner has him, because there is nothing
   to compare him with. A bench player without one only fills a slot that would be empty.
 - A player listed as questionable stays eligible, at his projection cut for that status for
@@ -42,7 +44,7 @@ from sportstools.lineup.confidence import (
     same_game_link,
 )
 from sportstools.lineup.optimizer import Option, best_lineup
-from sportstools.projections.outlook import RULED_OUT, PlayerOutlook
+from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
 from sportstools.sleeper.models import RosterSlots
 
@@ -190,7 +192,7 @@ class Advice:
 
 
 def is_ruled_out(outlook: PlayerOutlook) -> bool:
-    return (outlook.injury_status or "").casefold() in RULED_OUT
+    return outlook.ruled_out
 
 
 def classify(outlook: PlayerOutlook, now: datetime) -> Status:

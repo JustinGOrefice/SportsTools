@@ -151,8 +151,9 @@ LAST_TEAM_HOW = (
     "of the runs in which the team survives it that end with it as the last team. One team is "
     "taken to be cut each week. A later week counts every team, yours included, with the "
     "lineup the start/sit engine would set from its roster as it is now, with today's injury "
-    "statuses, and the players a cut team leaves on waivers count for no team. A team is shown "
-    "at 0% or 100% only when that is settled."
+    "statuses, of which Out and Doubtful cover only the next week to be played, and the players "
+    "a cut team leaves on waivers count for no team. A team is shown at 0% or 100% only when "
+    "that is settled."
 )
 
 
@@ -196,8 +197,8 @@ _HOW = (
     "through a bracket is worked out exactly, without a simulation.",
     "This week's lineups count as they are set now, with the points scored so far. In a later "
     "week every team, yours included, counts with the lineup the start/sit engine would set, "
-    "with the injury statuses of today. A week of a round already played counts at Sleeper's "
-    "points.",
+    "with the injury statuses of today, of which Out and Doubtful cover only the next week to "
+    "be played. A week of a round already played counts at Sleeper's points.",
     "A starter on a bye, without an NFL team, ruled out or without a projection, such as a "
     "player with no past games, counts as 0, for every team.",
 )
@@ -543,6 +544,8 @@ def _match_line(outlook: PlayoffOutlook, odds: MatchOdds) -> str | None:
     first, second = odds.sides
     if outlook.reseeds and not (_set(first) and _set(second)):
         return None
+    if not first and not second:
+        return None
     if not first or not second:
         return f"{label}: {_side(outlook, first or second)} goes through without a game."
     line = f"{label}: {_side(outlook, first)} against {_side(outlook, second)}"
@@ -556,15 +559,38 @@ def _match_line(outlook: PlayoffOutlook, odds: MatchOdds) -> str | None:
     return f"{line}. Chance to win it: {chances}."
 
 
+def _unnamed(outlook: PlayoffOutlook) -> set[int]:
+    """The matches still to be decided, by number, that Sleeper's bracket does not say who plays
+    in: after the first round, a side names neither its team nor the match that team comes from,
+    or names such a match. That side is unknown, and not a bye."""
+    found: set[int] = set()
+    for odds in outlook.odds.matches:
+        match = odds.match
+        if odds.decided or match.round_number == 1:
+            continue
+        sides = ((match.team1, match.team1_from), (match.team2, match.team2_from))
+        if any(
+            team is None and (source is None or source.winner in found) for team, source in sides
+        ):
+            found.add(match.number)
+    return found
+
+
 def bracket(outlook: PlayoffOutlook) -> list[str]:
     """Each match on the way to the title, with its result, its points so far and its chances.
 
-    Every team's, so that the bracket can be followed once the user's team is out of it.
+    Every team's, so that the bracket can be followed once the user's team is out of it. A
+    match Sleeper's bracket does not say who plays in is left out (`_unnamed`).
     Empty before the playoffs while the regular season's games left can still seed it.
     """
     if outlook.seeded is not None:
         return []
-    found = (_match_line(outlook, odds) for odds in outlook.odds.matches)
+    unnamed = _unnamed(outlook)
+    found = (
+        _match_line(outlook, odds)
+        for odds in outlook.odds.matches
+        if odds.match.number not in unnamed
+    )
     return [line for line in found if line is not None]
 
 

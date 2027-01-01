@@ -363,7 +363,19 @@ def refusal(*problems: str) -> str:
                 "games": ["Chiefs"],
                 "expires": None,
             },
-            ["Fill in Day of the game, or Day it expires."],
+            ["Fill in Day of the game."],
+        ),
+        # Its expiry does not stand in for the day.
+        (
+            {
+                "kind": "boosted_price",
+                "odds": 130,
+                "max_stake": 10,
+                "market": "h2h",
+                "pick": "Chiefs",
+                "games": ["Chiefs"],
+            },
+            ["Fill in Day of the game."],
         ),
         (
             {

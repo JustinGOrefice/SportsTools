@@ -92,10 +92,13 @@ def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[st
     return {sport: sorted(markets) for sport, markets in sorted(wanted.items())}
 
 
-def boosted_listed(promotion: BoostedPrice, offered: PaMarkets) -> bool:
-    """Whether the Pennsylvania markets list has any of a boosted price's markets."""
+def boosted_read(promotion: BoostedPrice, offered: PaMarkets) -> bool:
+    """Whether a boosted price's game is read: it gives the day of its game, and the
+    Pennsylvania markets list has any of its markets."""
     (sport,) = promotion.sports
-    return any(offered.offers(promotion.book, sport, market) for market in promotion.market_keys)
+    return promotion.dated and any(
+        offered.offers(promotion.book, sport, market) for market in promotion.market_keys
+    )
 
 
 def prop_markets(promotion: AnyPromotion, sport: str, offered: PaMarkets) -> tuple[str, ...]:
@@ -178,7 +181,7 @@ def game_reads(
     sport-wide read already brings for that sport is left out, so a game is never read
     twice for it and no book's line is counted twice. A promotion whose markets are all
     brought that way needs no read of its own, and nor does one that the Pennsylvania
-    markets list has none of the markets of.
+    markets list has none of the markets of, or a boosted price without the day of its game.
     """
     covered = promo_markets(active, offered)
     wanted: dict[tuple[str, str], set[str]] = {}
@@ -198,7 +201,7 @@ def game_reads(
 def _game_markets(promotion: AnyPromotion, sport: str, offered: PaMarkets) -> tuple[str, ...]:
     """The markets a promotion reads one game at a time, for a sport."""
     if isinstance(promotion, BoostedPrice):
-        return promotion.market_keys if boosted_listed(promotion, offered) else ()
+        return promotion.market_keys if boosted_read(promotion, offered) else ()
     return prop_markets(promotion, sport, offered)
 
 

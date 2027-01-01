@@ -60,7 +60,7 @@ from sportstools.lineup.survival import Survival
 from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
-from sportstools.sleeper.models import League
+from sportstools.sleeper.models import BracketMatch, League
 from tests.fakes import league_json
 from tests.lineup.builders import player, team_lineup
 from tests.lineup.test_playoffs import WEEKS, lower_wins, match, six_teams
@@ -279,6 +279,70 @@ def test_a_side_with_nobody_in_it_goes_through_without_a_game() -> None:
     assert bracket(PlayoffOutlook(3, NAMES, after, 15, first_week=15))[0] == (
         "Round 1, in week 15: Synthetic Squad (you) went through without a game."
     )
+
+
+def drawn(*matches: BracketMatch, mine: int = 6) -> list[str]:
+    """The bracket lines of a made-up league followed as Sleeper draws it."""
+    return bracket(
+        PlayoffOutlook(
+            mine, NAMES, title_odds(title_path(matches), WEEKS, lower_wins), 15, first_week=15
+        )
+    )
+
+
+ROUND_ONE = [match(1, 1, t1=3, t2=6, w=3, l=6), match(1, 2, t1=4, t2=5)]
+ROUND_ONE_LINES = [
+    "Round 1, in week 15: Synthetic Squad beat Sixth Team (you).",
+    (
+        "Round 1, in week 15: Fourth Team against Fifth Team. Chance to win it: Fourth Team 75%, "
+        "Fifth Team 25%."
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "later",
+    [
+        pytest.param([match(2, 3, p=1), match(2, 4, p=3)], id="a final that names nobody"),
+        pytest.param(
+            [match(2, 3, t1=1), match(2, 4, t2=2), match(3, 5, p=1)], id="only the teams on a bye"
+        ),
+        pytest.param(
+            [
+                match(2, 3, t1=1),
+                match(2, 4, t1=2),
+                match(3, 5, t1_from={"w": 3}, t2_from={"w": 4}, p=1),
+            ],
+            id="a final that names such matches",
+        ),
+    ],
+)
+def test_a_later_match_that_does_not_say_who_plays_in_it_is_left_out(
+    later: list[BracketMatch],
+) -> None:
+    assert drawn(*ROUND_ONE, *later) == ROUND_ONE_LINES
+
+
+def test_a_later_match_is_shown_once_its_teams_are_named() -> None:
+    later = [match(2, 3, t1=1, t2=3), match(2, 4, t1=2), match(3, 5, p=1)]
+
+    assert drawn(*ROUND_ONE, *later) == [
+        *ROUND_ONE_LINES,
+        (
+            "Round 2, in week 16: First Seed against Synthetic Squad. Chance to win it: First Seed "
+            "75%, Synthetic Squad 25%."
+        ),
+    ]
+
+
+def test_a_bye_whose_empty_side_names_its_source_still_reads_as_one() -> None:
+    # Nobody plays in match 1, so nobody comes from it, and it has no line of its own.
+    found = drawn(match(1, 1), match(1, 2, t1=4, t2=5), match(2, 3, t1=1, t2_from={"w": 1}))
+
+    assert found == [
+        ROUND_ONE_LINES[1],
+        "The final, in week 16: First Seed goes through without a game.",
+    ]
 
 
 def reseeded(mine: int = 3, **decided: dict[str, Any]) -> PlayoffOutlook:
