@@ -111,6 +111,9 @@ class NflverseServer(BaseAdapter):
         session = Session()
         session.mount("https://", self)
         monkeypatch.setattr(get_downloader(), "session", session)
+        # From 0.2.1 it asks again for a file it could not get, after a wait of seconds that
+        # this server has no need of. The versions before have no such wait to take out.
+        monkeypatch.setattr("nflreadpy.downloader._retry_delay", lambda *_: 0.0, raising=False)
         nflreadpy_season(monkeypatch, SEASON)
 
 
