@@ -146,13 +146,23 @@ jobs:
       PASSWORD: made-up password for the check
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build the image
-        run: docker build -t sportstools .
       - name: The compose file is valid
         working-directory: deploy
         run: |
           cp .env.example .env
           docker compose config --quiet
+      # The update in wiki/Hosting.md, up to the command that starts anything again. The
+      # pull fails if a service uses the image built here without `pull_policy: never`.
+      - name: An update pulls and builds its images
+        working-directory: deploy
+        run: |
+          docker compose pull --ignore-buildable
+          docker compose build --pull
+          echo "The wiki's clean-up of old images goes by this label"
+          test "$(docker image inspect --format \
+            '{{index .Config.Labels "com.docker.compose.project"}}' sportstools)" = sportstools
+          echo "The image runs the Python the rest of the project does"
+          [[ "$(docker run --rm sportstools python --version)" = "Python $(cat ../.python-version)."* ]]
       - name: Client certificates, the owner's and a stranger's
         run: |
           for who in owner stranger; do

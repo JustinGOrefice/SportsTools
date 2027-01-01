@@ -932,6 +932,10 @@ export const settingsOnNetwork: Settings = {
 export const notLoggedIn =
   "This service is on your network, so it asks for a password. Log in with the one set with `sportstools password` on the computer it runs on.";
 
+/** The same from a service on a server, behind a proxy. */
+export const notLoggedInOnServer =
+  "This service is on a server, so it asks for a password. Log in with the one set with `sportstools password`, whose hash is in the server's settings.";
+
 /** A line of a report with the lines under it, each of which may have lines of its own. */
 export function item(text: string, ...items: (string | Item)[]): Item {
   return {

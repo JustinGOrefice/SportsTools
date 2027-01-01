@@ -29,6 +29,7 @@ from sportstools.promos.models import (
     BonusBet,
     BoostedPrice,
     EarlyWin,
+    KingOfTheCourt,
     ParlayBoost,
     ProfitBoost,
 )
@@ -241,7 +242,7 @@ class Play:
                 f"If its team goes up by {promotion.margin} and still loses, the book pays it as "
                 "a win, so settle it as won."
             )
-        what = "reward" if isinstance(promotion, BetAndGet) else "refund"
+        what = "reward" if isinstance(promotion, BetAndGet | KingOfTheCourt) else "refund"
         return f"It is logged as an ordinary bet: the log does not hold the {what}."
 
     def outside_limits(self, odds: float, stake: float) -> str | None:

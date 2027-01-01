@@ -11,7 +11,7 @@ The file describes the owner's own accounts, so it stays out of the repository:
 
 import tomllib
 from collections.abc import Iterable
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal, Self, get_args
 from zoneinfo import ZoneInfo
@@ -46,6 +46,7 @@ from sportstools.promos.early_win import (
     MOST_POINTS,
     measured,
 )
+from sportstools.promos.night_leader import ENTRANTS, MEASURED_SPORT, POINTS_REBOUNDS_ASSISTS
 
 # The owner bets in Pennsylvania, so a date or a time without a zone is Eastern time.
 PENNSYLVANIA = ZoneInfo("America/New_York")
@@ -103,6 +104,9 @@ NO_BOOST = "no_boost"
 BOOSTED_NO_GAME = "boosted_no_game"
 BOOSTED_SPORTS = "boosted_sports"
 BOOSTED_NO_DAY = "boosted_no_day"
+KING_NO_NIGHT = "king_no_night"
+KING_LONG_NIGHT = "king_long_night"
+KING_SOME_GAMES = "king_some_games"
 
 
 # The markets a promotion can name: a game's featured markets, or a competition's futures.
@@ -833,6 +837,73 @@ class EarlyWin(Promotion):
         return tuple(sport for sport in self.sports if sport in MEASURED_SPORTS)
 
 
+# The longest a night of games can be: a whole day, given as its first and last moment.
+ONE_NIGHT = timedelta(days=1)
+
+
+class KingOfTheCourt(_PaysInBonusBets):
+    """A qualifying bet on an NBA player that earns a share of a pool of bonus bets when he
+    has the night's most points, rebounds and assists: DraftKings' King of the Court.
+
+    The bet itself need not win. It can be on any of the player's props, and the tool looks
+    for the cheapest among his points, rebounds and assists lines, the market his chance of
+    leading comes from: see `promos/night_leader.py`. That chance is against every player of
+    the night, so the promotion names the night and never some of its games.
+
+    Nobody knows before the games how many people will share the pool, so `entrants` is an
+    estimate. A bigger stake earns no bigger share, so `stake` is the smallest that qualifies.
+    """
+
+    kind: Literal["king_of_the_court"]
+    # The qualifying stake in dollars.
+    stake: Dollars
+    # The bonus bets shared out, in dollars.
+    pool: Dollars
+    # How many people are taken to enter, each with one qualifying bet.
+    entrants: Annotated[int, Field(gt=0)] = ENTRANTS
+    sport: str | tuple[str, ...] = MEASURED_SPORT
+    markets: tuple[str, ...] = (POINTS_REBOUNDS_ASSISTS,)
+
+    @field_validator("sport")
+    @classmethod
+    def _named_sports(cls, value: str | tuple[str, ...]) -> str | tuple[str, ...]:
+        # The same name as the check every other kind keeps, so this one takes its place.
+        if value not in (MEASURED_SPORT, (MEASURED_SPORT,)):
+            raise ValueError(f'King of the Court is on the NBA alone: sport = "{MEASURED_SPORT}"')
+        return MEASURED_SPORT
+
+    @field_validator("markets")
+    @classmethod
+    def _priced_markets(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if set(value) != {POINTS_REBOUNDS_ASSISTS}:
+            raise ValueError(
+                "a player's chance of leading is read from one market: "
+                f'markets = ["{POINTS_REBOUNDS_ASSISTS}"]'
+            )
+        return (POINTS_REBOUNDS_ASSISTS,)
+
+    @model_validator(mode="after")
+    def _one_whole_night(self) -> Self:
+        if self.kickoff_from is None or self.kickoff_to is None:
+            raise PydanticCustomError(
+                KING_NO_NIGHT,
+                "King of the Court is for one night: give its day as both kickoff_from and "
+                "kickoff_to",
+            )
+        if self.kickoff_to - self.kickoff_from > ONE_NIGHT:
+            raise PydanticCustomError(
+                KING_LONG_NIGHT,
+                "King of the Court is for one night, so kickoff_from and kickoff_to are no more "
+                "than a day apart",
+            )
+        if self.games:
+            raise PydanticCustomError(
+                KING_SOME_GAMES,
+                "King of the Court goes to the leader of the whole night: leave out games",
+            )
+        return self
+
+
 type AnyPromotion = (
     BonusBet
     | ProfitBoost
@@ -843,6 +914,7 @@ type AnyPromotion = (
     | ParlayInsurance
     | BoostedPrice
     | EarlyWin
+    | KingOfTheCourt
 )
 
 

@@ -146,7 +146,8 @@ def allowed_hosts(host: str) -> list[str]:
 
 
 def network_login(args: argparse.Namespace, settings: Settings) -> Login | str:
-    """The login a service on a network asks for, or the error that keeps it from starting."""
+    """The login a service on a network or behind a proxy asks for, or the error that keeps it
+    from starting."""
     if args.tls_cert is None and not args.behind_proxy:
         return NEEDS_HTTPS.format(host=args.host)
     if settings.password_hash is None:
@@ -155,7 +156,7 @@ def network_login(args: argparse.Namespace, settings: Settings) -> Login | str:
         password = parse_hash(settings.password_hash)
     except LoginError as error:
         return f"error: {error}"
-    return Login(password, open_store(settings))
+    return Login(password, open_store(settings), behind_proxy=args.behind_proxy)
 
 
 def run_serve(args: argparse.Namespace, settings: Settings) -> int:

@@ -28,7 +28,7 @@ export class Refusal {
  * A read is recorded and answered by its address alone, and anything else with its method
  * in front, as in "POST /api/promos/prices". An address the table lacks answers 404.
  *
- * The notice under every page is asked for once, when the app opens. It is answered from
+ * The notice under every page is asked for when the app opens. It is answered from
  * the fixture and left out of the record, so a test lists only what its page asked for.
  * A table that answers the notice itself has it recorded like any other address.
  */
