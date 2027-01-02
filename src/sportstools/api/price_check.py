@@ -47,6 +47,7 @@ from sportstools.odds.the_odds_api import (
     ODDS_MAX_AGE,
     credit_cost,
 )
+from sportstools.promos.plays import smart_play
 from sportstools.promos.report import PROP_NAMES, usage_note, when
 from sportstools.smart_bets.report import BY_HAND_NOTE, HELPLINE
 from sportstools.smart_bets.typed_price import Asks, Typed
@@ -195,6 +196,10 @@ class CheckedBet(Schema):
     pick: Words
     player: Words | None
     point: Figure | None
+    # The names the game's prices have for its player and for any other whose name only a suffix
+    # tells from his, as `Play.namesakes` gives them: the prices may not be kept by the time the
+    # bet is logged. Empty for a team's bet, and from a page opened before the check gave them.
+    namesakes: tuple[Words, ...] = ()
     # When its price was checked.
     checked: AwareDatetime
 
@@ -342,6 +347,7 @@ def _to_log(check: TypedCheck, log: Sequence[Bet]) -> CheckedOut | None:
                 "pick": bet.leg.outcome.name,
                 "player": bet.leg.outcome.description,
                 "point": bet.leg.outcome.point,
+                "namesakes": smart_play(bet).namesakes.get(typed.event.event_id, []),
                 "checked": check.generated,
             }
         ),

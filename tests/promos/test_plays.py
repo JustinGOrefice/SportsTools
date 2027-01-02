@@ -173,6 +173,32 @@ def test_a_hedge_its_book_spells_otherwise_still_gets_its_closing_price() -> Non
     assert target.bet.closing_fair is not None
 
 
+def test_a_bet_gives_the_names_its_game_has_for_its_player_and_any_namesake() -> None:
+    boost = promotion("profit_boost", boost=30, max_stake=25, markets=["player_points"])
+    son = [
+        book("fanduel", points("Pat Shooter Jr.", 24.5, 120, -140)),
+        book("draftkings", points("Pat Shooter Jr", 24.5, 110, -130)),
+    ]
+    # His father is listed at one book, in another market, and nobody else shares their name.
+    beside = book(
+        "pinnacle",
+        points("Pat Shooter", 8.5, -110, -110, key="player_assists"),
+        points("Pat Shooter Jr", 24.5, 105, -125),
+        points("Sam Passer", 24.5, -110, -110),
+    )
+
+    play, hedge = plays(found(boost, [event(*son, beside)]))
+    alone = plays(found(boost, [event(*son)]))
+
+    assert play.namesakes == hedge.namesakes == {"game-1": ["Pat Shooter", "Pat Shooter Jr."]}
+    # Two spellings of one player are one name.
+    assert [each.namesakes for each in alone] == [{"game-1": ["Pat Shooter Jr."]}] * 2
+
+
+def test_a_bet_on_a_team_has_no_namesakes() -> None:
+    assert [play.namesakes for play in plays(found(promotion("bonus_bet", amount=25)))] == [{}, {}]
+
+
 def test_a_boosted_alternate_line_is_logged_in_its_own_market() -> None:
     entry = promotion("profit_boost", boost=50, max_stake=20, markets=["alternate_spreads"])
     game = event(

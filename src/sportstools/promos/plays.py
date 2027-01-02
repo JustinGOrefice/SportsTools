@@ -34,6 +34,7 @@ from sportstools.promos.models import (
     ProfitBoost,
 )
 from sportstools.promos.optimizer import Recommendation
+from sportstools.promos.players import name_key
 from sportstools.promos.report import bet_name, money, over_many_bets
 from sportstools.promos.same_game import SameGameCheck
 from sportstools.promos.valuation import parlay_price
@@ -147,6 +148,33 @@ class Play:
         marks = [self.book, self.note, self.boost, self.boost_cap, self.bonus_bet]
         text = repr([marks, sides])
         return hashlib.sha256(text.encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
+
+    @property
+    def namesakes(self) -> dict[str, list[str]]:
+        """The names each game's prices have for the players the bet is on, by the game's id, and
+        with them any name that only a suffix tells from one of theirs.
+
+        A report writes each player's name one way (`one_spelling`). So two such names are two
+        players whom one book lists both of, as a father and a son, and the bet log goes by that
+        to tell a bet on one from a bet on the other.
+        """
+        found: dict[str, set[str]] = {}
+        for leg in self.legs:
+            player = _player(leg)
+            if not player:
+                continue
+            listed = {
+                outcome.description
+                for book in leg.event.books
+                for market in book.markets
+                for outcome in market.outcomes
+                if outcome.description
+            }
+            key = name_key(player)
+            found.setdefault(leg.event.event_id, set()).update(
+                name for name in listed if name_key(name) == key
+            )
+        return {game: sorted(names) for game, names in found.items()}
 
     def _market(self, leg: Leg) -> str:
         """The market the bet's own book shows it in, which its closing price is read from.

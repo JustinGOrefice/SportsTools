@@ -45,6 +45,7 @@ from sportstools.backtest.page import FROM_APP, BacktestRun, latest_run, run_pag
 from sportstools.bets.bankroll import BankrollError, Standing, load_rules, standing
 from sportstools.bets.commands import (
     LoggedBets,
+    Namesakes,
     add_bet,
     closing_due,
     correct_bet,
@@ -1100,9 +1101,9 @@ class Engine:
             "odds": placed.odds,
             "stake": placed.stake,
         }
-        text = self._log_once(bet, now)
-        limits = same_game_play(boost, checked)
-        return reports.play_logged(text, limits.outside_limits(placed.odds, placed.stake))
+        play = same_game_play(boost, checked)
+        text = self._log_once(bet, now, play.namesakes)
+        return reports.play_logged(text, play.outside_limits(placed.odds, placed.stake))
 
     def _parlay_not_logged(self, placed: reports.SameGameLogIn, why: str) -> CannotError:
         """The refusal of a same-game parlay that cannot be logged from the page: that it is an
@@ -1124,9 +1125,10 @@ class Engine:
             return CannotError(why)
         return CannotError(f"{why} {log_unread(reports.MAY_BE_LOGGED, log.error)}")
 
-    def _log_once(self, bet: Mapping[str, object], now: datetime) -> str:
+    def _log_once(self, bet: Mapping[str, object], now: datetime, namesakes: Namesakes) -> str:
         """Add a bet from the Promotions, the Smart bets or the Check a price page to the log,
-        unless it is there already, and say what was logged."""
+        unless it is there already, and say what was logged. `namesakes` is what its game's
+        prices tell of its player's name."""
         # One bet is added at a time, so two presses cannot log one bet twice.
         with self._logging:
             return add_bet(
@@ -1136,6 +1138,7 @@ class Engine:
                 now,
                 fields=reports.PLAY_FORM,
                 once=PLAY_LOGGED,
+                namesakes=namesakes,
             ).text
 
     def log_play(self, placed: reports.PlayLogIn) -> reports.BetChangedOut:
@@ -1162,7 +1165,7 @@ class Engine:
             "odds": placed.odds,
             "stake": placed.stake,
         }
-        text = self._log_once(bet, now)
+        text = self._log_once(bet, now, play.namesakes)
         return reports.play_logged(text, play.outside_limits(placed.odds, placed.stake))
 
     def _recommended_play(self, promotion: str, version: str, now: datetime) -> Play:
@@ -1402,7 +1405,7 @@ class Engine:
             raise self._checked_not_logged(bet)
         when = bet.placed(game, now)
         values = {"placed": when, **bet.on(game), "odds": placed.odds, "stake": placed.stake}
-        text = self._log_once(values, now)
+        text = self._log_once(values, now, {bet.event_id: bet.namesakes})
         late = price_check.logged_late(when) if game.started(now) else None
         return reports.play_logged(text, late)
 
@@ -1414,7 +1417,7 @@ class Engine:
         log = self._logged_bets()
         # Any odds and stake will do: the log knows a bet whatever they were.
         wanted = {"placed": bet.checked, **bet.on(None), "odds": 100, "stake": 1.0}
-        known = logged_already(log.known, wanted)
+        known = logged_already(log.known, wanted, {bet.event_id: bet.namesakes})
         if known is not None:
             return CannotError(sentence(PLAY_LOGGED.format(id=known.id, bet=pick(known))))
         if log.error is None:

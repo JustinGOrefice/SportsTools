@@ -31,6 +31,7 @@ from sportstools.bets.commands import (
     Link,
     LoggedBets,
     MatchFields,
+    Namesakes,
     NewLeg,
     Placed,
     ToMatch,
@@ -1330,7 +1331,7 @@ def plays_out(report: PromoReport, shown: Sequence[ItemOut], log: Sequence[Bet])
             odds=f"{play.odds:+d}",
             stake=f"{play.stake:.2f}",
             says=play.says(),
-            logged=_in_the_log(play.logged_as(), report.generated, log),
+            logged=_in_the_log(play.logged_as(), report.generated, log, play.namesakes),
         )
         for section, recommendation in enumerate(report.recommendations)
         for play in plays(recommendation)
@@ -1342,10 +1343,12 @@ def _line(card: ItemOut, headings: Collection[str]) -> int:
     return [item.text in headings for item in card.items].index(True)
 
 
-def _in_the_log(values: Mapping[str, object], now: datetime, log: Sequence[Bet]) -> str | None:
+def _in_the_log(
+    values: Mapping[str, object], now: datetime, log: Sequence[Bet], namesakes: Namesakes
+) -> str | None:
     """That the bet these values make is in the log already, by its number. None when it is
     not."""
-    bet = logged_already(log, {"placed": now, **values})
+    bet = logged_already(log, {"placed": now, **values}, namesakes)
     return None if bet is None else _logged_as(bet.id)
 
 
@@ -1363,6 +1366,7 @@ def same_game_out(report: PromoReport, log: Sequence[Bet]) -> list[SameGameOut]:
             alone = replace(report, recommendations=[recommendation])
             boost, checked = check_same_game(alone, number, parlay.likely_price)
             values = promos_report.log_values(checked, boost)
+            namesakes = same_game_play(boost, checked).namesakes
             found.append(
                 SameGameOut(
                     section=section,
@@ -1371,7 +1375,7 @@ def same_game_out(report: PromoReport, log: Sequence[Bet]) -> list[SameGameOut]:
                     pair=pair_name(parlay),
                     games=parlay.event_ids,
                     version=check_version(boost, parlay),
-                    logged=_in_the_log(values, report.generated, log),
+                    logged=_in_the_log(values, report.generated, log, namesakes),
                 )
             )
     return found
@@ -1387,7 +1391,8 @@ def same_game_check(
     """A price checked for a same-game parlay, in the words the command line prints. One in
     the owner's `log` already is said to be, in place of how to log it. When the log could not
     be read, that is said after them."""
-    logged = _in_the_log(promos_report.log_values(checked, promotion), now, log.known)
+    values = promos_report.log_values(checked, promotion)
+    logged = _in_the_log(values, now, log.known, same_game_play(promotion, checked).namesakes)
     unread = [] if log.error is None else [log_unread(MAY_BE_LOGGED, log.error)]
     return SameGameCheckOut(
         lines=outline([*promos_report.check_lines(checked, promotion, now, standing), *unread]),
@@ -1528,7 +1533,9 @@ def smart_bet_out(
     said when there is no stake to start from."""
     play = smart_play(bet)
     says = play.says() if play.stake else [*play.says(), no_stake]
-    other = None if bet.logged is not None else on_same_side(log, smart_bet_values(bet, now))
+    other = None
+    if bet.logged is None:
+        other = on_same_side(log, smart_bet_values(bet, now), play.namesakes)
     if other is not None:
         says.append(SAME_SIDE.format(id=other.id, how=_how_placed(other)))
     return ToLogOut(
