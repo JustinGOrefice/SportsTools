@@ -877,6 +877,8 @@ repository.
   with a row of the file on one of them is refused, as it looks the same, and the app does not
   log one. A quote mark closed on the line it opens on can take in only other cells of its own
   bet. That is refused when the bet no longer reads, and is not noticed otherwise.
+- **A note or a reason too long to read back.** The log and its history take up to 131,072
+  characters in one cell. A longer one is refused as it is entered, and nothing is changed.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
   cash-out needs. The bet counts from now, or from the time `--on` gives, and the answer says

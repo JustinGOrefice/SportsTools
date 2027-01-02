@@ -65,6 +65,8 @@ Placed,Book,Event,Market,Selection,Point,Odds,Stake,Bonus Bet,Result
 """
 
 # A log of four bets, each with a note that needs no quote marks.
+# The most characters a cell can have and still be read back.
+LONGEST = 131_072
 FOUR = render_csv([bet(id=number, notes=f"note {number}") for number in range(1, 5)])
 CLOSE_IT = "Close it at the end of the cell, or take it out"
 
@@ -617,12 +619,32 @@ def test_a_note_with_a_row_of_the_log_in_it_is_not_written(tmp_path: Path, ends:
     assert read_log(path)[1].notes == row
 
 
-def test_a_note_too_long_to_read_back_is_not_taken_for_one_with_a_row_in_it() -> None:
-    words = "x" * 140_000
+@pytest.mark.parametrize("words", ["x", '"', "x\n", "x\r\n"])
+def test_a_note_too_long_to_read_back_is_not_written(tmp_path: Path, words: str) -> None:
+    path = tmp_path / "bets.csv"
+    read = words.replace("\r\n", "\n")
+    longest = words * (LONGEST // len(read) - 1) + "x" * len(read)
+    write_log(path, [bet(), bet(id=2, notes=longest)])
+    before = path.read_bytes()
 
-    text = render_csv([bet(notes=words)])
+    with pytest.raises(BetLogError) as refused:
+        write_log(path, [bet(), bet(id=2, notes=longest + "x")])
 
-    assert words in text
+    assert str(refused.value) == (
+        "bet #2: its notes cannot have 131,073 characters, as the file could not be read again. "
+        "Make that 131,072 or fewer."
+    )
+    assert path.read_bytes() == before
+    assert read_log(path)[1].notes == longest.replace("\r\n", "\n")
+
+
+def test_any_cell_too_long_to_read_back_is_named(tmp_path: Path) -> None:
+    path = tmp_path / "bets.csv"
+
+    with pytest.raises(BetLogError, match="bet #1: its selection cannot have 131,073 characters"):
+        write_log(path, [bet(market="futures", point=None, selection="x" * (LONGEST + 1))])
+
+    assert not path.exists()
 
 
 def test_an_import_needs_no_id_column() -> None:
