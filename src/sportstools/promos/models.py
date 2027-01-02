@@ -9,6 +9,7 @@ The file describes the owner's own accounts, so it stays out of the repository:
 `promos.toml` is ignored by git.
 """
 
+import math
 import tomllib
 from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
@@ -806,15 +807,21 @@ class BoostedPrice(Promotion):
         to kick off, which is how `bets add --game` takes a team's name too, and a kickoff
         window chooses a later one. A game in play is still listed and still the bet's
         game, so the caller asks whether it has started: the bet does not pass to the
-        team's next game when this one kicks off. The team whose name is nearest to what was
-        typed goes first, by `closeness`: another that holds it is another team.
+        team's next game when this one kicks off. The game with the most of the teams named
+        goes first, and then the one whose team's name is nearest to what was typed, by
+        `closeness`: another that holds it is another team.
         """
 
-        def nearest(event: Event) -> int:
-            # What was typed can run from one team's name into the other's, as in `names`.
-            names = (event.away_team or "", event.home_team or "", _teams(event))
-            near = (closeness(name, game) for name in names for game in self.games)
-            return min(each for each in near if each is not None)
+        def nearest(event: Event) -> tuple[int, float]:
+            names = (event.away_team or "", event.home_team or "")
+            near = [
+                min(
+                    (each for name in names if (each := closeness(name, game)) is not None),
+                    default=math.inf,
+                )
+                for game in self.games
+            ]
+            return near.count(math.inf), min(near)
 
         games = [event for event in events if self.names(event)]
         return min(games, key=lambda event: (nearest(event), event.kickoff), default=None)

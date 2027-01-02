@@ -96,10 +96,10 @@ def same_player(given: str, names: Collection[str]) -> list[str]:
 # A report looks for the teams of each promotion in every game of a read, so the same names come
 # again and again.
 @lru_cache(maxsize=4096)
-def _ways(name: str) -> frozenset[str]:
+def _ways(name: str) -> tuple[str, str]:
     """A team's name as `plain_name` has it, and with a space for each stop and such, as
-    "D.C. Example" is written "DC Example" and "D C Example". None for marks alone."""
-    return frozenset({plain_name(name), " ".join(re.findall(r"\w+", _letters(name)))} - {""})
+    "D.C. Example" is written "DC Example" and "D C Example". Both are empty for marks alone."""
+    return plain_name(name), " ".join(re.findall(r"\w+", _letters(name)))
 
 
 def closeness(name: str, typed: str) -> int | None:
@@ -115,19 +115,20 @@ def closeness(name: str, typed: str) -> int | None:
     if shown == wanted:
         return 0
     # An apostrophe does not part two words, or "Sample's" would be a part of "Sample State".
-    given = _ways(_APOSTROPHE.sub("", typed))
+    joined, apart = given = _ways(_APOSTROPHE.sub("", typed))
     # A mark typed alone is looked for as it is.
-    if not given:
+    if not (joined and apart):
         return 1 if wanted in shown else None
     if re.search(rf"(?<!\w){re.escape(wanted)}", shown):
         return 1
     ways = _ways(name)
-    if given & ways:
+    if not {*given}.isdisjoint(ways):
         return 2
-    if any(f" {one}" in f" {way}" for one in given for way in ways):
+    # Letters with a mark between them are a whole word, so "A&M" does not begin "American".
+    ending = "" if joined.split()[-1] == apart.split()[-1] else " "
+    if any(f" {joined}{ending}" in f" {way} " or f" {apart}" in f" {way}" for way in ways):
         return 3
-    ends = wanted.isalnum() and any(f"{one} " in f"{way} " for one in given for way in ways)
-    return 4 if ends else None
+    return 4 if wanted.isalnum() and any(f"{joined} " in f"{way} " for way in ways) else None
 
 
 def name_holds(name: str, typed: str) -> bool:

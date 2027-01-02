@@ -111,11 +111,13 @@ def test_a_team_s_name_holds_a_part_of_it_whatever_the_case_and_accents(
         ("D.C. Example", "DC Example"),
         ("D.C. Example", "D C Ex"),
         ("DC Example", "D.C."),
+        ("DC Example", "D.C. Ex"),
         ("1. FC Example", "1 FC Example"),
         ("1. FC Example", "1.FC"),
         ("1. FC Example", "FC Example"),
         ("A&B Example", "AB Example"),
         ("A&B Example", "A & B"),
+        ("AB Example", "A&B"),
         ("Example-Town", "Example Town"),
         ("Example Town", "Example-Town"),
         ("Example-Town FC", "Town FC"),
@@ -159,6 +161,9 @@ def test_one_word_is_found_at_the_end_of_a_longer_one(name: str, typed: str) -> 
         ("Example Town", "ExampleTown"),
         # One with a stop is no end of a longer word.
         ("West Example", "St."),
+        # Letters with a mark between them are a whole word, and begin no longer one.
+        ("American Example", "A&M"),
+        ("Example Academy", "Example A.C."),
         # A mark typed alone is in no name without it, nor is one that stands for letters.
         ("Sam Example", "."),
         ("Sam Example", "\u2122"),

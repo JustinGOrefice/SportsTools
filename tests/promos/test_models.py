@@ -305,6 +305,16 @@ def test_a_boosted_price_is_on_the_team_of_that_whole_name(typed: str) -> None:
     assert entry.its_game([longer]) == longer
 
 
+def test_a_boosted_price_is_on_the_game_with_both_of_its_teams() -> None:
+    (entry,) = parse_promotions(BOOSTED.replace('"Home"', '"St Sample", "Birds"'))
+    assert isinstance(entry, BoostedPrice)
+    both = event(event_id="both", home_team="St. Sample", away_team="Example Seabirds")
+    # "Birds" is nearer to this team's name, but the other one named is not in the game.
+    one = event(event_id="one", home_team="Red Birds", away_team="Nobody")
+
+    assert entry.its_game([one, both]) == both
+
+
 def test_a_boosted_price_finds_its_game_by_the_end_of_one_team_and_the_start_of_the_other() -> None:
     (entry,) = parse_promotions(BOOSTED.replace("Home", "Town Sample"))
     assert isinstance(entry, BoostedPrice)
@@ -327,6 +337,13 @@ def test_a_promotion_takes_every_game_a_team_s_name_fits() -> None:
     assert entry.names(event(home_team="Example Town"))
     assert entry.names(event(home_team="St. Sample"))
     assert not entry.names(event(home_team="West Sample"))
+
+
+def test_a_promotion_on_a_team_with_a_mark_in_its_name_takes_no_other_team_s_game() -> None:
+    entry = promotion("bonus_bet", amount=10, games=["A&M"])
+
+    assert entry.names(event(home_team="Sample A&M"))
+    assert not entry.names(event(home_team="American Example"))
 
 
 def test_a_promotion_can_cover_more_than_one_sport() -> None:
