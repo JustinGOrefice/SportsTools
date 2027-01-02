@@ -1697,6 +1697,23 @@ def test_a_boosted_price_is_on_the_side_as_typed_before_one_that_differs_by_an_a
     assert only_leg(found).outcome.name == "Sao Sample"
 
 
+@pytest.mark.parametrize(
+    ("typed", "other"), [("Example", "Example Town"), ("St. Sample", "West Sample")]
+)
+def test_a_boosted_price_is_on_the_side_of_that_whole_name(typed: str, other: str) -> None:
+    sides = (Outcome(typed, price(-150)), Outcome(other, price(125)))
+    game = event(
+        *(book(key, Market("h2h", UPDATED, sides)) for key in ("draftkings", "fanduel")),
+        home_team=typed,
+        away_team=other,
+    )
+    pick = typed.replace(".", "")
+
+    found = one(boosted(market="h2h", pick=pick, point=None, player=None, games=[other]), [game])
+
+    assert only_leg(found).outcome.name == typed
+
+
 def test_a_boosted_price_finds_a_team_named_without_its_accent() -> None:
     sides = (Outcome("São Example", price(-150)), Outcome("Other Example FC", price(125)))
     game = event(

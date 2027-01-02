@@ -53,3 +53,40 @@ def test_a_side_is_found_without_its_accents(market: str) -> None:
 
 def test_a_side_written_as_it_is_typed_goes_before_one_that_differs_by_an_accent() -> None:
     assert side_of("h2h", "Sao", ["Sao Sample", "São Example"]) == "Sao Sample"
+
+
+WHOLE = event(home_team="Example", away_team="West Sample")
+PART = event(home_team="Example Town", away_team="St. Sample", event_id="game-2")
+
+
+@pytest.mark.parametrize(
+    ("typed", "game"),
+    [
+        ("Example", WHOLE),
+        ("Example T", PART),
+        ("St Sample", PART),
+        ("St. Sample", PART),
+        ("West S", WHOLE),
+    ],
+)
+def test_a_whole_name_goes_before_a_part_and_a_word_s_start_before_its_middle(
+    typed: str, game: Event
+) -> None:
+    assert team_games([WHOLE, PART], typed, "") == [game]
+
+
+def test_a_name_in_two_words_is_not_found_from_the_middle_of_one() -> None:
+    with pytest.raises(BetLogError, match="no listed game has a team called St Sample"):
+        team_games([WHOLE], "St Sample", "")
+
+
+@pytest.mark.parametrize(
+    ("typed", "teams", "side"),
+    [
+        ("Example", ["Example Town", "Example"], "Example"),
+        ("St Sample", ["West Sample", "St. Sample"], "St. Sample"),
+        ("Birds", ["Seabirds", "Example"], "Seabirds"),
+    ],
+)
+def test_a_side_is_found_as_its_game_is(typed: str, teams: list[str], side: str) -> None:
+    assert side_of("h2h", typed, teams) == side

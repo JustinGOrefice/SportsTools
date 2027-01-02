@@ -9,6 +9,7 @@ The file describes the owner's own accounts, so it stays out of the repository:
 `promos.toml` is ignored by git.
 """
 
+import math
 import tomllib
 from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
@@ -42,7 +43,7 @@ from sportstools.odds.models import (
     Event,
     OwnerBook,
 )
-from sportstools.odds.names import name_holds
+from sportstools.odds.names import closeness, name_holds
 from sportstools.odds.the_odds_api import NBA, NFL
 from sportstools.promos.early_win import (
     FEWEST_POINTS,
@@ -806,13 +807,24 @@ class BoostedPrice(Promotion):
         to kick off, which is how `bets add --game` takes a team's name too, and a kickoff
         window chooses a later one. A game in play is still listed and still the bet's
         game, so the caller asks whether it has started: the bet does not pass to the
-        team's next game when this one kicks off. A team whose name holds what was typed goes
-        before one that holds it but for accents, which is another team.
+        team's next game when this one kicks off. The game with the most of the teams named
+        goes first, and then the one whose team's name is nearest to what was typed, by
+        `closeness`: another that holds it is another team.
         """
+
+        def nearest(event: Event) -> tuple[int, float]:
+            names = (event.away_team or "", event.home_team or "")
+            near = [
+                min(
+                    (each for name in names if (each := closeness(name, game)) is not None),
+                    default=math.inf,
+                )
+                for game in self.games
+            ]
+            return near.count(math.inf), min(near)
+
         games = [event for event in events if self.names(event)]
-        typed = [game.casefold() for game in self.games]
-        written = [event for event in games if any(name in _teams(event) for name in typed)]
-        return min(written or games, key=lambda event: event.kickoff, default=None)
+        return min(games, key=lambda event: (nearest(event), event.kickoff), default=None)
 
     @property
     def price(self) -> float:
