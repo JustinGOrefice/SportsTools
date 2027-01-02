@@ -108,11 +108,14 @@ def test_a_player_let_go_after_his_game_keeps_its_kickoff_for_the_week() -> None
 
     locked = let_go(played, WEEK)
     unplayed, later = let_go(found, WEEK), let_go(played, WEEK + 1)
+    year_ago = [replace(log(WEEK, "MIA", "BUF", rec=4.0), season=2025)]
+    last_year = let_go(replace(found, logs={**found.logs, "103": year_ago}), WEEK)
 
     assert locked.teamless
     assert locked.kickoff == datetime(2026, 12, 20, 18, tzinfo=UTC)
-    # Without them nothing says that he has played, and they say nothing of a later week.
-    assert (unplayed.kickoff, later.kickoff) == (None, None)
+    # Without them nothing says that he has played, and they say nothing of a later week, nor of
+    # the same one in another season.
+    assert (unplayed.kickoff, later.kickoff, last_year.kickoff) == (None, None, None)
 
 
 def test_the_team_sleeper_gives_decides_the_game() -> None:

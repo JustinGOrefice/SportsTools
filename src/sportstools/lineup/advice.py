@@ -486,12 +486,14 @@ def _outlook(player: LineupPlayer, outlooks: Mapping[str, PlayerOutlook]) -> Pla
 def _unavailable(candidate: Candidate, *, stale: bool = False) -> str | None:
     """Why a player cannot be started, as the end of a sentence about him.
 
-    `stale` says that his injury status is out of date.
+    `stale` says that the player list, with his injury status and his team, is out of date.
     """
     if candidate.status is Status.STARTED:
         return "is locked, because his game has started"
     if candidate.status is Status.NO_TEAM:
-        return "has no NFL team"
+        return (
+            "has no NFL team, by a player list that is out of date" if stale else "has no NFL team"
+        )
     if candidate.status is Status.OUT:
         status = candidate.outlook.injury_status
         return (

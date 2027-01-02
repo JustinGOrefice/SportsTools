@@ -441,7 +441,7 @@ committed or posted anywhere.
 - A starter with no NFL team cannot score, so a bench player who fits his slot comes in for him,
   or the slot is left empty when nobody fits. One let go after his game this week is locked
   where he is once nflverse has his statistics for it. Until then the report says to replace
-  him, as the [lineup alerts](#lineup-alerts) do.
+  him, as the [lineup alerts](#lineup-alerts) do all week, since they read no statistics.
 - A starter with no projection, such as a player with no past games, is left where you have him.
   Players on your reserve and taxi lists are not considered.
 - A team whose lineup decides nothing this week gets no calls, only the reason, in the

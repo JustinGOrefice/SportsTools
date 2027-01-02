@@ -1291,9 +1291,9 @@ def test_once_week_1_begins_a_player_left_out_for_having_no_nfl_team_is_said_to_
     assert "      Not valued: 2 with no NFL team.\n" in left_out
     assert "Not valued: Wade Receiver (WR) and Wire Wonder (WR), with no NFL team.\n" in traded
     assert "Take Wade Receiver (WR) out of WR: nobody available can replace him\n" in lineup
-    assert "- Wade Receiver has no NFL team.\n" in lineup
+    assert "- Wade Receiver has no NFL team, by a player list that is out of date.\n" in lineup
     assert "Tad Ender (TE)" in lineup
-    assert "- He has no NFL team.\n" in lineup
+    assert "- He has no NFL team, by a player list that is out of date.\n" in lineup
     assert "There is no projection for him" not in lineup
     assert "Wade Receiver (WR)                          no NFL team\n" in projected
 

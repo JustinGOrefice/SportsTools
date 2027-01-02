@@ -611,8 +611,17 @@ def test_who_is_taken_to_have_no_nfl_team() -> None:
     assert classify(replace(cut, kickoff=KICKOFF), AFTER) is Status.STARTED
 
 
-@pytest.mark.parametrize("stale", [False, True])
-def test_a_player_both_hurt_and_with_no_nfl_team_is_said_to_have_none(stale: bool) -> None:
+@pytest.mark.parametrize(
+    ("stale", "why"),
+    [
+        (False, "has no NFL team"),
+        # He may have signed with one since the list was read.
+        (True, "has no NFL team, by a player list that is out of date"),
+    ],
+)
+def test_a_player_both_hurt_and_with_no_nfl_team_is_said_to_have_none(
+    stale: bool, why: str
+) -> None:
     """Whatever becomes of his injury he will not play, so his status is not worth a check."""
     cut = player("Cut", "WR", None, team=None, kickoff=None, injury_status="Out")
     gone = player("Gone", "TE", None, team=None, kickoff=None, injury_status="IR")
@@ -623,12 +632,9 @@ def test_a_player_both_hurt_and_with_no_nfl_team_is_said_to_have_none(stale: boo
 
     # He is taken out as any player ruled out is.
     assert started(replaced) == [("WR", "Backup")]
-    assert replaced.calls[0].reasons[0] == "Replaces Cut, who has no NFL team."
-    assert [call.reasons for call in replaced.bench] == [("He has no NFL team.",)] * 2
-    assert alone.calls[0].reasons == (
-        "Nobody available can fill this slot.",
-        "Cut has no NFL team.",
-    )
+    assert replaced.calls[0].reasons[0] == f"Replaces Cut, who {why}."
+    assert [call.reasons for call in replaced.bench] == [(f"He {why}.",)] * 2
+    assert alone.calls[0].reasons == ("Nobody available can fill this slot.", f"Cut {why}.")
 
 
 def test_a_player_without_an_outlook_has_no_projection() -> None:
