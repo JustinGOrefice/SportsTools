@@ -44,6 +44,12 @@ def test_a_name_without_its_accent_that_fits_two_teams_names_both() -> None:
     )
 
 
+@pytest.mark.parametrize("typed", ["", "  "])
+def test_a_blank_is_no_team_s_name(typed: str) -> None:
+    with pytest.raises(BetLogError, match=r"^name the game by one of its teams$"):
+        team_games(GAMES, typed, "Check the name.")
+
+
 @pytest.mark.parametrize("market", ["h2h", "alternate_spreads"])
 def test_a_side_is_found_without_its_accents(market: str) -> None:
     teams = ["Other Example FC", "São Example"]

@@ -8701,7 +8701,9 @@ the lineup alerts, start/sit, exposure and the digest, which one league's missin
 every league; #601 (#620), a player's name typed in, which was found inside another player's name;
 #600 (#618), a player on injured reserve, whose chance to be back did not count for the replacement
 player he is set against; #606 (#621), a bet at a clear price among the alternate lines, logged in
-the main market, where it got no closing price.
+the main market, where it got no closing price; #602 (#622), a blank team name in a promotion or in
+`smart-bets --games`, which took in every game; #607 (#622), a promotion whose team is in no listed
+game, which said only that no market fits.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

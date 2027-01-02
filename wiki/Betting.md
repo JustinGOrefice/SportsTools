@@ -407,7 +407,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   be the end of a longer one, as "Birds" is of "Seabirds". `games` covers every team that fits:
   "Example" covers the games of "Example Town" too, and a kickoff window can leave one of them
   out. A boosted price is on one game and one side, so there a team's whole name goes before a
-  part of another's.
+  part of another's. A blank name fits every team, so a file with one is refused.
+- **A team with no game.** When no game listed at the read has a team in `games`, as after a slip
+  in the name, the report names it and says to check the name and the sport, and any other team in
+  `games` is still used. When the teams are listed and no game of theirs is still to kick off in
+  the promotion's days, the report says that. "No current market fits this promotion's limits." is
+  what it says when the odds or the markets keep every bet out, or when no game of the sport is
+  left at all. A boosted price with no other team says to check the team's name, the sport and the
+  days. A futures promotion names an outcome that no book read prices in the same way.
 - **A moneyline with a draw.** One book could price the draw in a moneyline, as in boxing or
   mixed martial arts, where another leaves it out. Those are two bets: a draw loses the first
   and returns the stake of the second. So a bet's fair chance comes only from the books that
@@ -692,8 +699,9 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   ```
 
   `--markets` with nothing after it leaves out the moneylines, spreads and totals, and
-  `--games` reads only the games those teams play. Props that could cost more than 20
-  credits is not made unless `--max-credits` allows it; prices kept from the last ten
+  `--games` reads only the games those teams play. The list names a team that is in no listed
+  game, and says so when no game of the teams is still to kick off. Props that could cost more
+  than 20 credits is not made unless `--max-credits` allows it; prices kept from the last ten
   minutes are not counted. A prop's fair chance is the consensus where four books price
   both sides of its line. Where none does, it is estimated from the nearest line they
   price in full, as for [profit boosts](#promotions), and the list says how rough that

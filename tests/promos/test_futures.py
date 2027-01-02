@@ -8,7 +8,13 @@ from sportstools.odds.models import Event
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.models import AnyPromotion, PromoFileError
-from sportstools.promos.optimizer import FUTURES_NO_HEDGE, Recommendation, position, recommend
+from sportstools.promos.optimizer import (
+    FUTURES_NO_HEDGE,
+    NO_FIT,
+    Recommendation,
+    position,
+    recommend,
+)
 from sportstools.promos.report import PromoReport, render_list, render_text
 from tests.promos.builders import (
     FINAL,
@@ -198,6 +204,19 @@ def test_its_games_keep_to_the_outcomes_named() -> None:
 
     assert recommendation.unhedged is not None
     assert recommendation.unhedged.legs[0].outcome.name == "Alpha"
+
+
+def test_an_outcome_no_book_prices_is_named() -> None:
+    alpha, both = one(boost(games=["Alpha"])), one(boost(games=["Alpha", "Nobody"]))
+    alone = one(boost(games=["Nobody"]))
+
+    # A competition's outcomes are no teams of a game, so nothing is said of a listed game.
+    said = "No book read prices an outcome called Nobody. Check the name."
+    assert alone.remarks == (NO_FIT, said)
+    assert both.unhedged == alpha.unhedged
+    assert both.remarks == (*alpha.remarks, said)
+    # With no outcome priced there is nothing to look for the name in.
+    assert one(boost(games=["Nobody"]), [competition()]).remarks == ()
 
 
 def test_odds_limits_are_kept_on_a_futures_market() -> None:

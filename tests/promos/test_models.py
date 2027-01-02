@@ -1,3 +1,4 @@
+import tomllib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -179,6 +180,9 @@ def test_a_boosted_price_names_its_bet() -> None:
         (("odds = 130", 'odds = 130\nsport = ["a", "b"]'), "so it names one sport"),
         (("expires = 2026-12-20\n", ""), "needs the day of its game: kickoff_to"),
         (('pick = "Over"', 'pick = ""'), "pick"),
+        (('pick = "Over"', 'pick = " "'), "pick: it cannot be blank"),
+        (('pick = "Over"', 'pick = "Over"\nplayer = ""'), "player: it cannot be blank"),
+        (('pick = "Over"', 'pick = "Over"\nplayer = " "'), "player: it cannot be blank"),
     ],
 )
 def test_a_boosted_price_that_does_not_say_enough_is_a_problem(
@@ -368,6 +372,23 @@ def test_a_promotion_can_cover_more_than_one_sport() -> None:
 def test_a_sport_needs_a_name_and_is_named_once(setting: str, problem: str) -> None:
     with pytest.raises(PromoFileError, match=problem):
         parse_promotions(BONUS + setting + "\n")
+
+
+@pytest.mark.parametrize("games", [[""], ["  "], ["Example", ""]])
+def test_a_blank_team_is_refused_whatever_the_kind(games: list[str]) -> None:
+    # A blank is in every team's name, so it would take every game.
+    entries = tomllib.loads(EXAMPLE.read_text(encoding="utf-8"))["promotion"]
+    assert {entry["kind"] for entry in entries} == set(KINDS)
+
+    for entry in entries:
+        with pytest.raises(ValidationError) as refused:
+            validate_promotion(entry | {"games": games})
+
+        (problem,) = refused.value.errors()
+        assert problem["loc"] == (entry["kind"], "games")
+        assert problem["msg"] == (
+            "Value error, a team needs a name, or a part of one: take out any blank"
+        )
 
 
 def test_odds_limits_are_american_odds() -> None:

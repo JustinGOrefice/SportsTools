@@ -728,6 +728,10 @@ def test_a_total_is_logged_as_over_or_under(bets: Bets, settings: Settings) -> N
             "bet with --event instead.",
         ),
         (
+            ("--game", "", "--pick", "x", "--odds", "150"),
+            "error: name the game by one of its teams",
+        ),
+        (
             ("--game", "chiefs", "--pick", "s", "--odds", "150"),
             "error: s does not pick one side of Dallas Cowboys at Kansas City Chiefs. "
             "Name one of the teams.",
@@ -4054,6 +4058,15 @@ class Unmatched:
         ),
         pytest.param(
             Unmatched(
+                LINKABLE,
+                THURSDAY,
+                ("link", "1", "--game", " "),
+                "name the game by one of its teams",
+            ),
+            id="link: a blank",
+        ),
+        pytest.param(
+            Unmatched(
                 (*LINKABLE, "--kickoff", "2026-12-13T13:00"),
                 THURSDAY,
                 ("link", "1", "--game", "chiefs", "--kickoff", "2026-12-20"),
@@ -4094,6 +4107,15 @@ class Unmatched:
                 f"{UNMATCHED}.",
             ),
             id="leg: no such team",
+        ),
+        pytest.param(
+            Unmatched(
+                TWO_LEGS,
+                THURSDAY,
+                ("leg", "1", "--game", "", "--market", "h2h", "--pick", "eagles"),
+                "name the game by one of its teams",
+            ),
+            id="leg: a blank",
         ),
         pytest.param(
             Unmatched(

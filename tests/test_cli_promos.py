@@ -790,6 +790,22 @@ def test_promos_reports_a_problem_in_the_file(
     )
 
 
+def test_promos_refuse_a_blank_team_before_anything_is_read(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = PROP_BOOST.replace('games = ["Chiefs"]', 'games = ["Chiefs", " "]')
+    promos.write_text(text, encoding="utf-8")
+
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 1
+
+    assert odds_api.requests == []
+    assert capsys.readouterr().err == (
+        "error: the promotions file has problems:\n"
+        "  promotion 1 (Prop boost): games: a team needs a name, or a part of one: take out "
+        "any blank\n"
+    )
+
+
 def test_promos_reports_a_used_up_quota(
     odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -925,6 +941,23 @@ def test_a_profit_boost_on_props_reads_its_game_and_says_what_the_read_used(
     assert "    Quinn Backer: Under 251.5 -105 at FanDuel" in out
     assert "    Its player props (player_pass_yds) were priced in 1 of 1 game it covers." in out
     assert "This read used 1 credit of The Odds API." in out
+
+
+def test_promos_name_a_team_that_is_in_no_listed_game(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(PROP_BOOST.replace("Chiefs", "Nobody"), encoding="utf-8")
+
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
+
+    # The games are listed, which is free, and no price is read.
+    assert [request.partition("?")[0] for request in odds_api.requests] == [EVENTS_PATH]
+    out = capsys.readouterr().out.splitlines()
+    assert "  No listed game has a team called Nobody. Check the name and the sport." in out
+    assert "No current market fits" not in "\n".join(out)
+    assert "in the games it covers" not in "\n".join(out)
+    # It does not say that every price was reused, as none was read.
+    assert "This read used no credits of The Odds API." in out
 
 
 def test_promos_cost_says_what_a_read_would_cost_and_reads_no_prices(

@@ -202,6 +202,14 @@ class Promotion(BaseModel):
             raise ValueError("a sport is named twice")
         return value
 
+    @field_validator("games")
+    @classmethod
+    def _named_games(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        # A blank is in every team's name, so it would take every game.
+        if any(not name.strip() for name in value):
+            raise ValueError("a team needs a name, or a part of one: take out any blank")
+        return value
+
     @field_validator("markets")
     @classmethod
     def _priced_markets(cls, value: tuple[str, ...]) -> tuple[str, ...]:
@@ -766,6 +774,14 @@ class BoostedPrice(Promotion):
             raise ValueError("a market needs a name, as The Odds API spells it")
         if len(set(names)) != len(names):
             raise ValueError("a market is named twice")
+        return value
+
+    @field_validator("pick", "player")
+    @classmethod
+    def _not_blank(cls, value: str | None) -> str | None:
+        # A blank fits either team, and every player.
+        if value is not None and not value.strip():
+            raise ValueError("it cannot be blank")
         return value
 
     @model_validator(mode="after")

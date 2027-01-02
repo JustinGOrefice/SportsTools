@@ -956,6 +956,120 @@ def test_the_prices_of_every_game_at_once_stay_when_one_game_s_own_read_finds_it
     )
 
 
+# A team that is in no listed game
+
+
+class Counted(Prices):
+    """The made-up games and prices, which count how often the list of games is asked for."""
+
+    def __init__(self, props: Event, *games: Event) -> None:
+        super().__init__(props, *games)
+        self.listed = 0
+
+    def events(self, sport: str) -> list[Event]:
+        self.listed += 1
+        return super().events(sport)
+
+
+def test_a_boost_on_props_names_a_team_that_is_in_no_listed_game() -> None:
+    source = Counted(THIS_WEEK, *SCHEDULE.games)
+
+    def boost(*teams: str, **settings: object) -> AnyPromotion:
+        return prop_boost(markets=["player_pass_yds"], games=teams, **settings)
+
+    nobody, begun, other_days = recommended(
+        source,
+        boost("Nobody"),
+        boost("Early Home"),
+        boost("Home Team", kickoff_from=THIS_WEEK.kickoff + timedelta(days=1)),
+    )
+
+    assert nobody.remarks == (
+        "No listed game has a team called Nobody. Check the name and the sport.",
+    )
+    # A game that has kicked off is still listed, so the name is not the reason.
+    assert begun.remarks == ("No listed game with a team called Early Home is still to kick off.",)
+    assert other_days.remarks == (
+        "No listed game with a team called Home Team is still to kick off in the days it is for.",
+    )
+    # No game was read for any of them, and the free list was asked for once.
+    assert source.reads == []
+    assert source.listed == 1
+
+
+def test_the_list_of_games_is_asked_for_once_however_many_promotions_need_it() -> None:
+    source = Counted(NEXT_WEEK_PRICED, *SCHEDULE.games)
+
+    recommended(source, boosted_yards(), prop_boost(markets=["player_pass_yds"]))
+
+    assert source.listed == 1
+
+
+def smart_props(*teams: str, markets: Sequence[str] = ()) -> SmartBetReport:
+    """The player props read alone, or beside the main markets, in the games of some teams."""
+    choices = SmartBetChoices(markets=markets, props=("player_pass_yds",), teams=teams)
+    source = Counted(NEXT_WEEK_PRICED, *SCHEDULE.games)
+    report = smart_bet_report(choices, StakePlan(), source, NOW, EVERYTHING)
+    assert source.listed == 1
+    return report
+
+
+READ_NONE = "No game that has not kicked off was read for player props (player_pass_yds)."
+
+
+def test_the_smart_bets_name_a_team_that_is_in_no_listed_game() -> None:
+    nobody = "No listed game has a team called Nobody. Check the name and --sport."
+
+    assert summary(smart_props("Nobody")) == [
+        "No prices were read for the NFL.",
+        f"{READ_NONE} {nobody}",
+    ]
+    assert summary(smart_props("Early Home")) == [
+        "No prices were read for the NFL.",
+        f"{READ_NONE} No listed game with a team called Early Home is still to kick off.",
+    ]
+    # The other team's game is read, and the first is named.
+    assert summary(smart_props("Nobody", "Other Home"))[1] == (
+        f"Player props (player_pass_yds) were read in 1 game, one game at a time. {nobody}"
+    )
+    # A team whose game is read, and every game when none is named, are not.
+    for teams in (("Other Home",), ()):
+        assert summary(smart_props(*teams))[1].endswith("one game at a time.")
+
+
+@pytest.mark.parametrize("begun", [True, False])
+def test_the_smart_bets_look_for_a_team_in_the_prices_read_too(begun: bool) -> None:
+    new = event(
+        book("fanduel", moneyline(-150, 130)),
+        event_id="game-9",
+        home_team="Madeup Falls",
+        kickoff=NOW + timedelta(hours=-1 if begun else 1),
+    )
+    # The list of games can be up to an hour old, and this game is not in it yet.
+    source = SomeGone(*SCHEDULE.games, sport_wide=[new])
+    choices = SmartBetChoices(markets=["h2h"], props=("player_pass_yds",), teams=("Madeup",))
+
+    said = summary(smart_bet_report(choices, StakePlan(), source, NOW, EVERYTHING))
+
+    gone = " No listed game with a team called Madeup is still to kick off." if begun else ""
+    assert f"{READ_NONE}{gone}" in said
+
+
+def test_the_smart_bets_still_say_when_the_provider_shows_no_game() -> None:
+    choices = SmartBetChoices(markets=(), props=("player_pass_yds",), teams=("Nobody",))
+
+    report = smart_bet_report(choices, StakePlan(), Games(), NOW, EVERYTHING)
+
+    # With no game listed there is none to look for the name in.
+    season_over = (
+        "The odds provider shows no upcoming games with prices for the NFL. That is usual between "
+        "seasons."
+    )
+    assert summary(report) == [season_over, READ_NONE]
+    # Nor does the read of every game at once have one here, whatever the free list shows.
+    assert summary(smart_props("Nobody", markets=["h2h"]))[0] == season_over
+
+
 @pytest.mark.parametrize("moved", [timedelta(0), -timedelta(minutes=30)])
 def test_a_game_given_another_id_is_not_said_to_lack_the_bet(moved: timedelta) -> None:
     again = event(
@@ -1029,13 +1143,18 @@ def test_the_smart_bets_go_on_without_the_props_of_a_game_that_is_gone() -> None
     some = SomeGone(THIS_WEEK, NEXT_WEEK, priced=[NEXT_WEEK_PRICED])
 
     report = smart_bet_report(choices, StakePlan(), some, NOW, EVERYTHING)
-    nothing = smart_bet_report(choices, StakePlan(), SomeGone(THIS_WEEK), NOW, EVERYTHING)
+    nothing, named = (
+        smart_bet_report(each, StakePlan(), SomeGone(THIS_WEEK), NOW, EVERYTHING)
+        for each in (choices, replace(choices, teams=("Home Team",)))
+    )
 
     assert [bet.leg.event.event_id for bet in report.bets] == ["game-2"]
     assert summary(report)[1] == (
         "Player props (player_pass_yds) were read in 1 game, one game at a time. "
         f"{GONE}, so its player props are not counted. {LOOK_AGAIN}"
     )
+    # A game that is gone was still to kick off, so nothing else is said of the team named.
+    assert summary(named) == summary(nothing)
     assert summary(nothing) == [
         "The odds provider shows no upcoming games with prices for the NFL.",
         "No game that has not kicked off was read for player props (player_pass_yds). "

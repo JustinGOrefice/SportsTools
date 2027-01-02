@@ -20,6 +20,8 @@ _TOTAL_SIDES = {"over": "Over", "under": "Under"}
 def team_games(events: Sequence[Event], team: str, otherwise: str) -> list[Event]:
     """The listed games of the one team whose name is `closest` to `team`. `otherwise` closes the
     refusal when no game has one: what to look at again, or to do in its place."""
+    if not team.strip():
+        raise BetLogError("name the game by one of its teams")
     teams = closest(team, sorted({name for event in events for name in teams_of(event)}))
     if not teams:
         raise BetLogError(f"no listed game has a team called {team}. {otherwise}")

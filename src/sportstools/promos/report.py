@@ -1582,7 +1582,7 @@ def quoted(text: str) -> str:
 
 def spent_note(spent: Spent) -> str:
     """What the report's own read used."""
-    if spent.credits == 0 and spent.asked:
+    if spent.credits == 0 and (spent.asked or not spent.read):
         return "This read used no credits of The Odds API."
     if spent.credits == 0:
         return "This read used no credits: every price was reused from the last ten minutes."

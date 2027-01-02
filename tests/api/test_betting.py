@@ -92,6 +92,16 @@ max_stake = 50
 expires = 2026-12-06
 """
 
+ONE_TEAM = """
+[[promotion]]
+name = "Made-up boost"
+book = "fanduel"
+kind = "profit_boost"
+boost = 50
+max_stake = 25
+games = ["Nobody"]
+"""
+
 EXPIRED_ONLY = PROMOS.split("[[promotion]]")[2]
 
 # Made-up bankroll rules.
@@ -707,6 +717,21 @@ def test_with_no_active_promotion_there_is_nothing_to_read(
         "credits": 0,
         "per_game": 0,
     }
+
+
+@pytest.mark.parametrize("markets", ["", 'markets = ["player_pass_yds"]\n'])
+def test_the_promotions_page_names_a_team_that_is_in_no_listed_game(
+    client: TestClient, settings: Settings, command_line: Any, markets: str
+) -> None:
+    write_promos(settings, f"{ONE_TEAM}{markets}")
+
+    page = client.post("/api/promos/prices", headers=FROM_APP).json()
+
+    said = "No listed game has a team called Nobody. Check the name and the sport."
+    assert said in flat(page["promotions"])
+    assert said in command_line("promos")
+    # It says the same when it is opened again, which reads nothing.
+    assert said in flat(client.get("/api/promos").json()["promotions"])
 
 
 def test_without_a_promotions_file_the_page_says_how_to_make_one(
