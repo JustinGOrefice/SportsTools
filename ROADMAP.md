@@ -586,9 +586,9 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   start if he sits.
 - A player with no NFL team is not started either (#470, 2027-01-01), as `alerts` and `matchups`
   already had it: until then a starter with no team was left in, and one on the bench could fill an
-  empty slot. One with statistics for this week's game was let go after it, so he stays locked where
-  he is. The review of a past week does not know which team a player had then, so it takes nobody
-  to have had none.
+  empty slot. One with statistics for this week's game, or with points other than 0 in Sleeper for
+  the week (#541, the same day), was let go after it, so he stays locked where he is. The review of
+  a past week does not know which team a player had then, so it takes nobody to have had none.
 - Out and doubtful cover only the next week to be played (#436, 2027-01-01), as the projections
   and the values already had it. In the lineup of a later week a player listed as either counts
   at his full projection, with a warning to check his status: in the later weeks of `playoffs`,
