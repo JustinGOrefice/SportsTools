@@ -8627,7 +8627,8 @@ Sleeper leaves out the matchups in a league that cuts a team each week; #572 (#5
 prices on one side of a line, counted twice for it and never for the other side; #573 (#580), a
 father and a son in one game who were not told apart in same-game parlays; #570 (#581), a trade that
 found nobody for a player typed without his accents or stops; #571 (#582), a team typed without its
-accent that no bet or promotion found.
+accent that no bet or promotion found; #576 (#583), this week counted in the values of a player who
+had already played in it.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
