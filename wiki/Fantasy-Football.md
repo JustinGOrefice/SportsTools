@@ -2525,6 +2525,15 @@ uv run sportstools draft --watch         # read each draft again every 30 second
 - **`--watch`** prints a draft again each time a pick is made or traded, or its status
   changes, and stops once every draft it follows is over, or when you press Ctrl+C. A failed
   read is tried again at the next look.
+  - The values are worked out when it starts, and again once a game of the week has kicked off,
+    since this week counts for a player [until his own game does](#player-values). The draft is
+    printed again then if a figure listed has changed.
+  - Before the season the forecast holds until the first game kicks off, and the league's own
+    values take its place then.
+  - The rosters are read again with the values, so a trade of players during a draft shows from
+    the next kickoff on, or when you start the watch again.
+  - It counts from the week it was started in. Start it again once Sleeper has moved on to the
+    next week.
 - **In the web app** the [Draft page](Web-App#web-app) shows the same for every league, and reads each
   draft again as `--watch` does for as long as it is on your screen.
 

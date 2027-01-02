@@ -8078,7 +8078,9 @@ until Sleeper moved on. One who has played for a team that has let him go since 
 played (`weekly._have_played`). A player's points a game still take the week in, so what he is
 worth after this season does not change. Once the last week's every game has kicked off a dynasty
 league gets the later seasons alone, and any other the reason, as when no week counts for the
-team (`Out.KICKED_OFF`).
+team (`Out.KICKED_OFF`). While a draft is followed, by `draft --watch` or on the Draft page, its
+values are worked out again once a game of the week has kicked off
+([#589](https://github.com/JustinGOrefice/SportsTools/issues/589)).
 
 A player yet to play is set against the replacement level from before the week's first kickoff,
 and one who has played against the level over the weeks after this. With one level for both,
