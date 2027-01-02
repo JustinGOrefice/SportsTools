@@ -318,15 +318,19 @@ def season_points(
         ]
         plays = (
             place
-            for place, (weight, item, back) in enumerate(found)
-            if weight is not None and not _sits_out(item, back)
+            for place, (weight, week, back) in enumerate(
+                zip(counted, readings, chances, strict=True)
+            )
+            if weight is not None
+            and player_id in week
+            and not _sits_out(week[player_id], back.get(player_id, 0.0))
         )
         totals[player_id] = SeasonPoints(
             first[player_id],
             sum(weight * points for weight, points in played),
             len(played),
             sum(projected) / len(projected),
-            next(plays, len(found)),
+            next(plays, len(readings)),
         )
     return totals
 

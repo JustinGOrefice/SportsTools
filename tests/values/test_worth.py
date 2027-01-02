@@ -665,6 +665,16 @@ def test_a_player_ruled_out_this_week_is_set_against_the_weeks_after_it(status: 
     }
 
 
+def test_a_week_a_player_is_missing_from_keeps_its_place_among_the_weeks() -> None:
+    """He is listed Out this week, missing from the next, and fit in the one after."""
+    hurt, gone, fit = receivers("Out")
+    weeks = [hurt, {key: found for key, found in gone.items() if key != "1"}, fit]
+
+    assert season_points(weeks)["1"].first == 2
+    # With only the week he is out of and the one he is missing from, there is no week for him.
+    assert season_points(weeks[:2])["1"].first == 2
+
+
 def test_a_player_ruled_out_of_the_last_week_is_worth_nothing_more() -> None:
     values = league_values(["WR"], 2, (17,), receivers("Out", weeks=1))
 
