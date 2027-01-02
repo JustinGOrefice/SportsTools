@@ -612,6 +612,20 @@ def test_a_parlay_on_others_of_one_name_is_another_parlay(
         assert logged_already([one_line(*one)], fields(one_line(*other)), listed) is None
 
 
+def test_a_parlay_with_its_two_numbers_the_other_way_round_is_another_parlay() -> None:
+    """A father's leg at one number is never set beside his son's at another."""
+
+    def parlay(lower: str, higher: str) -> Bet:
+        both = one_line(lower, higher)
+        second = both.legs[1].model_copy(update={"point": 274.5})
+        return both.model_copy(update={"legs": (both.legs[0], second)})
+
+    logged, wanted = parlay(FATHER, SON), fields(parlay(SON, FATHER))
+
+    assert logged_already([logged], wanted, {(EVENT_ID, YARDS): (FATHER, SON)}) is None
+    assert logged_already([logged], fields(logged), {(EVENT_ID, YARDS): (FATHER, SON)}) == logged
+
+
 def test_of_two_parlays_on_one_name_the_one_with_the_same_suffixes_is_found() -> None:
     """Once no book lists both, the legs of either could be the other's."""
     bare, whole = one_line(FATHER, SON), one_line(SENIOR, SON)

@@ -423,7 +423,7 @@ def replace(bets: Sequence[Bet], changed: Bet) -> list[Bet]:
 
 def _identity(bet: Bet) -> _Identity:
     """What an import knows a bet by: the bet `_as_written`, but for its player's name, which is
-    as `plain_name` has it. A name with no letter that keeps is known by itself."""
+    as `plain_name` has it. A name with no letter that `plain_name` keeps is known by itself."""
     player = plain_name(bet.player or "") or bet.player
     return _as_written(bet.model_copy(update={"player": player}))
 
