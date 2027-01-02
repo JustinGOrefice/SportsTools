@@ -269,7 +269,7 @@ ONE_SIDED = "A trade needs something on each side. Tick at least one box to give
 # How long the values the drafts are read against are kept, in seconds. They take a few seconds
 # for each league with a draft, and a draft followed as it happens is read twice a minute, so
 # only the draft itself is read each time. A trade of players meanwhile shows once they are
-# worked out again.
+# worked out again. A kickoff that changes them comes first (`LeagueDrafts.due`).
 DRAFT_VALUES_MAX_AGE = 15 * MINUTE
 
 # The first season the review offers: Sleeper's fantasy football began in 2017.
@@ -727,15 +727,16 @@ class Engine:
         there, as `sportstools draft` shows them.
 
         Each draft is read from Sleeper every time, as `draft --watch` reads it. The values
-        behind it are worked out again only when `refresh` asks for it, or once they are
-        `DRAFT_VALUES_MAX_AGE` old.
+        behind it are worked out again only when `refresh` asks for it, once they are
+        `DRAFT_VALUES_MAX_AGE` old, or once a game has kicked off that changes them.
         """
         username = self._username()
         with self._lock, self._clients(refresh) as client:
             kept = self._drafts
             if refresh or kept is None or self._clock() >= kept.due:
                 report = draft_reports(self._draft_parts(client, username), top)
-                due = self._clock() + timedelta(seconds=DRAFT_VALUES_MAX_AGE)
+                kickoffs = [league.due for league in report.leagues if league.due is not None]
+                due = min([self._clock() + timedelta(seconds=DRAFT_VALUES_MAX_AGE), *kickoffs])
             else:
                 report, due = read_again(client, replace(kept.report, top=top)), kept.due
             found = DraftsRead(report, self._now(), due)

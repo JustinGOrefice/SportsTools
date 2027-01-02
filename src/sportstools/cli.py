@@ -51,9 +51,10 @@ from sportstools.draft.follow import (
     ALL_OVER,
     NOTHING_TO_FOLLOW,
     WATCH_SECONDS,
-    changed_drafts,
+    changed_leagues,
     draft_reports,
     read_again,
+    values_again,
 )
 from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
 from sportstools.draft.forecast import SEASONS_AHEAD
@@ -309,7 +310,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--watch",
         action="store_true",
         help=f"read each draft again every {WATCH_SECONDS:.0f} seconds and show it again when a "
-        "pick is made, until every draft is over or you press Ctrl+C",
+        "pick is made or a kickoff changes a value listed, until every draft is over or you press "
+        "Ctrl+C",
     )
     # It looks from the week it is now.
     draft.set_defaults(week=None)
@@ -1680,7 +1682,8 @@ def show_draft(
     args: argparse.Namespace, parts: Sequence[tuple[Week, Sequence[LeagueLineup]]]
 ) -> int:
     """`draft`: each league's drafts that are not over, and with `--watch` each again as picks
-    are made, until every draft is over or the watch is stopped."""
+    are made and as a kickoff changes the values of players listed, until every draft is over or
+    the watch is stopped."""
     report = draft_reports(parts, args.top)
     print(render_draft(report), flush=True)
     if not args.watch:
@@ -1693,22 +1696,40 @@ def show_draft(
         flush=True,
     )
     client = parts[0][0].client
+    first = report
     try:
         while report.following:
             pause(WATCH_SECONDS)
+            valued, stale = report, None
             try:
-                again = read_again(client, report)
+                valued = values_again(parts, report, pennsylvania_now())
+            except (SleeperError, NflverseError) as error:
+                source = "Sleeper" if isinstance(error, SleeperError) else "nflverse"
+                stale = (
+                    f"{source} could not be read just now ({error}), so the values are those from "
+                    "before the last kickoff. Trying again."
+                )
+            # The picks need less of Sleeper than the values do, and are shown without them.
+            try:
+                again = read_again(client, valued)
             except SleeperError as error:
                 print(f"Sleeper could not be read just now ({error}). Trying again.", flush=True)
                 continue
-            changed = changed_drafts(report, again)
+            if stale:
+                print(stale, flush=True)
+            changed = changed_leagues(report, again)
             if changed:
-                print(f"\n{render_boards(again, changed)}", flush=True)
+                print(f"\n{render_boards(changed, again.players)}", flush=True)
             report = again
     except KeyboardInterrupt:
         print("Stopped following the drafts.", flush=True)
         return 0
-    print(ALL_OVER, flush=True)
+    # A draft is left behind, and not over, once its league has nothing left to value.
+    left = any(
+        was.boards and not league.boards
+        for was, league in zip(first.leagues, report.leagues, strict=True)
+    )
+    print(NOTHING_TO_FOLLOW if left else ALL_OVER, flush=True)
     return 0
 
 

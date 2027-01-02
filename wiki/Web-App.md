@@ -50,9 +50,11 @@ code the command line runs, so the two cannot disagree:
   stay as they were, with when they were read and what went wrong, and the next read tries
   again. The values behind the ranking are worked out when the page is first opened and every
   15 minutes from then, or when you press "Refresh from Sleeper", so a trade of players during
-  a draft may take that long to show. **Show 15 more** lists more of the players still there,
-  as `#/draft?top=30`. Each league's name leads to its Values tab. Between seasons it goes on
-  for a dynasty league's rookie draft, as `draft` does.
+  a draft may take that long to show. They are also worked out again once a game of the week has
+  kicked off, since this week counts for a player
+  [until his own game does](Fantasy-Football#player-values). **Show 15 more** lists more of the
+  players still there, as `#/draft?top=30`. Each league's name leads to its Values tab. Between
+  seasons it goes on for a dynasty league's rookie draft, as `draft` does.
 - **League page.** Six tabs. Lineup has the recommended lineup with a confidence for
   each call and the reasons behind it, and the bench with the chance each player outscores
   a starter, or why there are no calls, in `start-sit`'s words. Matchup has what

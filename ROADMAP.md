@@ -8082,7 +8082,9 @@ until Sleeper moved on. One who has played for a team that has let him go since 
 played (`weekly._have_played`). A player's points a game still take the week in, so what he is
 worth after this season does not change. Once the last week's every game has kicked off a dynasty
 league gets the later seasons alone, and any other the reason, as when no week counts for the
-team (`Out.KICKED_OFF`).
+team (`Out.KICKED_OFF`). While a draft is followed, by `draft --watch` or on the Draft page, its
+values are worked out again once a game of the week has kicked off
+([#589](https://github.com/JustinGOrefice/SportsTools/issues/589)).
 
 A player yet to play is set against the replacement level from before the week's first kickoff,
 and one who has played against the level over the weeks after this. With one level for both,
@@ -8662,7 +8664,8 @@ had already played in it; #585 (#592), `--league`, which needed the league name'
 (#593), a rookie pick whose first team had to be typed with its accents; #586 (#594), a team whose
 whole name is part of another's, and "St" found inside "West"; #587 (#595), your own book's price
 for a side it has at two prices, which was still bet, hedged and kept as a close; #588 (#596), a
-player who is ruled out, whose missed weeks still cost him a replacement player's points.
+player who is ruled out, whose missed weeks still cost him a replacement player's points; #589
+(#597), the values of a draft being followed, which stayed as they were before a kickoff.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

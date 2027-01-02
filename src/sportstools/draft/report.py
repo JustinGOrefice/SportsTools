@@ -5,7 +5,7 @@ Everything shown comes from the owner's leagues, so the output is real league da
 belongs outside the repository.
 """
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 from sportstools.draft.board import Available, Turn, latest, players_by_id
 from sportstools.draft.follow import (
@@ -567,11 +567,7 @@ def render_text(report: DraftReport) -> str:
     return "\n\n".join([*sections, *tail])
 
 
-def render_boards(report: DraftReport, draft_ids: Collection[str]) -> str:
-    """The leagues with a draft in `draft_ids`, as `league_text` shows them, without the
-    notes: for drafts read again that have changed."""
-    return "\n\n".join(
-        league_text(league, report.players)
-        for league in report.leagues
-        if any(board.draft.draft_id in draft_ids for board in league.boards)
-    )
+def render_boards(leagues: Sequence[LeagueDrafts], players: Mapping[str, Player]) -> str:
+    """Some of a report's leagues, as `league_text` shows them, without the notes: for drafts
+    read again that have changed."""
+    return "\n\n".join(league_text(league, players) for league in leagues)
