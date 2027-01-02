@@ -2,6 +2,7 @@
 synthetic schedule and a stand-in push service. Nothing here is real league data."""
 
 import json
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import datetime, timedelta
 from functools import partial
@@ -13,6 +14,7 @@ import pytest
 from sportstools import cli, services
 from sportstools.cli import main
 from sportstools.config import Settings, load_settings
+from sportstools.lineup.alerts import GAME_UNREAD_BRIEF
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import command, notify
@@ -445,6 +447,123 @@ def test_a_device_whose_push_service_asks_to_wait_is_sent_it_no_sooner(
     # For every week, so the digest watch keeps to it too.
     waits = store.sent_tags("push-wait-")
     assert waits == [f"push-wait-{tablet_name}-{int(KICKOFF.timestamp()) - 45 * 60}"]
+
+
+MATCHUPS = f"/league/{LEAGUE_ID}/matchups/15"
+CHECK = KICKOFF - timedelta(hours=1)
+# What the check says, and sends, without the week's matchups in the league's playoffs.
+UNREAD = f"{CHECKED}Synthetic League: {GAME_UNREAD_BRIEF}\n"
+MONDAY_CHECK = f"Mon Dec 21, 7:15 PM EST, before the kickoff at {MONDAY_8_15}"
+
+WatchGiven = Callable[..., str]
+
+
+@pytest.fixture
+def watch_given(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> WatchGiven:
+    """Watches from Sunday's check until the week's last kickoff as the service does, reading
+    Sleeper afresh for each try, for the phone and the tablet, and gives what it prints. From
+    each time in `given` Sleeper gives the week's matchups as they are there, and none where
+    that is None."""
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    for device in (PHONE, TABLET):
+        store.save_device(device, KICKOFF - timedelta(days=1))
+
+    def watched(given: Mapping[datetime, object], dataset: Dataset | None = None) -> str:
+        clock = Clock(CHECK - timedelta(minutes=5), MONDAY_NIGHT)
+
+        def pause(seconds: float) -> None:
+            clock.sleep(seconds)
+            sides = [sides for at, sides in given.items() if at <= clock.now][-1]
+            if sides is None:
+                sleeper.routes.pop(MATCHUPS, None)
+            else:
+                sleeper.routes[MATCHUPS] = sides
+
+        monkeypatch.setattr(cli, "current_time", clock)
+        monkeypatch.setattr(cli, "pause", pause)
+        monkeypatch.setattr(command, "SleeperClient", sleeper.client)
+        code = main(["alerts", "--watch"], settings=settings, dataset=dataset or standard_dataset())
+        assert code == 0
+        assert store.sent_tags("lineup-2026-15-owed-") == []
+        return capsys.readouterr().out
+
+    return watched
+
+
+def test_a_round_goes_out_at_the_same_try_without_a_league_s_matchups_and_once(
+    sleeper: FakeSleeper, push_service: PushService, watch_given: WatchGiven
+) -> None:
+    sides = sleeper.routes[MATCHUPS]
+
+    out = watch_given({CHECK: None, CHECK + timedelta(minutes=2): sides})
+
+    assert (
+        f"{UNREAD}"
+        "Sent to 2 devices.\n"
+        "No round of week 15 is left to check. The week is read again every 30 minutes.\n"
+    ) in out
+    bodies = [json.loads(decrypt(request.content))["body"] for request in push_service.requests]
+    assert bodies == ["\n".join(UNREAD.splitlines()[1:])] * 2
+
+
+@pytest.mark.parametrize("missing", [CHECK, KICKOFF], ids=["Sunday", "Monday"])
+def test_an_alert_of_a_round_without_the_matchups_is_no_new_one_to_a_round_with_them(
+    sleeper: FakeSleeper, push_service: PushService, watch_given: WatchGiven, missing: datetime
+) -> None:
+    sides = sleeper.routes[MATCHUPS]
+
+    out = watch_given({CHECK: sides, KICKOFF: sides} | {missing: None}, with_monday_night())
+
+    assert (
+        f"Sent to 2 devices.\nNext check at {MONDAY_CHECK}.\nChecked at {MONDAY_CHECK}: nothing to "
+        "send.\n"
+    ) in out
+    assert len(push_service.requests) == 2
+
+
+@pytest.mark.parametrize(
+    ("playing", "then"),
+    [
+        (
+            True,
+            ": again, for 1 device whose push service could not take it:\n"
+            "1 lineup alert before Sun 1:00 PM EST\n"
+            "Synthetic League, FLEX: Nobody starts here.\n"
+            "Sent to 1 device.\n",
+        ),
+        (False, ": nothing to send.\n"),
+    ],
+    ids=["a game", "no game"],
+)
+def test_a_copy_owed_goes_by_the_matchups_once_sleeper_gives_them(
+    sleeper: FakeSleeper,
+    push_service: PushService,
+    watch_given: WatchGiven,
+    playing: bool,
+    then: str,
+) -> None:
+    push_service.failures = {TABLET.endpoint: 1}
+    sides = sleeper.routes[MATCHUPS]
+    if not playing:
+        sides[0]["matchup_id"] = None
+        # Another game of the league's, so that its round is paired.
+        sides.append({"roster_id": 3, "matchup_id": 1})
+
+    out = watch_given({CHECK: None, CHECK + timedelta(minutes=2): sides})
+
+    assert (
+        f"{UNREAD}"
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. Tried again "
+        "for 1 device in 5 minutes.\n"
+    ) in out
+    kickoff = "before the kickoff at Sun Dec 20, 1:00 PM EST"
+    assert f"Checked at Sun Dec 20, 12:05 PM EST, {kickoff}{then}No round of" in out
 
 
 def test_without_a_key_no_device_is_sent_the_alerts_with_no_game_alone(

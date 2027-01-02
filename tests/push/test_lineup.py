@@ -2,6 +2,7 @@
 league, team and player here is made up."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import pytest
@@ -186,6 +187,28 @@ def test_the_notification_names_each_league_and_slot() -> None:
     )
     assert note.url == ALERTS_PAGE == "/#/alerts"
     assert note.tag == f"lineup-2026-15-{int(SUNDAY.timestamp())}"
+
+
+def test_a_league_that_may_have_no_game_says_so_once_after_the_alerts() -> None:
+    found = report(THURSDAY - LEAD, ("Main League", FIRST), ("Dynasty League", SECOND))
+    main, dynasty = found.teams
+    unread = replace(found, teams=[replace(main, game_unread=True), dynasty])
+    slate = Slate((THURSDAY,))
+    alerts = due(unread, slate, sent=set())
+    said = "Main League: Sleeper did not say if you have a game."
+
+    first = notification(unread, slate, alerts, THURSDAY)
+    assert first.body.splitlines()[3:] == ["Dynasty League, TE: Rest End is on a bye.", said]
+    # The title counts the alerts alone.
+    assert first.title.startswith("4 lineup alerts ")
+
+    missed = [item for item in alerts if item.kickoff is None]
+    assert catch_up(unread, missed, MONDAY).notification.body == (
+        f"Main League, RB: Nobody starts here.\nDynasty League, TE: Rest End is on a bye.\n{said}"
+    )
+    # Nothing is said of a league with no alert in the notification.
+    other = notification(unread, slate, alerts[-1:], THURSDAY)
+    assert other.body == "Dynasty League, TE: Rest End is on a bye."
 
 
 def test_one_alert_is_one_alert() -> None:

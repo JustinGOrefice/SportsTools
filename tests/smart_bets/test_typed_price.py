@@ -508,6 +508,15 @@ def test_a_name_that_fits_two_players_or_none_says_which_there_are() -> None:
     assert nobody == Unjudged(Why.NO_PLAYER, names=both)
 
 
+def test_a_name_inside_another_players_is_not_judged_by_his_prices() -> None:
+    game = event(*each_of(OTHER_BOOKS, points("Joann Sample", 24.5, -110, -110)))
+
+    found = judged(game, passer(player="Ann Sample"))
+
+    assert found.unjudged == Unjudged(Why.NO_PLAYER, names=("Joann Sample",))
+    assert found.typed.player == "Ann Sample"
+
+
 def test_a_father_and_a_son_are_told_apart_by_the_whole_name() -> None:
     game = event(
         book(

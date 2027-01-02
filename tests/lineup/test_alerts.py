@@ -7,6 +7,7 @@ import pytest
 
 from sportstools.lineup.alerts import (
     BEST_BALL,
+    GAME_UNREAD,
     GUILLOTINE_CAPPED,
     LISTED_COMPLETE,
     LOCKED,
@@ -403,6 +404,17 @@ def test_a_playoff_round_sleeper_has_not_paired_yet_is_checked(matchup: Matchup 
     assert [alert.problem for alert in team.alerts] == [Problem.EMPTY]
 
 
+@pytest.mark.parametrize(("start", "unread"), [(15, True), (16, False), (0, False)])
+def test_a_week_sleeper_gives_no_matchups_of_is_checked_and_in_the_playoffs_says_so(
+    start: int, unread: bool
+) -> None:
+    team = team_alerts(entry(EMPTY_SLOT_LINEUP, playoff_week_start=start), None, WEEK, paired=None)
+
+    assert [alert.problem for alert in team.alerts] == [Problem.EMPTY]
+    assert team.game_unread is unread
+    assert remark(team) == (GAME_UNREAD if unread else None)
+
+
 @pytest.mark.parametrize(
     ("settings", "week", "expected"),
     [
@@ -528,6 +540,8 @@ def test_the_remark_is_why_a_team_was_skipped_or_that_nothing_needs_fixing() -> 
     assert remark(team_alerts(entry(None), None, WEEK)) == NO_TEAM
     assert remark(team_alerts(entry(healthy), SIDE, WEEK)) == NOTHING_TO_FIX
     assert remark(team_alerts(entry(EMPTY_SLOT_LINEUP), SIDE, WEEK)) is None
+    unread = team_alerts(entry(healthy, playoff_week_start=15), None, WEEK, paired=None)
+    assert remark(unread) == f"{NOTHING_TO_FIX} {GAME_UNREAD}"
 
 
 def test_a_playoff_week_with_a_game_is_checked() -> None:

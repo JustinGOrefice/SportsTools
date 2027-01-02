@@ -535,6 +535,22 @@ def test_a_part_of_a_name_that_fits_two_players_is_neither_of_them(
     assert found.on_game == (there,)
 
 
+def test_a_bet_in_the_log_on_a_name_inside_the_players_is_not_his(
+    client: TheOddsApiClient,
+) -> None:
+    """No book lists the one logged, which does not make the two one player."""
+    prop = {"book": "fanatics", "market": "player_pass_yds", "selection": "Over"}
+    there = on_the_game(id=9, player="Inn Backer", point=250.5, **prop)
+    log = LoggedBets([there], [there])
+
+    found, _ = check(
+        client, passer(client), log=[there], in_log=lambda bet: smart_bet_in(log, bet, NOW)
+    )
+
+    assert judged(found).logged is None
+    assert found.on_game == (there,)
+
+
 def test_the_open_bets_on_the_game_hold_the_stake_and_are_listed(client: TheOddsApiClient) -> None:
     here = on_the_game(id=2, market="h2h", point=None, stake=4.5)
     with_it = parlay(EVENT_ID, "another-game", id=3, stake=0.25)
