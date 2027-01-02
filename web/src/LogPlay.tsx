@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
@@ -215,7 +215,9 @@ export function LogForm({
   useEffect(() => {
     tell.current = onLost;
   });
-  useEffect(() => {
+  // A layout effect ends as the form is taken off the page. The end of a plain effect comes a
+  // moment later, and an answer in between would be told to a form that nobody sees.
+  useLayoutEffect(() => {
     here.current = true;
     return () => {
       here.current = false;
