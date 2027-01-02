@@ -21,7 +21,7 @@ from sportstools.projections.spread import (
     Sample,
 )
 from sportstools.sleeper.models import League, Player, ScoringSettings
-from tests.fakes import game, league_json, players_json, standard_dataset, unscored
+from tests.fakes import game, league_json, log, players_json, standard_dataset, unscored
 
 # Plain averages, so the expected points can be worked out by hand.
 PLAIN = BaselineConfig(decay=1.0, last_season=1.0, prior_games=0.0)
@@ -93,6 +93,26 @@ def test_players_without_past_games_or_a_team_have_no_projection() -> None:
     assert (free_agent.name, free_agent.points, free_agent.bye) == ("Free Agent", None, False)
     assert (defence.name, defence.position, defence.points) == ("Detroit Lions", "DEF", None)
     assert unknown == PlayerOutlook("999", "Unknown player 999")
+
+
+def test_a_player_let_go_after_his_game_keeps_its_kickoff_for_the_week() -> None:
+    """His statistics say that he has played, so his slot is locked all the same."""
+    found = standard_dataset()
+    played = replace(found, logs={**found.logs, "103": [log(WEEK, "MIA", "BUF", rec=4.0)]})
+    league = League.model_validate(league_json())
+    players = {"103": Player.model_validate(players_json()["103"] | {"team": None})}
+
+    def let_go(dataset: Dataset, week: int) -> PlayerOutlook:
+        (outlook,) = Projector(dataset).outlooks(league, ["103"], players, 2026, week)
+        return outlook
+
+    locked = let_go(played, WEEK)
+    unplayed, later = let_go(found, WEEK), let_go(played, WEEK + 1)
+
+    assert locked.teamless
+    assert locked.kickoff == datetime(2026, 12, 20, 18, tzinfo=UTC)
+    # Without them nothing says that he has played, and they say nothing of a later week.
+    assert (unplayed.kickoff, later.kickoff) == (None, None)
 
 
 def test_the_team_sleeper_gives_decides_the_game() -> None:

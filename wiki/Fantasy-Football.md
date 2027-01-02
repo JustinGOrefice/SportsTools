@@ -425,10 +425,10 @@ committed or posted anywhere.
 - Under each call are the main reasons for it: the gap to the alternative, who a new
   starter replaces and why, and anything to check, such as an injury status or a
   projection that rests on only a few games.
-- A player whose game has kicked off is locked where he is. A player on a bye, or listed
-  as out, doubtful, on injured reserve or suspended, is not started. Out and doubtful cover
-  only the next week to be played, so in a later week he counts at his full projection, with
-  a warning to check his status. A questionable
+- A player whose game has kicked off is locked where he is. A player on a bye, with no NFL
+  team, or listed as out, doubtful, on injured reserve or suspended, is not started. Out and
+  doubtful cover only the next week to be played, so in a later week he counts at his full
+  projection, with a warning to check his status. A questionable
   player stays in the running, with a warning and the player to start if he sits, but his
   projection for the next game is cut by 11%: players listed questionable before kickoff
   scored that much below their projections when they played, in 2013-2019 and in
@@ -438,6 +438,10 @@ committed or posted anywhere.
   is ruled inactive; on the 2020 to 2026 seasons the 11% cut gave better calls whether or
   not you check, and taking the sit chance off as well only helped when nobody checks. The
   reasons say how much was cut.
+- A starter with no NFL team cannot score, so a bench player who fits his slot comes in for him,
+  or the slot is left empty when nobody fits. One let go after his game this week is locked
+  where he is once nflverse has his statistics for it. Until then the report says to replace
+  him, as the [lineup alerts](#lineup-alerts) do.
 - A starter with no projection, such as a player with no past games, is left where you have him.
   Players on your reserve and taxi lists are not considered.
 - A team whose lineup decides nothing this week gets no calls, only the reason, in the

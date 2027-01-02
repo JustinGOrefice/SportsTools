@@ -537,24 +537,78 @@ def test_a_bench_player_without_a_projection_only_fills_an_empty_slot() -> None:
     assert (sitting.player, sitting.reasons) == (spare, ("He has no projection.",))
 
 
-def test_a_player_with_no_nfl_team_is_said_to_have_none() -> None:
+def test_a_starter_with_no_nfl_team_gives_way_as_one_listed_out_does() -> None:
     cut = player("Cut", "WR", None, team=None, kickoff=None)
+    hurt = player("Cut", "WR", 12.0, injury_status="Out")
+    backup = player("Backup", "WR", 9.0)
+
+    advice, as_out = (recommend([("WR", starter)], [backup]) for starter in (cut, hurt))
+
+    (change,) = advice.changes
+    assert (change.start, change.sit, change.gain, change.chance) == (backup, cut, 9.0, None)
+    assert advice.calls[0].reasons == (
+        "Replaces Cut, who has no NFL team.",
+        *as_out.calls[0].reasons[1:],
+    )
+    (sitting,) = advice.bench
+    assert (sitting.status, sitting.reasons) == (Status.NO_TEAM, ("He has no NFL team.",))
+    assert (advice.current_points, advice.recommended_points) == (0.0, 9.0)
+    assert (as_out.current_points, as_out.recommended_points) == (0.0, 9.0)
+
+
+def test_a_slot_left_by_a_starter_with_no_nfl_team_is_empty_when_nobody_fits() -> None:
+    cut = player("Cut", "WR", None, team=None, kickoff=None)
+
+    advice = recommend([("WR", cut)], [player("Runner", "RB", 9.0)])
+
+    (call,) = advice.calls
+    assert (call.player, call.was, call.changed) == (None, cut, True)
+    assert call.reasons == ("Nobody available can fill this slot.", "Cut has no NFL team.")
+    (change,) = advice.changes
+    assert (change.slot, change.start, change.sit, change.gain) == ("WR", None, cut, 0.0)
+
+
+def test_a_bench_player_with_no_nfl_team_never_fills_an_empty_slot() -> None:
     gone = player("Gone", "RB", None, team=None, kickoff=None)
-    released = player("Released", "TE", None, team=None, kickoff=None)
     # Sleeper's list does not have him, so nothing is known of his team.
     ghost = player("Ghost", None, None, team=None, kickoff=None)
 
-    advice = recommend([("WR", cut), ("FLEX", None)], [gone, released, ghost])
+    advice = recommend([("FLEX", None)], [gone, ghost])
 
-    assert started(advice) == [("WR", "Cut"), ("FLEX", "Gone")]
-    assert [call.reasons for call in advice.calls] == [
-        ("He has no NFL team, so he has no projection and is left where you have him.",),
-        ("He has no NFL team, so he has no projection, but the slot would otherwise be empty.",),
-    ]
+    assert started(advice) == [("FLEX", None)]
+    assert advice.changes == ()
+    assert advice.calls[0].reasons == ("Nobody available can fill this slot.",)
     assert {call.player.name: call.reasons for call in advice.bench} == {
-        "Released": ("He has no NFL team.",),
+        "Gone": ("He has no NFL team.",),
         "Ghost": ("He has no projection.",),
     }
+
+
+def test_a_player_without_a_projection_comes_in_for_one_with_no_nfl_team() -> None:
+    """He may score, and a player with no team cannot."""
+    cut = player("Cut", "WR", None, team=None, kickoff=None)
+    rookie = player("Rookie", "WR", None)
+
+    advice = recommend([("WR", cut)], [rookie])
+
+    assert started(advice) == [("WR", "Rookie")]
+    assert advice.calls[0].status is Status.UNPROJECTED
+
+
+def test_who_is_taken_to_have_no_nfl_team() -> None:
+    cut = player("Cut", "WR", None, team=None, kickoff=None)
+
+    assert classify(cut, BEFORE) is Status.NO_TEAM
+    # A rate he keeps with no team, as in a dynasty league between seasons.
+    unsigned = player("Unsigned", "WR", 9.0, team=None, kickoff=None, unsigned=True)
+    assert classify(unsigned, BEFORE) is Status.AVAILABLE
+    # A team defence has its own team, whether or not it is projected.
+    assert classify(player("Defence", "DEF", None), BEFORE) is Status.UNPROJECTED
+    # Nobody knows the team he had in a past week, or that he had none.
+    past = player("Past", "WR", None, team=None, kickoff=None, team_unknown=True)
+    assert classify(past, BEFORE) is Status.UNPROJECTED
+    # He was let go after his game this week, so he is locked where he is.
+    assert classify(replace(cut, kickoff=KICKOFF), AFTER) is Status.STARTED
 
 
 @pytest.mark.parametrize("stale", [False, True])

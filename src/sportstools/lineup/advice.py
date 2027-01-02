@@ -7,9 +7,9 @@ out, because starting one takes a roster move first.
 Four things limit the choice:
 
 - A player whose game has kicked off is locked where he is, in the lineup or on the bench.
-- A player ruled out by his injury status, or on a bye, is not started. Out and doubtful
-  cover only the next week to be played, so in a later week he counts at his projection,
-  with a warning.
+- A player ruled out by his injury status, on a bye or with no NFL team is not started. Out
+  and doubtful cover only the next week to be played, so in a later week he counts at his
+  projection, with a warning.
 - A starter without a projection is left where the owner has him, because there is nothing
   to compare him with. A bench player without one only fills a slot that would be empty.
 - A player listed as questionable stays eligible, at his projection cut for that status for
@@ -59,6 +59,7 @@ _FORCE = 10_000.0
 class Status(StrEnum):
     AVAILABLE = "available"
     STARTED = "started"
+    NO_TEAM = "no team"
     OUT = "out"
     BYE = "bye"
     UNPROJECTED = "unprojected"
@@ -160,7 +161,7 @@ class Change:
     moves: tuple[Move, ...] = ()
     # The probability the player coming in outscores the one going out. None when the two
     # cannot be compared: nobody goes out or comes in, or one of them is ruled out, on a
-    # bye or without a projection.
+    # bye, or without an NFL team or a projection.
     chance: float | None = None
 
     @property
@@ -199,6 +200,10 @@ def classify(outlook: PlayerOutlook, now: datetime) -> Status:
     """Whether a player can be moved and started. `now` must carry a time zone."""
     if outlook.kickoff is not None and outlook.kickoff <= now:
         return Status.STARTED
+    # Ahead of his injury: with no team he will not play, whatever his status becomes. Between
+    # seasons one with no team may keep his rate, and then he counts.
+    if outlook.teamless and outlook.points is None:
+        return Status.NO_TEAM
     if is_ruled_out(outlook):
         return Status.OUT
     if outlook.bye:
@@ -485,8 +490,7 @@ def _unavailable(candidate: Candidate, *, stale: bool = False) -> str | None:
     """
     if candidate.status is Status.STARTED:
         return "is locked, because his game has started"
-    # Said in place of his injury: with no team he will not play, whatever his status becomes.
-    if candidate.outlook.teamless and candidate.status in (Status.OUT, Status.UNPROJECTED):
+    if candidate.status is Status.NO_TEAM:
         return "has no NFL team"
     if candidate.status is Status.OUT:
         status = candidate.outlook.injury_status
@@ -769,11 +773,6 @@ class _Plan:
         """The reasons for a starter the optimizer did not choose between."""
         if starter.status is Status.STARTED:
             return ("His game has started, so this slot is locked.",)
-        if starter.outlook.teamless:
-            why = "He has no NFL team, so he has no projection"
-            if starter.slot is not None:
-                return (f"{why} and is left where you have him.",)
-            return (f"{why}, but the slot would otherwise be empty.",)
         if starter.slot is not None:
             return ("There is no projection for him, so he is left where you have him.",)
         return ("There is no projection for him, but the slot would otherwise be empty.",)
@@ -846,7 +845,7 @@ class _Plan:
         why = _unavailable(candidate, stale=self.stale)
         if why is not None:
             reasons = [f"He {why}."]
-            if self.stale and candidate.status is Status.OUT and not candidate.outlook.teamless:
+            if self.stale and candidate.status is Status.OUT:
                 reasons.append("Check his status before kickoff: he may be able to play.")
             return BenchCall(candidate.outlook, candidate.status, None, None, None, tuple(reasons))
         starter = self._displaced_by(candidate.player_id)
