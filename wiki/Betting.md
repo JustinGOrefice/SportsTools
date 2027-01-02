@@ -408,10 +408,16 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   that shows one side alone does not say which bet it has, so its price gets a fair chance, and
   is used as a hedge, only when the books that show both sides agree. The [smart bets](#smart-bets), a
   [price typed in](#check-a-price) and the [closing prices](#bet-log) go by the same rule.
+- **A side at two prices.** When one market of a book has a side of a line at two prices, such as
+  an over at -125 and again at +110, nothing says which is right. So neither is used: no bet or
+  hedge is taken at them, and the book counts there for neither side of that line in the fair
+  chance. When that leaves a play with no hedge, the report says so, and for a boosted price it
+  names the books with two prices for the bet. The line's other side can still be bet or hedged with,
+  if it is there at one price. One price in the main market and another among the alternate lines
+  are both real, and the longer one is taken. The [smart bets](#smart-bets), a [longer price at
+  another of your books](#check-a-price) and the [closing prices](#bet-log) go by the same rule.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
-  book's prices with its margin removed. A book that has one side of the line at two prices in
-  one market, such as an over at -125 and again at +110, counts there for neither side of it, as
-  nothing says which price is right. **Expected value** is what the promotion is worth
+  book's prices with its margin removed. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
 - **Best play** has the highest expected value. **With a hedge** has the most profit that
   is locked in by betting the other side at another of your books, with the chance of a push
@@ -1004,7 +1010,9 @@ repository.
   chance across the books at that moment. It costs one credit for each kind of market,
   reads nothing when no game is about to start, and has to be run by you before kickoff:
   The Odds API sells past prices on paid plans only. Run it again nearer kickoff and the
-  later price replaces the earlier one. The report then shows how often your price beat the
+  later price replaces the earlier one. If your book then shows your side at two prices in one
+  market, nothing says which is the close, so neither is taken, the reason is given and an
+  earlier price stays. The report then shows how often your price beat the
   close, which says whether your picks beat the market long before the win-loss record
   means anything. A boosted bet is compared at its price before the boost, since the
   boosted price beats the close by the boost alone, and what the boost added is shown

@@ -28,6 +28,7 @@ from sportstools.odds.consensus import (
     FairChance,
     Selection,
     alternate_line,
+    at_two_prices,
     fair_chances,
     family,
     family_chances,
@@ -533,6 +534,8 @@ def capture(
 
 # Why a bet or a leg has no close, when its book shows nothing in its market.
 _NO_MARKET = "your book shows no price for this market now"
+# And when the book has its side twice in one market.
+_TWO_PRICES = "your book shows this side at two prices now, and nothing says which is right"
 
 
 def _closing(
@@ -554,8 +557,8 @@ def _closing(
     if market is None:
         return _NO_MARKET
     outcome = _outcome(pick, event, market.outcomes)
-    if outcome is None:
-        return _no_side(pick)
+    if outcome is None or at_two_prices(market, outcome):
+        return _no_side(pick) if outcome is None else _TWO_PRICES
     fair = consensus.main.get(selection(event, market, outcome))
     return _fields(outcome, fair, event)
 
@@ -582,7 +585,7 @@ def _alternate_closing(
     if not markets:
         return _NO_MARKET
     same = [
-        outcome
+        (market, outcome)
         for market in markets
         for outcome in _sides(pick, event, market.outcomes)
         if outcome.point == pick.point
@@ -592,7 +595,10 @@ def _alternate_closing(
         if pick.point is not None:
             side += f" {pick.point:+g}" if main == SPREADS else f" {pick.point:g}"
         return f"your book shows no {side} now"
-    outcome = max(same, key=lambda outcome: outcome.price)
+    clear = [outcome for market, outcome in same if not at_two_prices(market, outcome)]
+    if not clear:
+        return _TWO_PRICES
+    outcome = max(clear, key=lambda outcome: outcome.price)
     key = Selection(event.event_id, main, outcome.name, outcome.point, outcome.description)
     return _fields(outcome, chances.get(key), event)
 

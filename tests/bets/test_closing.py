@@ -1345,3 +1345,65 @@ def test_a_parlay_leg_on_a_player_s_alternate_line_closes_as_a_bet_does() -> Non
     both_win = pytest.approx(closed.closing_fair * 0.58)
     assert close is not None
     assert close.fair == both_win
+
+
+# A side that one market of a book has at two prices.
+
+TWICE = "your book shows this side at two prices now, and nothing says which is right"
+
+
+def twice(market: Market, *odds: float) -> Market:
+    """The market with its first side at these prices too, in American odds."""
+    first, *_ = market.outcomes
+    return replace(
+        market, outcomes=(*market.outcomes, *(replace(first, price=price(each)) for each in odds))
+    )
+
+
+@pytest.mark.parametrize(
+    ("pick", "markets"),
+    [
+        (bet(), [twice(chiefs(spread(-110, -110, -6.5)), 120)]),
+        # Its line moved, and the nearest number is the one at two prices.
+        (bet(), [twice(chiefs(spread(-110, -110, -7.5)), 120)]),
+        (bet(market="h2h", point=None), [twice(chiefs(moneyline(-170, 150)), -150)]),
+        # The book still has his number, so the one beside it is no moved line.
+        (prop(), [twice(passing((250.5, -110, -110), (260.5, 120, -140)), 130)]),
+        (alternate(), [total(-110, -110), twice(alternate_totals((52.5, 230, -300)), 250)]),
+        (far_over(), [passing((250.5, -110, -110)), twice(overs((274.5, 175)), 190)]),
+    ],
+)
+def test_a_side_at_two_prices_is_no_close_and_one_kept_before_stays(
+    pick: Bet, markets: list[Market]
+) -> None:
+    kept = {"closing_odds": -120, "closing_point": pick.point, "closing_seen": SEEN}
+    log = [pick, pick.model_copy(update={"id": 2, **kept})]
+
+    result = capture(log, wanted(log), [game(book("fanduel", *markets))], NOW)
+
+    assert result.bets == log
+    assert result.captured == []
+    assert [miss.reason for miss in result.missed] == [TWICE, TWICE]
+
+
+def test_a_close_is_taken_from_what_a_book_with_a_side_at_two_prices_shows_clearly() -> None:
+    main = twice(total(-110, -110, 52.5), 400)
+    under = alternate(id=2, selection="Under")
+    log = [alternate(), under, bet(id=3, market="totals", selection="Under", point=52.5)]
+    events = [game(book("fanduel", main, alternate_totals((52.5, 100, -125))))]
+
+    closed = [target.bet.closing_odds for target in capture(log, wanted(log), events, NOW).captured]
+
+    # The over is clear in the alternate market alone, and the under in both, where the longer
+    # price stands.
+    assert closed == [100, -110, -110]
+
+
+def test_a_parlay_s_leg_at_two_prices_gets_no_close() -> None:
+    two = parlay(leg(), lions(closing_odds=-150, closing_fair=0.58, closing_seen=SEEN))
+    events = [game(book("fanduel", twice(chiefs(moneyline(-170, 150)), -150)))]
+
+    result = capture([two], [Target(two, 0)], events, NOW)
+
+    assert [(miss.target, miss.reason) for miss in result.missed] == [(Target(two, 0), TWICE)]
+    assert result.bets == [two]

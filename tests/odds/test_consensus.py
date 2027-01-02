@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
@@ -12,6 +13,7 @@ from sportstools.odds.consensus import (
     Selection,
     alternate_line,
     alternates,
+    at_two_prices,
     book_chance,
     fair_chances,
     family,
@@ -134,6 +136,38 @@ def test_a_line_with_a_side_at_two_prices_is_read_for_neither_side(
     assert [opposite(shown, side) for side in sides] == [
         None if side == once else once for side in sides
     ]
+
+
+@pytest.mark.parametrize(
+    ("twice", "once"),
+    [
+        (
+            (Outcome("Over", 1.8, 44.5), Outcome("Over", 2.1, 44.5)),
+            (Outcome("Under", 1.9, 44.5), Outcome("Over", 2.0, 45.5)),
+        ),
+        (
+            (Outcome("Home Team", 1.9, 0.0), Outcome("Home Team", 1.8, -0.0)),
+            (Outcome("Away Team", 1.9, 0.0), Outcome("Home Team", 2.0, 1.5)),
+        ),
+        ((Outcome("Home Team", 1.6), Outcome("Home Team", 1.5)), (AWAY, Outcome("Draw", 3.5))),
+        (
+            (Outcome("Yes", 2.1, None, "Scorer"), Outcome("Yes", 2.5, None, "Scorer")),
+            (Outcome("Yes", 2.5, None, "Backup"), Outcome("No", 1.6, None, "Scorer")),
+        ),
+        # Two players the book gives no name for cannot be told apart.
+        ((Outcome("Over", 1.8, 24.5), Outcome("Over", 1.9, 24.5)), ()),
+    ],
+)
+def test_a_side_at_two_prices_has_no_price_to_bet_at(
+    twice: tuple[Outcome, ...], once: tuple[Outcome, ...]
+) -> None:
+    shown = market("lines", *twice, *once)
+    same = market("lines", twice[0], *once, replace(twice[0]))
+
+    assert [at_two_prices(shown, side) for side in shown.outcomes] == [True] * 2 + [False] * len(
+        once
+    )
+    assert not any(at_two_prices(same, side) for side in same.outcomes)
 
 
 def test_a_pick_em_pairs_the_two_teams_at_no_points() -> None:
