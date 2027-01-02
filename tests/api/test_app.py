@@ -385,6 +385,34 @@ def test_a_player_whose_game_has_started_is_locked(recorder: Recorder, client: T
     assert all(call["locked"] for call in calls)
 
 
+def test_lineup_once_every_game_has_kicked_off_leaves_a_starter_with_no_game(
+    recorder: Recorder, client: TestClient
+) -> None:
+    """Nobody can come in for a starter on a bye any more, so he is no change to make."""
+    recorder.sleeper.routes["/players/nfl"]["103"]["team"] = "SEA"
+    # With points he would have played for another team this week.
+    matchup = recorder.sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]
+    matchup["players_points"]["103"] = 0.0
+    before = client.get(LINEUP).json()["lineup"]
+    recorder.now = recorder.now.replace(day=20, hour=23)
+
+    after = client.get(LINEUP).json()["lineup"]
+    team = client.get("/api/overview").json()["teams"][0]
+
+    assert any("Wade Receiver" in change["text"] for change in before["changes"])
+    assert after["changes"] == []
+    assert after["gain"] == 0.0
+    assert after["current_points"] == after["recommended_points"]
+    assert after["summary"].endswith(" No changes to make.")
+    receiver = after["calls"][2]
+    assert (receiver["player"]["player_id"], receiver["changed"]) == ("103", False)
+    assert receiver["reasons"] == [
+        "He is on a bye.",
+        "Every game this week has kicked off, so nobody can come in for him.",
+    ]
+    assert (team["changes"], team["summary"]) == (0, after["summary"])
+
+
 def test_lineup_for_a_league_without_a_team(client: TestClient) -> None:
     body = client.get(f"/api/leagues/{OTHER_LEAGUE_ID}/lineup").json()
 

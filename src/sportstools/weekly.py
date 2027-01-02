@@ -1741,7 +1741,14 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
         matchup = _if_read(context, league)
     scored = matchup.players_points if matchup is not None else {}
     outlooks = context.projector.for_lineups(found, context.season, context.week, scored)
-    return TeamAdvice(entry, advise(lineup, outlooks, context.now, stale_statuses=stale_statuses))
+    advice = advise(
+        lineup,
+        outlooks,
+        context.now,
+        stale_statuses=stale_statuses,
+        locked=_all_kicked_off(context),
+    )
+    return TeamAdvice(entry, advice)
 
 
 def _if_read(context: Week, league: League) -> Matchup | None:
@@ -1852,7 +1859,9 @@ def _no_matchup(context: Week, entry: LeagueLineup, *, best_ball: bool) -> str |
 
 
 def _all_kicked_off(context: Week) -> bool:
-    """Whether every game of the week has kicked off, so no lineup can change."""
+    """Whether every game of the week has kicked off, so no lineup can change, by the lineup
+    alerts' rule: a game without a time is still to come. A week the schedule has no games for
+    never gets here, since every command and page refuses it."""
     schedule = context.projector.dataset.schedule
     return not GameWeek(schedule, context.season, context.week, context.now).games_to_come()
 
@@ -1999,7 +2008,7 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
         scored,
     )
     mine_only = {player_id: outlooks[player_id] for player_id in places(entry)}
-    advice = advise(lineup, mine_only, now)
+    advice = advise(lineup, mine_only, now, locked=kicked_off)
     outlook = assess(ours, advice, rival, now, scored, other, locked=kicked_off)
     outlook = _with_median(context, league, rosters, outlook, wanted=not starters_only)
     median = bool(league.settings.league_average_match)
@@ -2118,7 +2127,8 @@ def _survival(
         now,
         scored,
     )
-    advice = advise(lineup, {player_id: outlooks[player_id] for player_id in places(entry)}, now)
+    mine_only = {player_id: outlooks[player_id] for player_id in places(entry)}
+    advice = advise(lineup, mine_only, now, locked=locked)
     others = {
         team: weeks.side(team, context.week) for team in sorted(left) if team != roster.roster_id
     }

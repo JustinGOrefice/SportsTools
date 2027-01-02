@@ -589,6 +589,9 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   empty slot. One with statistics for this week's game, or with points other than 0 in Sleeper for
   the week (#541, the same day), was let go after it, so he stays locked where he is. The review of
   a past week does not know which team a player had then, so it takes nobody to have had none.
+- Once every game of the week has kicked off no change is listed, as nobody can come in any more
+  (#542, 2027-01-01). Until then a starter with no game is taken out even when nobody on the bench
+  fits, since a free agent may still be picked up.
 - Out and doubtful cover only the next week to be played (#436, 2027-01-01), as the projections
   and the values already had it. In the lineup of a later week a player listed as either counts
   at his full projection, with a warning to check his status: in the later weeks of `playoffs`,
@@ -8574,7 +8577,7 @@ where a draw is priced; #540 (#547), a bet logged as its form left the page with
 (#548), a boosted price whose game is in play; #541 (#551), a starter let go by his NFL team after
 his game; #544 (#549), an accent in a player's name on the exposure page; #545 (#553), a player two
 books spell differently left out of `check-estimate`; #546 (#552), a bet on a son taken for one on
-his father.
+his father; #542 (#550), a starter to be taken out once every game has kicked off.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.

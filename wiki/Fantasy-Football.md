@@ -444,6 +444,11 @@ committed or posted anywhere.
   so do his statistics, once nflverse has them. Until then a player who scored exactly 0 cannot
   be told from one who did not play, so the report says to replace him. If he did play, there is
   nothing to change.
+- Once every game of the week has kicked off nobody can come in any more, so no change is
+  listed, here, in `matchups` or in the [digest](#weekly-digest). A starter on a bye or with
+  no NFL team is then left in his slot, and the report says why. While a game is still to
+  come it says to take him out even when nobody on your bench can come in for him, since you
+  could still pick up a free agent who plays in it.
 - A starter with no projection, such as a player with no past games, is left where you have him.
   Players on your reserve and taxi lists are not considered.
 - A team whose lineup decides nothing this week gets no calls, only the reason, in the
