@@ -387,12 +387,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   breaks even beside the chances the ordinary prices imply.
 - **A name written two ways.** Books write a player's name differently, such as "Jr." at one
   and "Jr" at another. Names are matched without their accents, punctuation, dashes and suffixes,
+  and with letters such as "ø", "ł" and "æ" read as "o", "l" and "ae",
   so that is one player: every book's price counts toward the fair chance, and a hedge is found
   at the other book. The report gives the name as the promotion's own book writes it, and a
   boosted price finds its player whichever way you wrote the name. When one book lists two
   players that only a suffix tells apart, such as a father and a son, a suffix counts in their
-  names at every book. The [smart bets](#smart-bets) and the [closing prices](#bet-log) match
-  names the same way.
+  names at every book. A book that lists one player twice at one number, as "Jr." and "Jr" or with
+  an accent and without, counts once when its prices for him there are the same. The
+  [smart bets](#smart-bets) and the [closing prices](#bet-log) match names the same way.
 - **A moneyline with a draw.** One book could price the draw in a moneyline, as in boxing or
   mixed martial arts, where another leaves it out. Those are two bets: a draw loses the first
   and returns the stake of the second. So a bet's fair chance comes only from the books that
@@ -1099,7 +1101,8 @@ repository.
   prices for another bet. Match every leg of those all the same: `exposure` and the stake
   limits of `smart-bets` count a parlay on the games of its matched legs, and the list says
   how many are left. A leg the parlay has already is refused, since a leg can't be taken out
-  again.
+  again. A name with another suffix is another player there, such as a father and a son, so the
+  same leg on "Pat Shooter" and on "Pat Shooter Jr." is two legs.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Bonus bets.** Once a bonus bet has been won, lost or cashed out, the report says what

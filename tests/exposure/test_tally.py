@@ -20,6 +20,7 @@ from sportstools.lineup.matchup import GAME_LENGTH, Basis, Entry, Side
 from sportstools.lineup.matchup_report import NO_OPPONENT, NO_TEAM
 from sportstools.lineup.survival import survival_swing
 from sportstools.promos.models import PENNSYLVANIA
+from sportstools.sleeper.models import Player
 from tests.bets.builders import bet, settled
 from tests.exposure.builders import (
     GAMES,
@@ -786,6 +787,219 @@ def test_a_leg_on_a_game_of_another_week_or_one_that_is_over_is_on_no_player() -
 
     assert two_weeks == {"Quinn Backer": ([], [1])}
     assert played == {"Wade Receiver": ([], [1])}
+
+
+FATHER, SON = "Pat Shooter", "Pat Shooter Jr."
+ON_FATHER = prop(FATHER, id=1)
+ON_SON = prop(SON, id=2)
+LEG_ON_FATHER = matched(CHIEFS_LEG, CHIEFS_LEG | QUINN | {"player": FATHER}, id=3)
+LEG_ON_SON = matched(CHIEFS_LEG, CHIEFS_LEG | QUINN | {"player": SON}, id=4)
+ON_EACH = [ON_FATHER, ON_SON, LEG_ON_FATHER, LEG_ON_SON]
+
+
+def listed(name: str, team: str | None) -> Player:
+    """A made-up player as Sleeper's player list has him."""
+    return Player(player_id=f"{name} of {team}", full_name=name, team=team)
+
+
+def test_a_bet_on_a_father_or_a_son_is_on_the_starter_it_names() -> None:
+    mine = [starter(FATHER, "KC", 10.0), starter(SON, "DAL", 12.0)]
+    # The father starts in two leagues, and is one player.
+    teams = [
+        team("Alpha League", mine, []),
+        team("Beta League", [], [starter(FATHER, "KC", 9.0)]),
+    ]
+
+    found = tally(report(*teams), SCHEDULE, ON_EACH)
+
+    assert {each.player.name: (each.bets, each.parlays) for each in found.players} == {
+        FATHER: ((ON_FATHER,), (LEG_ON_FATHER,)),
+        SON: ((ON_SON,), (LEG_ON_SON,)),
+    }
+    assert found.unstarted == ()
+
+
+def test_a_bet_on_a_starter_s_son_in_the_same_game_is_the_son_s_own() -> None:
+    alpha = team("Alpha League", [starter(FATHER, "KC", 10.0)], [])
+
+    found = tally(report(alpha), SCHEDULE, ON_EACH, [listed(FATHER, "KC"), listed(SON, "DAL")])
+
+    (player,) = found.players
+    assert (player.player.name, player.bets, player.parlays) == (
+        FATHER,
+        (ON_FATHER,),
+        (LEG_ON_FATHER,),
+    )
+    assert found.unstarted == (Unstarted(SON, KC_GAME, (ON_SON,), (LEG_ON_SON,)),)
+
+
+def test_a_parlay_with_a_leg_on_a_father_and_one_on_his_son_is_on_each() -> None:
+    both = matched(*(CHIEFS_LEG | QUINN | {"player": name} for name in (FATHER, SON)))
+    alpha = team("Alpha League", [starter(FATHER, "KC", 10.0)], [])
+
+    found = tally(report(alpha), SCHEDULE, [both], [listed(SON, "DAL")])
+
+    (player,) = found.players
+    assert (player.player.name, player.parlays) == (FATHER, (both,))
+    assert found.unstarted == (Unstarted(SON, KC_GAME, (), (both,)),)
+    # Its money is counted once on the game.
+    assert [game.staked for game in found.games] == [10.0]
+
+
+@pytest.mark.parametrize("team_of_son", [None, "MIA", "NYJ", "ARI"])
+def test_a_suffix_is_ignored_when_no_second_player_is_in_the_game(team_of_son: str | None) -> None:
+    """A free agent, and a player in another game of the week or in none, is not in this one."""
+    alpha = team("Alpha League", [starter(FATHER, "KC", 10.0)], [])
+    players = [listed(FATHER, "KC"), listed(SON, team_of_son)]
+
+    found = tally(report(alpha), SCHEDULE, ON_EACH, players)
+
+    (player,) = found.players
+    assert (player.bets, player.parlays) == ((ON_FATHER, ON_SON), (LEG_ON_FATHER, LEG_ON_SON))
+    assert found.unstarted == ()
+
+
+def test_a_name_that_fits_two_players_of_the_game_alike_is_on_neither() -> None:
+    alpha = team("Alpha League", [starter("Pat Shooter Sr.", "KC", 10.0)], [])
+
+    found = tally(report(alpha), SCHEDULE, [ON_FATHER, LEG_ON_FATHER], [listed(SON, "DAL")])
+
+    (game,) = found.games
+    assert game.bets == (ON_FATHER, LEG_ON_FATHER)
+    assert (found.players, found.unstarted) == ((), ())
+
+
+def test_a_starter_s_namesake_with_the_very_same_name_takes_none_of_his_bets() -> None:
+    alpha = team("Alpha League", [starter(SON, "KC", 10.0)], [])
+
+    # Written without the stop, he is the same by name all the same.
+    found = tally(report(alpha), SCHEDULE, [ON_SON, LEG_ON_SON], [listed("Pat Shooter Jr", "DAL")])
+
+    (player,) = found.players
+    assert (player.bets, player.parlays) == ((ON_SON,), (LEG_ON_SON,))
+    assert found.unstarted == ()
+
+
+def test_a_bet_on_a_starter_s_namesake_in_another_game_is_on_neither() -> None:
+    """With the very same name, which of the two starts cannot be told."""
+    alpha = team("Alpha League", [starter(SON, "MIA", 10.0)], [])
+    bare = "Pat Shooter Jr"
+    leg = matched(CHIEFS_LEG, CHIEFS_LEG | QUINN | {"player": bare}, id=2)
+
+    found = tally(report(alpha), SCHEDULE, [prop(bare), leg], [listed(bare, "KC")])
+
+    assert (found.players, found.unstarted) == ((), ())
+
+
+def test_a_bet_on_a_starter_who_will_not_score_is_not_on_his_son() -> None:
+    hurt = starter(FATHER, "KC", 0.0, basis=Basis.OUT, injury_status="Out")
+    alpha = team("Alpha League", [hurt, starter(SON, "DAL", 12.0)], [])
+
+    found = tally(report(alpha), SCHEDULE, [ON_FATHER, LEG_ON_FATHER])
+
+    assert (found.players, found.unstarted) == ((), ())
+
+
+def test_a_father_and_a_son_in_no_lineup_are_listed_apart() -> None:
+    players = [listed(FATHER, "KC"), listed(SON, "DAL")]
+
+    found = tally(report(), SCHEDULE, ON_EACH, players)
+    # With one of them alone in the game, a suffix is ignored.
+    one = tally(report(), SCHEDULE, ON_EACH, players[1:])
+
+    assert found.unstarted == (
+        Unstarted(FATHER, KC_GAME, (ON_FATHER,), (LEG_ON_FATHER,)),
+        Unstarted(SON, KC_GAME, (ON_SON,), (LEG_ON_SON,)),
+    )
+    assert one.unstarted == (
+        Unstarted(FATHER, KC_GAME, (ON_FATHER, ON_SON), (LEG_ON_FATHER, LEG_ON_SON)),
+    )
+
+
+def test_a_name_that_fits_two_players_in_no_lineup_alike_is_listed_as_it_is() -> None:
+    senior = "Pat Shooter Sr."
+    bets = [ON_FATHER, ON_SON, prop(senior, id=3)]
+
+    found = tally(report(), SCHEDULE, bets, [listed(SON, "DAL"), listed(senior, "KC")])
+
+    assert [(item.name, item.bets) for item in found.unstarted] == [
+        (FATHER, (bets[0],)),
+        (SON, (bets[1],)),
+        (senior, (bets[2],)),
+    ]
+
+
+@pytest.mark.parametrize("first", [0, 1])
+def test_a_third_name_is_not_put_with_the_bets_on_the_father(first: int) -> None:
+    third = "Pat Shooter II"
+    bets = [ON_FATHER, prop(third, id=3)]
+    order = bets if first == 0 else bets[::-1]
+
+    found = tally(report(), SCHEDULE, order, [listed(FATHER, "KC"), listed(SON, "DAL")])
+
+    assert {item.name: item.bets for item in found.unstarted} == {
+        FATHER: (bets[0],),
+        third: (bets[1],),
+    }
+
+
+@pytest.mark.parametrize(
+    ("starting", "other", "bets"),
+    [(FATHER, SON, (ON_SON, LEG_ON_SON)), (SON, FATHER, (ON_FATHER, LEG_ON_FATHER))],
+)
+def test_a_father_or_a_son_of_a_starter_in_another_game_is_in_no_lineup(
+    starting: str, other: str, bets: tuple[Bet, Bet]
+) -> None:
+    alpha = team("Alpha League", [starter(starting, "MIA", 10.0)], [])
+    on_him, with_him = bets
+
+    known = tally(report(alpha), SCHEDULE, bets, [listed(other, "DAL")])
+    # With no player of that name in the bet's game, he may be the starter all the same.
+    unknown = tally(report(alpha), SCHEDULE, bets)
+
+    assert known.unstarted == (Unstarted(other, KC_GAME, (on_him,), (with_him,)),)
+    assert unknown.unstarted == ()
+    assert known.players == unknown.players == ()
+
+
+def test_a_starter_in_another_game_is_never_listed_as_one_in_no_lineup() -> None:
+    alpha = team("Alpha League", [starter(SON, "MIA", 10.0)], [])
+
+    found = tally(report(alpha), SCHEDULE, [ON_SON, LEG_ON_SON], [listed(FATHER, "KC")])
+
+    assert (found.players, found.unstarted) == ((), ())
+
+
+@pytest.mark.parametrize(
+    ("team_of_son", "tied"),
+    # In the starter's game, in another that day, in one with no time yet, and in none.
+    [("DAL", False), ("BUF", False), ("DET", True), ("ARI", True)],
+)
+def test_a_prop_in_other_words_is_tied_through_the_starter_it_names(
+    team_of_son: str, tied: bool
+) -> None:
+    alpha = team("Alpha League", [starter(FATHER, "KC", 10.0)], [])
+    on_father = prop(FATHER, id=1, event="Passing yards")
+    on_son = prop(SON, id=2, event="Passing yards")
+
+    found = tally(report(alpha), SCHEDULE, [on_father, on_son], [listed(SON, team_of_son)])
+
+    (player,) = found.players
+    assert player.bets == ((on_father, on_son) if tied else (on_father,))
+    assert found.other_bets == (() if tied else (on_son,))
+    assert found.unstarted == ()
+
+
+def test_a_prop_in_other_words_on_a_father_whose_game_is_over_is_not_on_his_son() -> None:
+    now = KICKOFF + GAME_LENGTH
+    mine = [starter(FATHER, "KC", 10.0), starter(SON, "MIA", 12.0)]
+    on_father = prop(FATHER, event="Passing yards")
+
+    found = tally(report(team("Alpha League", mine, []), now=now), SCHEDULE, [on_father])
+
+    assert [game.game for game in found.games] == [LATE_GAME]
+    assert found.players == ()
+    assert found.other_bets == (on_father,)
 
 
 def test_each_starter_is_weighed_by_how_far_his_score_moves_the_chance_to_win() -> None:

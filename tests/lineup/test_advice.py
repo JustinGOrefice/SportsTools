@@ -504,7 +504,7 @@ NOBODY_COMES_IN = "Every game this week has kicked off, so nobody can come in fo
     ("idle", "status", "why"),
     [
         (RESTING, Status.BYE, "He is on a bye."),
-        (RESTING | {"injury_status": "Out"}, Status.OUT, "He is listed Out."),
+        (RESTING | {"injury_status": "Out"}, Status.OUT, "He is on a bye."),
         (NO_TEAM, Status.NO_TEAM, "He has no NFL team."),
     ],
 )
@@ -720,6 +720,24 @@ def test_a_player_both_hurt_and_with_no_nfl_team_is_said_to_have_none(
     assert replaced.calls[0].reasons[0] == f"Replaces Cut, who {why}."
     assert [call.reasons for call in replaced.bench] == [(f"He {why}.",)] * 2
     assert alone.calls[0].reasons == ("Nobody available can fill this slot.", f"Cut {why}.")
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_a_player_both_hurt_and_on_a_bye_is_said_to_be_on_a_bye(stale: bool) -> None:
+    """Whatever becomes of his injury he has no game, so his status is not worth a check."""
+    hurt = player("Hurt", "WR", None, bye=True, kickoff=None, injury_status="Out")
+    gone = player("Gone", "TE", None, bye=True, kickoff=None, injury_status="IR")
+    backup = player("Backup", "WR", 9.0)
+
+    replaced = recommend([("WR", hurt)], [backup, gone], stale_statuses=stale)
+    alone = recommend([("WR", hurt)], stale_statuses=stale)
+
+    assert replaced.calls[0].reasons[0] == "Replaces Hurt, who is on a bye."
+    # He is ruled out all the same. Waivers and trades may drop a player for his bye, never him.
+    assert [(call.status, call.reasons) for call in replaced.bench] == [
+        (Status.OUT, ("He is on a bye.",))
+    ] * 2
+    assert alone.calls[0].reasons == ("Nobody available can fill this slot.", "Hurt is on a bye.")
 
 
 def test_a_player_without_an_outlook_has_no_projection() -> None:

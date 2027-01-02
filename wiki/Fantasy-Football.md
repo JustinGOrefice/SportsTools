@@ -461,7 +461,8 @@ committed or posted anywhere.
   which holds the injury statuses, was fetched. Past 24 hours the statuses are marked out of
   date, with a warning at the top and under each team: each confidence then assumes that
   every player shown as able to play does play. A player listed as out is still not
-  started, but the call says his status is out of date, so check it before kickoff. The
+  started, but the call says his status is out of date, so check it before kickoff. One on a
+  bye has no game whatever his status, so the call says only that he is on a bye. The
   same warning shows when the list's age is not known, or when an older copy is used
   because a new one could not be had. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
   change the 24-hour limit. When the projections were built from nflverse's data more
@@ -1050,7 +1051,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   faces, at -0.38 ([Team defences](#team-defences)), and an individual defender to his own
   team's defence at about +0.2 ([Individual defenders](#individual-defenders)).
 - Your opponent's lineup counts as it is set now. When it has a slot that will not score as
-  it stands, the report says they may still change it.
+  it stands, the report says they may still change it, until every game of the week has
+  kicked off.
 - A starter whose game is over counts at his points in Sleeper. One whose game is on counts
   at his points so far and the share of his projection for the time left on the clock,
   taking a game to last three and a half hours and to score at an even rate. That is
@@ -1516,6 +1518,14 @@ Leagues left out
   through its player, when it kicks off that day. A prop on a name two starters share
   counts on its game alone. For a prop logged without `--player`,
   `bets player 3 "First Last"` names the player of bet 3.
+- **A father and a son.** A suffix counts when two players whom it tells apart are in the bet's
+  game, by the lineups or by the teams in Sleeper's player list. With "Pat Shooter" and "Pat
+  Shooter Jr." both in the game, a prop or a parlay's leg is on the one it names, and one who
+  starts nowhere is listed among the players in no lineup. So is a son in the bet's game whose
+  father starts in another. A prop in your own words is on the one it names of everyone who plays
+  that day. So name the son with his suffix: "Pat Shooter" is the father. A name that fits both
+  alike is on neither, as a name with no suffix does a Jr. and a Sr., and "Pat Shooter Sr." does
+  "Pat Shooter" and "Pat Shooter Jr."
 - `--league`, `--week` and `--source baseline` work as for `matchups`.
 - It shows what rides where and gives no advice on it. The output is real league and bet
   data, so it stays out of the repository.

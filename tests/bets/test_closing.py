@@ -564,6 +564,18 @@ def test_a_parlay_leg_closes_on_its_player_however_the_name_is_spelled() -> None
     assert (closed.closing_odds, closed.closing_fair) == (-120, alone.bet.closing_fair)
 
 
+def test_a_prop_s_own_book_counts_toward_its_close_when_it_has_the_player_twice() -> None:
+    once = spelled_two_ways()
+    again = passing((250.5, -120, 100), player="Pat Passer Jr.")
+    own = replace(again, outcomes=once.books[0].markets[0].outcomes + again.outcomes)
+    twice = replace(once, books=(book("fanduel", own), *once.books[1:]))
+    pick = prop(player="Pat Passer Jr")
+
+    assert capture([pick], [Target(pick)], [twice], NOW) == capture(
+        [pick], [Target(pick)], [once], NOW
+    )
+
+
 @pytest.mark.parametrize(
     ("logged", "close"),
     [
