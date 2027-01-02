@@ -128,6 +128,11 @@ PROMO_MARKETS = FEATURED_MARKETS | {OUTRIGHTS}
 ALTERNATE_MARKETS = frozenset({ALTERNATE_SPREADS, ALTERNATE_TOTALS})
 
 
+def _teams(event: Event) -> str:
+    """A game's two teams, for what was typed of one to be looked for in."""
+    return f"{event.away_team or ''} {event.home_team or ''}".casefold()
+
+
 class Promotion(BaseModel):
     """What every promotion carries: where it is, when it ends and what limits it.
 
@@ -287,8 +292,7 @@ class Promotion(BaseModel):
         # A futures event has no teams. Its `games` pick from its outcomes: see `picks`.
         if not self.games or self.futures:
             return True
-        teams = f"{event.away_team or ''} {event.home_team or ''}"
-        return any(name_holds(teams, game) for game in self.games)
+        return any(name_holds(_teams(event), game) for game in self.games)
 
     def picks(self, name: str) -> bool:
         """Whether an outcome of a futures market is one the promotion is for, by its name."""
@@ -802,10 +806,13 @@ class BoostedPrice(Promotion):
         to kick off, which is how `bets add --game` takes a team's name too, and a kickoff
         window chooses a later one. A game in play is still listed and still the bet's
         game, so the caller asks whether it has started: the bet does not pass to the
-        team's next game when this one kicks off.
+        team's next game when this one kicks off. A team whose name holds what was typed goes
+        before one that holds it but for accents, which is another team.
         """
         games = [event for event in events if self.names(event)]
-        return min(games, key=lambda event: event.kickoff, default=None)
+        typed = [game.casefold() for game in self.games]
+        written = [event for event in games if any(name in _teams(event) for name in typed)]
+        return min(written or games, key=lambda event: event.kickoff, default=None)
 
     @property
     def price(self) -> float:

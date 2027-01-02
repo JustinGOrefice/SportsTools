@@ -269,6 +269,23 @@ def test_a_promotion_says_which_games_are_its_own() -> None:
     assert any_game.names(game(None))
 
 
+@pytest.mark.parametrize("typed", ["Union Sao", "union sao", "Sao"])
+def test_a_boosted_price_is_on_the_team_as_typed_before_one_that_differs_by_an_accent(
+    typed: str,
+) -> None:
+    (entry,) = parse_promotions(BOOSTED.replace("Home", typed))
+    assert isinstance(entry, BoostedPrice)
+    assert entry.games == (typed,)
+    friday = datetime(2026, 12, 11, 20, 0, tzinfo=EASTERN)
+    accented = event(event_id="accented", home_team="Union São Example", kickoff=friday)
+    saturday = friday + timedelta(days=1)
+    written = event(event_id="written", home_team="Union Sao", kickoff=saturday)
+
+    assert entry.its_game([accented, written]) == written
+    # With no such team listed, it is the one typed without its accent.
+    assert entry.its_game([accented]) == accented
+
+
 def test_a_promotion_names_its_teams_without_their_accents() -> None:
     entry = promotion("bonus_bet", amount=10, games=["Sao"])
 
