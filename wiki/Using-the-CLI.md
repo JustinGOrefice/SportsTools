@@ -76,8 +76,8 @@ Every report, page and notification gives its times in Eastern time, whatever ti
 computer or the server is set to, and a command that goes by today's date goes by the day
 there. Only the [backups](Betting#backups) go by UTC.
 
-`--league <id or part of the name>` shows one league, and `--username` overrides the
-setting. `--week 15` on `projections`, `start-sit`, `waivers`, `values`, `trade`, `alerts`,
+`--league <id or part of the name>` shows one league, and the name's accents can be left out.
+`--username` overrides the setting. `--week 15` on `projections`, `start-sit`, `waivers`, `values`, `trade`, `alerts`,
 `matchups` and `exposure` looks at a later week, and on `review` at that week alone. Those eight
 read each lineup as it is set now, so they refuse a week that is over, and an earlier season, and
 point to `review`, which grades the lineups you set then. `playoffs` and `digest` look from

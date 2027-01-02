@@ -100,6 +100,32 @@ def test_select_leagues() -> None:
         select_leagues(leagues, "keeper")
 
 
+@pytest.mark.parametrize(
+    ("wanted", "found"),
+    [
+        ("Sor Example", ["Sør Example"]),
+        ("SÃO", ["São Example"]),
+        ("example", ["Café Example", "Cafe Dynasty Example", "Sør Example", "São Example"]),
+        # A name written just so goes before one that only differs by an accent.
+        ("Cafe", ["Cafe Dynasty Example"]),
+        ("café", ["Café Example"]),
+        ("Cafe Ex", ["Café Example"]),
+        # An id goes before any name.
+        ("Sao", ["Sør Example"]),
+    ],
+)
+def test_a_league_is_found_without_its_accents(wanted: str, found: list[str]) -> None:
+    ids = {
+        "1": "Café Example",
+        "2": "Cafe Dynasty Example",
+        "Sao": "Sør Example",
+        "4": "São Example",
+    }
+    leagues = [League.model_validate(league_json(league_id=key, name=ids[key])) for key in ids]
+
+    assert [league.name for league in select_leagues(leagues, wanted)] == found
+
+
 def test_fetch_leagues_defaults_to_the_current_season(sleeper: FakeSleeper) -> None:
     user, season, leagues = fetch_leagues(sleeper.client(), "test_manager")
 
