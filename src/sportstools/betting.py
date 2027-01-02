@@ -557,7 +557,7 @@ def smart_prop_reads(
 
 
 def plays_in(event: Event, teams: Sequence[str]) -> bool:
-    """Whether a team named, by any part of its name, plays in the game. True for none."""
+    """Whether a team named, by a part of its name, plays in the game. True for none."""
     playing = f"{event.away_team or ''} {event.home_team or ''}"
     return not teams or any(name_holds(playing, team) for team in teams)
 

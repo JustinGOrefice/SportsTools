@@ -286,11 +286,47 @@ def test_a_boosted_price_is_on_the_team_as_typed_before_one_that_differs_by_an_a
     assert entry.its_game([accented]) == accented
 
 
+@pytest.mark.parametrize("typed", ["Example", "St Sample"])
+def test_a_boosted_price_is_on_the_team_of_that_whole_name(typed: str) -> None:
+    (entry,) = parse_promotions(BOOSTED.replace("Home", typed))
+    assert isinstance(entry, BoostedPrice)
+    friday = datetime(2026, 12, 11, 20, 0, tzinfo=EASTERN)
+    longer = event(
+        event_id="longer", home_team="Example Town", away_team="St. Sample City", kickoff=friday
+    )
+    whole = event(
+        event_id="whole",
+        home_team="Example",
+        away_team="St. Sample",
+        kickoff=friday + timedelta(days=1),
+    )
+
+    assert entry.its_game([longer, whole]) == whole
+    assert entry.its_game([longer]) == longer
+
+
+def test_a_boosted_price_finds_its_game_by_the_end_of_one_team_and_the_start_of_the_other() -> None:
+    (entry,) = parse_promotions(BOOSTED.replace("Home", "Town Sample"))
+    assert isinstance(entry, BoostedPrice)
+    game = event(away_team="Example Town", home_team="Sample City")
+
+    assert entry.its_game([event(event_id="other"), game]) == game
+
+
 def test_a_promotion_names_its_teams_without_their_accents() -> None:
     entry = promotion("bonus_bet", amount=10, games=["Sao"])
 
     assert entry.names(event(home_team="São Example"))
     assert not entry.names(event(home_team="Example"))
+
+
+def test_a_promotion_takes_every_game_a_team_s_name_fits() -> None:
+    entry = promotion("bonus_bet", amount=10, games=["Example", "St Sample"])
+
+    assert entry.names(event(home_team="Example"))
+    assert entry.names(event(home_team="Example Town"))
+    assert entry.names(event(home_team="St. Sample"))
+    assert not entry.names(event(home_team="West Sample"))
 
 
 def test_a_promotion_can_cover_more_than_one_sport() -> None:

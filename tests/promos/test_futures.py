@@ -122,6 +122,8 @@ def test_its_games_pick_outcomes_and_not_events() -> None:
     assert not entry.picks("Alpha")
     assert boost().picks("Alpha")
     assert boost(games=["Sao"]).picks("São Example")
+    assert boost(games=["St Sample"]).picks("St. Sample")
+    assert not boost(games=["St Sample"]).picks("West Sample")
 
 
 # The recommendation

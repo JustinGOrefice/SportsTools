@@ -323,9 +323,12 @@ def test_smart_bets_read_props_only_in_the_games_the_teams_named_play() -> None:
     assert smart_read_cost(choices, SCHEDULE, NOW, EVERYTHING).sport_wide == 0
 
 
-def test_smart_bets_find_a_team_named_without_its_accent() -> None:
-    games = Games(event(home_team="São Example"), event(event_id="game-2"))
-    choices = replace(SMART_PROPS, teams=("Sao Example",))
+@pytest.mark.parametrize(
+    ("team", "typed"), [("São Example", "Sao Example"), ("St. Sample", "St Sample")]
+)
+def test_smart_bets_find_a_team_named_without_its_accent_or_stop(team: str, typed: str) -> None:
+    games = Games(event(home_team=team), event(event_id="game-2", home_team="West Sample"))
+    choices = replace(SMART_PROPS, teams=(typed,))
 
     reads = smart_prop_reads(choices, games, NOW, EVERYTHING)
 
