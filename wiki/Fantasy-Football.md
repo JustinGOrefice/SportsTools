@@ -2456,7 +2456,7 @@ uv run sportstools trade --give "2027 1.03" --get "Wire Wonder"
 | Typed | The pick |
 |-------|----------|
 | `2027 1st`, `2027 1st round` or `2027 round 1` | The team's pick in round 1 of the 2027 draft: its own, where it still has it |
-| `2027 1st from Rival Manager` | The one that began with that team, by its name or a part of it: needed for one from another team where the team holds more than one of the round |
+| `2027 1st from Rival Manager` | The one that began with that team, by its name or a part of it, with its accents or without: needed for one from another team where the team holds more than one of the round |
 | `2027 1.03` | The 3rd pick of round 1 |
 
 - **Whatever begins with a year and a space is read as a pick**, or refused as one. No player's
