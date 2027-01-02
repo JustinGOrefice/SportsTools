@@ -39,7 +39,7 @@ from sportstools.odds.teams import NFL_TEAMS
 from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL, credit_cost
 from sportstools.projections.nflverse import NflverseError
 from sportstools.promos.models import AnyPromotion
-from sportstools.promos.optimizer import NO_FIT, NOT_FOUND, Recommendation
+from sportstools.promos.optimizer import KICKED_OFF, NO_FIT, NOT_FOUND, Recommendation
 from sportstools.smart_bets.finder import SmartBet, StakeLimits
 from sportstools.smart_bets.pushes import LazyPushes, PastGame, PushChances
 from sportstools.smart_bets.report import SmartBetReport, summary
@@ -761,6 +761,42 @@ def test_a_boosted_price_whose_game_is_gone_says_so_beside_a_report_of_the_rest(
     assert other.remarks == (
         "Its player props (player_pass_yds) were priced in 1 of 1 game it covers.",
     )
+
+
+def test_a_boosted_price_whose_game_is_in_play_stays_on_it_whatever_else_is_read() -> None:
+    playing = replace(THIS_WEEK, kickoff=NOW - timedelta(hours=1))
+    source = SomeGone(playing, NEXT_WEEK, priced=[NEXT_WEEK_PRICED])
+    # It reads the team's next game, where the boosted price would find its bet.
+    boost = prop_boost(markets=["player_pass_yds"], games=["Other Away"])
+
+    (alone,) = recommended(source, boosted_yards())
+    beside, other = recommended(source, boosted_yards(), boost)
+
+    for found in (alone, beside):
+        assert (found.unhedged, found.hedged) == (None, None)
+        assert found.remarks == (KICKED_OFF,)
+    assert other.unhedged is not None
+    assert other.unhedged.legs[0].event.event_id == "game-2"
+
+
+def test_a_boosted_price_keeps_no_game_under_way_but_its_own() -> None:
+    playing = replace(THIS_WEEK, kickoff=NOW - timedelta(hours=1))
+    source = SomeGone(
+        playing,
+        replace(playing, event_id="game-3", home_team="Third Team", away_team="Fourth Team"),
+        NEXT_WEEK,
+        priced=[NEXT_WEEK_PRICED],
+    )
+
+    def kept(**settings: object) -> list[str]:
+        events = read_promo_prices([boosted_yards(**settings)], source, NOW, EVERYTHING).events
+        return [game.event_id for games in events.values() for game in games]
+
+    assert kept() == ["game-1"]
+    # One whose days begin after this week is on the next game, which is read.
+    assert kept(kickoff_from=NOW + timedelta(days=1)) == ["game-2"]
+    # Without the day of its game there is none to keep.
+    assert kept(kickoff_to=None, expires=NEXT_WEEK.kickoff) == []
 
 
 def test_a_boost_on_props_goes_on_with_the_games_that_could_be_read() -> None:

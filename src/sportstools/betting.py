@@ -228,7 +228,7 @@ def game_reads(
     read_for: dict[tuple[str, str], list[AnyPromotion]] = {}
     for promotion in active:
         for sport in promotion.sports:
-            markets = set(_game_markets(promotion, sport, offered)) - set(covered.get(sport, ()))
+            markets = _own_read(promotion, sport, offered, covered)
             if not markets:
                 continue
             for game in _games_read(promotion, source.events(sport), now):
@@ -240,6 +240,14 @@ def game_reads(
         GameRead(key[0], listed[key], tuple(sorted(markets)), tuple(read_for[key]))
         for key, markets in sorted(wanted.items())
     ]
+
+
+def _own_read(
+    promotion: AnyPromotion, sport: str, offered: PaMarkets, covered: Mapping[str, Sequence[str]]
+) -> set[str]:
+    """The markets a promotion reads one game at a time that the sport-wide read, `covered`,
+    does not bring."""
+    return set(_game_markets(promotion, sport, offered)) - set(covered.get(sport, ()))
 
 
 def _game_markets(promotion: AnyPromotion, sport: str, offered: PaMarkets) -> tuple[str, ...]:
@@ -327,12 +335,14 @@ def read_promo_prices(
     name, and the rest are read. Any other error stops the read, since a promotion missing its
     prices with no reason given would mislead.
 
-    A King of the Court goes to the leader of a whole night, so the games of it already under
-    way are kept too, without prices: the report says that their players are not counted.
+    Some games already under way are kept too, without prices. A King of the Court goes to the
+    leader of a whole night, and the report says that the players of those games are not
+    counted. A boosted price stays on its own game, and the report says that it has kicked off:
+    without it, the bet would pass to the team's next game once another promotion reads that.
     """
+    covered = promo_markets(active, offered)
     prices = {
-        sport: source.odds(sport, markets, CONSENSUS_BOOKS)
-        for sport, markets in promo_markets(active, offered).items()
+        sport: source.odds(sport, markets, CONSENSUS_BOOKS) for sport, markets in covered.items()
     }
     gone = {}
     for read in game_reads(active, source, now, offered):
@@ -341,9 +351,13 @@ def read_promo_prices(
             gone[read.event_id] = read.read_for
         prices[read.sport] = with_game(prices.get(read.sport, ()), priced or read.game)
     for promotion in active:
-        if not isinstance(promotion, KingOfTheCourt):
-            continue
         for sport in promotion.sports:
+            # Where the sport-wide read brings a boosted price's markets, it has these games too.
+            own = isinstance(promotion, BoostedPrice) and _own_read(
+                promotion, sport, offered, covered
+            )
+            if not own and not isinstance(promotion, KingOfTheCourt):
+                continue
             for game in source.events(sport):
                 if game.started(now) and promotion.names(game):
                     prices[sport] = with_game(prices.get(sport, ()), game)
