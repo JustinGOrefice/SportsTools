@@ -1151,25 +1151,167 @@ def test_a_boosted_price_is_hedged_with_the_other_side_at_the_other_book() -> No
     assert hedge.guaranteed > 0
 
 
+def at_two(market: Market, name: str, american: float) -> Market:
+    """The market with the side of this name at a second price, before the one it has."""
+    (side,) = (each for each in market.outcomes if each.name == name)
+    return replace(market, outcomes=(replace(side, price=price(american)), *market.outcomes))
+
+
+def test_a_side_its_own_book_has_at_two_prices_is_no_play() -> None:
+    unclear = at_two(moneyline(-250, 205), "Away Team", 600)
+    first = event(book("fanduel", unclear), book("draftkings", moneyline(-250, 205)))
+    second = event(
+        book("fanduel", moneyline(130, -155)),
+        book("draftkings", moneyline(135, -160)),
+        event_id="game-2",
+    )
+
+    bonus = one(promotion("bonus_bet", amount=25), [first])
+    parlay = one(promotion("parlay_boost", boost=50, max_stake=10, legs=2), [first, second])
+
+    assert only_leg(bonus).outcome == Outcome("Home Team", price(-250))
+    # DraftKings has the other side at one price.
+    assert bonus.hedged is not None
+    assert bonus.hedged.hedge_leg is not None
+    assert bonus.hedged.hedge_leg.price == price(205)
+    assert parlay.unhedged is not None
+    assert parlay.unhedged.legs[0].outcome.name == "Home Team"
+
+
 def test_a_side_at_two_prices_leaves_the_hedge_on_the_other_side() -> None:
     """Such a book counts for no fair chance, but what it pays on the other side is clear."""
     clear = points("Star Scorer", 29.5, -110, -110)
-    over = clear.outcomes[0]
-    two_prices = replace(clear, outcomes=(replace(over, price=price(120)), *clear.outcomes))
+    two_prices = at_two(clear, "Over", 120)
     others = (book("betrivers", clear), book("pinnacle", clear))
-    both = event(book("fanduel", two_prices), book("draftkings", two_prices), *others)
-    at_the_hedge = event(book("fanduel", two_prices), book("draftkings", clear), *others)
-    boost = promotion(
-        "profit_boost", boost=50, max_stake=25, markets=["player_points"], min_odds=100
-    )
+    # FanDuel has the over alone, so only DraftKings says what its other side is.
+    over = book("fanduel", points("Star Scorer", 29.5, -110))
+    at_draftkings = event(over, book("draftkings", two_prices), *others)
+    at_fanduel = event(book("fanduel", two_prices), book("draftkings", clear), *others)
+    boost = promotion("profit_boost", boost=50, max_stake=25, markets=["player_points"])
 
-    for found, books in ((one(boost, [both]), 2), (one(boosted(), [at_the_hedge]), 3)):
+    for found, books in ((one(boost, [at_draftkings]), 2), (one(boosted(), [at_fanduel]), 3)):
         assert found.hedged is not None
         (leg,) = found.hedged.legs
         assert (leg.outcome.name, leg.chance.books) == ("Over", books)
         hedge = found.hedged.hedge_leg
         assert hedge is not None
         assert (hedge.outcome.name, hedge.price) == ("Under", price(-110))
+
+
+def over_at(key: str, *at_the_hedge: Market, alone: bool = False) -> Event:
+    """A game with a player's over at one price at the book `key`, and with these markets at the
+    book it is hedged at. Two more books price both sides. `alone` leaves the under out at `key`."""
+    clear = points("Star Scorer", 29.5, -110, -110)
+    its_own = points("Star Scorer", 29.5, -110) if alone else at_two(clear, "Under", -105)
+    other = {"fanduel": "draftkings", "draftkings": "fanduel"}[key]
+    others = (book("betrivers", clear), book("pinnacle", clear))
+    return event(book(key, its_own), book(other, *at_the_hedge), *others)
+
+
+TWO_UNDERS = at_two(points("Star Scorer", 29.5, -110, -110), "Under", 300)
+
+
+def test_a_hedge_is_never_at_one_of_two_prices() -> None:
+    alternate = points("Star Scorer", 29.5, -125, 105, key="player_points_alternate")
+    boost = promotion("profit_boost", boost=50, max_stake=25, markets=["player_points"])
+    both = boosted(market=["player_points", "player_points_alternate"])
+
+    for entry, key, name in ((boost, "fanduel", "DraftKings"), (both, "draftkings", "FanDuel")):
+        for alone in (False, True):
+            without = one(entry, [over_at(key, TWO_UNDERS, alone=alone)])
+            beside = one(entry, [over_at(key, TWO_UNDERS, alternate, alone=alone)])
+
+            assert only_leg(without).outcome.name == "Over"
+            assert without.hedged is None
+            assert without.no_hedge == (
+                f"No hedge: {name} shows the other side of the best single bet at two prices, and "
+                "nothing says which is right."
+            )
+            assert beside.hedged is not None
+            assert beside.hedged.hedge_leg is not None
+            hedge = beside.hedged.hedge_leg
+            assert (hedge.market, hedge.price) == ("player_points_alternate", price(105))
+
+
+def test_a_hedge_is_found_where_the_bets_own_book_has_the_other_side_twice() -> None:
+    """The two prices leave no doubt about which side it is, only about what it pays there."""
+    clear = points("Star Scorer", 29.5, -110, -110)
+    others = (book("betrivers", clear), book("pinnacle", clear))
+    over_twice = at_two(points("Star Scorer", 29.5, -110, -105), "Over", 120)
+    over_alone = points("Star Scorer", 29.5, -112)
+    alternate = points("Star Scorer", 29.5, -140, -105, key="player_points_alternate")
+    under_alone = replace(alternate, outcomes=alternate.outcomes[1:])
+    at_draftkings = event(book("fanduel", over_twice), book("draftkings", over_alone), *others)
+    at_fanduel = event(
+        book("draftkings", points("Star Scorer", 29.5, -110)),
+        book("fanduel", TWO_UNDERS, under_alone),
+        *others,
+    )
+    terms: dict[str, Any] = {"boost": 50, "max_stake": 25, "markets": ["player_points"]}
+    first = one(promotion("profit_boost", **terms), [at_draftkings])
+    second = one(promotion("profit_boost", book="draftkings", **terms), [at_fanduel])
+
+    for found, bet, hedge in (
+        (first, "Under", ("draftkings", "Over", price(-112))),
+        (second, "Over", ("fanduel", "Under", price(-105))),
+    ):
+        assert only_leg(found).outcome.name == bet
+        assert found.hedged is not None
+        leg = found.hedged.hedge_leg
+        assert leg is not None
+        assert (leg.book, leg.outcome.name, leg.price) == hedge
+
+
+def test_two_prices_are_the_reason_for_no_hedge_only_where_it_could_be() -> None:
+    both = ["player_points", "player_points_alternate"]
+    boost = promotion("profit_boost", boost=50, max_stake=25, markets=both)
+    at_fanduel = [("fanduel", NFL, market) for market in both]
+    # Its own side is there twice and the other not at all.
+    over_twice = at_two(points("Star Scorer", 29.5, -110), "Over", 120)
+
+    def why(*at_draftkings: str) -> str:
+        offered = listed(*at_fanduel, *(("draftkings", NFL, market) for market in at_draftkings))
+        game = over_at("fanduel", TWO_UNDERS)
+        (found,) = recommend([boost], {NFL: [game]}, NOW, offered=offered)
+        assert found.hedged is None
+        return found.no_hedge or ""
+
+    assert one(boost, [over_at("fanduel", over_twice)]).no_hedge is None
+    # Another player's side, or this one's at another number, is no hedge at one price either.
+    for elsewhere in (
+        points("Sam Sample", 29.5, -110, -110),
+        points("Star Scorer", 27.5, -110, -110),
+    ):
+        game = over_at("fanduel", at_two(elsewhere, "Under", 300))
+        assert one(boost, [game]).no_hedge is None
+    assert "two prices" in why("player_points")
+    # The list keeps the market with the two prices out.
+    assert "two prices" not in why("player_points_alternate")
+
+
+def test_a_boosted_price_is_set_beside_no_book_with_it_at_two_prices() -> None:
+    clear = points("Star Scorer", 29.5, -120, -106)
+    unclear = at_two(clear, "Over", 250)
+    alternate = points("Star Scorer", 29.5, -115, key="player_points_alternate")
+    both = boosted(market=["player_points", "player_points_alternate"])
+
+    some = one(both, [event(book("draftkings", unclear), book("betmgm", clear))])
+    in_two = one(both, [event(book("draftkings", unclear, alternate), book("betmgm", clear))])
+    none = one(both, [event(book("draftkings", unclear), book("fanduel", unclear))])
+
+    left_out = "Not counted, as one market there has this bet at two prices:"
+    assert some.remarks == (
+        f"Without the boost, the books read pay: Betmgm -120. {left_out} Draftkings.",
+    )
+    assert in_two.remarks == (
+        "Without the boost, the books read pay: Draftkings -115, Betmgm -120.",
+    )
+    assert none.unhedged is None
+    assert none.remarks == (
+        optimizer.ONE_SIDED,
+        f"{left_out} Draftkings, Fanduel.",
+        "The boosted price breaks even at a 43.5% chance.",
+    )
 
 
 def test_a_boosted_price_is_hedged_neither_from_betmgm_nor_there() -> None:
@@ -1695,6 +1837,23 @@ def test_a_boosted_price_is_on_the_side_as_typed_before_one_that_differs_by_an_a
     found = one(boosted(market="h2h", pick="Sao", point=None, player=None, games=["Sao"]), [game])
 
     assert only_leg(found).outcome.name == "Sao Sample"
+
+
+@pytest.mark.parametrize(
+    ("typed", "other"), [("Example", "Example Town"), ("St. Sample", "West Sample")]
+)
+def test_a_boosted_price_is_on_the_side_of_that_whole_name(typed: str, other: str) -> None:
+    sides = (Outcome(typed, price(-150)), Outcome(other, price(125)))
+    game = event(
+        *(book(key, Market("h2h", UPDATED, sides)) for key in ("draftkings", "fanduel")),
+        home_team=typed,
+        away_team=other,
+    )
+    pick = typed.replace(".", "")
+
+    found = one(boosted(market="h2h", pick=pick, point=None, player=None, games=[other]), [game])
+
+    assert only_leg(found).outcome.name == typed
 
 
 def test_a_boosted_price_finds_a_team_named_without_its_accent() -> None:

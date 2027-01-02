@@ -64,8 +64,13 @@ def test_values_lists_your_players_and_the_leagues_best(
         "   1. Quinn Backer (QB, KC)                      54.5   +54.5   3 wk  yours",
         "   2. Sam Signal (QB, BUF)                       45.0   +45.0   3 wk  yours",
         "   3. Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk  yours",
-        "   4. Sore Catcher (WR, BUF) [Out]               45.8   +35.5   2 wk  free agent",
+        # Over the two weeks he may play the fifth best receiver scores 6.9, not 10.3.
+        "   4. Sore Catcher (WR, BUF) [Out]               45.8   +38.9   2 wk  free agent",
     ]
+    assert (
+        "One who is ruled out is set against the replacement player only from the first week he "
+        "may play, so his value is not his points less the level shown."
+    ) in out
     assert "Commissioner Only (2026)\n  You have no team in this league." in out
     for note in NOTES:
         assert note in out
@@ -191,8 +196,8 @@ def test_a_dynasty_league_adds_the_next_seasons(
             " +562.8   +604.9  yours"
         ),
         (
-            "   5. Sore Catcher (WR, BUF) [Out]               45.8   +35.5   2 wk     4.5  "
-            " +545.9   +581.4  free agent"
+            "   5. Sore Catcher (WR, BUF) [Out]               45.8   +38.9   2 wk     4.5  "
+            " +545.9   +584.9  free agent"
         ),
         "",
     ]

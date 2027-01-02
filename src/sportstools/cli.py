@@ -1213,7 +1213,7 @@ def add_smart_bets_command(commands: argparse._SubParsersAction[argparse.Argumen
         nargs="+",
         default=[],
         metavar="TEAM",
-        help="read player props only in the games these teams play, by any part of a "
+        help="read player props only in the games these teams play, by a part of a "
         'team\'s name, as in "Chiefs" (default: every game that has not kicked off)',
     )
     smart_bets.add_argument(

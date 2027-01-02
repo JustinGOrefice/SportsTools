@@ -21,13 +21,17 @@ A value below zero is a player a team in this league would not start.
 Each league's own scoring, slots and size go in, so the same player can be worth more in
 one league than another. Weeks in which a player has a bye, or is ruled out by an injury
 that only covers this week (out or doubtful), count nothing; he counts in full in the
-later weeks. A player listed questionable counts this week at his projection less the cut
-for that status, and his later seasons go by his projection before the cut. A player on
-injured reserve whom nflverse's weekly rosters show going on it this season counts from the
-first week he may play, each week at his projection times the chance that he has come back
-by then (`waivers/returns.py`), as the waiver wire counts a free agent on it; his later
-seasons go by his projection in full. Any other player on injured reserve, or with another
-status that rules him out, counts nothing in any week.
+later weeks. One who is ruled out is set against the replacement player only from the first
+week he may play, since a team starts somebody else until then. So his NFL team's kickoff
+changes nothing for one who sits this week out, and one who is ruled out of every week left is
+worth nothing this season. A bye does not do the same: the replacement player has one too. A
+player listed questionable counts this week at his projection less the cut for that status, and
+his later seasons go by his projection before the cut. A player on injured reserve whom
+nflverse's weekly rosters show going on it this season counts from the first week he may play,
+each week at his projection times the chance that he has come back by then
+(`waivers/returns.py`), as the waiver wire counts a free agent on it; his later seasons go by
+his projection in full. Any other player on injured reserve, or with another status that rules
+him out, counts nothing in any week.
 A position without projections is not valued, and its slots are left out of the count. A
 team defence has no age, so in a dynasty league it is valued on this season alone. In a
 league that cuts the lowest score each week, each week after the next cut's counts at the
@@ -67,6 +71,7 @@ seasons' alone (`later_alone`), each as it was with the weeks counted.
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cache
 from statistics import NormalDist
 
 from sportstools.lineup.advice import is_ruled_out
@@ -137,7 +142,8 @@ class PlayerValue:
     points: float
     # How many of the weeks he is expected to play: not on a bye and not ruled out.
     weeks: int
-    # The replacement player's expected points over the same weeks.
+    # The replacement player's expected points over the same weeks, from the first one the player
+    # is not ruled out of.
     replacement: float
     # His expected points a game if he plays: the projections' average over the weeks.
     rate: float = 0.0
@@ -236,6 +242,9 @@ class SeasonPoints:
     weeks: int
     # His expected points a game if he plays, whether or not he is hurt now.
     rate: float
+    # The place among the weeks of the first one counted that he is not ruled out of, from 0. The
+    # number of weeks where there is none.
+    first: int
 
 
 def healed(outlooks: Mapping[str, PlayerOutlook]) -> dict[str, PlayerOutlook]:
@@ -255,6 +264,14 @@ def _expected(outlook: PlayerOutlook | None, back: float = 0.0) -> float | None:
     if outlook is None or outlook.points is None:
         return None
     return outlook.points * back if is_ruled_out(outlook) else outlook.points
+
+
+def _sits_out(outlook: PlayerOutlook, back: float) -> bool:
+    """Whether a player is ruled out of a week, with no chance, `back`, that he has come back from
+    injured reserve by then. Not where he is listed Out or Doubtful while his team has a bye: he
+    misses no game by it, and counts as a fit player on a bye does."""
+    misses_none = outlook.bye and (outlook.injury_status or "").casefold() in SHORT_TERM
+    return is_ruled_out(outlook) and not back and not misses_none
 
 
 def season_points(
@@ -299,11 +316,21 @@ def season_points(
             for weight, item, back in found
             if weight is not None and (points := _expected(item, back))
         ]
+        plays = (
+            place
+            for place, (weight, week, back) in enumerate(
+                zip(counted, readings, chances, strict=True)
+            )
+            if weight is not None
+            and player_id in week
+            and not _sits_out(week[player_id], back.get(player_id, 0.0))
+        )
         totals[player_id] = SeasonPoints(
             first[player_id],
             sum(weight * points for weight, points in played),
             len(played),
             sum(projected) / len(projected),
+            next(plays, len(readings)),
         )
     return totals
 
@@ -425,7 +452,8 @@ def league_values(  # noqa: PLR0913 - the weights are named
     what he is worth after this season. `played` names the players whose game in the first of
     `weeks` has kicked off, for whom it counts nothing in the same way. Each of them is set
     against the replacement player over the weeks he has left: with this week in, a starter who
-    played on Thursday would be worth less than a free agent until the week is over.
+    played on Thursday would be worth less than a free agent until the week is over. One who is
+    ruled out is set against him from the first week he may play in, for the same reason.
     """
     left = tuple(week for week in weeks if week not in idle)
     counted = [(weights or {}).get(week, 1.0) if week in left else None for week in weeks]
@@ -438,14 +466,22 @@ def league_values(  # noqa: PLR0913 - the weights are named
         {player_id: found.chances.get(week, 0.0) for player_id, found in back.items()}
         for week in weeks
     ]
-    whole = season_points(outlooks, counted, backs if back else None)
-    # The same with nothing counted of the first week, as for those who have played in it.
-    rest = season_points(outlooks, [None, *counted[1:]], backs if back else None)
-    totals = [(rest if player_id in played else whole)[player_id] for player_id in whole]
+
+    @cache
+    def points_from(first: int) -> dict[str, SeasonPoints]:
+        """Each player's points with nothing counted of the weeks before the one at `first`."""
+        return season_points(outlooks, [None] * first + counted[first:], backs if back else None)
+
+    totals = [
+        points_from(1 if player_id in played else 0)[player_id] for player_id in points_from(0)
+    ]
     # As before the week's first kickoff, for those yet to play: from what is left of the week
     # alone, each of them would be worth more as the others' games go by.
-    replacements = _point_levels(slots, teams, whole.values())
-    rest_levels = _point_levels(slots, teams, rest.values())
+    levels = {
+        first: _point_levels(slots, teams, points_from(first).values())
+        for first in {0, *(item.first for item in totals)}
+    }
+    replacements = levels[0]
     rates = _rate_levels(slots, teams, totals)
     values = []
     for item in totals:
@@ -457,7 +493,7 @@ def league_values(  # noqa: PLR0913 - the weights are named
             item.outlook,
             item.points,
             item.weeks,
-            (rest_levels if player_id in played else replacements)[position].points,
+            levels[item.first][position].points,
             item.rate,
             back=_comeback(back.get(player_id), left) if item.weeks else None,
         )

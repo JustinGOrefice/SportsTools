@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 
 from sportstools.odds.maths import fair_probabilities
-from sportstools.odds.models import BookOdds, Event
+from sportstools.odds.models import BookOdds, Event, Market, Outcome
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.smart_bets.finder import (
@@ -22,7 +22,9 @@ from tests.markets import EVERYTHING
 from tests.promos.builders import (
     KICKOFF,
     NOW,
+    UPDATED,
     alternate_spreads,
+    alternate_totals,
     book,
     event,
     moneyline,
@@ -709,3 +711,43 @@ def test_a_book_that_shows_a_prop_line_in_two_markets_counts_once() -> None:
 
     assert (found.leg.book, found.leg.market) == ("fanduel", "player_pass_yds")
     assert [(leg.book, leg.price) for leg in found.others] == [("draftkings", 2.0)]
+
+
+def two_overs(first: float, second: float, under: float) -> Market:
+    """A total whose over one market has at two prices, in decimal odds as a book lists them."""
+    prices = (("Over", first), ("Over", second), ("Under", under))
+    return Market("totals", UPDATED, tuple(Outcome(name, paid, 44.5) for name, paid in prices))
+
+
+@pytest.mark.parametrize("overs", [(1.8, 2.6), (2.6, 1.8), (2.1, 2.6)])
+def test_a_side_at_two_prices_is_not_listed_at_that_book(overs: tuple[float, float]) -> None:
+    others = [book(key, total(-110, -110)) for key in OTHER_BOOKS]
+    fanduel = book("fanduel", two_overs(*overs, 2.05))
+
+    (under,) = find_bets([event(*others, fanduel)], NOW)
+    found = find_bets([event(*others, fanduel, book("draftkings", total(108, -128)))], NOW)
+
+    # Its other side is there once, so that price is clear.
+    assert (under.leg.outcome.name, under.leg.price, under.leg.chance.books) == ("Under", 2.05, 4)
+    books = {each.leg.outcome.name: [each.leg, *each.others] for each in found}
+    assert [leg.book for leg in books["Over"]] == ["draftkings"]
+    assert [leg.book for leg in books["Under"]] == ["fanduel", "draftkings"]
+
+
+def test_a_book_s_clear_market_counts_beside_one_with_a_side_at_two_prices() -> None:
+    others = [book(key, total(-110, -110)) for key in OTHER_BOOKS]
+    alternate = alternate_totals((44.5, 110, -135))
+    game = event(*others, book("fanduel", two_overs(1.8, 2.6, 1.9), alternate))
+
+    (found,) = find_bets([game], NOW, props=["alternate_totals"])
+
+    assert (found.leg.market, found.leg.price) == ("alternate_totals", price(110))
+
+
+def test_a_player_written_two_ways_at_two_prices_is_not_listed_at_that_book() -> None:
+    others = [book(key, points("Pat Shooter Jr", 24.5, -110, -110)) for key in OTHER_BOOKS]
+    first = points("Pat Shooter Jr", 24.5, 110, -135)
+    second = points("Pat Shooter Jr.", 24.5, 160, -135)
+    both = replace(first, outcomes=(*first.outcomes, *second.outcomes))
+
+    assert find_bets([event(*others, book("fanduel", both))], NOW, props=["player_points"]) == []
