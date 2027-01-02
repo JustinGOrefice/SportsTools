@@ -420,6 +420,31 @@ def test_the_last_kickoff_of_a_league_s_season_ends_the_watch_with_the_reason(
     assert ALL_OVER not in at.printed
 
 
+def test_a_watch_that_leaves_a_draft_behind_does_not_say_that_every_draft_is_over(
+    watched: Watched,
+) -> None:
+    """One league's draft ends. The other's goes on past its league's last kickoff."""
+    fake = dynasty_sleeper({"season_type": "regular", "week": 16})
+    data = season_dataset(played=15)
+    with_draft(fake)
+    other_draft(fake, OTHER_LEAGUE_ID)
+    kickoff = FIRST_GAME + 15 * WEEK
+
+    _, over, at = watched(
+        fake,
+        data,
+        *(kickoff - timedelta(hours=1), kickoff - LOOK, kickoff),
+        doing={1: lambda: fake.routes[f"/draft/{DRAFT_ID}"].update(status="complete")},
+    )
+
+    assert f"\n{DYNASTY} (2026): " in over.printed
+    assert "): over, 0 of 6 picks made." in over.printed
+    assert at.printed == (
+        f"\n{REDRAFT} (2026): Synthetic Squad\n  {nothing_left(Out.KICKED_OFF)}\n"
+        f"{NOTHING_TO_FOLLOW}\n"
+    )
+
+
 def test_the_seasons_before_the_next_are_asked_for_again_when_they_cannot_be_read(
     watched: Watched, monkeypatch: pytest.MonkeyPatch
 ) -> None:

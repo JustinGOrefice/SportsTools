@@ -482,7 +482,7 @@ def league_text(league: LeagueDrafts, players: Mapping[str, Player]) -> str:
 
 
 def following_line(report: DraftReport) -> str:
-    """Whether the Draft page goes on reading the drafts, and how often, or why a watch ends."""
+    """Whether the Draft page goes on reading the drafts, and how often."""
     if report.following:
         return (
             f"This page reads each draft again every {WATCH_SECONDS:.0f} seconds while it is on "

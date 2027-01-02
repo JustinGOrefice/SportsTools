@@ -47,8 +47,8 @@ from sportstools.betting import (
 from sportstools.betting import check_same_game as same_game_price
 from sportstools.clock import current_time
 from sportstools.config import Settings, load_settings
-from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
 from sportstools.draft.follow import (
+    ALL_OVER,
     NOTHING_TO_FOLLOW,
     WATCH_SECONDS,
     changed_leagues,
@@ -56,8 +56,9 @@ from sportstools.draft.follow import (
     read_again,
     values_again,
 )
+from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
 from sportstools.draft.forecast import SEASONS_AHEAD
-from sportstools.draft.report import following_line, render_boards
+from sportstools.draft.report import render_boards
 from sportstools.draft.report import render_text as render_draft
 from sportstools.exposure.report import render_text as render_exposure
 from sportstools.lineup import alerts
@@ -1695,6 +1696,7 @@ def show_draft(
         flush=True,
     )
     client = parts[0][0].client
+    first = report
     try:
         while report.following:
             pause(WATCH_SECONDS)
@@ -1722,7 +1724,12 @@ def show_draft(
     except KeyboardInterrupt:
         print("Stopped following the drafts.", flush=True)
         return 0
-    print(following_line(report), flush=True)
+    # A draft is left behind, and not over, once its league has nothing left to value.
+    left = any(
+        was.boards and not league.boards
+        for was, league in zip(first.leagues, report.leagues, strict=True)
+    )
+    print(NOTHING_TO_FOLLOW if left else ALL_OVER, flush=True)
     return 0
 
 
