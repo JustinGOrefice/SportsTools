@@ -526,6 +526,13 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   the web app's Promotions page say what credits a read used. The page reads nothing until
   you press its button, so until the list of games has been read it gives the cost of each
   game whose props are read beside the rest.
+- **A game the odds provider no longer has.** The list of games is kept for an hour, so a game
+  on it can have been postponed or moved when its own prices are read. The promotion it was
+  read for names the game, and the rest of the report is shown. A boosted price on it has
+  nothing to be set against, unless the read of every game at once brought its bet, and then
+  the report says to make sure the game is still to be played. A promotion over several games
+  goes on with the others. To look again, read the prices once the hour is over, or with
+  `--refresh` on the command line.
 - Player props are for a profit boost or a parlay boost, and alternate lines for those, a bonus
   bet and a no-sweat bet. The other kinds look for their best play among moneylines, spreads
   and totals alone. Each market a promotion needs costs one credit, and a promotion's own
@@ -643,7 +650,7 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   price in full, as for [profit boosts](#promotions), and the list says how rough that
   is. A prop is listed only where your Pennsylvania markets list has it. A whole-number
   prop line can push too, and that chance is not counted, so its edge says it is a
-  little high.
+  little high. A game the odds provider no longer has is named, and the others are read.
 - `--min-edge 2` lists only edges of 2% or more. `--markets h2h` reads only moneylines:
   each market read costs one credit, and prices are reused for ten minutes unless you
   pass `--refresh`. `--sport` reads another sport by its key at The Odds API. The web app's
@@ -721,7 +728,8 @@ The web app's [Check a price](Web-App) page does the same with a form.
   those of a smart bets list for the same sport. `--cost` says the most that a check can cost now
   and stops, and `--refresh` reads the prices again. A team, a day, a side, a line or a sign that is
   missing or wrong is said before a credit is spent, as is a game that has started. A player's name
-  or a line that no book has is found only once the prices are read.
+  or a line that no book has is found only once the prices are read, as is a game the odds
+  provider no longer has.
 - **Your Pennsylvania markets list** does not stop a check, since you are reading the price in the
   app. When a market is not on the list at a book it covers, the answer says so, and to make sure
   that the app is showing Pennsylvania's markets.

@@ -13,10 +13,11 @@ import pytest
 
 from sportstools.bets.commands import LoggedBets, smart_bet_in
 from sportstools.bets.models import Bet
-from sportstools.betting import check_typed, typed_cost
+from sportstools.betting import MORE_LINES_GONE, check_typed, typed_cost
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.metered import MeteredSource
+from sportstools.odds.models import OddsNotFoundError
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import ODDS_MAX_AGE, TheOddsApiClient
 from sportstools.sleeper.cache import MemoryCache
@@ -378,6 +379,29 @@ def test_lines_that_cannot_be_read_leave_the_answer_from_the_first_read(
     assert found.missed is not None
     assert "INVALID_MARKET" in found.missed
     assert judged(found).leg.chance.books == 4
+
+
+def test_a_game_the_odds_provider_no_longer_has_is_named(
+    api: FakeOddsApi, client: TheOddsApiClient
+) -> None:
+    add(api, "fanduel", spread(-7.0))
+    bets = typed(client), passer(client)
+    del api.routes[EVENT_ODDS_PATH]
+
+    found, spent = check(client, bets[0])
+    with pytest.raises(OddsNotFoundError) as refused:
+        check(client, bets[1])
+
+    # The main lines came with the whole sport's, and judge the spread. The game's own read says
+    # that it may be off.
+    assert spent == 1
+    assert judged(found).leg.chance.books == 4
+    assert found.missed == MORE_LINES_GONE
+    assert str(refused.value) == (
+        "The odds provider no longer has Dallas Cowboys at Kansas City Chiefs, which may have been "
+        "postponed or moved, so this price cannot be checked. The list of games is kept for an "
+        "hour: to look again, read the prices after that, or with --refresh on the command line."
+    )
 
 
 def test_a_game_the_prices_do_not_hold_cannot_be_judged(

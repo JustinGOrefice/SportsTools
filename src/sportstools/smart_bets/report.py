@@ -10,10 +10,10 @@ from datetime import datetime
 from sportstools.bets.report import log_unread
 from sportstools.odds.consensus import TYPICAL_ESTIMATE_MISS, FairChance
 from sportstools.odds.metered import Spent
-from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, Usage, owner_books
+from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, Event, Usage, owner_books
 from sportstools.odds.pa_markets import LIST_NAME
 from sportstools.odds.the_odds_api import NFL
-from sportstools.promos.optimizer import SPORT_NAMES
+from sportstools.promos.optimizer import SPORT_NAMES, game_gone
 from sportstools.promos.report import (
     RESULTS_NOTE,
     age,
@@ -108,6 +108,8 @@ class SmartBetReport:
     # The player prop markets read, and in how many games.
     props: Sequence[str] = ()
     prop_games: int = 0
+    # The games they were to be read in that the odds provider no longer has.
+    gone: Sequence[Event] = ()
     # Why nflverse's results could not be read for the chance of a push, when they could
     # not. None when they were read, or not needed.
     push_error: str | None = None
@@ -216,10 +218,13 @@ def _props(report: SmartBetReport) -> str | None:
     if not report.read or not report.props:
         return None
     markets = _and(list(report.props))
+    gone = ""
+    if report.gone:
+        gone = f" {game_gone(report.gone, '{its} player props are not counted')}"
     if not report.prop_games:
-        return f"No game that has not kicked off was read for player props ({markets})."
+        return f"No game that has not kicked off was read for player props ({markets}).{gone}"
     count = "1 game" if report.prop_games == 1 else f"{report.prop_games} games"
-    return f"Player props ({markets}) were read in {count}, one game at a time."
+    return f"Player props ({markets}) were read in {count}, one game at a time.{gone}"
 
 
 def _push_error(report: SmartBetReport) -> str | None:
