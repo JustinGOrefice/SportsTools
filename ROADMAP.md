@@ -8582,7 +8582,7 @@ his game; #544 (#549), an accent in a player's name on the exposure page; #545 (
 books spell differently left out of `check-estimate`; #546 (#552), a bet on a son taken for one on
 his father; #542 (#550), a starter to be taken out once every game has kicked off.
 Filed and closed on 2027-01-02: #559 (#562), a parlay that refused a son's leg beside the same leg
-on his father.
+on his father; #555 (#563), ø, ł and đ that never matched o, l and d.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
