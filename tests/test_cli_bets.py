@@ -48,6 +48,7 @@ from tests.odds.fakes import (
     error_json,
     event_json,
     market_json,
+    odds_json,
     passing_yards_json,
     standard_odds_api,
 )
@@ -3622,6 +3623,40 @@ def test_close_says_which_bets_it_found_no_price_for(
         "    No closing price: your book shows no price for this market now.",
     ]
     assert read_log(settings.bets_file)[0].closing_odds is None
+
+
+def test_a_later_look_at_two_prices_leaves_the_close_read_before(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_bets.at(SUNDAY)
+    assert two_bets("close") == 0
+    first = read_log(settings.bets_file)
+    games = odds_json()
+    for book in games[0]["bookmakers"]:
+        for market in book["markets"]:
+            market["outcomes"] += [
+                {**side, "price": side["price"] + 0.5} for side in market["outcomes"]
+            ]
+    two_bets.odds_api.routes[ODDS_PATH] = games
+    two_bets.at(SUNDAY.replace(minute=50))
+    capsys.readouterr()
+
+    assert two_bets("close") == 0
+
+    assert capsys.readouterr().out.splitlines()[1:5] == [
+        "#1 Dallas Cowboys moneyline +180 at FanDuel, $10.00",
+        (
+            "    No closing price: your book shows this side at two prices now, and nothing says "
+            "which is right."
+        ),
+        "#2 Kansas City Chiefs -6.5 -105 at DraftKings, $20.00",
+        (
+            "    No closing price: your book shows this side at two prices now, and nothing says "
+            "which is right."
+        ),
+    ]
+    assert first[0].closing_odds == 180
+    assert read_log(settings.bets_file) == first
 
 
 def test_close_wants_a_window_and_a_settled_bet_is_left_alone(

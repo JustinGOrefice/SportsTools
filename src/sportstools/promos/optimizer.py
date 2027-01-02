@@ -37,12 +37,14 @@ from sportstools.odds.consensus import (
     FairChance,
     Selection,
     alternate_line,
+    at_two_prices,
     book_chance,
     fair_chances,
     family,
     family_chances,
     has_draw,
     line,
+    on_line,
     opposite,
     selection,
 )
@@ -151,6 +153,8 @@ DRAW_AT_SOME = (
 DRAW_LEFT_OUT = (
     "Left out, as a draw settles a bet on this moneyline another way there, or may: {books}."
 )
+# The books whose ordinary price for its bet is not given, as it is there twice.
+TWO_PRICES_NOT_COUNTED = "Not counted, as one market there has this bet at two prices: {books}."
 
 # What a promotion is told when nothing fits its limits.
 NO_FIT = "No current market fits this promotion's limits."
@@ -356,6 +360,11 @@ DRAW_MAY_BE = (
     "No hedge: some books price a draw on this moneyline, and {book} does not show whether its "
     "line does, so a bet on the other side there may not cover it."
 )
+# And where the other book has its other side twice.
+TWO_PRICES_NO_HEDGE = (
+    "No hedge: {book} shows the other side of the best single bet at two prices, and nothing says "
+    "which is right."
+)
 
 # How the reports name each way of taking a book's margin out of its prices.
 METHOD_NAMES: dict[MarginMethod, str] = {
@@ -420,7 +429,8 @@ class Recommendation:
     # pay for the same bet without the boost, and which markets the Pennsylvania markets
     # list left out.
     remarks: tuple[str, ...] = ()
-    # Why there is no hedge, when the Pennsylvania markets list or a draw is the reason.
+    # Why there is no hedge, when the Pennsylvania markets list, a draw or a side at two prices
+    # is the reason.
     no_hedge: str | None = None
     # For a parlay boost that grows with the legs: each number of legs tried, with the
     # expected value of its best parlay, or None when no parlay of that many fits.
@@ -983,8 +993,8 @@ def _legs(  # noqa: PLR0913 - the push chances are a keyword with a default
     *,
     pushes: PushLookup | None = None,
 ) -> list[Leg]:
-    """Every outcome the promotion's book offers that has a fair chance, in a fixed order,
-    each with the chance of a push where `pushes` knows it.
+    """Every outcome the promotion's book offers, at one price in its market, that has a fair
+    chance, in a fixed order, each with the chance of a push where `pushes` knows it.
 
     A player prop's fair chance is looked up by its market family, as `family_chances`
     keys it, so a line in the alternate market finds the consensus of the main one.
@@ -1007,7 +1017,11 @@ def _legs(  # noqa: PLR0913 - the push chances are a keyword with a default
                 if market.key in props:
                     key = replace(key, market=family(market.key))
                 chance = chances.get(key)
-                if chance is not None and loggable(outcome.price):
+                if (
+                    chance is not None
+                    and loggable(outcome.price)
+                    and not at_two_prices(market, outcome)
+                ):
                     push = None if counted is None else counted.chance(event, market.key, outcome)
                     legs.append(
                         Leg(
@@ -1347,16 +1361,29 @@ def _why_no_hedge(
     markets: tuple[str, ...],
     offered: PaMarkets | None,
 ) -> str | None:
-    """Why a promotion with no hedge has none, when a draw or the list is the reason, in the
-    words of the report. A draw that its `play` is open to comes first, as no market added to
-    the list would give that bet a hedge. A draw in another game says nothing of it."""
-    draws = {draw for leg in (play.legs if play else ()) for draw in _draws(promotion, leg)}
+    """Why a promotion with no hedge has none, when a draw, a side at two prices or the list is the
+    reason, in the words of the report. What keeps its `play` from one comes first, as no market
+    added to the list would give that bet a hedge. A draw in another game says nothing of it."""
+    legs, other = play.legs if play else (), promotion.hedge_book
+    draws = {draw for leg in legs for draw in _draws(promotion, leg)}
     if True in draws:
         return DRAW_NO_HEDGE
-    if None in draws and promotion.hedge_book is not None:
+    if None in draws and other is not None:
         # A play has a fair chance, so its own book's line is known, and the other's is not.
-        return DRAW_MAY_BE.format(book=BOOK_NAMES[promotion.hedge_book])
+        return DRAW_MAY_BE.format(book=BOOK_NAMES[other])
+    if other is not None and any(_other_side_twice(leg, other, offered) for leg in legs):
+        return TWO_PRICES_NO_HEDGE.format(book=BOOK_NAMES[other])
     return None if offered is None else _hedge_unlisted(promotion, markets, offered)
+
+
+def _other_side_twice(leg: Leg, book: str, offered: PaMarkets | None) -> bool:
+    """Whether a market of the book that could hedge a bet has its other side at two prices."""
+    return any(
+        side.name != leg.outcome.name and at_two_prices(market, side)
+        for market in _family_markets(leg.event, book, leg.market)
+        if offered is None or offered.offers(book, leg.event.sport, market.key)
+        for side in on_line(market, leg.outcome)
+    )
 
 
 def _hedge_unlisted(
@@ -1465,9 +1492,12 @@ def _quotes(promotion: BoostedPrice, games: Sequence[Event]) -> list[_Quote]:
 
 
 def _ordinary(promotion: BoostedPrice, quotes: Sequence[_Quote]) -> list[tuple[str, float]]:
-    """Each book's best price for the bet without the boost, the promotion's own book first."""
+    """Each book's best price for the bet without the boost, the promotion's own book first. A
+    book with none but two in one market is left out."""
     best: dict[str, tuple[str, float]] = {}
     for quote in quotes:
+        if at_two_prices(quote.market, quote.outcome):
+            continue
         price = max(quote.outcome.price, best.get(quote.book, ("", 0.0))[1])
         best[quote.book] = (quote.title, price)
     order = sorted(best, key=lambda book: (book != promotion.book, best[book][0].casefold()))
@@ -1475,12 +1505,14 @@ def _ordinary(promotion: BoostedPrice, quotes: Sequence[_Quote]) -> list[tuple[s
 
 
 def _elsewhere(promotion: BoostedPrice, quotes: Sequence[_Quote]) -> str:
-    """What the books pay for the same bet without the boost."""
-    prices = ", ".join(
-        f"{title} {american_from_decimal(price):+d}"
-        for title, price in _ordinary(promotion, quotes)
-    )
-    return f"Without the boost, the books read pay: {prices}."
+    """What the books pay for the same bet without the boost, and which have it at two prices."""
+    paid = _ordinary(promotion, quotes)
+    prices = ", ".join(f"{title} {american_from_decimal(price):+d}" for title, price in paid)
+    said = [f"Without the boost, the books read pay: {prices}."] if paid else []
+    priced = {title for title, _ in paid}
+    if twice := dict.fromkeys(quote.title for quote in quotes if quote.title not in priced):
+        said.append(TWO_PRICES_NOT_COUNTED.format(books=", ".join(twice)))
+    return " ".join(said)
 
 
 def _break_even(promotion: BoostedPrice, quotes: Sequence[_Quote]) -> str:
@@ -1489,13 +1521,13 @@ def _break_even(promotion: BoostedPrice, quotes: Sequence[_Quote]) -> str:
     It is what can be said of a line with one side. An implied chance still holds the
     book's margin, so the true chance is lower than it by an amount that is not known.
     """
+    said = f"The boosted price breaks even at a {1.0 / promotion.price:.1%} chance."
     implied = sorted(1.0 / price for _, price in _ordinary(promotion, quotes))
+    if not implied:
+        return said
     low, high = implied[0], implied[-1]
     spread = f"{low:.1%}" if math.isclose(low, high) else f"{low:.1%} to {high:.1%}"
-    return (
-        f"The boosted price breaks even at a {1.0 / promotion.price:.1%} chance. The prices "
-        f"without it imply {spread}, with each book's margin still in them."
-    )
+    return f"{said} The prices without it imply {spread}, with each book's margin still in them."
 
 
 def _boosted_game(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passed on whole
@@ -1689,8 +1721,8 @@ def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = No
 
     The other side is looked for in every market of the leg's family there, so a bet on
     an alternate total can be hedged on that book's main total, and the other way
-    round. Where it is in more than one, the longest price is taken. There is none where a
-    draw would lose either bet.
+    round. Where it is in more than one, the longest price is taken, and none from a market
+    that has it at two. There is none where a draw would lose either bet.
     """
     other = promotion.hedge_book
     if other is None or _draw_open(promotion, leg):
@@ -1707,6 +1739,7 @@ def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = No
             if (
                 _same_bet(outcome, wanted)
                 and loggable(outcome.price)
+                and not at_two_prices(market, outcome)
                 and (found is None or outcome.price > found[1].price)
             ):
                 found = (market, outcome)
@@ -1746,13 +1779,20 @@ def _family_markets(event: Event, book_key: str, market_key: str) -> list[Market
 
 def _opposite_in(event: Event, book_key: str, leg: Leg) -> Outcome | None:
     """The other side of the leg's line, from a market of its family where a book shows
-    the line in full. Which side is opposite is the book's own say: the other team at the
-    other sign for a spread, the other of over and under at the same number for a total."""
-    for market in _family_markets(event, book_key, leg.market):
-        for outcome in market.outcomes:
-            if _same_bet(outcome, leg.outcome) and (other := opposite(market, outcome)):
-                return other
-    return None
+    both. Which side is opposite is the book's own say: the other team at the
+    other sign for a spread, the other of over and under at the same number for a total. Its
+    price is not looked at here, so the side may be there at two."""
+    return next(
+        (
+            other
+            for market in _family_markets(event, book_key, leg.market)
+            for outcome in market.outcomes
+            if _same_bet(outcome, leg.outcome)
+            for other in on_line(market, outcome)
+            if other.name != outcome.name
+        ),
+        None,
+    )
 
 
 def _same_bet(outcome: Outcome, other: Outcome) -> bool:

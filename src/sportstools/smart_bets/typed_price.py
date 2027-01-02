@@ -27,6 +27,7 @@ from sportstools.odds.consensus import (
     FairChance,
     Selection,
     alternates,
+    at_two_prices,
     fair_chances,
     family,
     family_chances,
@@ -595,7 +596,12 @@ def _unjudged(others: Event, typed: TypedBet) -> Unjudged:
     at_line = [each for each in same if each.point == typed.point]
     # The two sides of a total or a prop have one number, and those of a spread opposite ones.
     if any(each.name == typed.name or typed.market != SPREADS for each in at_line):
-        implied = {implied_probability(each.price) for each in at_line if each.name == typed.name}
+        implied = {
+            implied_probability(shown.price)
+            for book in others.books
+            for market in _family(book, typed)
+            if (shown := _shown(market, typed)) is not None and not at_two_prices(market, shown)
+        }
         return Unjudged(Why.ONE_SIDE, implied=tuple(sorted(implied)))
     numbers = {
         each.point
@@ -639,6 +645,7 @@ def _longer(event: Event, typed: TypedBet, chance: FairChance, offered: PaMarket
         for market in _family(book, typed)
         if offered.offers(key, event.sport, market.key)
         and (outcome := _shown(market, typed)) is not None
+        and not at_two_prices(market, outcome)
         and has_draw(event, market, outcome) == typed.draw
         # By the American odds the apps show, as the provider rounds its decimal ones.
         and decimal_from_american(american_from_decimal(outcome.price)) > typed.price + _HAIR
