@@ -3869,6 +3869,9 @@ as a command (#530) and as a page (#531), with changes to CI alone (#527, #529).
 setting, secret or volume and no change to the store's schema. What holds for a bet at BetMGM holds
 for one at Fanatics: once it is logged, a version from before #525 refuses the whole log.
 
+The six fixes of that evening (#534 to #539) went up at about 10:14 PM, the same way. They brought
+no new setting, secret, volume or dependency and no change to the store's schema.
+
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
 
@@ -8567,7 +8570,7 @@ the versions of what CI and the hooks fetch, and Dependabot's auto-merge; #443 (
 backup that cannot be deleted; #441 (#535), a note or a reason too long for the bet log; #470
 (#536), a starter with no NFL team; #445 (#538), a player two books spell differently; #474 (#537),
 a game gone from the odds provider that stopped the promotions; #431 (#539), a hedge on a moneyline
-where a draw is priced.
+where a draw is priced; #540 (#547), a bet logged as its form left the page with no word of it.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.

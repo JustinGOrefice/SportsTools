@@ -1,10 +1,12 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { playLogged, promosRead } from "./fixtures";
+import { LogForm } from "./LogPlay";
 import { links } from "./router";
 import { AWAY, bodiesSent, follow, headersSent, held, open, Refusal, serve } from "./testing";
-import type { Play, PromosPage } from "./types";
+import type { BetChanged, Play, PromosPage } from "./types";
 
 const LOG = "POST /api/promos/log";
 const PLAY_BUTTON = "Log this bet: Dallas Cowboys moneyline at FanDuel";
@@ -382,6 +384,35 @@ describe("logging a recommended bet", () => {
         expect(screen.queryByText(IN_LOG)).toBeNull();
       });
       expect(screen.queryByRole("status")).toBeNull();
+    });
+
+    it("hands over what was logged when its answer comes as the form is taken off", () => {
+      const answer = new Promise<BetChanged>(() => undefined);
+      let give: (said: BetChanged) => unknown = () => undefined;
+      vi.spyOn(answer, "then").mockImplementation((logged) => {
+        give = (said) => logged?.(said);
+        return new Promise<never>(() => undefined);
+      });
+      const onLost = vi.fn();
+      // The answer comes in the moment after the form is taken off, before React ends the
+      // form's plain effects.
+      function Page({ listed }: { listed: boolean }) {
+        useLayoutEffect(() => {
+          if (!listed) give(playLogged);
+        }, [listed]);
+        if (!listed) return null;
+        const report = { odds: "+145", stake: "20.00", says: [] };
+        return (
+          <LogForm id="form" opens="Log this bet" bet="A bet" report={report} onLost={onLost} send={() => answer} />
+        );
+      }
+      const { rerender } = render(<Page listed />);
+      fireEvent.click(screen.getByRole("button", { name: /^Log this bet/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+
+      rerender(<Page listed={false} />);
+
+      expect(onLost).toHaveBeenCalledExactlyOnceWith(playLogged, true);
     });
 
     it("says it in place of the message when an earlier answer was lost", async () => {
