@@ -51,6 +51,10 @@ CONSENSUS_BOOKS = (
 # two sides of a spread carry opposite handicaps.
 _TOTAL_SIDES = frozenset({"Over", "Under"})
 
+# The names of the two sides of a line on a player. One with other names can have more sides than
+# a book shows of it, such as how he makes the game's first basket.
+_PLAYER_SIDES = (_TOTAL_SIDES, frozenset({"Yes", "No"}))
+
 # The Odds API's name for a draw, as one of a moneyline's sides.
 _DRAW = "Draw"
 
@@ -222,15 +226,18 @@ def line(market: Market, outcome: Outcome) -> tuple[Outcome, ...] | None:
     return tuple(sides)
 
 
-def opposite(market: Market, outcome: Outcome) -> Outcome | None:
-    """The other side of a two-sided line, which is the bet that hedges `outcome`.
+def opposite(market: Market, outcome: Outcome) -> list[Outcome]:
+    """Every price a book's market has for the other side of a two-sided line, which is the bet
+    that hedges `outcome`. There is none where the line has a draw or any third side.
 
-    The bet's own side may be at two prices, as that leaves no doubt about the other one.
+    The market need not have `outcome` itself. Its other side can be at two prices, which
+    `at_two_prices` tells.
     """
     others = [other for other in on_line(market, outcome) if other.name != outcome.name]
-    if len(others) != 1 or _DRAW in {outcome.name, others[0].name}:
-        return None
-    return others[0]
+    sides = {outcome.name, *(other.name for other in others)}
+    if len(sides) != MIN_OUTCOMES or _DRAW in sides:
+        return []
+    return others if outcome.description is None or sides in _PLAYER_SIDES else []
 
 
 def family(market_key: str) -> str:

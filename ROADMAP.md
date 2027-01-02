@@ -4219,8 +4219,12 @@ The boosted price was built on 2026-12-11 as a kind of promotion, `boosted_price
 - The fair chance is the consensus of the books that price both sides of that line, in
   the market the most of them price in full. The bet is valued at the boosted price and
   the whole stake, and hedged with the other side at the owner's other book when that
-  book prices it. The warnings of the other kinds apply: a fair chance from fewer than
-  four books, and a stake or a hedge over the bankroll rules.
+  book prices it. Until 2027-01-02
+  ([#605](https://github.com/JustinGOrefice/SportsTools/issues/605)) that side counted only
+  in a market where the book had the bet's own side too, and the first such market was taken.
+  Now the hedge is found as the other kinds' is, at the longest price. The warnings of the
+  other kinds apply: a fair chance from fewer than four books, and a stake or a hedge over the
+  bankroll rules.
 - It always shows what each book pays for the same bet without the boost, or names a book that
   has it at two prices in one market (see Phase 6). When no book
   prices both sides, it says so and gives the chance at which the boosted price breaks
@@ -4340,8 +4344,10 @@ credits, past the 20 allowed by default. Built that day:
   line is elsewhere.
 - **The hedge** is looked for among the other book's main and alternate lines, at the
   longest price, so a bet on one book's alternate total can be hedged on the other's main
-  total. Where the bet's own book shows the line with one side, the other side is the one
-  the other book pairs with it.
+  total. Since 2027-01-02
+  ([#605](https://github.com/JustinGOrefice/SportsTools/issues/605)) neither of the two books
+  has to show both sides of the line for it. A boosted price is hedged in any market it names
+  as well.
 - **The report** signs an alternate spread as it signs the main one, and says "alternate
   lines" where the markets read one game at a time are not player props. Sleeper's player
   list is not read for a parlay boost whose only such markets are alternate lines.
@@ -6160,8 +6166,9 @@ the owner chose to leave them out. How is Claude's: the optimizer holds a parlay
 as to a promotion's own `max_odds`, and finds the best parlay inside it; it offers no leg, no
 hedge and no boosted price past either limit; and a parlay promotion whose every parlay of the
 legs it asks for pays more, or a boosted price past the limit, says so in place of "No current
-market fits". A real bet past the limit that the owner places on their own still cannot be
-logged.
+market fits". Since 2027-01-02 a play whose other side is only there past the limit says that too,
+where it had said that the other book does not price it. A real bet past the limit that the owner
+places on their own still cannot be logged.
 
 Closing prices are read near each kickoff without the owner since 2026-12-18
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),

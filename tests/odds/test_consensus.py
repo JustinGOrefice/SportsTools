@@ -55,8 +55,8 @@ def test_the_consensus_books_cost_the_same_as_one_region() -> None:
 def test_a_moneyline_is_one_line() -> None:
     assert line(MONEYLINE, HOME) == (HOME, AWAY)
     assert line(MONEYLINE, AWAY) == (HOME, AWAY)
-    assert opposite(MONEYLINE, HOME) == AWAY
-    assert opposite(MONEYLINE, AWAY) == HOME
+    assert opposite(MONEYLINE, HOME) == [AWAY]
+    assert opposite(MONEYLINE, AWAY) == [HOME]
 
 
 def test_a_spread_pairs_opposite_handicaps() -> None:
@@ -68,8 +68,8 @@ def test_a_spread_pairs_opposite_handicaps() -> None:
     spreads = market("spreads", favourite, underdog, other_favourite, other_underdog)
 
     assert line(spreads, favourite) == (favourite, underdog)
-    assert opposite(spreads, underdog) == favourite
-    assert opposite(spreads, other_favourite) == other_underdog
+    assert opposite(spreads, underdog) == [favourite]
+    assert opposite(spreads, other_favourite) == [other_underdog]
 
 
 def test_a_total_pairs_the_same_threshold() -> None:
@@ -79,10 +79,10 @@ def test_a_total_pairs_the_same_threshold() -> None:
     totals = market("totals", over, under, higher)
 
     assert line(totals, over) == (over, under)
-    assert opposite(totals, under) == over
+    assert opposite(totals, under) == [over]
     # The book shows only one side at the higher threshold.
     assert line(totals, higher) is None
-    assert opposite(totals, higher) is None
+    assert opposite(totals, higher) == []
 
 
 def test_player_props_are_paired_within_a_player() -> None:
@@ -133,8 +133,9 @@ def test_a_line_with_a_side_at_two_prices_is_read_for_neither_side(
     assert line(shown, beside[0]) == beside
     # The side that is there once is still what the other two are hedged with.
     (once,) = (side for side in sides if [other.name for other in sides].count(side.name) == 1)
+    twice = [side for side in sides if side != once]
     assert [opposite(shown, side) for side in sides] == [
-        None if side == once else once for side in sides
+        twice if side == once else [once] for side in sides
     ]
 
 
@@ -181,7 +182,8 @@ def test_a_three_way_line_has_no_single_opposite() -> None:
     three_way = market("h2h", HOME, AWAY, draw)
 
     assert line(three_way, draw) == (HOME, AWAY, draw)
-    assert opposite(three_way, draw) is None
+    assert opposite(three_way, draw) == []
+    assert opposite(market("h2h", HOME, AWAY, Outcome("Neither", 3.5)), HOME) == []
 
 
 def test_selection_names_an_outcome_the_same_way_at_every_book() -> None:
@@ -281,7 +283,7 @@ def test_one_team_and_the_draw_are_not_a_line_in_full(team: Outcome) -> None:
 
     # Nobody knows its margin without the other team, and the draw is not the bet that hedges one.
     assert line(part, team) is None
-    assert opposite(part, team) is None
+    assert opposite(part, team) == []
     assert fair_chances([game]) == fair_chances([event(game.books[0])])
 
 
@@ -463,7 +465,7 @@ def test_an_alternate_spread_pairs_each_team_with_the_other_at_the_opposite_numb
     book = BookOdds("fanduel", "FanDuel", (main, alternates))
 
     assert line(alternates, home) == (home, away)
-    assert opposite(alternates, away) == home
+    assert opposite(alternates, away) == [home]
     # The away team at +3.5 has no home team at -3.5 in this market, so no line in full.
     assert line(alternates, alternates.outcomes[0]) is None
     # A team's line with one side takes the margin of the same team's nearest full line.
