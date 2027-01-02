@@ -4211,7 +4211,8 @@ The boosted price was built on 2026-12-11 as a kind of promotion, `boosted_price
   the whole stake, and hedged with the other side at the owner's other book when that
   book prices it. The warnings of the other kinds apply: a fair chance from fewer than
   four books, and a stake or a hedge over the bankroll rules.
-- It always shows what each book pays for the same bet without the boost. When no book
+- It always shows what each book pays for the same bet without the boost, or names a book that
+  has it at two prices in one market (see Phase 6). When no book
   prices both sides, it says so and gives the chance at which the boosted price breaks
   even beside the chances those prices imply, with the books' margins still in them.
   That was as far as it went until #50, which follows.
@@ -5874,6 +5875,9 @@ show it:
 - Each outcome is listed once, at whichever of the owner's books pays more, when its
   edge is 1% or more. The list is largest edge first, every price shows its age, and an
   edge of 5% or more carries a warning, because it usually means a price is out of date.
+  Since 2027-01-02 ([#587](https://github.com/JustinGOrefice/SportsTools/issues/587)) a side
+  that one market of a book has at two prices has no price there, as nothing says which is
+  right: no bet, promotion or hedge is taken at either, and neither is kept as a close.
 - A stake is a quarter of the Kelly amount. It is held to a `StakeLimits` of plain
   figures: a budget, a maximum stake and, when there is a loss limit, the room left
   before it. `smart_bets/rules.py` takes them from the bankroll rules and the bet log
@@ -8655,8 +8659,10 @@ father and a son in one game who were not told apart in same-game parlays; #570 
 found nobody for a player typed without his accents or stops; #571 (#582), a team typed without its
 accent that no bet or promotion found; #576 (#583), this week counted in the values of a player who
 had already played in it; #585 (#592), `--league`, which needed the league name's accents; #584
-(#593), a rookie pick whose first team had to be typed with its accents; #588 (#596), a player who
-is ruled out, whose missed weeks still cost him a replacement player's points.
+(#593), a rookie pick whose first team had to be typed with its accents; #586 (#594), a team whose
+whole name is part of another's, and "St" found inside "West"; #587 (#595), your own book's price
+for a side it has at two prices, which was still bet, hedged and kept as a close; #588 (#596), a
+player who is ruled out, whose missed weeks still cost him a replacement player's points.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

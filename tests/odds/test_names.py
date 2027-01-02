@@ -6,7 +6,14 @@ import pytest
 
 from sportstools.odds.consensus import fair_chances
 from sportstools.odds.models import Event, Market
-from sportstools.odds.names import fitting, name_holds, name_key, one_spelling, same_player
+from sportstools.odds.names import (
+    closest,
+    fitting,
+    name_holds,
+    name_key,
+    one_spelling,
+    same_player,
+)
 from tests.promos.builders import book, event, moneyline, points
 
 
@@ -98,9 +105,71 @@ def test_a_team_s_name_holds_a_part_of_it_whatever_the_case_and_accents(
 @pytest.mark.parametrize(
     ("name", "typed"),
     [
-        # Without its stop, this would be a part of the other team's name.
-        ("West Example", "St. Example"),
+        ("St. Sample", "St Sample"),
+        ("St Sample", "St. Sam"),
+        ("St. Sample", "St.Sample"),
+        ("D.C. Example", "DC Example"),
+        ("D.C. Example", "D C Ex"),
+        ("DC Example", "D.C."),
+        ("DC Example", "D.C. Ex"),
+        ("1. FC Example", "1 FC Example"),
+        ("1. FC Example", "1.FC"),
+        ("1. FC Example", "FC Example"),
+        ("A&B Example", "AB Example"),
+        ("A&B Example", "A & B"),
+        ("AB Example", "A&B"),
+        ("Example-Town", "Example Town"),
         ("Example Town", "Example-Town"),
+        ("Example-Town FC", "Town FC"),
+        ("Example/Sample", "Example Sample"),
+        ("Example Sample", "Example/Sample"),
+        ("Example (SA) Seabirds", "Example SA"),
+        ("Example (SA) Seabirds", "(SA"),
+        ("Sam O'Example", "OExample"),
+        ("Sam O'Example", "O Example"),
+        ("Sam O'Example", "O\u2019Ex"),
+        ("Sam OExample", "O'Example"),
+        ("O'Example Town", "Example Town"),
+        ("Sample 49ers", "49"),
+        # A mark with no letter beside it is looked for as it is.
+        ("A&B Example", "&"),
+    ],
+)
+def test_stops_dashes_and_such_do_not_hide_a_team(name: str, typed: str) -> None:
+    assert name_holds(name, typed)
+
+
+@pytest.mark.parametrize(
+    ("name", "typed"),
+    [
+        ("Example Seabirds", "Birds"),
+        ("Exampletown-Sample", "town"),
+        ("Sample 49ers", "9ers"),
+    ],
+)
+def test_one_word_is_found_at_the_end_of_a_longer_one(name: str, typed: str) -> None:
+    assert name_holds(name, typed)
+
+
+@pytest.mark.parametrize(
+    ("name", "typed"),
+    [
+        # A name typed in more than one word does not begin inside one.
+        ("West Example", "St Example"),
+        ("West Example", "St. Example"),
+        ("Example Seabirds", "ampl"),
+        ("Example Town", "ExampleTown"),
+        # One with a stop is no end of a longer word.
+        ("West Example", "St."),
+        # Letters with a mark between them are a whole word, and begin no longer one.
+        ("American Example", "A&M"),
+        ("A Michigan Sample", "A&M"),
+        ("D Cooper Example", "D.C."),
+        ("1 FCX Example", "1.FC"),
+        ("Example Academy", "Example A.C."),
+        # A mark typed alone is in no name without it, nor is one that stands for letters.
+        ("Sam Example", "."),
+        ("Sam Example", "\u2122"),
         # An accent typed alone, of which a space or nothing is left.
         ("Sam Example", "\u00b4"),
         ("Sam Example", "\u0303"),
@@ -108,6 +177,54 @@ def test_a_team_s_name_holds_a_part_of_it_whatever_the_case_and_accents(
 )
 def test_a_team_s_name_does_not_hold_what_is_no_part_of_it(name: str, typed: str) -> None:
     assert not name_holds(name, typed)
+
+
+@pytest.mark.parametrize("mark", ["'", "\u2018", "\u2019", "\u00b4", "`"])
+def test_an_apostrophe_does_not_make_two_words_of_one(mark: str) -> None:
+    assert name_holds("Sample's Example", f"Sample{mark}s")
+    assert not name_holds("Sample State", f"Sample{mark}s")
+
+
+TEAMS = [
+    "Example",
+    "Example Town",
+    "West Sample",
+    "St. Sample",
+    "St Sample City",
+    "São",
+    "São City",
+    "Sao Rovers",
+    "Sør Town",
+    "Sor Rovers",
+    "Seabirds",
+    "Red Birds",
+]
+
+
+@pytest.mark.parametrize(
+    ("typed", "found"),
+    [
+        # A whole name goes before a part of another, with its stops and accents or without.
+        ("example", ["Example"]),
+        ("Example T", ["Example Town"]),
+        ("St Sample", ["St. Sample"]),
+        ("Exam", ["Example", "Example Town"]),
+        # That holds where a part of another is written just so, and the whole name is not.
+        ("St. Sample C", ["St Sample City"]),
+        ("São", ["São"]),
+        ("Sao", ["São"]),
+        ("Sao C", ["São City"]),
+        # Of two parts, one written just so goes before one that is so but for an accent.
+        ("Sor", ["Sor Rovers"]),
+        ("Sør", ["Sør Town"]),
+        # A word that begins with what was typed goes before one that ends with it.
+        ("Birds", ["Red Birds"]),
+        ("St", ["St Sample City", "St. Sample"]),
+        ("Nobody", []),
+    ],
+)
+def test_the_closest_teams_are_the_ones_meant(typed: str, found: list[str]) -> None:
+    assert sorted(closest(typed, TEAMS)) == found
 
 
 def names_in(game: Event) -> list[str | None]:
