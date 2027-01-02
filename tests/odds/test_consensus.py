@@ -128,8 +128,12 @@ def test_a_line_with_a_side_at_two_prices_is_read_for_neither_side(
     shown = market("lines", *sides, *beside)
 
     assert [line(shown, side) for side in sides] == [None] * 3
-    assert [opposite(shown, side) for side in sides] == [None] * 3
     assert line(shown, beside[0]) == beside
+    # The side that is there once is still what the other two are hedged with.
+    (once,) = (side for side in sides if [other.name for other in sides].count(side.name) == 1)
+    assert [opposite(shown, side) for side in sides] == [
+        None if side == once else once for side in sides
+    ]
 
 
 def test_a_pick_em_pairs_the_two_teams_at_no_points() -> None:

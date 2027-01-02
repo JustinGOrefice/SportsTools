@@ -210,11 +210,14 @@ def line(market: Market, outcome: Outcome) -> tuple[Outcome, ...] | None:
 
 
 def opposite(market: Market, outcome: Outcome) -> Outcome | None:
-    """The other side of a two-sided line, which is the bet that hedges `outcome`."""
-    sides = line(market, outcome)
-    if sides is None or len(sides) != MIN_OUTCOMES:
+    """The other side of a two-sided line, which is the bet that hedges `outcome`.
+
+    The bet's own side may be at two prices, as that leaves no doubt about the other one.
+    """
+    others = [other for other in _on_line(market, outcome) if other.name != outcome.name]
+    if len(others) != 1 or _DRAW in {outcome.name, others[0].name}:
         return None
-    return next(side for side in sides if side != outcome)
+    return others[0]
 
 
 def family(market_key: str) -> str:

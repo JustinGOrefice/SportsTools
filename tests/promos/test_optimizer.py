@@ -1151,6 +1151,27 @@ def test_a_boosted_price_is_hedged_with_the_other_side_at_the_other_book() -> No
     assert hedge.guaranteed > 0
 
 
+def test_a_side_at_two_prices_leaves_the_hedge_on_the_other_side() -> None:
+    """Such a book counts for no fair chance, but what it pays on the other side is clear."""
+    clear = points("Star Scorer", 29.5, -110, -110)
+    over = clear.outcomes[0]
+    two_prices = replace(clear, outcomes=(replace(over, price=price(120)), *clear.outcomes))
+    others = (book("betrivers", clear), book("pinnacle", clear))
+    both = event(book("fanduel", two_prices), book("draftkings", two_prices), *others)
+    at_the_hedge = event(book("fanduel", two_prices), book("draftkings", clear), *others)
+    boost = promotion(
+        "profit_boost", boost=50, max_stake=25, markets=["player_points"], min_odds=100
+    )
+
+    for found, books in ((one(boost, [both]), 2), (one(boosted(), [at_the_hedge]), 3)):
+        assert found.hedged is not None
+        (leg,) = found.hedged.legs
+        assert (leg.outcome.name, leg.chance.books) == ("Over", books)
+        hedge = found.hedged.hedge_leg
+        assert hedge is not None
+        assert (hedge.outcome.name, hedge.price) == ("Under", price(-110))
+
+
 def test_a_boosted_price_is_hedged_neither_from_betmgm_nor_there() -> None:
     sides = points("Star Scorer", 29.5, -118, -108)
     game = event(*(book(key, sides) for key in ("fanduel", "betmgm")))
