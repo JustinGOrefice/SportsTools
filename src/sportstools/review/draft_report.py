@@ -10,7 +10,7 @@ from sportstools.review.draft import NEIGHBOURS, Alternative, DraftSummary, Grad
 from sportstools.review.draft_review import DraftReview, DraftsReview, TeamDrafts
 from sportstools.review.report import amount, counted, ended_line, graded_line
 from sportstools.review.today import DraftWorths, PickWorth
-from sportstools.waivers.report import KEEPER_TYPES, weeks_label
+from sportstools.waivers.report import KEEPER_TYPES, unread_line, weeks_label
 
 NOTES = (
     "Points are worked out from nflverse's statistics for the weeks graded, under the "
@@ -295,7 +295,8 @@ def today_line(review: DraftReview) -> str | None:
 
 
 def today_basis(worths: DraftWorths) -> str:
-    """How draft day and today are measured, in a sentence or two."""
+    """How draft day and today are measured, in a sentence or two, then that every week counts in
+    full where the chances they would count at are not known."""
     if worths.ended:
         covers = "in the seasons after this one"
     elif worths.counts_later:
@@ -313,7 +314,9 @@ def today_basis(worths: DraftWorths) -> str:
             "Draft day is what the pick's place at the position is worth today: the third running "
             "back taken is set against today's third most valuable running back."
         )
-    return f"{now}, by the tool's values. {then}"
+    line = f"{now}, by the tool's values. {then}"
+    unread = unread_line(worths.unread_week)
+    return line if unread is None else f"{line} {unread}"
 
 
 TodayCells = tuple[str, str, str, str, str]

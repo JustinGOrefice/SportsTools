@@ -278,7 +278,10 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   from Sleeper's player list, free and cached for a day. A player it cannot place on one
   of the game's two teams, or at a position the link was measured for, such as a
   receiver's rushing yards, is left unpaired; the report names any prop market that was
-  not measured at all, and says so when the player list could not be read. A
+  not measured at all, and says so when the player list could not be read. A father and a
+  son in one game are told apart by the suffix in their names. A suffix that only Sleeper or
+  only the books write does not matter, unless one book prices both of them: then the one
+  Sleeper does not list is left unpaired, and not taken for the other. A
   quarterback's rushing yards, rushing attempts and anytime touchdown were measured apart
   from a running back's, since a book posts them for quarterbacks who run and they go
   with the game differently. Two props
@@ -406,7 +409,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   is used as a hedge, only when the books that show both sides agree. The [smart bets](#smart-bets), a
   [price typed in](#check-a-price) and the [closing prices](#bet-log) go by the same rule.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
-  book's prices with its margin removed. **Expected value** is what the promotion is worth
+  book's prices with its margin removed. A book that has one side of the line at two prices in
+  one market, such as an over at -125 and again at +110, counts there for neither side of it, as
+  nothing says which price is right. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
 - **Best play** has the highest expected value. **With a hedge** has the most profit that
   is locked in by betting the other side at another of your books, with the chance of a push

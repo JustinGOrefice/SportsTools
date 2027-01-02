@@ -1599,11 +1599,10 @@ def _boosted(
     # The bet is shown in the market of the first book that prices it in full, or else
     # of the first book counted.
     _, quote = min(counted, key=lambda item: item[0].estimated)
-    used = [other for _, other in counted]
     outcome = Outcome(
         quote.outcome.name, promotion.price, quote.outcome.point, quote.outcome.description
     )
-    seen = max(other.market.updated for other in used)
+    seen = max(other.market.updated for _, other in counted)
     push = None
     if pushes is not None:
         # The consensus of its own game is needed only to find a spread's game's own spread.
@@ -1616,7 +1615,7 @@ def _boosted(
     )
     value = played.expected_value(leg.probability, leg.push_chance)
     unhedged = Option((leg,), played.stake, value)
-    hedged = _boosted_hedge(promotion, leg, played, used, offered)
+    hedged = _boosted_hedge(promotion, leg, played, quotes, offered)
     no_hedge = None
     if hedged is None:
         no_hedge = _why_no_hedge(promotion, unhedged, promotion.market_keys, offered)

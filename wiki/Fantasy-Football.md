@@ -102,6 +102,12 @@ chances, from each team's best lineup of the week.
   survive is not counted." Nor is a pickup's. Every week counts in full in the week the last
   two teams play, and while Sleeper has yet to make a cut whose week is over. A week the
   count runs past the week the last two play, as after a week with two cuts, counts nothing.
+  When Sleeper does not give this week's lineups and points, which the chances rest on, every
+  week counts in full too, and a line says so in place of the chances: "This league cuts the
+  lowest score each week, but Sleeper did not give week 15's lineups and points, so the chance
+  that a team is still in after it is not known, and every week counts in full." The draft and
+  trade [reviews](#review) say so too, where they say how the worth today is measured.
+  `playoffs`, which is nothing but those chances, ends with the error.
   On an 18-team league in week 1, `waivers` takes about 4.3 seconds against 3.2 without the
   chances. All of this is Claude's choice.
 - **Matchups and playoffs.** Sleeper may still pair the teams each week, but what counts is
@@ -1075,7 +1081,9 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
 - A starter on a bye, without an NFL team or ruled out counts as 0, as does a starter with
   no projection, such as a player with no past games. The report names each one without a projection,
   on either team. A questionable starter counts as if he plays, at his projection less
-  the cut for being listed questionable, as in `start-sit`.
+  the cut for being listed questionable, as in `start-sit`. For a hurt starter on a bye or without
+  an NFL team, the end of his row gives the bye or the missing team as the reason, as `start-sit`
+  and `alerts` do. His injury still shows beside his name.
 - **A riskier or steadier choice.** The lineup with the most expected points does not
   always give the best chance to win: a team expected to lose needs a score that can swing
   high, and one expected to win a steady one. For each bench player, the report checks
@@ -2290,10 +2298,13 @@ takes about a minute once the statistics are cached, and prints only totals.
 
 `sportstools trade` looks at a trade you name before you make it: what it does for your
 team and for the other team in it. Name each player you give with `--give` and each player
-you get with `--get`, by name, a part of a name or Sleeper id. The players you get must all
-be on one team, which is the other side of the trade. In a dynasty league either side can
-give [rookie picks](#naming-a-rookie-pick) too. It looks at one league, so pass `--league`
-if you have more than one. With made-up players:
+you get with `--get`, by name, a part of a name or Sleeper id. Accents, stops and dashes can be
+left out, so "Jose Sample" finds "José Sample", and a name that fits two players asks which one.
+A name that holds what you typed just as it is goes first: with a "Jose Sample Jr." on the same
+team, "Jose Sample" is him. The report names the players it took.
+The players you get must all be on one team, which is the other side of the trade. In a dynasty
+league either side can give [rookie picks](#naming-a-rookie-pick) too. It looks at one league, so
+pass `--league` if you have more than one. With made-up players:
 
 ```bash
 uv run sportstools trade --league Synthetic --give "Rush Carrier" --get "Wire Wonder"

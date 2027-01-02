@@ -23,10 +23,26 @@ from sportstools.projections.models import Dataset
 from sportstools.projections.outlook import PlayerOutlook, Projector
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.models import League, Player, Roster
-from sportstools.waivers.report import league_note
-from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
-from tests.fakes import LEAGUE_ID, FakeSleeper, log, roster_json, set_week, standard_sleeper
+from sportstools.waivers.report import NO_MOVE, league_note
+from tests.api.builders import (
+    ReviewRecorder,
+    leagues_path,
+    make_client,
+    make_engine,
+    make_settings,
+)
+from tests.draft.builders import with_draft
+from tests.fakes import (
+    LEAGUE_ID,
+    USER_ID,
+    FakeSleeper,
+    log,
+    roster_json,
+    set_week,
+    standard_sleeper,
+)
 from tests.offseason import let_go
+from tests.review.trade_builders import trade_json, trade_weeks, transactions_path
 from tests.test_cli_last_team import last_team_dataset
 from tests.test_cli_matchups import (
     FRIDAY,
@@ -43,6 +59,12 @@ WEIGHTS_LINE = (
     "chance your team is still in then: 7% in weeks 16 and 17."
 )
 SPARE = "Spare Runner (RB, KC)"
+# In place of it where Sleeper does not give the week's matchups.
+UNREAD_LINE = (
+    "This league cuts the lowest score each week, but Sleeper did not give week 15's lineups and "
+    "points, so the chance that a team is still in after it is not known, and every week counts in "
+    "full."
+)
 
 
 @pytest.fixture
@@ -516,6 +538,153 @@ def test_a_plain_league_s_weights_lines_leave_the_best_ball_line_out(
         assert BEST_BALL_LATER not in capsys.readouterr().out, command
     assert run(fake, settings, "trade", "--give", "Rush", "--get", "Rival Back") == 0
     assert BEST_BALL_LATER not in capsys.readouterr().out
+
+
+def unread(*, spare: bool = True) -> FakeSleeper:
+    """The made-up league while Sleeper does not give week 15's matchups, with the spare running
+    back unless `spare` is False."""
+    fake = cutting_league(standard_sleeper())
+    del fake.routes[WEEK_15]
+    return with_spare_runner(fake) if spare else fake
+
+
+def test_waiver_targets_count_every_week_in_full_without_the_week_s_matchups(
+    settings: Settings, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    assert run(unread(), settings, "waivers") == 0
+
+    starts = "starts at RB for a projected 5.4 points, and Rush Carrier leaves your lineup (+0.4)."
+    lines = section(capsys.readouterr().out)
+    # The +0.4 of each week, with 0.9 of cover.
+    assert lines[2] == f"    1. Add {SPARE}: +2.2 points, 83% to add points"
+    assert lines[4:7] == [f"         - Week {week}: {starts}" for week in (15, 16, 17)]
+    assert lines[-1] == f"  {UNREAD_LINE}"
+    assert "your team is still in" not in " ".join(lines)
+    assert "Could not read the week's lineups from Sleeper" in caplog.text
+
+
+def test_waivers_with_no_move_say_why_every_week_counts_in_full(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = unread(spare=False)
+
+    assert run(fake, settings, "waivers", dataset=last_team_dataset()) == 0
+
+    assert section(capsys.readouterr().out)[1:] == [f"  {UNREAD_LINE} {NO_MOVE}"]
+
+
+def test_the_waivers_page_says_why_every_week_counts_in_full(
+    settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = tmp_path / "week15.html"
+
+    assert run(unread(), settings, "waivers", "--html", str(target)) == 0
+
+    capsys.readouterr()
+    page = target.read_text(encoding="utf-8")
+    assert f'<p class="soft">{html_prose(UNREAD_LINE)}</p>' in page
+
+
+def test_values_count_every_week_in_full_without_the_week_s_matchups(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = unread(spare=False)
+
+    assert run(fake, settings, "values", "--top", "4", dataset=last_team_dataset()) == 0
+
+    out = capsys.readouterr().out
+    assert section(out)[3] == f"  {UNREAD_LINE}"
+    assert "worth to you" not in out
+    # Rush Carrier's 4.9 points a week, three times.
+    assert (
+        "      Rush Carrier (RB, DAL)                     14.8   +14.8   3 wk" in out.splitlines()
+    )
+
+
+def test_a_trade_counts_every_week_in_full_without_the_week_s_matchups(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ("trade", "--give", "Rush", "--get", "Rival Back")
+    assert run(unread(spare=False), settings, *argv, dataset=last_team_dataset()) == 0
+
+    out = capsys.readouterr().out
+    assert section(out)[4] == f"  {UNREAD_LINE}"
+    assert "still in then" not in out
+    # The same weeks count for both, so what one team loses the other gains.
+    assert "  For you: -3.8 points, 6% to add points." in out
+    assert "  For Rival Manager: +3.8 points, 94% to add points." in out
+    assert "    Give   Rush Carrier (RB, DAL)                     +14.8" in out
+    assert "what he is worth to any team in the league" in out
+
+
+def test_the_app_says_why_every_week_counts_in_full(tmp_path: Path) -> None:
+    client = make_client(
+        make_engine(ReviewRecorder(unread(), spare_dataset()), make_settings(tmp_path))
+    )
+    league = f"/api/leagues/{LEAGUE_ID}"
+    asked = {"give": "102", "get": "202"}
+
+    assert client.get(f"{league}/waivers").json()["waivers"]["keeper_note"] == UNREAD_LINE
+    assert client.get(f"{league}/values").json()["values"]["lead"][-1] == UNREAD_LINE
+    assert client.get(f"{league}/trade", params=asked).json()["trade"]["lead"][-1] == UNREAD_LINE
+
+
+def test_the_reviews_say_why_today_s_worth_counts_every_week_in_full(
+    settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """They go by the same values, whose figures differ from one opening to the next with it."""
+    fake = unread()
+    pick = {"player_id": "102", "pick_no": 1, "round": 1, "roster_id": 1, "picked_by": USER_ID}
+    with_draft(fake, pick, status="complete")
+    for week in range(1, 15):
+        fake.routes[transactions_path(week)] = [trade_json()] if week == 10 else []
+        fake.routes[f"/league/{LEAGUE_ID}/matchups/{week}"] = trade_weeks(week)
+    fake.routes |= {leagues_path(season): [] for season in range(2017, 2026)}
+
+    assert run(fake, settings, "review", "draft") == 0
+    assert f"most valuable running back. {UNREAD_LINE}\n" in capsys.readouterr().out
+    assert run(fake, settings, "review", "trades") == 0
+    assert f"by the tool's values. {UNREAD_LINE}\n" in capsys.readouterr().out
+
+    client = make_client(
+        make_engine(ReviewRecorder(fake, spare_dataset()), make_settings(tmp_path))
+    )
+    for name in ("draft", "trades"):
+        assert UNREAD_LINE in client.get(f"/api/review/{name}").text
+
+
+def test_the_chances_come_back_with_the_week_s_matchups(tmp_path: Path) -> None:
+    """A report made without them is not kept: the next one asks Sleeper again."""
+    sleeper = unread()
+    client = make_client(
+        make_engine(ReviewRecorder(sleeper, spare_dataset()), make_settings(tmp_path))
+    )
+    page = f"/api/leagues/{LEAGUE_ID}/waivers"
+    assert client.get(page).json()["waivers"]["keeper_note"] == UNREAD_LINE
+
+    sleeper.routes[WEEK_15] = cutting_league(standard_sleeper()).routes[WEEK_15]
+
+    assert client.get(page).json()["waivers"]["keeper_note"] == WEIGHTS_LINE
+
+
+def test_a_failed_read_of_the_rosters_still_ends_the_command(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = unread()
+    del fake.routes[ROSTERS]
+
+    assert run(fake, settings, "values") == 1
+
+    assert f"Sleeper has nothing at {ROSTERS}" in capsys.readouterr().err
+
+
+def test_the_chance_to_be_the_last_team_left_needs_the_week_s_matchups(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The page is nothing but those chances, so it ends with the error."""
+    assert run(unread(), settings, "playoffs") == 1
+
+    assert f"Sleeper has nothing at {WEEK_15}" in capsys.readouterr().err
 
 
 def last_two() -> FakeSleeper:

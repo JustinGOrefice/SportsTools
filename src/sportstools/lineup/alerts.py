@@ -157,8 +157,8 @@ def _nobody_fits(places: Places) -> str:
 
 def _nobody_can_play(places: Places) -> str:
     return (
-        "Nobody on your bench who fits this slot can play: each is on a bye, in a game that "
-        f"has kicked off, or ruled out by injury. {_free_agents(places)}"
+        "Nobody on your bench who fits this slot can play: each has no game still to come this "
+        f"week, has already played, or is ruled out. {_free_agents(places)}"
     )
 
 
