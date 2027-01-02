@@ -19,19 +19,39 @@ _SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 # one beside it, as the Hawaiian apostrophe does.
 _MARKS = frozenset({"Mn", "Lm"})
 
+# Letters found in names that are no plain letter with an accent to Unicode, and so have none to
+# take off, with what each is usually written with instead.
+_USUAL = str.maketrans(
+    {
+        "ø": "o",
+        "ł": "l",
+        "đ": "d",
+        "ð": "d",
+        "ħ": "h",
+        "ŧ": "t",
+        # The Turkish i with no dot.
+        "\u0131": "i",
+        "æ": "ae",
+        "œ": "oe",
+        "þ": "th",
+    }
+)
+
 
 def plain_name(name: str) -> str:
     """A name in one case without accents, punctuation or dashes, with any suffix it has.
 
-    "Pat Sample, Jr." and "Pat Sample Jr" are the same, and "Pat Sample" is another.
+    "Pat Sample, Jr." and "Pat Sample Jr" are the same, and "Pat Sample" is another. A letter
+    such as "ø" counts as the plain one it is usually written with.
     """
     # The punctuation goes first, as an accent typed for an apostrophe would leave a space.
     bare = re.sub(r"[^\w\s]", "", name.casefold().replace("-", " "))
     apart = unicodedata.normalize("NFKD", bare)
     # A letter of another alphabet stays, so that two names in it are two.
     plain = "".join(each for each in apart if unicodedata.category(each) not in _MARKS)
-    # A few letters with no small form, such as a mathematical J, have become capitals.
-    return " ".join(plain.casefold().split())
+    # A few letters with no small form, such as a mathematical J, have become capitals. The table
+    # comes last, as an "ǿ" is an "ø" only once its accent is off.
+    return " ".join(plain.casefold().translate(_USUAL).split())
 
 
 def name_key(name: str) -> str:
