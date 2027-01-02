@@ -40,6 +40,13 @@ Claude chose, if that is before the first kickoff, and the line says when, or el
 push service asked to wait past the first kickoff. One whose wait ends in the last minute
 before the first kickoff is sent it as the wait ends, so it still gets it.
 
+When Sleeper does not give what a league's chances rest on, such as the week's matchups, the
+digest waits for them in the same way, for the first half hour of its lead. They are often back
+at the next try, and the digest goes once a week. After that it goes without them, and says so,
+as Claude chose (#590): what it has to change is to be read well before the first game, and the
+last try would leave none for a push service that cannot take it. A tap on it works the digest
+out again, with the chances once Sleeper gives them.
+
 It is tried until the first kickoff, as a round of lineup alerts is until its own, not three
 times, as before. The digest goes once a week, to be read before the first game, and three
 tries over ten minutes lost the week's to a push service, or Sleeper, down for a quarter of
@@ -111,8 +118,14 @@ from sportstools.weekly import PastWeek
 # it before the first game.
 DEFAULT_LEAD = timedelta(hours=3)
 
+# How long from when it is due the digest waits for a league's chances, where Sleeper does not
+# give what they rest on, before it goes without them.
+CHANCES_WAIT = timedelta(minutes=30)
+
 # The week's digest as it is sent, built at the time given. None when there is nothing to send.
-Build = Callable[[WeekGames, datetime], Notification | None]
+# The last argument is whether it is to have every league's chances, and so cannot be built where
+# Sleeper does not give what they rest on. Otherwise it goes on without them.
+Build = Callable[[WeekGames, datetime, bool], Notification | None]
 
 # What the tags of the devices a digest is owed to say they are, after the digest's own, and
 # what the tag of one that reached no device, while a device's push service asked to wait past
@@ -386,7 +399,7 @@ class DigestWatch:
         name = tag(games.season, games.week)
         heading = self._heading(games, first, now)
         try:
-            built = self._build(games, now)
+            built = self._build(games, now, self._waits_for_chances(first, now))
         except FAILURES as error:
             self._try_failed = True
             later = self._later(name, first, now)
@@ -417,6 +430,12 @@ class DigestWatch:
         self._built = built
         settled = self._settle(name, first, now, sent, failed, kept=Kept(), held=held)
         self._say(f"{said}{_joined(sent.text, settled)}")
+
+    def _waits_for_chances(self, first: datetime, now: datetime) -> bool:
+        """Whether a digest without the chances of a league is tried again rather than sent at
+        `now`: for `CHANCES_WAIT` from when it is due, while another try fits before the first
+        kickoff."""
+        return now < first - self._lead + CHANCES_WAIT and now + RETRY < first
 
     def _split(self, now: datetime) -> tuple[list[Subscription] | None, dict[str, datetime]]:
         """The devices to send the digest to now, and those, by name, it is held back from,
@@ -536,7 +555,7 @@ class DigestWatch:
         later to those it is `held` back from."""
         name = tag(games.season, games.week)
         try:
-            built = self._build(games, now)
+            built = self._build(games, now, self._waits_for_chances(first, now))
         except FAILURES as error:
             self._try_failed = True
             settled = self._settle(name, first, now, Sent(""), here, kept=kept, held=held)

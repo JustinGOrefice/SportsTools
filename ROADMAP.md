@@ -2896,6 +2896,15 @@ playoffs ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)):
   best-ball league, gets the lineup alerts' reason in place of its changes, and its changes
   are not counted. With no lineup that decides anything, as in week 18, nothing is sent.
   When the injury statuses may be out of date, the digest starts with start/sit's warning.
+- Since [#590](https://github.com/JustinGOrefice/SportsTools/issues/590), 2027-01-02, the digest
+  no longer ends with the error when Sleeper does not give what one league's chances rest on,
+  such as the week's matchups. That league's line has its changes and alerts, and says that the
+  chances could not be read. The watch waits for them first, for the first half hour of its 3
+  hours, and then sends the digest without them. Claude chose that over waiting until its last
+  try before the first kickoff, which would leave no time to act on the changes, and no other
+  try if a push service could not take it. In a league's playoffs, and after them, missing
+  matchups still end the digest, since start/sit reads them there to know whether your team has
+  a game.
 - `digest --watch` sends it 3 hours before the week's first kickoff (`--lead` changes it),
   to every device with notifications on, as the alerts go, and a tap opened the Leagues page
   until the short notification below. The owner chose the week's first game over Sunday
