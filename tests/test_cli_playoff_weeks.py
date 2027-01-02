@@ -1078,6 +1078,32 @@ def test_a_player_whose_game_has_started_is_not_the_drop_for_a_stash() -> None:
     assert "Rush Carrier" not in {drop for _, drop in after}
 
 
+def test_a_starter_let_go_after_his_game_is_not_the_drop_for_a_stash() -> None:
+    """Rush Carrier played on Thursday night, and his new team, Dallas, is off this week."""
+    fake = dynasty()
+    thursday = on_thursday("MIA")
+    games = [
+        found
+        for found in thursday.schedule.games
+        if not (found.week == 15 and "DAL" in {found.home, found.away})
+    ]
+    dataset = replace(thursday, schedule=Schedule(games))
+
+    def drops(points: float) -> set[str | None]:
+        mine = fake.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]
+        mine["players_points"] = {"102": points}
+        context, entry = week_of(fake, dataset=dataset)
+        advice = team_waivers(context, entry, {})
+        assert advice is not None
+        return {drop for _, drop in pairs_of(advice)}
+
+    before, after = drops(0.0), drops(11.0)
+
+    assert "Rush Carrier" in before
+    assert after
+    assert "Rush Carrier" not in after
+
+
 def test_a_stash_uses_an_open_reserve_spot_before_a_drop() -> None:
     fake = dynasty(reserve_slots=1)
     # Hurt Runner is on the bench, on injured reserve with his NFL team.

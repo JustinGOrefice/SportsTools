@@ -587,8 +587,9 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
 - A player with no NFL team is not started either (#470, 2027-01-01), as `alerts` and `matchups`
   already had it: until then a starter with no team was left in, and one on the bench could fill an
   empty slot. One with statistics for this week's game, or with points other than 0 in Sleeper for
-  the week (#541, the same day), was let go after it, so he stays locked where he is. The review of
-  a past week does not know which team a player had then, so it takes nobody to have had none.
+  the week (#541, the same day), was let go after it, so he stays locked where he is. `waivers` and
+  `trade` go by those points too since 2027-01-02 (#558). The review of a past week does not know
+  which team a player had then, so it takes nobody to have had none.
 - Once every game of the week has kicked off no change is listed, as nobody can come in any more
   (#542, 2027-01-01). Until then a starter with no game is taken out even when nobody on the bench
   fits, since a free agent may still be picked up.
