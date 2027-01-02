@@ -390,9 +390,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   that is one player: every book's price counts toward the fair chance, and a hedge is found
   at the other book. The report gives the name as the promotion's own book writes it, and a
   boosted price finds its player whichever way you wrote the name. When one book lists two
-  players that only a suffix tells apart, such as a father and a son, their names count just
-  as each book writes them. The [smart bets](#smart-bets) and the
-  [closing prices](#bet-log) match names the same way.
+  players that only a suffix tells apart, such as a father and a son, a suffix counts in their
+  names at every book. The [smart bets](#smart-bets) and the [closing prices](#bet-log) match
+  names the same way.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
   book's prices with its margin removed. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
@@ -1027,7 +1027,8 @@ repository.
   the props it left and what they could cost, and `--props` says the cost as it reads them.
   A game read in the last ten minutes costs nothing again, unless `--refresh` is given.
   The player is found whichever way your log and the book write the name, unless it could be
-  a father's or a son's and the game has both.
+  a father's or a son's and the game has both. Once no book prices one of the two any more, his
+  name is taken for the other's.
   When your line has gone, the nearest one is taken and the report says how far it moved,
   except for a player's alternate line (below).
   Its `--market` must be The Odds API's key, such as `player_pass_yds`. A game whose props

@@ -1299,7 +1299,10 @@ def _is_the_bet(promotion: BoostedPrice, outcome: Outcome) -> bool:
 
 def _quotes(promotion: BoostedPrice, games: Sequence[Event]) -> list[_Quote]:
     """Every book's price for the promotion's bet, in the games and markets it names. A part
-    of a name can fit more than one player, and the prices on each of them are here then."""
+    of a name can fit more than one player, and the prices on each of them are here then.
+
+    The player is looked for among everyone the games have a price on, so that a son who has none
+    at this line is not taken for his father."""
     quotes = [
         _Quote(event, book.book, book.title, market, outcome)
         for event in games
@@ -1311,7 +1314,14 @@ def _quotes(promotion: BoostedPrice, games: Sequence[Event]) -> list[_Quote]:
     ]
     if promotion.player is None:
         return quotes
-    names = {quote.outcome.description for quote in quotes if quote.outcome.description}
+    names = {
+        outcome.description
+        for event in games
+        for book in event.books
+        for market in book.markets
+        for outcome in market.outcomes
+        if outcome.description
+    }
     fits = fitting(promotion.player, names)
     return [quote for quote in quotes if quote.outcome.description in fits]
 

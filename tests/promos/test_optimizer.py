@@ -1273,6 +1273,38 @@ def test_a_boosted_price_tells_a_father_from_his_son(typed: str, books: list[str
         )
 
 
+@pytest.mark.parametrize("typed", ["Pat Shooter Jr.", "Pat Shooter Jr", "Shooter Jr"])
+def test_a_son_with_no_price_at_the_line_is_not_taken_for_his_father(typed: str) -> None:
+    both = [points("Pat Shooter", 24.5, -115, -105), points("Pat Shooter Jr.", 9.5, -110, -110)]
+    game = event(book("fanduel", *both), book("draftkings", *both))
+
+    assert one(boosted(player=typed, point=24.5), [game]).remarks == (optimizer.NOT_FOUND,)
+    # The line tells which of the two a surname is.
+    father = only_leg(one(boosted(player="Shooter", point=24.5), [game]))
+    assert father.outcome.description == "Pat Shooter"
+
+
+def test_a_book_that_writes_a_player_two_ways_changes_nothing_for_him() -> None:
+    """Its alternate line has a stop after the "Jr", and its main one has none."""
+    alternate = points("Pat Shooter Jr.", 29.5, 220, key="player_points_alternate")
+    shown = two_spellings()
+    both_ways = replace(
+        shown,
+        books=tuple(
+            replace(each, markets=(*each.markets, alternate)) if each.book == "pinnacle" else each
+            for each in shown.books
+        ),
+    )
+    boost = promotion("profit_boost", boost=30, max_stake=25, markets=["player_points"])
+
+    boosted_price = one(boosted(book="draftkings", player="Pat Shooter", point=24.5), [both_ways])
+    profit_boost = one(boost, [both_ways])
+
+    for found in (boosted_price, profit_boost):
+        assert only_leg(found).chance.books == 4
+        assert found.hedged is not None
+
+
 def test_a_boosted_price_on_a_name_without_plain_letters_is_on_nobody_else() -> None:
     """Without its accents and stops, such a name is empty, which is a part of every name."""
     game = event(book("draftkings", points("Pat Shooter", 24.5, -115, -105)))

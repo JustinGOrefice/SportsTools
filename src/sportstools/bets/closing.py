@@ -612,8 +612,8 @@ def _player(pick: Pick, event: Event) -> str | None:
     that name.
 
     Every book of the game is looked at, so that a father whom the pick's own book no longer
-    prices is not taken for his son. A name that could be either's stays as the log has it, and
-    is found at no price.
+    prices is not taken for his son. Once no book prices him, nothing in the prices tells the two
+    apart. A name that could be either's stays as the log has it, and is found at no price.
     """
     if pick.player is None:
         return None

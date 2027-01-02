@@ -111,7 +111,7 @@ def test_names_with_no_plain_letter_are_not_taken_for_one() -> None:
     assert one_spelling(game, "fanduel") == game
 
 
-def test_two_spellings_at_one_book_are_two_players() -> None:
+def test_two_names_at_one_book_that_a_suffix_tells_apart_are_two_players() -> None:
     game = event(
         book(
             "fanduel",
@@ -119,9 +119,31 @@ def test_two_spellings_at_one_book_are_two_players() -> None:
             points("Sam Sample Jr", 9.5, -110, key="player_points_alternate"),
         ),
         book("betmgm", points("SAM SAMPLE", 24.5, -110)),
+        book("draftkings", points("Sam Sample Jr.", 9.5, -110)),
     )
 
-    assert one_spelling(game, "betmgm") == game
+    # Each is still written one way, as the first book to price him has it.
+    assert names_in(one_spelling(game, "fanduel")) == [
+        "Sam Sample",
+        "Sam Sample Jr",
+        "Sam Sample",
+        "Sam Sample Jr",
+    ]
+
+
+@pytest.mark.parametrize("first", ["fanduel", "betmgm"])
+def test_a_book_that_writes_one_player_two_ways_has_one_player(first: str) -> None:
+    game = event(
+        book(
+            "fanduel",
+            points("Sam Sample Jr", 24.5, -110),
+            points("Sam Sample Jr.", 9.5, -110, key="player_points_alternate"),
+        ),
+        book("betmgm", points("Sam Sample", 24.5, -110)),
+    )
+
+    one = "Sam Sample" if first == "betmgm" else "Sam Sample Jr"
+    assert names_in(one_spelling(game, first)) == [one] * 3
 
 
 FAMILY = ("Sam Sample", "Sam Sample Jr.", "Tim Sample")

@@ -81,11 +81,15 @@ def one_spelling(event: Event, *first: str) -> Event:
 
     Books write a name differently, with a stop after "Jr" or without. A player would otherwise
     be in the running against himself, and his bet valued without the other books' prices. Two
-    spellings at one book are taken for two players, such as a father and son, and left alone.
+    names at one book that a suffix tells apart are taken for two players, such as a father and
+    a son, and then a suffix counts at every book. A stop, an accent or a dash never does, as one
+    book can write one player both ways.
     """
     order = {book: place for place, book in enumerate(first)}
+    plain: dict[str, str] = {}
     keys: dict[str, str] = {}
-    names: dict[str, str] = {}
+    by_plain: dict[str, str] = {}
+    by_key: dict[str, str] = {}
     apart: set[str] = set()
     for book in sorted(event.books, key=lambda each: order.get(each.book, len(order))):
         written = {
@@ -95,15 +99,18 @@ def one_spelling(event: Event, *first: str) -> Event:
             if outcome.description is not None
         }
         for name in written - keys.keys():
+            plain[name] = plain_name(name) or name
             keys[name] = name_key(name) or name
-        apart |= {
-            key for key, count in Counter(keys[name] for name in written).items() if count > 1
-        }
-        for name in written:
-            names.setdefault(keys[name], name)
-    changed = {
-        name: names[key] for name, key in keys.items() if key not in apart and names[key] != name
+        players = {plain[name]: keys[name] for name in written}
+        apart |= {key for key, count in Counter(players.values()).items() if count > 1}
+        # In order, so that a book with two spellings gives the same one each time.
+        for name in sorted(written):
+            by_plain.setdefault(plain[name], name)
+            by_key.setdefault(keys[name], name)
+    wanted = {
+        name: by_plain[plain[name]] if key in apart else by_key[key] for name, key in keys.items()
     }
+    changed = {name: one for name, one in wanted.items() if one != name}
     # Most games have nothing to change, and a report goes through every price of each.
     if not changed:
         return event
