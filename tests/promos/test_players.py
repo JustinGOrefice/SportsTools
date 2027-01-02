@@ -45,10 +45,12 @@ def test_a_player_is_found_on_one_of_his_games_teams() -> None:
     assert found(players, "Nobody") is None
 
 
-def test_two_players_of_one_name_in_one_game_are_not_told_apart() -> None:
-    players = Players([("Pat Passer", "Home Team", "QB"), ("Pat Passer", "Away Team", "QB")])
+@pytest.mark.parametrize("other", ["T.J. Sample", "TJ Sample", "T.J. Sámple"])
+def test_two_players_of_one_name_in_one_game_are_not_told_apart(other: str) -> None:
+    players = Players([("T.J. Sample", "Home Team", "QB"), (other, "Away Team", "QB")])
 
-    assert found(players, "Pat Passer") is None
+    assert found(players, "T.J. Sample") is None
+    assert found(players, other) is None
 
 
 @pytest.mark.parametrize("team", ["Away Team", "Home Team"])

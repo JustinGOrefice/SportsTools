@@ -45,10 +45,12 @@ class Players:
         teams = {event.home_team, event.away_team}
         key = name_key(name)
         listed = [each for each in self._by_name.get(key, ()) if each[1].team in teams]
-        fits = same_player(name, [full for full, _ in listed])
+        fits = {plain_name(full) for full in same_player(name, [full for full, _ in listed])}
         if key in apart:
-            fits = [full for full in fits if plain_name(full) == plain_name(name)]
-        found = [placed for full, placed in listed if full in fits]
+            fits &= {plain_name(name)}
+        # Two whose names a stop or an accent alone sets apart are both here, as a book may write
+        # either one with it or without.
+        found = [placed for full, placed in listed if plain_name(full) in fits]
         return found[0] if len(found) == 1 else None
 
 
