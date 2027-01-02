@@ -362,8 +362,8 @@ DRAW_MAY_BE = (
 )
 # And where the other book has its other side twice.
 TWO_PRICES_NO_HEDGE = (
-    "No hedge: {book} shows the other side of the bet at two prices, and nothing says which is "
-    "right."
+    "No hedge: {book} shows the other side of the best single bet at two prices, and nothing says "
+    "which is right."
 )
 
 # How the reports name each way of taking a book's margin out of its prices.
@@ -1779,13 +1779,20 @@ def _family_markets(event: Event, book_key: str, market_key: str) -> list[Market
 
 def _opposite_in(event: Event, book_key: str, leg: Leg) -> Outcome | None:
     """The other side of the leg's line, from a market of its family where a book shows
-    the line in full. Which side is opposite is the book's own say: the other team at the
-    other sign for a spread, the other of over and under at the same number for a total."""
-    for market in _family_markets(event, book_key, leg.market):
-        for outcome in market.outcomes:
-            if _same_bet(outcome, leg.outcome) and (other := opposite(market, outcome)):
-                return other
-    return None
+    both. Which side is opposite is the book's own say: the other team at the
+    other sign for a spread, the other of over and under at the same number for a total. Its
+    price is not looked at here, so the side may be there at two."""
+    return next(
+        (
+            other
+            for market in _family_markets(event, book_key, leg.market)
+            for outcome in market.outcomes
+            if _same_bet(outcome, leg.outcome)
+            for other in on_line(market, outcome)
+            if other.name != outcome.name
+        ),
+        None,
+    )
 
 
 def _same_bet(outcome: Outcome, other: Outcome) -> bool:
