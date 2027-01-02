@@ -153,6 +153,50 @@ def test_a_starter_whose_game_is_over_counts_at_the_points_he_scored() -> None:
     assert count("QB", locked, KICKOFF + 2 * GAME_LENGTH, {}).points == 0.0
 
 
+@pytest.mark.parametrize("points", [18.4, -0.6])
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"team": None},
+        # His NFL team listed him hurt before it let him go.
+        {"team": None, "injury_status": "IR"},
+        # Another NFL team has signed him since, and it has no game this week.
+        {"team": "SEA", "bye": True},
+    ],
+)
+def test_a_starter_let_go_after_his_game_counts_at_the_points_he_scored(
+    fields: dict[str, Any], points: float
+) -> None:
+    """His game cannot be found by his team, but only a player who has played has points."""
+    cut = player("Cut", "WR", 9.0, kickoff=None, **fields)
+
+    found = count("WR", cut, AFTER, {"Cut": points})
+
+    assert found == Entry("WR", cut, Basis.SCORED, points, 0.0, so_far=points)
+    assert Side("Synthetic Squad", (found,)).locked
+
+
+def test_a_starter_sleeper_s_list_does_not_have_counts_at_the_points_he_scored() -> None:
+    unknown = PlayerOutlook("999", "Unknown player 999")
+
+    assert count("WR", unknown, AFTER, {"999": 7.5}) == Entry(
+        "WR", unknown, Basis.SCORED, 7.5, so_far=7.5
+    )
+
+
+def test_points_of_zero_do_not_say_that_a_starter_with_no_nfl_team_has_played() -> None:
+    cut = player("Cut", "WR", None, team=None, kickoff=None)
+
+    assert count("WR", cut, AFTER, {"Cut": 0.0}) == Entry("WR", cut, Basis.NO_TEAM, 0.0)
+
+
+def test_a_starter_whose_game_is_over_by_its_kickoff_is_as_before_with_points_of_zero() -> None:
+    """With his statistics out his game is known, so 0 is what he scored in it."""
+    cut = player("Cut", "WR", None, team=None)
+
+    assert count("WR", cut, KICKOFF + GAME_LENGTH, {"Cut": 0.0}).basis is Basis.SCORED
+
+
 def test_a_starter_whose_game_is_on_adds_his_share_still_to_come() -> None:
     # A quarter of the game has gone: three quarters of the projection of 20 points is still
     # to come, and three quarters of its variance, so the spread is 5 times root 0.75.
