@@ -1225,7 +1225,9 @@ def _on_another_player(bet: Bet, wanted: Bet, namesakes: Namesakes) -> bool:
     alike, as "Pat Shooter" does a Jr. and a Sr., is not known to be another's.
     """
     for logged, other in zip(_by_side(bet), _by_side(wanted), strict=True):
-        names = namesakes.get((other.event_id or "", family(other.market)), ())
+        listed = namesakes.get((other.event_id or "", family(other.market)), ())
+        # Two books can each write one player's name their own way, and he is one all the same.
+        names = {plain_name(name) for name in listed}
         his = same_player(logged.player or "", names)
         if his and set(his).isdisjoint(same_player(other.player or "", names)):
             return True

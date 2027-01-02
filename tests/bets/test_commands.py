@@ -400,6 +400,20 @@ def test_two_players_a_book_lists_are_two_bets_though_only_a_suffix_tells_them_a
         ("Pat Shooter Jr", SON, {(EVENT_ID, YARDS): (FATHER, SON)}),
         ("PÁT SHOOTER JR.", SON, {(EVENT_ID, YARDS): (FATHER, SON)}),
         ("Pat-Shooter", FATHER, {(EVENT_ID, YARDS): (FATHER, SON)}),
+        # Nor do two books that each write the son's name, or both names, their own way.
+        ("Pat Shooter Jr", SON, {(EVENT_ID, YARDS): (FATHER, SON, "Pat Shooter Jr")}),
+        (
+            "Jose Shooter",
+            "José Shooter",
+            {
+                (EVENT_ID, YARDS): (
+                    "José Shooter",
+                    "José Shooter Jr.",
+                    "Jose Shooter",
+                    "Jose Shooter Jr",
+                )
+            },
+        ),
         # It can be either of them, so it is not known to be the other.
         (FATHER, SON, {(EVENT_ID, YARDS): (SON, "Pat Shooter Sr.")}),
     ],
@@ -411,6 +425,8 @@ def test_two_players_a_book_lists_are_two_bets_though_only_a_suffix_tells_them_a
         "a stop",
         "an accent",
         "a dash",
+        "two spellings of the son",
+        "two spellings of both",
         "a Jr. and a Sr.",
     ],
 )
