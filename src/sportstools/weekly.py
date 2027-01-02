@@ -2308,12 +2308,16 @@ def _best_ball_matchup(
     projected = context.projector.outlooks(
         league, ids, context.players, context.season, context.week
     )
-    outlooks = context.projector.for_lineups(projected, context.season, context.week)
     scored = {
         player_id: points
         for side_of in (*everyone, theirs, mine)
         for player_id, points in side_of.players_points.items()
     }
+    outlooks = with_played(
+        context.projector.for_lineups(projected, context.season, context.week),
+        scored,
+        context.now,
+    )
     ours = pool(lineup, outlooks, context.now, scored)
     rival = pool(their_lineup, outlooks, context.now, scored)
     if not rival.entries:

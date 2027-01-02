@@ -235,6 +235,18 @@ def test_the_reports_keep_a_starter_another_team_signed_after_his_game(
     assert "Wade Receiver" not in exposure
 
 
+def test_a_best_ball_team_shows_no_second_game_for_a_player_signed_after_his_game(
+    run: Run,
+) -> None:
+    fake, data = let_go_after_thursday(12.5)
+    sign(fake, WADE)
+    league_settings(fake, best_ball=1)
+
+    matchup = run(fake, "matchups", data=data)
+
+    assert row_of(matchup, "Wade Receiver") == ["12.5", "scored"]
+
+
 def test_a_starter_another_team_signed_with_no_points_counts_for_the_game_to_come(
     run: Run,
 ) -> None:
@@ -294,7 +306,7 @@ def test_his_statistics_say_that_he_had_played_once_his_new_team_s_game_is_on(
     assert row_of(early, "Wade Receiver")[-5:] == ["12.5", "so", "far,", "game", "on"]
     # His game was Dallas's, at Kansas City.
     assert row_of(late, "Wade Receiver") == ["@KC", "12.5", "scored"]
-    assert row_of(lineup, "Wade Receiver") == ["@KC", "locked"]
+    assert row_of(lineup, "Wade Receiver") == ["@KC", "17.2", "0.9", "locked"]
 
 
 def test_a_starter_with_no_nfl_team_and_no_points_is_flagged_after_the_first_game(
@@ -464,6 +476,20 @@ def test_a_trade_gives_a_player_another_team_signed_after_his_game_the_value_val
     value = row_of(values, "Wade Receiver")[1]
     assert float(value) > 0
     assert row_of(trade, "Wade Receiver") == [value]
+
+
+def test_the_values_count_this_week_for_a_player_signed_after_his_game(run: Run) -> None:
+    """As they do for everybody else who has played in it, also once nflverse has his statistics."""
+    fake, data = regular_season(WADE, 12.5)
+    sign(fake, WADE)
+    thursday = log(15, "DAL", "KC", rec=4.0, rec_yd=85.0)
+    after = replace(data, logs={**data.logs, WADE: [*data.logs[WADE], thursday]})
+
+    early, late = (run(fake, "values", data=found) for found in (data, after))
+
+    for values in (early, late):
+        assert row_of(values, "Wade Receiver")[-3:] == ["3", "wk", "yours"]
+        assert row_of(values, "Rush Carrier")[-3:] == ["3", "wk", "yours"]
 
 
 def side_of(out: str, name: str) -> str:

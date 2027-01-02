@@ -247,8 +247,8 @@ class Projector:
         kickoff can still start someone else.
 
         A player who has statistics for the week with another NFL team than he has now played
-        before that team let him go, so he keeps its game: he is locked in his slot, and his
-        points count. A game his new team has still to play adds nothing, so he has no projection.
+        before that team let him go, so he keeps its game: he is locked in his slot, his points
+        count, and a game his new team has still to play adds nothing.
         """
         teams = {player_id: player.team for player_id, player in players.items()}
         next_week = self._next_week(season, week)
@@ -264,7 +264,7 @@ class Projector:
             # The game he has statistics for, or else his present team's.
             team = self._team_played_for(player_id, season, week) or player.team
             game = self.dataset.schedule.game_for(season, week, team)
-            stat_projection = projections.get(player_id) if team == player.team else None
+            stat_projection = projections.get(player_id)
             scored = score(stat_projection, league.scoring, spreads) if stat_projection else None
             covering_points = (
                 league.scoring.points(stat_projection.covering_stats) if stat_projection else 0.0

@@ -142,7 +142,9 @@ def test_a_player_signed_after_his_game_keeps_that_game_for_the_week() -> None:
     for team in ("DET", "SEA"):  # Seattle has no game this week.
         signed = signed_by(team, played)
         assert (signed.team, signed.opponent, signed.home) == (team, "DAL", True)
-        assert (signed.kickoff, signed.bye, signed.projection) == (thursday, False, None)
+        assert (signed.kickoff, signed.bye) == (thursday, False)
+        # He is still projected, as anybody who has played is, for the values.
+        assert signed.projection == signed_by(team, moved).projection
     # Without them his new team's game is his.
     assert signed_by("DET", moved).kickoff == datetime(2026, 12, 20, 18, tzinfo=UTC)
     assert signed_by("DET", moved).projection is not None

@@ -508,7 +508,8 @@ Synthetic League (2026): Synthetic Squad
   the week has kicked off there is nothing left to fix, and the report says so.
 - A starter whose NFL team let him go after his game is locked too, and Sleeper's points for
   the week say so, so he is not checked either, whether or not another team has signed him
-  since. A player let go before the week has 0 points, and
+  since. The alerts read no statistics, so one who played, scored exactly 0 and has a new team is
+  checked as any player of that team, all week. A player let go before the week has 0 points, and
   so has one who played and scored nothing. Once a game of the week has kicked off, the alert on
   a starter with no NFL team and 0 points therefore says that "he will not score unless he has
   already played this week". If he has, there is nothing to change.
