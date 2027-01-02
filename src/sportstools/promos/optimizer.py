@@ -63,7 +63,7 @@ from sportstools.odds.models import (
     Market,
     Outcome,
 )
-from sportstools.odds.names import fitting, name_holds, one_spelling
+from sportstools.odds.names import closest, fitting, name_holds, one_spelling
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, night_leader, sgp_plus, valuation
@@ -1426,7 +1426,7 @@ def _named(outcome: Outcome) -> str:
     return f"{outcome.description}: {outcome.name}" if outcome.description else outcome.name
 
 
-# The sides a market spells out. A team is named by any part of its name.
+# The sides a market spells out. A team is named by a part of its name.
 _SIDES = frozenset({"over", "under", "yes", "no"})
 
 
@@ -1462,8 +1462,8 @@ def _is_the_bet(promotion: BoostedPrice, outcome: Outcome) -> bool:
 
 def _quotes(promotion: BoostedPrice, games: Sequence[Event]) -> list[_Quote]:
     """Every book's price for the promotion's bet, in the games and markets it names. A part
-    of a name can fit more than one player, and the prices on each of them are here then. A team
-    written just as it was typed goes before one that is so but for accents.
+    of a name can fit more than one player, and the prices on each of them are here then. Of two
+    teams, the one whose name is `closest` to what was typed is meant.
 
     The player is looked for among everyone the games have a price on, so that a son who has none
     at this line is not taken for his father."""
@@ -1477,8 +1477,8 @@ def _quotes(promotion: BoostedPrice, games: Sequence[Event]) -> list[_Quote]:
         if _is_the_bet(promotion, outcome)
     ]
     if promotion.player is None:
-        typed = promotion.pick.casefold()
-        return [quote for quote in quotes if typed in quote.outcome.name.casefold()] or quotes
+        teams = closest(promotion.pick, {quote.outcome.name for quote in quotes})
+        return [quote for quote in quotes if quote.outcome.name in teams]
     names = {
         outcome.description
         for event in games
