@@ -2527,7 +2527,9 @@ uv run sportstools draft --watch         # read each draft again every 30 second
   read is tried again at the next look.
   - The values are worked out when it starts, and again once a game of the week has kicked off,
     since this week counts for a player [until his own game does](#player-values). The draft is
-    printed again then if a figure listed has changed.
+    printed again then if a figure listed has changed. When they cannot be worked out again just
+    then, the watch says so, goes on showing the picks with the values it has, and tries again at
+    each look.
   - Before the season the forecast holds until the first game kicks off, and the league's own
     values take its place then.
   - The rosters are read again with the values, so a trade of players during a draft shows from

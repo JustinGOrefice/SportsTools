@@ -1698,12 +1698,23 @@ def show_draft(
     try:
         while report.following:
             pause(WATCH_SECONDS)
+            valued, stale = report, None
             try:
-                again = read_again(client, values_again(parts, report, pennsylvania_now()))
+                valued = values_again(parts, report, pennsylvania_now())
             except (SleeperError, NflverseError) as error:
                 source = "Sleeper" if isinstance(error, SleeperError) else "nflverse"
-                print(f"{source} could not be read just now ({error}). Trying again.", flush=True)
+                stale = (
+                    f"{source} could not be read just now ({error}), so the values are those from "
+                    "before the last kickoff. Trying again."
+                )
+            # The picks need less of Sleeper than the values do, and are shown without them.
+            try:
+                again = read_again(client, valued)
+            except SleeperError as error:
+                print(f"Sleeper could not be read just now ({error}). Trying again.", flush=True)
                 continue
+            if stale:
+                print(stale, flush=True)
             changed = changed_leagues(report, again)
             if changed:
                 print(f"\n{render_boards(changed, again.players)}", flush=True)

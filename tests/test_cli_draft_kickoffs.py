@@ -254,7 +254,57 @@ def test_a_failed_read_at_a_kickoff_is_said_and_tried_at_the_next_look(watched: 
     )
 
     assert failed.printed.startswith("Sleeper could not be read just now (")
+    assert failed.printed.endswith("before the last kickoff. Trying again.\n")
+    assert "  Week 15 counts only for players whose game has not kicked off. " in at.printed
+
+
+def test_picks_still_show_while_the_values_cannot_be_worked_out_again(watched: Watched) -> None:
+    """The draft itself can be read. Its rosters, which the values need, cannot."""
+    fake, data = drafting(), week_15(KC=3)
+    path = f"{LEAGUE}/rosters"
+    rosters, picks = fake.routes[path], fake.routes[f"/draft/{DRAFT_ID}/picks"]
+    begun = "  Week 15 counts only for players whose game has not kicked off. "
+
+    def gone() -> None:
+        del fake.routes[path]
+
+    _, failed, picked, at, _ = watched(
+        fake,
+        data,
+        *(SUNDAY - timedelta(hours=1), SUNDAY, SUNDAY + LOOK, SUNDAY + 2 * LOOK),
+        doing={
+            1: gone,
+            2: lambda: picks.append(pick_json(2, "201", 1)),
+            3: lambda: fake.routes.update({path: rosters}),
+        },
+    )
+
+    said = (
+        f"Sleeper could not be read just now (Sleeper has nothing at {path}), so the values are "
+        "those from before the last kickoff. Trying again.\n"
+    )
+    assert failed.printed == said
+    assert picked.printed.startswith(f"{said}\nSynthetic League (2026): ")
+    assert "2 of 6 picks made" in picked.printed
+    assert begun not in picked.printed
+    assert begun in at.printed
+    fresh = watched.fresh(fake, data)
+    assert at.printed.strip() in fresh
+
+
+def test_a_look_at_which_nothing_can_be_read_says_so_once(watched: Watched) -> None:
+    fake, data = drafting(), week_15(KC=3)
+
+    def fail() -> None:
+        fake.failures.extend([httpx.ConnectError("no network")] * 8)
+
+    _, failed, at, _ = watched(
+        fake, data, SUNDAY - timedelta(hours=1), SUNDAY, SUNDAY + LOOK, doing={1: fail}
+    )
+
+    assert failed.printed.startswith("Sleeper could not be read just now (")
     assert failed.printed.endswith("). Trying again.\n")
+    assert failed.printed.count("\n") == 1
     assert "  Week 15 counts only for players whose game has not kicked off. " in at.printed
 
 
@@ -336,7 +386,7 @@ def test_the_first_game_of_a_season_puts_the_league_s_values_in_the_forecast_s_p
 
 def test_the_leagues_of_both_seasons_are_told_apart(watched: Watched) -> None:
     """One league drafts for 2027 as its first game kicks off, and the other, not renewed, is
-    still read from the season before."""
+    still read from the season before. The forecast both had ends then."""
     fake, data = dynasty_sleeper(PRESEASON), with_2027(season_dataset())
     renew(fake, redraft=True)
     fake.routes[LEAGUES_2027].pop(0)
@@ -344,10 +394,14 @@ def test_the_leagues_of_both_seasons_are_told_apart(watched: Watched) -> None:
     other_draft(fake, redraft["league_id"])
     with_draft(fake, season="2027")
 
-    _, at, _ = watched(fake, data, FIRST_GAME_2027 - LOOK, FIRST_GAME_2027)
+    start, at, after, _ = watched(
+        fake, data, FIRST_GAME_2027 - LOOK, FIRST_GAME_2027, FIRST_GAME_2027 + LOOK
+    )
 
+    assert start.printed.count("  Forecast for 2027, weeks 1 to ") == 2
     assert f"\n{REDRAFT} (2027): Synthetic Squad\n  Values for weeks 2 to 16, " in at.printed
-    assert DYNASTY not in at.printed
+    assert f"{DYNASTY} (2026): Synthetic Squad\n  Values for the seasons from 2027 on" in at.printed
+    assert after.printed == ""
     fresh = watched.fresh(fake, data)
     assert at.printed.strip() in fresh
 
@@ -387,5 +441,8 @@ def test_the_seasons_before_the_next_are_asked_for_again_when_they_cannot_be_rea
 
     _, failed, at, _ = watched(fake, data, kickoff - timedelta(hours=1), kickoff, kickoff + LOOK)
 
-    assert failed.printed == f"nflverse could not be read just now ({error}). Trying again.\n"
+    assert failed.printed == (
+        f"nflverse could not be read just now ({error}), so the values are those from before the "
+        "last kickoff. Trying again.\n"
+    )
     assert "  Forecast for 2027, weeks 1 to 17, and the 5 seasons after it, " in at.printed

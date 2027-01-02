@@ -98,8 +98,8 @@ class LeagueDrafts:
     mine: frozenset[str] = frozenset()
     # The players in their first season at a position the league starts, with an NFL team.
     rookies: frozenset[str] = frozenset()
-    # When `values` go out of date: the next kickoff of the week they were worked out in. None
-    # when none is to come, or when none of that week changes them.
+    # When `values` go out of date: the next kickoff of the week they were worked out in, or for a
+    # forecast the first of its season. None when none is to come.
     due: datetime | None = None
 
     @property
@@ -195,8 +195,10 @@ def _valued(context: Week, entry: LeagueLineup) -> LeagueDrafts:
     values, preseason = preseason_values(context, league, worth.values)
     rosters = context.client.rosters(league.league_id)
     roster = find_roster(rosters, context.user.user_id)
-    # A forecast holds until the first game of its own season, whatever is played before it.
-    holds = preseason is not None and preseason.season != context.season
+    games = context.game_week()
+    if preseason is not None:
+        # A forecast holds until the first game of its own season, whatever is played before it.
+        games = replace(games, season=preseason.season, week=1)
     return LeagueDrafts(
         entry,
         values=values,
@@ -206,7 +208,7 @@ def _valued(context: Week, entry: LeagueLineup) -> LeagueDrafts:
         rostered=rostered(rosters),
         mine=worth.mine,
         rookies=_rookies(context.players, tuple(values.replacements)),
-        due=None if holds else context.game_week().next_kickoff(),
+        due=games.next_kickoff(),
     )
 
 
