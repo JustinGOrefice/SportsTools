@@ -22,9 +22,9 @@ from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import TWO_WEEK_FINAL
 from sportstools.weekly import Week, team_matchup
-from tests.fakes import LEAGUE_ID, FakeSleeper, game, standard_sleeper
+from tests.fakes import LEAGUE_ID, FakeSleeper, game, set_week, standard_sleeper
 from tests.offseason import let_go
-from tests.test_cli_matchups import SUNDAY_NIGHT, rival_dataset
+from tests.test_cli_matchups import FRIDAY, SUNDAY_NIGHT, rival_dataset
 from tests.test_cli_no_nfl_team import BACKUP, MATCHUPS, WADE, Run, team, with_backup
 from tests.test_cli_playoffs import BRACKET, FINAL, later_weeks, league_settings
 from tests.test_cli_survival import cutting_league, survival_dataset
@@ -144,6 +144,41 @@ def test_a_round_over_two_weeks_gives_one_chance_once_the_week_is_locked(run: Ru
     assert "Take " not in out
     row = next(line for line in out.splitlines() if line.startswith("    WR          Wade"))
     assert row.split()[-4:] == ["0.0", "no", "NFL", "team"]
+
+
+@pytest.mark.parametrize(
+    ("week", "now", "changeable"),
+    [
+        (15, FRIDAY, True),
+        (15, SUNDAY_NIGHT, False),
+        # The round's last week, whose lineups are its own.
+        (16, FRIDAY + timedelta(weeks=1), True),
+        (16, SUNDAY_NIGHT + timedelta(weeks=1), False),
+    ],
+)
+def test_the_opponent_may_change_a_lineup_of_the_round_until_its_week_is_locked(
+    run: Run, monkeypatch: pytest.MonkeyPatch, week: int, now: datetime, changeable: bool
+) -> None:
+    """His starter with no game is still listed, with why he will not score (#556)."""
+    monkeypatch.setattr(cli, "current_time", lambda: now)
+    fake = team(BACKUP)
+    league_settings(fake, playoff_round_type=TWO_WEEK_FINAL)
+    fake.routes[BRACKET] = FINAL
+    fake.routes[f"{MATCHUPS}/16"] = fake.routes[f"{MATCHUPS}/15"]
+    set_week(fake, week)
+    on_a_bye(fake, "203")
+
+    out = run(fake, "matchups", data=with_backup(later_weeks()))
+
+    assert "  Chance to win the round of weeks 15 and 16: " in out
+    line = (
+        "  - Rival Manager starts 1 slot that will not score as it stands, so they may still "
+        "change their lineup.\n"
+    )
+    assert (line in out) is changeable
+    assert ("still change" in out) is changeable
+    row = next(line for line in out.splitlines() if line.startswith("    WR          Rival"))
+    assert row.split()[-2:] == ["0.0", "bye"]
 
 
 def test_a_league_that_cuts_a_team_each_week_lists_no_change_once_the_week_is_locked() -> None:
