@@ -64,9 +64,9 @@ Placed,Book,Event,Market,Selection,Point,Odds,Stake,Bonus Bet,Result
 ,,,,,,,,,
 """
 
-# A log of four bets, each with a note that needs no quote marks.
 # The most characters a cell can have and still be read back.
 LONGEST = 131_072
+# A log of four bets, each with a note that needs no quote marks.
 FOUR = render_csv([bet(id=number, notes=f"note {number}") for number in range(1, 5)])
 CLOSE_IT = "Close it at the end of the cell, or take it out"
 
