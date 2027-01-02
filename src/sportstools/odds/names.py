@@ -108,8 +108,8 @@ def closeness(name: str, typed: str) -> int | None:
 
     What was typed begins where a word of the name does, so "St Sample" is no part of "West
     Sample". One word can also be the end of a longer one, as "Birds" is of "Seabirds". Accents,
-    punctuation and dashes do not count, but a name written just so is nearer than one without
-    them, and a whole name is nearer than a part.
+    punctuation and dashes do not count. A whole name is nearer than a part, and of two whole names
+    or two parts the one written just so is nearer.
     """
     shown, wanted = name.casefold(), typed.casefold()
     if shown == wanted:
@@ -118,11 +118,11 @@ def closeness(name: str, typed: str) -> int | None:
     joined, apart = given = _ways(_APOSTROPHE.sub("", typed))
     # A mark typed alone is looked for as it is.
     if not (joined and apart):
-        return 1 if wanted in shown else None
-    if re.search(rf"(?<!\w){re.escape(wanted)}", shown):
-        return 1
+        return 2 if wanted in shown else None
     ways = _ways(name)
     if not {*given}.isdisjoint(ways):
+        return 1
+    if re.search(rf"(?<!\w){re.escape(wanted)}", shown):
         return 2
     # Letters with a mark between them are a whole word, so "A&M" begins neither "American" nor
     # "A Michigan".

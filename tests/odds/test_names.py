@@ -190,10 +190,12 @@ TEAMS = [
     "Example Town",
     "West Sample",
     "St. Sample",
-    "St. Sample City",
+    "St Sample City",
     "São",
     "São City",
     "Sao Rovers",
+    "Sør Town",
+    "Sor Rovers",
     "Seabirds",
     "Red Birds",
 ]
@@ -207,18 +209,22 @@ TEAMS = [
         ("Example T", ["Example Town"]),
         ("St Sample", ["St. Sample"]),
         ("Exam", ["Example", "Example Town"]),
-        # What is written just so goes before what is so but for an accent.
+        # That holds where a part of another is written just so, and the whole name is not.
+        ("St. Sample C", ["St Sample City"]),
         ("São", ["São"]),
-        ("Sao", ["Sao Rovers"]),
+        ("Sao", ["São"]),
         ("Sao C", ["São City"]),
+        # Of two parts, one written just so goes before one that is so but for an accent.
+        ("Sor", ["Sor Rovers"]),
+        ("Sør", ["Sør Town"]),
         # A word that begins with what was typed goes before one that ends with it.
         ("Birds", ["Red Birds"]),
-        ("St", ["St. Sample", "St. Sample City"]),
+        ("St", ["St Sample City", "St. Sample"]),
         ("Nobody", []),
     ],
 )
 def test_the_closest_teams_are_the_ones_meant(typed: str, found: list[str]) -> None:
-    assert closest(typed, TEAMS) == found
+    assert sorted(closest(typed, TEAMS)) == found
 
 
 def names_in(game: Event) -> list[str | None]:
