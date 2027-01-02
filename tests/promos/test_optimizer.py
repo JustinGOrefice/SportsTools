@@ -1572,6 +1572,23 @@ def test_part_of_a_name_that_fits_two_players_is_not_valued() -> None:
     assert one_of_them.hedged is None
 
 
+def test_a_boosted_price_is_not_on_a_player_whose_name_holds_his_inside_a_word() -> None:
+    game = event(
+        book(
+            "draftkings",
+            points("Joann Sample", 29.5, -110, -110),
+            points("Kim Hall", 29.5, -120, -106),
+            points("Marshall Sample", 29.5, 150, -190),
+        )
+    )
+
+    nobody = one(boosted(player="Ann Sample"), [game])
+    surname = one(boosted(player="Hall"), [game])
+
+    assert (nobody.unhedged, nobody.remarks) == (None, (optimizer.NOT_FOUND,))
+    assert only_leg(surname).outcome.description == "Kim Hall"
+
+
 def two_spellings() -> Event:
     """Four books on one made-up player's points. Two write a stop after the "Jr"."""
     return event(

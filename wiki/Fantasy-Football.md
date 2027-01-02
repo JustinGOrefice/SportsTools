@@ -2363,6 +2363,8 @@ takes about a minute once the statistics are cached, and prints only totals.
 team and for the other team in it. Name each player you give with `--give` and each player
 you get with `--get`, by name, a part of a name or Sleeper id. Accents, stops and dashes can be
 left out, so "Jose Sample" finds "José Sample", and a name that fits two players asks which one.
+A part has to begin where a word of the name does, at the start or after a space or a dash: "Hall"
+finds Kim Hall and not Marshall Sample.
 A name that holds what you typed just as it is goes first: with a "Jose Sample Jr." on the same
 team, "Jose Sample" is him. The report names the players it took.
 The players you get must all be on one team, which is the other side of the trade. In a dynasty

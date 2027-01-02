@@ -8678,7 +8678,7 @@ player who is ruled out, whose missed weeks still cost him a replacement player'
 (#597), the values of a draft being followed, which stayed as they were before a kickoff; #590
 (#598), the weekly digest, which one league's missing matchups ended for every league; #599 (#619),
 the lineup alerts, start/sit, exposure and the digest, which one league's missing matchups ended for
-every league.
+every league; #601 (#620), a player's name typed in, which was found inside another player's name.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

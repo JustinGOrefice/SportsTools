@@ -86,7 +86,7 @@ from enum import StrEnum
 
 from sportstools.lineup.advice import Absences, Candidate, Status, classify
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
-from sportstools.odds.names import fitting
+from sportstools.odds.names import begins_a_word, fitting
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.sleeper.models import League, Player
@@ -318,7 +318,7 @@ def find_player(
     wanted: str, candidates: Iterable[str], players: Mapping[str, Player], where: str
 ) -> str:
     """The one player among `candidates` whom `wanted` names, by his Sleeper id, his full name
-    or a part of it, case aside.
+    or a part of it that `begins_a_word`, case aside.
 
     What no name holds as it was typed is looked for as a bet's player is, by `fitting`, where
     accents, punctuation and dashes do not count. `where` says where the player was looked for,
@@ -331,7 +331,7 @@ def find_player(
     names = {player_id: _name(player_id, players) for player_id in ids}
     found = [player_id for player_id in ids if names[player_id].casefold() == text]
     found = found or [
-        player_id for player_id in ids if text and text in names[player_id].casefold()
+        player_id for player_id in ids if text and begins_a_word(text, names[player_id].casefold())
     ]
     if text and not found:
         fits = fitting(text, names.values())
