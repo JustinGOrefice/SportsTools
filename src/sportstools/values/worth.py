@@ -32,9 +32,8 @@ each week at his projection times the chance that he has come back by then
 (`waivers/returns.py`), as the waiver wire counts a free agent on it; his later seasons go by
 his projection in full. The replacement player's points in each week count at the same chance,
 since a team starts somebody else until he is back, and so they do in a week of his team's bye.
-So one sure to be back is worth what a fit player is, and the less likely he is to be, the nearer
-his value this season is to nothing. Any other player on injured reserve, or with another status
-that rules him out, counts nothing in any week.
+So one sure to be back is worth what a fit player is. Any other player on injured reserve, or with
+another status that rules him out, counts nothing in any week.
 A position without projections is not valued, and its slots are left out of the count. A
 team defence has no age, so in a dynasty league it is valued on this season alone. In a
 league that cuts the lowest score each week, each week after the next cut's counts at the
