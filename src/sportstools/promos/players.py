@@ -24,17 +24,18 @@ _SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 
 
 def plain_name(name: str) -> str:
-    """A name in one case without accents, stops or dashes, with any suffix it has.
+    """A name in one case without accents, punctuation or dashes, with any suffix it has.
 
-    "Pat Sample Jr." and "Pat Sample Jr" are the same, and "Pat Sample" is another.
+    "Pat Sample, Jr." and "Pat Sample Jr" are the same, and "Pat Sample" is another.
     """
-    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-    # Curly apostrophes are gone with the accents, as neither is plain ASCII.
-    return " ".join(re.sub(r"[.']", "", plain.casefold()).replace("-", " ").split())
+    # The punctuation goes first, as an accent typed for an apostrophe would leave a space.
+    bare = re.sub(r"[^\w\s]", "", name.casefold().replace("-", " "))
+    plain = unicodedata.normalize("NFKD", bare).encode("ascii", "ignore").decode()
+    return " ".join(plain.split())
 
 
 def name_key(name: str) -> str:
-    """A name as both sources can match it: no accents, stops, dashes or suffixes.
+    """A name as both sources can match it: no accents, punctuation, dashes or suffixes.
 
     "D.J. Moore" and "DJ Moore", or "Kenneth Walker III" and "Kenneth Walker", are each
     the same key.

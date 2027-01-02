@@ -1497,8 +1497,8 @@ Leagues left out
   none.
 - **Props.** A prop logged with `--player` counts on its player as well as on its game,
   when he starts in one of the week's lineups in that game. His name is matched in full,
-  whatever its case, punctuation or a suffix such as Jr. An NFL prop whose game is in your
-  own words and names no team, such as `--event "Passing yards"`, is tied to the game
+  whatever its case, accents, punctuation or a suffix such as Jr. An NFL prop whose game is in
+  your own words and names no team, such as `--event "Passing yards"`, is tied to the game
   through its player, when it kicks off that day. A prop on a name two starters share
   counts on its game alone. For a prop logged without `--player`,
   `bets player 3 "First Last"` names the player of bet 3.

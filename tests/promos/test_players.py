@@ -24,6 +24,10 @@ from tests.promos.builders import book, event, moneyline, points
         ("Sam Sample III", "sam sample"),
         ("Sam Sample-Smith", "Sam Sample Smith"),
         ("Sám O'Sample", "Sam OSample"),
+        ("Sam O\u00b4Sample", "Sam O\u2019Sample"),
+        ("Sam Sample, Jr.", "Sam Sample"),
+        ('Sam "Ace" Sample', "Sam Ace Sample"),
+        ("Sam Großsample", "Sam Grosssample"),
     ],
 )
 def test_names_written_two_ways_are_the_same_key(first: str, second: str) -> None:
@@ -32,6 +36,10 @@ def test_names_written_two_ways_are_the_same_key(first: str, second: str) -> Non
 
 def test_a_name_that_is_only_a_suffix_is_kept() -> None:
     assert name_key("V") == "v"
+
+
+def test_a_letter_that_is_no_suffix_where_it_stands_is_kept() -> None:
+    assert name_key("Sam V. Sample") == "sam v sample"
 
 
 def test_a_player_is_found_on_one_of_his_games_teams() -> None:
