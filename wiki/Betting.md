@@ -885,6 +885,8 @@ repository.
   with a row of the file on one of them is refused, as it looks the same, and the app does not
   log one. A quote mark closed on the line it opens on can take in only other cells of its own
   bet. That is refused when the bet no longer reads, and is not noticed otherwise.
+- **A note or a reason too long to read back.** The log and its history take up to 131,072
+  characters in one cell. A longer one is refused as it is entered, and nothing is changed.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
   cash-out needs. The bet counts from now, or from the time `--on` gives, and the answer says
@@ -1142,7 +1144,9 @@ a bet with `--payout` counts what the book really paid.
 
 `sportstools backup` puts the bet log and its history, the promotions and the bankroll rules
 in one archive, `sportstools-YYYYMMDD-HHMM.tar.gz`, named for the time in UTC it was made,
-and deletes the archives older than 7 days (`--keep DAYS`), except the newest. A file you
+and deletes the archives older than 7 days (`--keep DAYS`), except the newest. One that cannot
+be deleted, as when another program has it open on Windows, is named in a warning, and the
+backup is made all the same. A file you
 haven't made yet, such as the history before a bet is first matched to its game, given its
 player, corrected, given another result or removed, is left out. The archives go in
 `backups` in the data folder, or where `--to DIR` says, and on Linux and macOS only you can

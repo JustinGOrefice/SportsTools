@@ -257,6 +257,28 @@ def test_an_open_bet_on_the_same_side_is_found_whatever_its_note(note: str) -> N
     assert alike is None
 
 
+def test_a_note_too_long_for_the_log_logs_no_bet_and_leaves_it_readable(path: Path) -> None:
+    add(path, fields(bet()))
+    before = path.read_bytes()
+
+    with pytest.raises(BetLogError, match="bet #2: its notes cannot have 131,073 characters"):
+        add(path, fields(bet(), notes="x" * 131_073))
+
+    assert path.read_bytes() == before
+    assert add(path, fields(bet(), notes="as short as ever")).startswith("Logged bet #2")
+
+
+def test_a_note_corrected_to_one_too_long_leaves_the_bet_as_it_was(path: Path) -> None:
+    add(path, fields(bet(notes="as it was")))
+    before = path.read_bytes()
+
+    with pytest.raises(BetLogError, match="bet #1: its notes cannot have 131,073 characters"):
+        change_note(path, "x" * 131_073)
+
+    assert path.read_bytes() == before
+    assert not history_path(path).exists()
+
+
 def test_a_bet_is_added_once_though_its_note_was_changed_since(path: Path) -> None:
     add(path, fields(bet()), once=ONCE)
     change_note(path, "price moved late")
