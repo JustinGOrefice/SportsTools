@@ -22,7 +22,7 @@ from sportstools.review.trades import (
 )
 from sportstools.sleeper.models import BudgetMove, TradedPick
 from sportstools.values.picks import PickValue
-from sportstools.waivers.report import KEEPER_TYPES, weeks_label
+from sportstools.waivers.report import KEEPER_TYPES, unread_line, weeks_label
 
 NOTES = (
     "In the lineup means a player's points in the lineup of the team that got him, in the "
@@ -402,7 +402,8 @@ def today_summary_line(trades: Sequence[Trade], roster: int, today: Today) -> st
 
 
 def today_basis(today: Today) -> str:
-    """How the worth today is measured, in a sentence or two."""
+    """How the worth today is measured, in a sentence or two, then that every week counts in full
+    where the chances they would count at are not known."""
     if today.ended:
         covers = "in the seasons after this one"
     elif today.counts_later:
@@ -418,7 +419,8 @@ def today_basis(today: Today) -> str:
             "known, the average over where it may fall, by the standings for the next draft and "
             "over the whole round for later ones."
         )
-    return line
+    unread = unread_line(today.unread_week)
+    return line if unread is None else f"{line} {unread}"
 
 
 def team_lines(  # noqa: PLR0913 - all but the summary are optional

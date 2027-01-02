@@ -45,6 +45,7 @@ from sportstools.waivers.report import (
     later_chances,
     no_game_in,
     rests_on_later_cuts,
+    unread_line,
     weeks_label,
 )
 from sportstools.waivers.report import verdict as pickup_verdict
@@ -377,10 +378,11 @@ def _drop_line(drop: Drop, analysis: TradeAnalysis, *, yours: bool) -> str:
 def weights_line(analysis: TradeAnalysis, *, best_ball: bool = False) -> str | None:
     """How the weeks after the next cut's count for each team, in a league that cuts a team
     each week, then in a `best_ball` league what the chances rest on, where a week turns on a
-    cut after the next one for either team. None where no week after it is counted, and in any
+    cut after the next one for either team. Where Sleeper did not give the matchups the chances
+    rest on, that every week counts in full. None where no week after it is counted, and in any
     other league."""
     if analysis.weights is None:
-        return None
+        return unread_line(analysis.unread_week)
     mine, theirs = analysis.weights
     yours = later_chances(mine, analysis.weeks)
     found = later_chances(theirs, analysis.weeks)

@@ -73,6 +73,9 @@ class Today:
     picks: Mapping[tuple[int, int, int], PickValue] = field(default_factory=dict)
     # Why some picks, or all of them, have no value, in words.
     missing: tuple[str, ...] = ()
+    # In a league that cuts a team each week, the week whose matchups Sleeper did not give, so
+    # that every week counts in full (`LeagueValues.unread_week`). None otherwise.
+    unread_week: int | None = None
 
     def worth(self, player_id: str) -> Worth | None:
         return self.worths.get(player_id)
@@ -116,6 +119,7 @@ def league_today(
             (found.pick.season, found.pick.round, found.pick.first_owner): found for found in picks
         },
         missing=tuple(missing),
+        unread_week=values.unread_week,
     )
 
 
@@ -150,6 +154,8 @@ class DraftWorths:
     # over, so that only they count.
     counts_later: bool = False
     ended: bool = False
+    # As `Today` has it.
+    unread_week: int | None = None
 
 
 def _rookie_then(picks: Sequence[Pick], today: Today) -> dict[int, float]:
@@ -217,7 +223,13 @@ def draft_worths(
             then=None if pick.keeper else then.get(pick.pick_no),
             now=worth.total if worth is not None else None,
         )
-    return DraftWorths(found, rookie=by_rookie, counts_later=today.counts_later, ended=today.ended)
+    return DraftWorths(
+        found,
+        rookie=by_rookie,
+        counts_later=today.counts_later,
+        ended=today.ended,
+        unread_week=today.unread_week,
+    )
 
 
 # Each league's worth today, by its league id, or why it has none, in words. A league that is

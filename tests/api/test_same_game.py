@@ -1194,9 +1194,11 @@ def test_a_prop_pair_is_logged_with_the_player_on_its_leg(
 
 
 def test_a_prop_pair_on_a_son_is_not_the_one_in_the_log_on_his_father(
-    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi, recorder: Recorder
 ) -> None:
     settings.promos_file.write_text(PROP_BOOST, encoding="utf-8")
+    players = recorder.sleeper.routes["/players/nfl"]
+    players["301"] = players["101"] | {"player_id": "301", "full_name": "Quinn Backer Jr."}
 
     def prices(son: tuple[float, float], father: tuple[float, float]) -> dict[str, Any]:
         both = [

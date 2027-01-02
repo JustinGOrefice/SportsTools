@@ -780,6 +780,51 @@ def test_a_player_is_found_by_id_or_name(wanted: str, found: str) -> None:
     assert find_player(wanted, ["1", "2", "3", "4", "9"], players(), "on your team") == found
 
 
+def named(*names: str) -> dict[str, Player]:
+    """A player of each name, by an id counted from 1."""
+    return {
+        str(number): Player(player_id=str(number), full_name=name)
+        for number, name in enumerate(names, 1)
+    }
+
+
+@pytest.mark.parametrize(
+    ("wanted", "found"),
+    [
+        ("Jose Sample", "1"),
+        ("JOSE", "1"),
+        ("DK Madeup", "2"),
+        ("D.K Madeup Jr.", "2"),
+        ("Soren", "3"),
+        ("Oexample Smith", "4"),
+    ],
+)
+def test_a_player_is_found_without_his_accents_stops_or_dashes(wanted: str, found: str) -> None:
+    roster = named("José Sample", "D.K. Madeup", "Sam Søren", "Pat O'Example-Smith")
+
+    assert find_player(wanted, roster, roster, "on your team") == found
+
+
+def test_a_name_written_as_it_is_typed_goes_before_one_that_differs_by_an_accent() -> None:
+    roster = named("Sam Osman", "Sam O'Sample", "José Other", "Jose Sample")
+
+    assert find_player("o's", roster, roster, "on your team") == "2"
+    assert find_player("Jose", roster, roster, "on your team") == "4"
+
+
+@pytest.mark.parametrize("wanted", ["Jose", "Jose Shooter III"])
+def test_a_name_without_its_accent_that_fits_a_father_and_his_son_lists_both(wanted: str) -> None:
+    roster = named("José Shooter", "José Shooter II", "Sam Sample")
+
+    with pytest.raises(TradeError) as error:
+        find_player(wanted, roster, roster, "on your team")
+
+    assert str(error.value) == (
+        f"'{wanted}' matches more than one player on your team: José Shooter; José Shooter II. "
+        "Give more of the name, or the player's Sleeper id."
+    )
+
+
 def test_a_name_that_matches_nobody_is_an_error() -> None:
     with pytest.raises(TradeError, match=r"^No player on your team matches 'Nobody'\.$"):
         find_player("Nobody", ["1", "2"], players(), "on your team")

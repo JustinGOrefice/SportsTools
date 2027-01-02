@@ -243,6 +243,34 @@ def test_a_parlay_boost_on_props_lists_a_prop_pair() -> None:
     assert pair.legs[1].outcome.description == "Pat Passer"
 
 
+def test_a_son_sleeper_does_not_list_is_not_paired_as_his_father() -> None:
+    yards = "player_pass_yds"
+    game = prop_game()
+    father, son = (
+        points("Pat Passer", 250.5, -110, -110, yards),
+        points("Pat Passer Jr", 220.5, 120, -140, yards),
+    )
+    both = replace(father, outcomes=father.outcomes + son.outcomes)
+    books = (
+        # The promotion's own book prices the son alone.
+        replace(game.books[0], markets=(total(-110, -110), son)),
+        replace(game.books[1], markets=(total(-110, -110), both)),
+    )
+    entry = boost(markets=["totals", yards])
+
+    (found,) = recommend([entry], {NFL: [replace(game, books=books)]}, NOW, players=PLAYERS)
+    (named,) = recommend(
+        [entry],
+        {NFL: [replace(game, books=books)]},
+        NOW,
+        players=Players([("Pat Passer", "Home Team", "QB"), ("Pat Passer Jr.", "Away Team", "QB")]),
+    )
+
+    assert found.same_game == ()
+    (pair,) = named.same_game
+    assert [leg.outcome.description for leg in pair.legs] == [None, "Pat Passer Jr"]
+
+
 def test_without_the_players_a_parlay_boost_says_its_props_are_not_paired() -> None:
     entry = boost(markets=["spreads", "totals", "player_pass_yds"])
 
@@ -363,6 +391,19 @@ def test_one_players_two_props_take_the_link_measured_for_the_same_player() -> N
     found = only(prop("player_pass_tds", "Pat Passer"), prop("player_pass_yds", "Pat Passer"))
 
     assert found.probability == pytest.approx(latent_joint(0.5, 0.5, 0.471))
+
+
+def test_a_father_and_a_son_on_one_team_are_teammates() -> None:
+    players = Players([("Pat Catcher", "Home Team", "WR"), ("Pat Catcher Jr.", "Home Team", "WR")])
+
+    found = only(
+        prop("player_receptions", "Pat Catcher"),
+        prop("player_receptions", "Pat Catcher Jr"),
+        players=players,
+    )
+
+    link = PROP_PAIR_LINKS["player_receptions", "player_receptions", TEAMMATES]
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.5, link))
 
 
 def test_a_passer_and_a_teammates_receiving_yards_go_together() -> None:

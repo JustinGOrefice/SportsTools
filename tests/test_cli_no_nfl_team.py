@@ -120,6 +120,23 @@ def test_the_reports_agree_that_a_starter_with_no_nfl_team_gives_way(run: Run) -
     assert "You could start: Backup Wideout (WR, KC).\n" in alerts
 
 
+@pytest.mark.parametrize("status", ["Out", "IR"])
+def test_the_reports_say_a_hurt_starter_with_no_nfl_team_has_none(run: Run, status: str) -> None:
+    """Having no team keeps him from playing, whatever becomes of his injury (#575)."""
+    fake, no_team = team(BACKUP), team(BACKUP)
+    for each in (fake, no_team):
+        let_go(each, WADE)
+    fake.routes["/players/nfl"][WADE]["injury_status"] = status
+
+    lineup, matchup, alerts = (run(fake, name) for name in ("start-sit", "matchups", "alerts"))
+
+    assert "- Replaces Wade Receiver, who has no NFL team.\n" in lineup
+    assert "- He has no NFL team.\n" in lineup
+    assert row_of(matchup, "Wade Receiver") == [f"[{status}]", "0.0", "no", "NFL", "team"]
+    assert "Wade Receiver has no NFL team, so he will not score.\n" in alerts
+    assert chances(matchup) == chances(run(no_team, "matchups"))
+
+
 def test_a_slot_nobody_on_the_bench_fits_is_left_empty(run: Run) -> None:
     fake = team()
     let_go(fake, WADE)

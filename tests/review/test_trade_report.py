@@ -40,6 +40,7 @@ from sportstools.review.trades import Moved, Released, Trade, TradesSummary
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.sleeper.models import BudgetMove, TradedPick
 from sportstools.values.picks import PickValue, RookiePick
+from sportstools.waivers.report import unread_line
 from tests.review.builders import league
 
 NAMES = {1: "your team", 2: "Rival Manager", 3: "team 3"}
@@ -491,6 +492,9 @@ def test_how_the_worth_today_is_measured() -> None:
     )
     assert today_basis(Today({}, {}, ended=True)).startswith(
         "Worth today is a player's value over a replacement player in the seasons after this one"
+    )
+    assert today_basis(Today({}, {}, unread_week=15)) == (
+        f"{today_basis(Today({}, {}))} {unread_line(15)}"
     )
 
 

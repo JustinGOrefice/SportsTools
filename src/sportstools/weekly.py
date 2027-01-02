@@ -547,7 +547,8 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
     first = _for_moves(context, league, _in_play(lineup), weeks[0].outlooks)
     weeks[0] = replace(weeks[0], outlooks=first)
     found = {week.week: week.outlooks for week in weeks}
-    weights = _weights(_still_in(context, league, rosters, found), mine, ahead)
+    survival, unread_week = _still_in(context, league, rosters, found)
+    weights = _weights(survival, mine, ahead)
     # A dynasty league's moves also count what the players are worth after this season.
     later = None
     if beyond is not None:
@@ -616,6 +617,7 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
             for player in _locking(league, lineup, lapsing, moving=moving)
         ),
         last_two=_last_two(context, league, rosters),
+        unread_week=unread_week,
     )
 
 
@@ -1198,11 +1200,14 @@ def team_values(context: Week, entry: LeagueLineup, *, by_place: bool = False) -
         return TeamValues(entry, None, over=_for_keepers(league, nothing_left(counted.out)))
     wanted = _valued_players(context, league, rosters)
     outlooks = _league_outlooks(context, league, wanted, ahead)
-    survival = _still_in(context, league, rosters, dict(zip(ahead, outlooks, strict=True)))
+    survival, unread_week = _still_in(
+        context, league, rosters, dict(zip(ahead, outlooks, strict=True))
+    )
     weights = _weights(survival, roster, ahead)
     values = _league_values(
         context, league, rosters, ahead, outlooks, weights=weights, counted=counted
     )
+    values = replace(values, unread_week=unread_week)
     return TeamValues(entry, values, mine, taken, outlooks=outlooks[0])
 
 
@@ -1652,7 +1657,9 @@ def team_trade(
     outlooks = _league_outlooks(context, league, _valued_players(context, league, rosters), ahead)
     # In a league that cuts a team each week, each team's weeks count at its own chance to
     # still be in then, and the values at yours, as `values` gives them.
-    survival = _still_in(context, league, rosters, dict(zip(ahead, outlooks, strict=True)))
+    survival, unread_week = _still_in(
+        context, league, rosters, dict(zip(ahead, outlooks, strict=True))
+    )
     yours = _weights(survival, mine, ahead)
     theirs = _weights(survival, named.theirs, ahead)
     values = _league_values(
@@ -1686,6 +1693,7 @@ def team_trade(
         idle=(counted.idle, theirs_counted.idle),
         their_end=_ended_for(context, theirs_counted),
     )
+    analysis = replace(analysis, unread_week=unread_week)
     return TradeReport(entry, context.week, analysis, context.season_notes)
 
 
@@ -2898,7 +2906,7 @@ def _still_in(
     league: League,
     rosters: Sequence[Roster],
     prefilled: Mapping[int, Mapping[str, PlayerOutlook]],
-) -> Survival | None:
+) -> tuple[Survival | None, int | None]:
     """Each team left's chance to still be in each week from the next cut's, in a league in
     play that cuts the lowest score each week, as `playoffs` plays the weeks out
     (`_guillotine`), for the waiver targets, the values and a trade to weight their weeks by.
@@ -2910,24 +2918,33 @@ def _still_in(
     gives no chances then, and where no week after the next cut's is left by week 17, as in the
     week the last two teams play and once the season is over: every team left plays the next
     cut's week.
+
+    None too when Sleeper does not give the week's matchups, which have the lineups and the
+    points so far: the command goes on with every week in full, and the week comes second, for
+    its report to say so. It is None in every other case.
     """
     if not league.is_guillotine:
-        return None
+        return None, None
     found = guillotine.cuts(league, rosters, earliest=_earliest_cut(context, league))
     if found is None or not found.members or found.left < 2:  # noqa: PLR2004 - a cut needs two
-        return None
+        return None, None
     if _cut_to_make(context, league, found):
-        return None
+        return None, None
     first, end = _cut_weeks(context, league, found)
     weeks = range(first, min(end, FINAL_WEEK) + 1)
     if len(weeks) < 2:  # noqa: PLR2004 - a week after the next cut's
-        return None
+        return None, None
     names = {
         team: name
         for team, name in team_names(context.client, league, rosters).items()
         if team in found.members
     }
-    return _guillotine(context, league, rosters, names, weeks, prefilled=prefilled)
+    try:
+        # Of Sleeper's answers it reads the week's matchups alone.
+        return _guillotine(context, league, rosters, names, weeks, prefilled=prefilled), None
+    except SleeperError as error:
+        logger.warning("Could not read the week's lineups from Sleeper: %s", error)
+        return None, context.week
 
 
 def _weights(
@@ -2935,7 +2952,7 @@ def _weights(
 ) -> dict[int, float] | None:
     """What each of a command's `weeks` counts for, by week, for a team in a league that cuts
     a team each week: its chance to still be in then, from `survival` (`week_weights`). None
-    in any other league, and for a team that is not among the teams left."""
+    where there is no `survival`, and for a team that is not among the teams left."""
     if survival is None or roster is None or roster.roster_id not in survival.alive:
         return None
     return week_weights(survival, roster.roster_id, weeks)
