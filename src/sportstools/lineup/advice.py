@@ -7,6 +7,7 @@ out, because starting one takes a roster move first.
 Five things limit the choice:
 
 - A player whose game has kicked off is locked where he is, in the lineup or on the bench.
+  So is one whose NFL team let him go after his game this week.
 - A player ruled out by his injury status, on a bye or with no NFL team is not started. Out
   and doubtful cover only the next week to be played, so in a later week he counts at his
   projection, with a warning.
@@ -201,7 +202,7 @@ def is_ruled_out(outlook: PlayerOutlook) -> bool:
 
 def classify(outlook: PlayerOutlook, now: datetime) -> Status:
     """Whether a player can be moved and started. `now` must carry a time zone."""
-    if outlook.kickoff is not None and outlook.kickoff <= now:
+    if outlook.played or (outlook.kickoff is not None and outlook.kickoff <= now):
         return Status.STARTED
     # Ahead of his injury: with no team he will not play, whatever his status becomes. Between
     # seasons one with no team may keep his rate, and then he counts.
@@ -496,7 +497,9 @@ def _unavailable(candidate: Candidate, *, stale: bool = False) -> str | None:
     `stale` says that the player list, with his injury status and his team, is out of date.
     """
     if candidate.status is Status.STARTED:
-        return "is locked, because his game has started"
+        played = candidate.outlook.played
+        why = "he has already played this week" if played else "his game has started"
+        return f"is locked, because {why}"
     if candidate.status is Status.NO_TEAM:
         return (
             "has no NFL team, by a player list that is out of date" if stale else "has no NFL team"
@@ -787,7 +790,10 @@ class _Plan:
     def _held_reasons(self, starter: Candidate) -> tuple[str, ...]:
         """The reasons for a starter the optimizer did not choose between."""
         if starter.status is Status.STARTED:
-            return ("His game has started, so this slot is locked.",)
+            # One let go after his game has no game now, and may show as on a new team's bye.
+            played = starter.outlook.played
+            began = "He has already played this week" if played else "His game has started"
+            return (f"{began}, so this slot is locked.",)
         if starter.status is not Status.UNPROJECTED:
             # He cannot play, so he is only kept because the week is locked.
             return (

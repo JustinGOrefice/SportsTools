@@ -396,7 +396,7 @@ def test_a_boosted_price_stays_with_its_game_once_it_has_kicked_off(
     assert [request.partition("?")[0] for request in odds_api.requests] == [EVENTS_PATH]
     out = capsys.readouterr().out
     assert "  The bet, at its boosted price:" not in out
-    assert "  No game that is still to kick off matches this promotion." in out
+    assert f"  {optimizer.KICKED_OFF}\n" in out
 
 
 def test_a_boosted_price_without_the_day_of_its_game_reads_nothing_and_asks_for_it(
@@ -493,9 +493,7 @@ def test_a_boosted_price_whose_game_has_kicked_off_reads_nothing(
 
     # The games are listed, which is free, and no game is read.
     assert [request.partition("?")[0] for request in odds_api.requests] == [EVENTS_PATH]
-    assert "  No game that is still to kick off matches this promotion." in (
-        capsys.readouterr().out
-    )
+    assert f"  {optimizer.KICKED_OFF}\n" in capsys.readouterr().out
 
 
 def test_promos_shows_times_across_a_clock_change_in_eastern_time(

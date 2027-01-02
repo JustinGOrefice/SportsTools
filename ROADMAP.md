@@ -586,9 +586,9 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   start if he sits.
 - A player with no NFL team is not started either (#470, 2027-01-01), as `alerts` and `matchups`
   already had it: until then a starter with no team was left in, and one on the bench could fill an
-  empty slot. One with statistics for this week's game was let go after it, so he stays locked where
-  he is. The review of a past week does not know which team a player had then, so it takes nobody
-  to have had none.
+  empty slot. One with statistics for this week's game, or with points other than 0 in Sleeper for
+  the week (#541, the same day), was let go after it, so he stays locked where he is. The review of
+  a past week does not know which team a player had then, so it takes nobody to have had none.
 - Once every game of the week has kicked off no change is listed, as nobody can come in any more
   (#542, 2027-01-01). Until then a starter with no game is taken out even when nobody on the bench
   fits, since a free agent may still be picked up.
@@ -3871,6 +3871,9 @@ and newer versions of FastAPI and nflreadpy (#523). At about 6:54 PM: the check 
 as a command (#530) and as a page (#531), with changes to CI alone (#527, #529). They brought no new
 setting, secret or volume and no change to the store's schema. What holds for a bet at BetMGM holds
 for one at Fanatics: once it is logged, a version from before #525 refuses the whole log.
+
+The six fixes of that evening (#534 to #539) went up at about 10:14 PM, the same way. They brought
+no new setting, secret, volume or dependency and no change to the store's schema.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
@@ -8570,7 +8573,9 @@ the versions of what CI and the hooks fetch, and Dependabot's auto-merge; #443 (
 backup that cannot be deleted; #441 (#535), a note or a reason too long for the bet log; #470
 (#536), a starter with no NFL team; #445 (#538), a player two books spell differently; #474 (#537),
 a game gone from the odds provider that stopped the promotions; #431 (#539), a hedge on a moneyline
-where a draw is priced; #542 (#550), a starter to be taken out once every game has kicked off.
+where a draw is priced; #540 (#547), a bet logged as its form left the page with no word of it; #543
+(#548), a boosted price whose game is in play; #541 (#551), a starter let go by his NFL team after
+his game; #542 (#550), a starter to be taken out once every game has kicked off.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.

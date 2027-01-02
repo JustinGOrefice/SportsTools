@@ -440,8 +440,10 @@ committed or posted anywhere.
   reasons say how much was cut.
 - A starter with no NFL team cannot score, so a bench player who fits his slot comes in for him,
   or the slot is left empty when nobody fits. One let go after his game this week is locked
-  where he is once nflverse has his statistics for it. Until then the report says to replace
-  him, as the [lineup alerts](#lineup-alerts) do all week, since they read no statistics.
+  where he is: Sleeper's points for the week say that he played, when they are other than 0, and
+  so do his statistics, once nflverse has them. Until then a player who scored exactly 0 cannot
+  be told from one who did not play, so the report says to replace him. If he did play, there is
+  nothing to change.
 - Once every game of the week has kicked off nobody can come in any more, so no change is
   listed, here, in `matchups` or in the [digest](#weekly-digest). A starter on a bye or with
   no NFL team is then left in his slot, and the report says why. While a game is still to
@@ -497,6 +499,11 @@ Synthetic League (2026): Synthetic Squad
   `start-sit` says which one to start, because that takes the projections.
 - A starter whose game has kicked off is locked, so he is not checked. Once every game of
   the week has kicked off there is nothing left to fix, and the report says so.
+- A starter whose NFL team let him go after his game is locked too, and Sleeper's points for
+  the week say so, so he is not checked either. A player let go before the week has 0 points, and
+  so has one who played and scored nothing. Once a game of the week has kicked off, the alert on
+  a starter with no NFL team and 0 points therefore says that "he will not score unless he has
+  already played this week". If he has, there is nothing to change.
 - A best-ball league is skipped, because Sleeper sets its lineup. So is a team Sleeper
   lists no game for in a week of the league's playoffs, because it has a bye or is out,
   while it pairs other teams that week. A round it has not paired yet is still checked.
@@ -1051,6 +1058,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   defence's points so far hold what its points allowed so far score, which only falls as
   the game goes on, so its points so far and its projection count by the time gone and the
   time left.
+- A starter whose NFL team let him go after his game this week counts at his points in
+  Sleeper, like any starter whose game is over.
 - A starter on a bye, without an NFL team or ruled out counts as 0, as does a starter with
   no projection, such as a player with no past games. The report names each one without a projection,
   on either team. A questionable starter counts as if he plays, at his projection less
