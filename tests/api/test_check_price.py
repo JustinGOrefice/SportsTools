@@ -533,6 +533,27 @@ def test_a_prop_is_logged_on_the_player_the_books_name(
     assert (kept.selection, kept.point) == ("Over", 250.5)
 
 
+def test_a_side_at_two_prices_in_the_main_market_is_logged_where_it_has_one(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    """The page logs the bet in the market that its answer names, where a close is read."""
+    main, alternate = spread(-3.0), spread(-3.0, +104) | {"key": "alternate_spreads"}
+    main["outcomes"].append(main["outcomes"][0] | {"price": decimal_from_american(150)})
+    books = odds_api.routes[EVENT_ODDS_PATH]["bookmakers"]
+    books += books_with(spread(-4.0), keys=("betmgm",))
+    books += books_with(main, alternate, keys=("fanduel",))
+
+    checked = check(client, book="fanduel")
+    assert log(client, checked).status_code == 200
+
+    assert checked["answer"]["text"] == (
+        "Worth a stake: Kansas City Chiefs -3 (alternate spread) +104 at FanDuel"
+    )
+    (kept,) = read_log(settings.bets_file)
+    assert kept.market == form_of(checked)["takes"]["market"] == "alternate_spreads"
+    assert check(client, book="fanduel")["answer"]["text"].startswith("In your log already: ")
+
+
 def test_a_bet_in_the_log_already_is_not_logged_again(
     client: TestClient, settings: Settings
 ) -> None:

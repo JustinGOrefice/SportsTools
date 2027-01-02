@@ -157,8 +157,10 @@ def verdict(check: TypedCheck) -> Verdict:
 
 def heading(check: TypedCheck) -> str:
     """The first line: the answer, and the bet spelled out, so that a slip in it shows."""
-    typed = check.judged.typed
-    side = line(typed.market, typed.name, typed.point, typed.odds, typed.player)
+    typed, bet = check.judged.typed, check.judged.bet
+    # The market it is to be logged in, as the log's own lines name it.
+    market = typed.market if bet is None else bet.leg.market
+    side = line(market, typed.name, typed.point, typed.odds, typed.player)
     return f"{verdict(check).value}: {side} at {_book(typed)}"
 
 
@@ -173,7 +175,13 @@ def answer(check: TypedCheck) -> list[str]:
     if judged.longer is not None:
         book, price = BOOK_NAMES[judged.longer.book], american(judged.longer.price)
         said.append(f"{book} has the same bet at {price}, which pays more.")
-    for extra in (_twice(check), _open_bets(check), _not_listed(check), _missed(check)):
+    for extra in (
+        _twice(check),
+        _open_bets(check),
+        _two_prices(check),
+        _not_listed(check),
+        _missed(check),
+    ):
         if extra is not None:
             said.append(extra)
     return said
@@ -334,6 +342,17 @@ def _open_bets(check: TypedCheck) -> str | None:
         return None
     listed = "; ".join(f"#{bet.id} {bet_in_log(bet)}" for bet in check.on_game)
     return f"{count(len(check.on_game), 'open bet')} on this game in your log: {listed}."
+
+
+def _two_prices(check: TypedCheck) -> str | None:
+    """That the bet may get no closing price, at a book whose prices are read for one."""
+    judged = check.judged
+    if judged.bet is None or not judged.two_prices or judged.typed.book not in OWNER_BOOKS:
+        return None
+    return (
+        f"{_book(judged.typed)} shows this side at two prices in {judged.bet.leg.market} now, and "
+        "nothing says which is right. While it does, a bet logged there gets no closing price."
+    )
 
 
 def _not_listed(check: TypedCheck) -> str | None:

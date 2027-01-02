@@ -412,6 +412,52 @@ def test_a_longer_price_and_a_market_off_the_list_are_said() -> None:
     ]
 
 
+def test_the_market_named_is_the_one_the_bet_is_logged_in() -> None:
+    main = points("Star Scorer", 24.5, -110, -110)
+    twice = replace(main, outcomes=(*main.outcomes, replace(main.outcomes[0], price=2.5)))
+    others = points("Star Scorer", 24.5, +115, key="player_points_alternate")
+    bet = replace(typed(+115, **OVER), book="fanduel", player="Star Scorer")
+    spreads = [*EVEN, book("fanduel", spread(-110, -110, -7.0))]
+
+    def said(*own: Market) -> tuple[str, str | None]:
+        found = check(bet, [*(book(key, main) for key in OTHER_BOOKS), book("fanduel", *own)])
+        return heading(found), log_command(found)
+
+    first, command = said(twice, others)
+    assert first == (
+        "Check this first: Star Scorer Over 24.5 (player_points_alternate) +115 at FanDuel"
+    )
+    assert command is not None
+    assert " --market player_points_alternate " in command
+    assert said(main, others)[0] == (
+        "Check this first: Star Scorer Over 24.5 (player_points) +115 at FanDuel"
+    )
+    assert heading(check(typed(+104, book="fanduel"), spreads)) == (
+        "Worth a stake: Home Team -3.5 (alternate spread) +104 at FanDuel"
+    )
+
+
+def test_a_bet_its_book_has_at_two_prices_where_it_is_logged_may_get_no_close() -> None:
+    def twice(market: Market) -> Market:
+        return replace(market, outcomes=(*market.outcomes, replace(market.outcomes[0], price=2.5)))
+
+    def said(key: str, *own: Market, market: str = "spreads", point: float | None = -3.5) -> str:
+        others = [book(each, spread(-110, -110), moneyline(-110, -110)) for each in OTHER_BOOKS]
+        bet = typed(+104, market, book=key, point=point)
+        return answer(check(bet, [*others, book(key, *own)]))[-1]
+
+    main = twice(spread(-110, -110))
+    assert said("fanduel", main) == (
+        "FanDuel shows this side at two prices in spreads now, and nothing says which is right. "
+        "While it does, a bet logged there gets no closing price."
+    )
+    line = said("fanduel", twice(moneyline(-110, -110)), market="h2h", point=None)
+    assert line.startswith("FanDuel shows this side at two prices in h2h now, ")
+    assert "two prices" not in said("fanduel", main, alternate_spreads((-3.5, +104, -130)))
+    # No closing price is ever read there.
+    assert "two prices" not in said("fanatics", main)
+
+
 def test_lines_that_could_not_be_read_are_said() -> None:
     assert answer(check(missed="The Odds API answered HTTP 500."))[-1] == (
         "The other books' lines at other numbers could not be read, so a book counts here only by "
