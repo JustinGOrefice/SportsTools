@@ -1075,8 +1075,9 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
 - A starter on a bye, without an NFL team or ruled out counts as 0, as does a starter with
   no projection, such as a player with no past games. The report names each one without a projection,
   on either team. A questionable starter counts as if he plays, at his projection less
-  the cut for being listed questionable, as in `start-sit`. A hurt starter on a bye or without an
-  NFL team is marked with that, not with his injury, as `start-sit` and `alerts` say of him.
+  the cut for being listed questionable, as in `start-sit`. For a hurt starter on a bye or without
+  an NFL team, the end of his row gives the bye or the missing team as the reason, as `start-sit`
+  and `alerts` do. His injury still shows beside his name.
 - **A riskier or steadier choice.** The lineup with the most expected points does not
   always give the best chance to win: a team expected to lose needs a score that can swing
   high, and one expected to win a steady one. For each bench player, the report checks
