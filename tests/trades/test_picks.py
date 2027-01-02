@@ -84,6 +84,37 @@ def test_a_team_s_whole_name_goes_before_a_part_of_one() -> None:
     assert found is short
 
 
+@pytest.mark.parametrize(
+    ("typed", "team"),
+    [
+        ("Sao Squad", "São Squad"),
+        ("sao", "São Squad"),
+        ("SÃO SQUAD", "São Squad"),
+        # A whole name goes before a part of one without its accents too.
+        ("Sor Example", "Sør Example"),
+        # A name written just so goes before one that only differs by an accent.
+        ("Sor", "Sor Town"),
+        ("Sør", "Sør"),
+    ],
+)
+def test_a_team_is_found_without_its_accents(typed: str, team: str) -> None:
+    teams = ("São Squad", "Sør Example City", "Sør Example", "Sør", "Sor Town")
+    held = [RookiePick(2027, 1, first, name, 1) for first, name in enumerate(teams)]
+
+    found = find_pick(f"2027 1st from {typed}", Giver(held, "of yours", "Your picks"), LEAGUE)
+
+    assert found.team == team
+
+
+def test_a_pick_named_without_an_accent_is_said_to_be_with_the_team_that_has_it() -> None:
+    league = LeaguePicks(NAMES, (OWN_FIRST, RookiePick(2027, 1, 3, "São Squad", 2)))
+
+    with pytest.raises(TradeError) as error:
+        find_pick("2027 1st from Sao Squad", Giver((OWN_FIRST,), "of yours", "Your picks"), league)
+
+    assert "Rival Manager has the 2027 1st from São Squad." in str(error.value)
+
+
 def test_a_part_of_a_team_s_name_that_fits_its_own_and_another_needs_more() -> None:
     """Only a name with no team typed is the team's own pick."""
     held = Giver((OWN_FIRST, RookiePick(2027, 1, 5, "Rival Squad", 1)), "of yours", "Your picks")
