@@ -1519,9 +1519,11 @@ Leagues left out
 - **A father and a son.** A suffix counts when two players whom it tells apart are in the bet's
   game, by the lineups or by the teams in Sleeper's player list. With "Pat Shooter" and "Pat
   Shooter Jr." both in the game, a prop or a parlay's leg is on the one it names, and one who
-  starts nowhere is listed among the players in no lineup. So name the son with his suffix:
-  "Pat Shooter" is the father. Where the two are a Jr. and a Sr., a name with no suffix fits
-  both alike and is on neither.
+  starts nowhere is listed among the players in no lineup. So is a son in the bet's game whose
+  father starts in another. A prop in your own words is on the one it names of everyone who plays
+  that day. So name the son with his suffix: "Pat Shooter" is the father. A name that fits both
+  alike is on neither, as a name with no suffix does a Jr. and a Sr., and "Pat Shooter Sr." does
+  "Pat Shooter" and "Pat Shooter Jr."
 - `--league`, `--week` and `--source baseline` work as for `matchups`.
 - It shows what rides where and gives no advice on it. The output is real league and bet
   data, so it stays out of the repository.

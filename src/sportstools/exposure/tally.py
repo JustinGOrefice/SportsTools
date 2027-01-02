@@ -29,9 +29,10 @@ when it kicks off that day. A prop on a player in none of the week's lineups is 
 under his name as well as on its game, when it is tied to a game still to finish and no
 starter of the week has his name.
 
-A suffix such as Jr. counts in a name only when the lineups or Sleeper's player list show two
-players in the bet's game whom it tells apart, as a father and a son. The bet is then on the
-one whose name it fits best, and a name that fits both alike is on neither.
+A suffix such as Jr. counts in a name when the lineups or Sleeper's player list show two players
+whom it tells apart, as a father and a son: both in the bet's game, or one there and the other
+starting in another, or for a bet in the owner's own words both playing that day. The bet is then
+on the one whose name it fits best, and a name that fits both alike is on neither.
 
 A parlay rides on each player one of its matched legs names, by the same rules and in that
 leg's own game, and is listed under him once, however many of its legs are on him. Its stake
@@ -383,7 +384,10 @@ class Names:
         fits = same_player(given, self.started | self.playing[game])
         if not self.started.isdisjoint(fits):
             return None
-        return fits[0] if len(fits) == 1 else name_key(given)
+        if len(fits) == 1:
+            return fits[0]
+        # A name that fits two alike stands by itself, and not with the bets on either.
+        return plain_name(given) if fits else name_key(given)
 
 
 def player_of(bet: Bet, names: Names, game: Game | None) -> tuple[PlayerOutlook, Game] | None:

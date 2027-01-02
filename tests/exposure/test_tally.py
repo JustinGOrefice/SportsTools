@@ -929,6 +929,20 @@ def test_a_name_that_fits_two_players_in_no_lineup_alike_is_listed_as_it_is() ->
     ]
 
 
+@pytest.mark.parametrize("first", [0, 1])
+def test_a_third_name_is_not_put_with_the_bets_on_the_father(first: int) -> None:
+    third = "Pat Shooter II"
+    bets = [ON_FATHER, prop(third, id=3)]
+    order = bets if first == 0 else bets[::-1]
+
+    found = tally(report(), SCHEDULE, order, [listed(FATHER, "KC"), listed(SON, "DAL")])
+
+    assert {item.name: item.bets for item in found.unstarted} == {
+        FATHER: (bets[0],),
+        third: (bets[1],),
+    }
+
+
 @pytest.mark.parametrize(
     ("starting", "other", "bets"),
     [(FATHER, SON, (ON_SON, LEG_ON_SON)), (SON, FATHER, (ON_FATHER, LEG_ON_FATHER))],
