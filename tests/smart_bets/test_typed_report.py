@@ -453,9 +453,34 @@ def test_a_bet_its_book_has_at_two_prices_where_it_is_logged_may_get_no_close() 
     )
     line = said("fanduel", twice(moneyline(-110, -110)), market="h2h", point=None)
     assert line.startswith("FanDuel shows this side at two prices in h2h now, ")
+    others = twice(alternate_spreads((-3.5, +104, -130)))
+    assert " in alternate_spreads now, " in said("fanduel", others)
     assert "two prices" not in said("fanduel", main, alternate_spreads((-3.5, +104, -130)))
+    # Its main line is another number, at one price.
+    assert "two prices" not in said("fanduel", spread(-110, -110, -7.0))
     # No closing price is ever read there.
     assert "two prices" not in said("fanatics", main)
+
+
+def test_a_bet_in_the_log_is_named_by_the_market_it_is_in() -> None:
+    main = spread(-110, -110)
+    main = replace(main, outcomes=(*main.outcomes, replace(main.outcomes[0], price=2.5)))
+    others = [book(each, spread(-110, -110)) for each in OTHER_BOOKS]
+
+    def said(market: str, *own: Market) -> list[str]:
+        there = logged_bet(id=7, market=market, point=-3.5, selection="Home Team")
+        bet = typed(+104, book="fanduel")
+        found = check(bet, [*others, book("fanduel", *own)], logged=7, on_game=(there,))
+        return [heading(found), *answer(found)]
+
+    # One like it would be logged as an alternate line now.
+    first = said("spreads", main, alternate_spreads((-3.5, +104, -130)))[0]
+    assert first == "In your log already: Home Team -3.5 +104 at FanDuel"
+    # One like it would be logged in the main market, and get no close.
+    first, *more = said("alternate_spreads", main)
+    assert first == "In your log already: Home Team -3.5 (alternate spread) +104 at FanDuel"
+    assert not any("two prices" in line for line in more)
+    assert any("two prices" in line for line in said("spreads", main))
 
 
 def test_lines_that_could_not_be_read_are_said() -> None:

@@ -158,10 +158,15 @@ def verdict(check: TypedCheck) -> Verdict:
 def heading(check: TypedCheck) -> str:
     """The first line: the answer, and the bet spelled out, so that a slip in it shows."""
     typed, bet = check.judged.typed, check.judged.bet
-    # The market it is to be logged in, as the log's own lines name it.
-    market = typed.market if bet is None else bet.leg.market
+    market = typed.market if bet is None else _market(check, bet)
     side = line(market, typed.name, typed.point, typed.odds, typed.player)
     return f"{verdict(check).value}: {side} at {_book(typed)}"
+
+
+def _market(check: TypedCheck, bet: SmartBet) -> str:
+    """The market a bet is in: the one it is to be logged in, or the log's once it is there."""
+    there = {each.id: each.market for each in check.on_game}
+    return bet.leg.market if bet.logged is None else there.get(bet.logged, bet.leg.market)
 
 
 def answer(check: TypedCheck) -> list[str]:
@@ -349,8 +354,11 @@ def _two_prices(check: TypedCheck) -> str | None:
     judged = check.judged
     if judged.bet is None or not judged.two_prices or judged.typed.book not in OWNER_BOOKS:
         return None
+    market = judged.bet.leg.market
+    if _market(check, judged.bet) != market:
+        return None
     return (
-        f"{_book(judged.typed)} shows this side at two prices in {judged.bet.leg.market} now, and "
+        f"{_book(judged.typed)} shows this side at two prices in {market} now, and "
         "nothing says which is right. While it does, a bet logged there gets no closing price."
     )
 
