@@ -1051,7 +1051,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   faces, at -0.38 ([Team defences](#team-defences)), and an individual defender to his own
   team's defence at about +0.2 ([Individual defenders](#individual-defenders)).
 - Your opponent's lineup counts as it is set now. When it has a slot that will not score as
-  it stands, the report says they may still change it.
+  it stands, the report says they may still change it, until every game of the week has
+  kicked off.
 - A starter whose game is over counts at his points in Sleeper. One whose game is on counts
   at his points so far and the share of his projection for the time left on the clock,
   taking a game to last three and a half hours and to score at an even rate. That is

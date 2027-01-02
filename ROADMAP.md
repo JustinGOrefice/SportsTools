@@ -8583,7 +8583,8 @@ books spell differently left out of `check-estimate`; #546 (#552), a bet on a so
 his father; #542 (#550), a starter to be taken out once every game has kicked off.
 Filed and closed on 2027-01-02: #559 (#562), a parlay that refused a son's leg beside the same leg
 on his father; #555 (#563), ø, ł and đ that never matched o, l and d; #557 (#564), a bench player on
-a bye to be checked before kickoff.
+a bye to be checked before kickoff; #556 (#565), an opponent who may still change his lineup after
+the last kickoff.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -8659,7 +8660,8 @@ rough order of value for the effort:
      assumptions the figure is exact, so nothing is simulated.
    - The chance is given for the lineup as set and, when `start-sit` would change it, for
      the recommended lineup. The opponent's lineup counts as Sleeper has it set for the
-     week, and a slot of theirs that will not score as it stands is pointed out.
+     week, and a slot of theirs that will not score as it stands is pointed out until every
+     game of the week has kicked off (#556).
    - A starter whose game is over counts at his points in Sleeper. One whose game is on
      counts at his points so far and the share of his projection for the time left on the
      clock, taking a game to last three and a half hours and to score at an even rate,
