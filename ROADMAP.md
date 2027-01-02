@@ -8570,7 +8570,8 @@ the versions of what CI and the hooks fetch, and Dependabot's auto-merge; #443 (
 backup that cannot be deleted; #441 (#535), a note or a reason too long for the bet log; #470
 (#536), a starter with no NFL team; #445 (#538), a player two books spell differently; #474 (#537),
 a game gone from the odds provider that stopped the promotions; #431 (#539), a hedge on a moneyline
-where a draw is priced; #540 (#547), a bet logged as its form left the page with no word of it.
+where a draw is priced; #540 (#547), a bet logged as its form left the page with no word of it; #546
+(#552), a bet on a son taken for one on his father.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
