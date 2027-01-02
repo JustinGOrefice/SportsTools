@@ -12,7 +12,6 @@ from sportstools.exposure.tally import (
     game_of,
     games_spanned,
     is_over,
-    name_key,
     stakes,
     tally,
     to_win,
@@ -296,11 +295,70 @@ def test_without_the_bet_log_no_bet_is_counted() -> None:
     assert found.games == ()
 
 
-def test_two_ways_of_writing_a_name_share_a_key() -> None:
-    assert name_key("D.J. Moore Jr.") == name_key("DJ Moore") == "dj moore"
-    assert name_key("Amon-Ra St. Brown") == "amon ra st brown"
-    assert name_key("Kenneth Walker III") == "kenneth walker"
-    assert name_key("Ja'Marr Chase") == "jamarr chase"
+@pytest.mark.parametrize(
+    ("starting", "typed"),
+    [
+        ("José Sample", "Jose Sample"),
+        ("Jose Sample", "José Sample"),
+        ("D.J. Sample-Smith Jr.", "DJ Sample Smith"),
+        ("Pat Sample", "Pat Sample, Jr."),
+    ],
+)
+def test_a_bet_is_on_a_starter_whichever_way_his_name_is_written(starting: str, typed: str) -> None:
+    alpha = team("Alpha League", [starter(starting, "KC", 9.0)], [])
+    on_him = prop(typed, id=1)
+    with_him = matched(CHIEFS_LEG, CHIEFS_LEG | QUINN | {"player": typed}, id=2)
+
+    found = tally(report(alpha), SCHEDULE, [on_him, with_him])
+
+    (player,) = found.players
+    assert player.player.name == starting
+    assert (player.bets, player.parlays) == ((on_him,), (with_him,))
+    assert found.unstarted == ()
+
+
+def test_a_starter_who_will_not_score_is_in_a_lineup_whichever_way_he_is_written() -> None:
+    hurt = starter("José Sample", "KC", 0.0, basis=Basis.OUT, injury_status="Out")
+    legs = matched(CHIEFS_LEG, CHIEFS_LEG | QUINN | {"player": "Jose Sample Jr."}, id=2)
+    bets = [prop("Jose Sample Jr.", id=1), legs]
+    cut = cutting("Alpha League", [hurt], [starter("Other End", "MIA", 20.0)])
+
+    for each in (team("Alpha League", [hurt], []), cut):
+        found = tally(report(each), SCHEDULE, bets)
+        assert found.unstarted == ()
+
+
+@pytest.mark.parametrize("names", [("José Sample", "Jose Sample"), ("Jose Sample", "José Sample")])
+def test_a_player_in_no_lineup_is_listed_once_whichever_way_he_is_written(
+    names: tuple[str, str],
+) -> None:
+    first, second = (prop(name, id=number) for number, name in enumerate(names, 1))
+    legs = matched(CHIEFS_LEG, CHIEFS_LEG | QUINN | {"player": "José Sample"}, id=3)
+
+    found = tally(report(), SCHEDULE, [first, second, legs])
+
+    # By the name of the first bet on him.
+    assert found.unstarted == (Unstarted(names[0], KC_GAME, (first, second), (legs,)),)
+
+
+def test_players_in_no_lineup_are_in_order_of_name_with_an_accent_or_without() -> None:
+    bets = [prop(name) for name in ("Zed Sample", "Élan Sample", "Abe Sample")]
+
+    found = tally(report(), SCHEDULE, bets)
+
+    assert [item.name for item in found.unstarted] == ["Abe Sample", "Élan Sample", "Zed Sample"]
+
+
+def test_two_names_with_no_plain_letter_are_two_players() -> None:
+    first = prop("李明", id=1)
+    second = prop("王芳", id=2)
+
+    found = tally(report(), SCHEDULE, [first, second])
+
+    assert {item.name: item.bets for item in found.unstarted} == {
+        "李明": (first,),
+        "王芳": (second,),
+    }
 
 
 def test_a_prop_rides_on_its_player_and_on_his_game() -> None:

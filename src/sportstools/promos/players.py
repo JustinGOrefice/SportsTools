@@ -22,19 +22,27 @@ from sportstools.sleeper.models import Player as SleeperPlayer
 # What a name may end in that one source writes and another leaves out.
 _SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 
+# What Unicode calls an accent once it is taken off its letter, and a letter that only changes the
+# one beside it, as the Hawaiian apostrophe does.
+_MARKS = frozenset({"Mn", "Lm"})
+
 
 def plain_name(name: str) -> str:
-    """A name in one case without accents, stops or dashes, with any suffix it has.
+    """A name in one case without accents, punctuation or dashes, with any suffix it has.
 
-    "Pat Sample Jr." and "Pat Sample Jr" are the same, and "Pat Sample" is another.
+    "Pat Sample, Jr." and "Pat Sample Jr" are the same, and "Pat Sample" is another.
     """
-    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-    # Curly apostrophes are gone with the accents, as neither is plain ASCII.
-    return " ".join(re.sub(r"[.']", "", plain.casefold()).replace("-", " ").split())
+    # The punctuation goes first, as an accent typed for an apostrophe would leave a space.
+    bare = re.sub(r"[^\w\s]", "", name.casefold().replace("-", " "))
+    apart = unicodedata.normalize("NFKD", bare)
+    # A letter of another alphabet stays, so that two names in it are two.
+    plain = "".join(each for each in apart if unicodedata.category(each) not in _MARKS)
+    # A few letters with no small form, such as a mathematical J, have become capitals.
+    return " ".join(plain.casefold().split())
 
 
 def name_key(name: str) -> str:
-    """A name as both sources can match it: no accents, stops, dashes or suffixes.
+    """A name as both sources can match it: no accents, punctuation, dashes or suffixes.
 
     "D.J. Moore" and "DJ Moore", or "Kenneth Walker III" and "Kenneth Walker", are each
     the same key.
@@ -47,7 +55,7 @@ def name_key(name: str) -> str:
 
 def same_player(given: str, names: Collection[str]) -> list[str]:
     """Those of `names` that are the name given: the one written just so, or else the same but
-    for accents, stops and dashes, or else but for a suffix too.
+    for accents, punctuation and dashes, or else but for a suffix too.
 
     There is more than one when the suffix is all that tells them apart, as a father and a son,
     and the name given has neither's.
