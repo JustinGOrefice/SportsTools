@@ -24,9 +24,25 @@ from sportstools.projections.outlook import PlayerOutlook, Projector
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.models import League, Player, Roster
 from sportstools.waivers.report import NO_MOVE, league_note
-from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
-from tests.fakes import LEAGUE_ID, FakeSleeper, log, roster_json, set_week, standard_sleeper
+from tests.api.builders import (
+    ReviewRecorder,
+    leagues_path,
+    make_client,
+    make_engine,
+    make_settings,
+)
+from tests.draft.builders import with_draft
+from tests.fakes import (
+    LEAGUE_ID,
+    USER_ID,
+    FakeSleeper,
+    log,
+    roster_json,
+    set_week,
+    standard_sleeper,
+)
 from tests.offseason import let_go
+from tests.review.trade_builders import trade_json, trade_weeks, transactions_path
 from tests.test_cli_last_team import last_team_dataset
 from tests.test_cli_matchups import (
     FRIDAY,
@@ -611,6 +627,30 @@ def test_the_app_says_why_every_week_counts_in_full(tmp_path: Path) -> None:
     assert client.get(f"{league}/waivers").json()["waivers"]["keeper_note"] == UNREAD_LINE
     assert client.get(f"{league}/values").json()["values"]["lead"][-1] == UNREAD_LINE
     assert client.get(f"{league}/trade", params=asked).json()["trade"]["lead"][-1] == UNREAD_LINE
+
+
+def test_the_reviews_say_why_today_s_worth_counts_every_week_in_full(
+    settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """They go by the same values, whose figures differ from one opening to the next with it."""
+    fake = unread()
+    pick = {"player_id": "102", "pick_no": 1, "round": 1, "roster_id": 1, "picked_by": USER_ID}
+    with_draft(fake, pick, status="complete")
+    for week in range(1, 15):
+        fake.routes[transactions_path(week)] = [trade_json()] if week == 10 else []
+        fake.routes[f"/league/{LEAGUE_ID}/matchups/{week}"] = trade_weeks(week)
+    fake.routes |= {leagues_path(season): [] for season in range(2017, 2026)}
+
+    assert run(fake, settings, "review", "draft") == 0
+    assert f"most valuable running back. {UNREAD_LINE}\n" in capsys.readouterr().out
+    assert run(fake, settings, "review", "trades") == 0
+    assert f"by the tool's values. {UNREAD_LINE}\n" in capsys.readouterr().out
+
+    client = make_client(
+        make_engine(ReviewRecorder(fake, spare_dataset()), make_settings(tmp_path))
+    )
+    for name in ("draft", "trades"):
+        assert UNREAD_LINE in client.get(f"/api/review/{name}").text
 
 
 def test_the_chances_come_back_with_the_week_s_matchups(tmp_path: Path) -> None:
