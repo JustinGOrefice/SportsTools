@@ -22,6 +22,10 @@ from sportstools.sleeper.models import Player as SleeperPlayer
 # What a name may end in that one source writes and another leaves out.
 _SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 
+# What Unicode calls an accent once it is taken off its letter, and a letter that only changes the
+# one beside it, as the Hawaiian apostrophe does.
+_MARKS = frozenset({"Mn", "Lm"})
+
 
 def plain_name(name: str) -> str:
     """A name in one case without accents, punctuation or dashes, with any suffix it has.
@@ -30,7 +34,9 @@ def plain_name(name: str) -> str:
     """
     # The punctuation goes first, as an accent typed for an apostrophe would leave a space.
     bare = re.sub(r"[^\w\s]", "", name.casefold().replace("-", " "))
-    plain = unicodedata.normalize("NFKD", bare).encode("ascii", "ignore").decode()
+    apart = unicodedata.normalize("NFKD", bare)
+    # A letter of another alphabet stays, so that two names in it are two.
+    plain = "".join(each for each in apart if unicodedata.category(each) not in _MARKS)
     # A few letters with no small form, such as a mathematical J, have become capitals.
     return " ".join(plain.casefold().split())
 

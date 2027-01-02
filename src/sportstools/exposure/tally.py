@@ -344,12 +344,6 @@ def _kickoff_order(game: Game) -> tuple[bool, float]:
     return (game.kickoff is None, game.kickoff.timestamp() if game.kickoff else 0.0)
 
 
-def _key(name: str) -> str:
-    """The key a player is found by. A name with no letter that `name_key` keeps is known by
-    itself."""
-    return name_key(name) or name.casefold()
-
-
 def _on_day(bet: Bet, game: Game) -> bool:
     return (
         bet.kickoff is not None
@@ -370,7 +364,7 @@ def player_of(bet: Bet, named: Named, game: Game | None) -> tuple[PlayerOutlook,
     own_words = game is None and not teams_named(bet.event)
     found = [
         (player, his)
-        for player, his in named.get(_key(bet.player), {}).values()
+        for player, his in named.get(name_key(bet.player), {}).values()
         if his == game or (own_words and _on_day(bet, his))
     ]
     return found[0] if len(found) == 1 else None
@@ -378,7 +372,7 @@ def player_of(bet: Bet, named: Named, game: Game | None) -> tuple[PlayerOutlook,
 
 def _in_no_lineup(bet: Bet, started: Collection[str]) -> bool:
     """Whether a bet is a prop on a player whom no starter of the week shares a name with."""
-    return bet.player is not None and bet.sport == NFL and _key(bet.player) not in started
+    return bet.player is not None and bet.sport == NFL and name_key(bet.player) not in started
 
 
 def _riding(
@@ -433,7 +427,7 @@ def _named(games: Mapping[Game, Sequence[Stake]]) -> Named:
     for game, held in games.items():
         for stake in held:
             player = stake.player
-            named.setdefault(_key(player.name), {})[player.player_id] = (player, game)
+            named.setdefault(name_key(player.name), {})[player.player_id] = (player, game)
     return named
 
 
@@ -496,7 +490,7 @@ def _place_legs(
     for leg, game in zip(bet.legs, _leg_games(bet, week), strict=True):
         if leg.player is None or game not in placed.on_game:
             continue
-        key = _key(leg.player)
+        key = name_key(leg.player)
         found = [player for player, his in named.get(key, {}).values() if his == game]
         if len(found) == 1:
             held = placed.parlays.setdefault(found[0].player_id, [])
@@ -529,8 +523,8 @@ def _place(
             placed.props.setdefault(player.player_id, []).append(bet)
         elif game in placed.on_game and _in_no_lineup(bet, started):
             name = bet.player or ""
-            listed = placed.unstarted.get((_key(name), game), Unstarted(name, game))
-            placed.unstarted[_key(name), game] = replace(listed, bets=(*listed.bets, bet))
+            listed = placed.unstarted.get((name_key(name), game), Unstarted(name, game))
+            placed.unstarted[name_key(name), game] = replace(listed, bets=(*listed.bets, bet))
         _place_legs(bet, week, placed, named, started)
         if game in placed.on_game:
             placed.on_game[game].append(bet)
@@ -562,7 +556,7 @@ def tally(report: MatchupReport, schedule: Schedule, bets: Sequence[Bet] | None)
         if team.survival is not None:
             # No one team is your opponent there, so no starter of theirs is against you.
             mine_side = team.survival.mine
-            started |= {_key(entry.player.name) for entry in mine_side.entries if entry.player}
+            started |= {name_key(entry.player.name) for entry in mine_side.entries if entry.player}
             for stake in survival_stakes(league, team.survival):
                 game = schedule.game_for(report.season, report.week, stake.player.team)
                 if game in mine:
@@ -572,7 +566,7 @@ def tally(report: MatchupReport, schedule: Schedule, bets: Sequence[Bet] | None)
             left_out.append(LeftOut(league, team.skipped or ""))
             continue
         for held, side in ((mine, team.outlook.mine), (theirs, team.outlook.opponent)):
-            started |= {_key(entry.player.name) for entry in side.entries if entry.player}
+            started |= {name_key(entry.player.name) for entry in side.entries if entry.player}
             for stake in stakes(league, side, team.outlook):
                 game = schedule.game_for(report.season, report.week, stake.player.team)
                 if game in held:
@@ -597,7 +591,7 @@ def tally(report: MatchupReport, schedule: Schedule, bets: Sequence[Bet] | None)
     order = {item.game: index for index, item in enumerate(games)}
     alone = sorted(
         placed.unstarted.values(),
-        key=lambda item: (order[item.game], _key(item.name)),
+        key=lambda item: (order[item.game], name_key(item.name)),
     )
     return Exposure(
         report.season,

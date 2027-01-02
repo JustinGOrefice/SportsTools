@@ -29,6 +29,7 @@ from tests.promos.builders import book, event, moneyline, points
         ('Sam "Ace" Sample', "Sam Ace Sample"),
         ("Sam Großsample", "Sam Grosssample"),
         ("\U0001d412am Sample", "Sam Sample"),
+        ("Sam Ka\u02bbsample", "Sam Ka'sample"),
     ],
 )
 def test_names_written_two_ways_are_the_same_key(first: str, second: str) -> None:
@@ -37,6 +38,21 @@ def test_names_written_two_ways_are_the_same_key(first: str, second: str) -> Non
 
 def test_a_name_that_is_only_a_suffix_is_kept() -> None:
     assert name_key("V") == "v"
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ("李明", "王芳"),
+        ("李明 Sample", "王芳 Sample"),
+        ("李明 Jr.", "王芳 Jr."),
+        ("Sam Łample", "Sam Ample"),
+    ],
+)
+def test_names_that_a_letter_of_another_alphabet_tells_apart_are_two(
+    first: str, second: str
+) -> None:
+    assert name_key(first) != name_key(second)
 
 
 def test_a_letter_that_is_no_suffix_where_it_stands_is_kept() -> None:
