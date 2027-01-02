@@ -10,6 +10,7 @@ import pytest
 
 from sportstools.sleeper.cache import FileCache, MemoryCache
 from sportstools.sleeper.client import (
+    HOUR,
     LIVE_DRAFT_MAX_AGE,
     MAX_RETRY_AFTER,
     NOTE_WAIT,
@@ -606,6 +607,34 @@ def test_the_player_list_is_parsed_once_for_each_client(sleeper: FakeSleeper) ->
     client = sleeper.client()
 
     assert client.players() is client.players()
+
+
+def test_a_client_used_for_days_reads_the_player_list_again_once_it_is_a_day_old(
+    sleeper: FakeSleeper,
+) -> None:
+    """Whether Sleeper can give it that day or not."""
+    now = [0.0]
+    cache = MemoryCache(clock=lambda: now[0])
+    client = sleeper.client(cache=cache, clock=lambda: now[0])
+    client.drop_old_players()
+    first = client.players()
+
+    now[0] = 23.9 * HOUR
+    client.drop_old_players()
+    assert client.players() is first
+
+    now[0] = 24 * HOUR
+    sleeper.failures = [httpx.Response(500)] * 4
+    client.drop_old_players()
+    client.players()
+    assert client.players_refresh_failed
+
+    now[0] = 25 * HOUR
+    sleeper.routes["/players/nfl"]["101"]["injury_status"] = "IR"
+    client.drop_old_players()
+    assert client.players()["101"].injury_status == "IR"
+    assert not client.players_refresh_failed
+    assert client.players_as_of == datetime.fromtimestamp(now[0], UTC)
 
 
 def test_retries_a_server_error_with_a_growing_wait(sleeper: FakeSleeper) -> None:

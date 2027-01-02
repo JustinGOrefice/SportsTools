@@ -4,15 +4,16 @@ A league's values are worked out for a draft held before its season begins by th
 `preseason.py`, and after that as `sportstools values` works them out at the time, but with every
 week up to the league's last counted, whether or not it can still bring the owner's team a place
 that counts. They hold until the week's next kickoff, after which those who play in it count for
-the weeks after it alone (#589). Each draft is read again as often as it is followed: its picks,
-its traded picks and its status. Snake and linear drafts are followed, full drafts and a dynasty
-league's rookie drafts alike. An auction draft, or any other whose picks go in no set order, is
-named and left out, as the draft review leaves an auction out.
+the weeks after it alone (#589), and for an hour at most, since injuries, rosters, statistics and
+the week move on in a draft that lasts for days (#603). Each draft is read again as often as it is
+followed: its picks, its traded picks and its status. Snake and linear drafts are followed, full
+drafts and a dynasty league's rookie drafts alike. An auction draft, or any other whose picks go in
+no set order, is named and left out, as the draft review leaves an auction out.
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sportstools.draft.board import (
     ORDERED_TYPES,
@@ -30,11 +31,11 @@ from sportstools.draft.board import (
 from sportstools.draft.preseason import Preseason, preseason_values
 from sportstools.review.draft_review import is_rookie_draft
 from sportstools.sleeper.client import LIVE_DRAFT_MAX_AGE, SleeperClient
-from sportstools.sleeper.lineup import LeagueLineup, fetch_lineups, find_roster
+from sportstools.sleeper.lineup import LeagueLineup, find_roster
 from sportstools.sleeper.models import Draft, DraftPick, League, Player
 from sportstools.values.worth import LeagueValues
 from sportstools.waivers.pool import rostered
-from sportstools.weekly import Week, team_names, team_values
+from sportstools.weekly import Parts, Week, team_names, team_values
 
 # How many of the players still there each draft lists, unless asked for another number.
 DEFAULT_TOP = 15
@@ -44,6 +45,13 @@ LATEST = 5
 
 # How often a draft followed as it happens is read again, in seconds.
 WATCH_SECONDS = 30.0
+
+# How long the values hold while a draft is followed, unless a kickoff changes them first.
+VALUES_MAX_AGE = timedelta(hours=1)
+
+# How long after a failed try to work them out again the next one is made. The picks are not read
+# while one is made, and a failed read can take minutes.
+VALUES_RETRY = timedelta(minutes=5)
 
 
 @dataclass(frozen=True)
@@ -128,6 +136,10 @@ NO_TEAM = "You have no team in this league."
 NOTHING_TO_FOLLOW = "No draft is left to follow."
 ALL_OVER = "Every draft followed is over."
 NO_DRAFT = "No draft to follow: the league has no draft that is not over."
+NOT_FOUND = (
+    "Not followed any more: `sportstools draft` no longer finds this league, as when it has been "
+    "renewed for the next season."
+)
 
 
 def _rookies(players: Mapping[str, Player], positions: Sequence[str]) -> frozenset[str]:
@@ -223,10 +235,8 @@ def draft_report(context: Week, lineups: Sequence[LeagueLineup], top: int) -> Dr
     )
 
 
-def draft_reports(parts: Sequence[tuple[Week, Sequence[LeagueLineup]]], top: int) -> DraftReport:
-    """The drafts of the leagues of every part, in one report. There is one part, but between
-    seasons, when the leagues of the next season come first, then those of the one that is over.
-    """
+def draft_reports(parts: Parts, top: int) -> DraftReport:
+    """The drafts of the leagues of every part, in one report."""
     first, *others = [draft_report(context, lineups, top) for context, lineups in parts]
     for other in others:
         first = replace(
@@ -251,42 +261,47 @@ def read_again(client: SleeperClient, report: DraftReport) -> DraftReport:
     return replace(report, leagues=leagues)
 
 
-def values_again(
-    parts: Sequence[tuple[Week, Sequence[LeagueLineup]]], report: DraftReport, now: datetime
-) -> DraftReport:
-    """The same drafts, for `read_again` to read against the values as they are `now`. A league's
-    are worked out again, with its rosters read again, only while it has a draft to follow and
-    once a game has kicked off since they were. `parts` are those the report was made from."""
-    entries = [(context, entry) for context, lineups in parts for entry in lineups]
+def same_projections(parts: Parts, before: Parts) -> Parts:
+    """`parts` with the projections of `before` where nflverse's data is still the copy those rest
+    on. Most of the time that values take goes to measuring how far past projections missed, which
+    a projector keeps."""
+    kept = {context.season: context.projector for context, _ in before}
+    found = []
+    for context, lineups in parts:
+        was, built = kept.get(context.season), context.projector.dataset.fetched_at
+        if was is not None and built is not None and was.dataset.fetched_at == built:
+            same = was.in_week(context.season, context.this_week)
+            found.append((replace(context, projector=same), lineups))
+        else:
+            found.append((context, lineups))
+    return found
+
+
+def values_due(report: DraftReport, now: datetime) -> datetime:
+    """When the values of a report, worked out `now`, are to be worked out again: at the next
+    kickoff that changes those of a league with a draft to follow, and after `VALUES_MAX_AGE` at
+    the latest."""
+    kickoffs = [league.due for league in report.leagues if league.following and league.due]
+    return min([now + VALUES_MAX_AGE, *kickoffs])
+
+
+def values_again(parts: Parts, report: DraftReport) -> DraftReport:
+    """The same drafts, for `read_again` to read against the values of `parts`: the leagues as
+    they are now, read as they were for the report. A league's are worked out again only while it
+    has a draft to follow. A draft or a league there was none of then is not followed."""
+    entries = {
+        entry.league.league_id: (context, entry) for context, lineups in parts for entry in lineups
+    }
     leagues = []
-    for (context, entry), league in zip(entries, report.leagues, strict=True):
-        if league.due is None or now < league.due or not league.following:
+    for league in report.leagues:
+        if not league.following:
             leagues.append(league)
             continue
-        (lineup,) = fetch_lineups(context.client, context.user, [entry.league])
-        found = replace(_valued(replace(context, now=now), lineup), unordered=league.unordered)
+        at = entries.get(league.entry.league.league_id)
+        if at is None:
+            leagues.append(LeagueDrafts(league.entry, reason=NOT_FOUND))
+            continue
+        found = replace(_valued(*at), unordered=league.unordered)
         # With nothing left to value no draft is followed any more, and `found` says why.
         leagues.append(found if found.values is None else replace(found, boards=league.boards))
-    return replace(report, leagues=leagues)
-
-
-def moved(before: Board, after: Board) -> bool:
-    """Whether a draft has changed between two reads: a pick made, its status, a pick traded,
-    which changes whose turn each pick is, or a figure of a player listed, as after a kickoff."""
-    return (
-        len(before.picks) != len(after.picks)
-        or before.draft.status != after.draft.status
-        or before.order != after.order
-        or before.available != after.available
-    )
-
-
-def changed_leagues(before: DraftReport, after: DraftReport) -> list[LeagueDrafts]:
-    """The leagues with a draft that has changed between two reads, as `moved` tells them, and
-    those whose drafts are followed no more because nothing is left to value."""
-    return [
-        league
-        for was, league in zip(before.leagues, after.leagues, strict=True)
-        if len(was.boards) != len(league.boards)
-        or any(map(moved, was.boards, league.boards, strict=True))
-    ]
+    return replace(report, leagues=leagues, players=parts[0][0].players)
