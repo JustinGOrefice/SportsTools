@@ -101,7 +101,8 @@ src/sportstools/   the package
                     moves, the `review` command, and the layout and HTML pages that the
                     web app and `review --html` share
   odds/             odds maths, the client for The Odds API, the consensus fair chance,
-                    the NFL's team names and the Pennsylvania markets list
+                    the NFL's team names, the matching of players' names and the
+                    Pennsylvania markets list
   promos/           promotion types, their valuation, the best-play search, the report and the
                     bets it recommends as the bet log takes them
   smart_bets/       the prices that beat the fair price, their stakes and the list

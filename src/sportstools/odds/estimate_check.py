@@ -29,6 +29,7 @@ from sportstools.odds.consensus import (
 )
 from sportstools.odds.maths import MarginMethod, fair_probabilities
 from sportstools.odds.models import Event, OddsNotFoundError, OddsSource, Usage
+from sportstools.odds.names import one_spelling
 from sportstools.odds.the_odds_api import NFL, credit_cost
 
 # Two NFL prop markets with alternate lines at The Odds API, and many players in each game.
@@ -116,9 +117,13 @@ def compare(
 
     Each event comes with the market family it was read for. A book's estimate is made
     whatever the distance, so that the miss can be seen at every distance.
+
+    A player two books spell differently is one player, as in the reports, so that no line is
+    left out for its spelling. No name is shown, so it does not matter which book's is kept.
     """
     comparisons: list[Comparison] = []
-    for event, market_family in events:
+    for listed, market_family in events:
+        event = one_spelling(listed)
         full = _full_lines(event, market_family, method)
         for book in event.books:
             seen: set[tuple[str, float, str | None]] = set()
@@ -159,7 +164,7 @@ def book_spread(events: Iterable[tuple[Event, str]], method: MarginMethod = "pow
     """
     pairs: list[tuple[float, float]] = []
     for event, market_family in events:
-        for priced in _full_lines(event, market_family, method).values():
+        for priced in _full_lines(one_spelling(event), market_family, method).values():
             if len(priced) < 2:  # noqa: PLR2004 - a book and at least one other
                 continue
             for book, chance in priced.items():

@@ -61,6 +61,7 @@ from sportstools.odds.models import (
     Market,
     Outcome,
 )
+from sportstools.odds.names import fitting, one_spelling
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, night_leader, sgp_plus, valuation
@@ -79,7 +80,7 @@ from sportstools.promos.models import (
     ParlayInsurance,
     ProfitBoost,
 )
-from sportstools.promos.players import Players, fitting, one_spelling
+from sportstools.promos.players import Players
 from sportstools.promos.same_game import (
     MEASURED_SPORTS,
     MOST_LEGS,

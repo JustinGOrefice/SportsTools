@@ -22,6 +22,7 @@ from sportstools.bets.models import PARLAY, TEAM_MARKETS
 from sportstools.odds.consensus import family
 from sportstools.odds.maths import american_from_decimal, decimal_from_american
 from sportstools.odds.models import BOOK_NAMES, OUTRIGHTS, Event
+from sportstools.odds.names import name_key
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
     AnyPromotion,
@@ -34,7 +35,6 @@ from sportstools.promos.models import (
     ProfitBoost,
 )
 from sportstools.promos.optimizer import Recommendation
-from sportstools.promos.players import name_key
 from sportstools.promos.report import bet_name, money, over_many_bets
 from sportstools.promos.same_game import SameGameCheck
 from sportstools.promos.valuation import parlay_price
