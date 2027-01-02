@@ -587,8 +587,9 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
 - A player with no NFL team is not started either (#470, 2027-01-01), as `alerts` and `matchups`
   already had it: until then a starter with no team was left in, and one on the bench could fill an
   empty slot. One with statistics for this week's game, or with points other than 0 in Sleeper for
-  the week (#541, the same day), was let go after it, so he stays locked where he is. The review of
-  a past week does not know which team a player had then, so it takes nobody to have had none.
+  the week (#541, the same day), was let go after it, so he stays locked where he is. `waivers` and
+  `trade` go by those points too since 2027-01-02 (#558). The review of a past week does not know
+  which team a player had then, so it takes nobody to have had none.
 - Once every game of the week has kicked off no change is listed, as nobody can come in any more
   (#542, 2027-01-01). Until then a starter with no game is taken out even when nobody on the bench
   fits, since a free agent may still be picked up.
@@ -8585,7 +8586,8 @@ Filed and closed on 2027-01-02: #559 (#562), a parlay that refused a son's leg b
 on his father; #555 (#563), ø, ł and đ that never matched o, l and d; #557 (#564), a bench player on
 a bye to be checked before kickoff; #556 (#565), an opponent who may still change his lineup after
 the last kickoff; #560 (#566), a book that lists one player under two spellings; #554 (#567), a bet
-on a son tied to his father on the exposure page.
+on a son tied to his father on the exposure page; #558 (#568), a starter let go after his game whose
+slot `waivers` and `trade` took as open.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

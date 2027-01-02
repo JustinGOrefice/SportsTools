@@ -1566,6 +1566,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   covers this week and the rest of the season, favours your weakest positions, because a
   pickup there takes a slot from your weakest starter, and counts byes on both sides. A free
   agent who would only sit on your bench adds nothing.
+- **A starter who has played this week** is locked in his slot, as in `start-sit`, so no pickup
+  counts there until next week. One his NFL team let go after his game is locked too, as his
+  points in Sleeper say that he has played.
 - **Only weeks that may bring your team first, second or third place count**, in every league
   with playoffs. That is the owner's rule, of 2026-12-31: those three places are paid, and the
   others are not. [`values`](#player-values) and [`trade`](#trade-analyzer) go by it too, and
@@ -2358,7 +2361,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   Doubtful, in full from the next week. One who changes hands goes on the same list at his new team
   if it has room there, and on its bench if not.
 - **A player who has played this week** moves the trade to next week, because which team
-  his points this week go to is not known here.
+  his points this week go to is not known here. Any other starter who has played, on either team,
+  is locked in his slot this week, so nobody the trade brings counts there. Both go for a player
+  his NFL team let go after his game too, as his points in Sleeper say that he has played.
 - **Value** is each player's value above a replacement player, from `sportstools values`:
   what he is worth to any team in the league, whatever its roster. The points above are
   what the players are worth to these two teams, which is why the two can differ. Where a week

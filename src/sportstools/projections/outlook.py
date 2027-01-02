@@ -98,7 +98,7 @@ class PlayerOutlook:
     # that giving none does not say he had none.
     team_unknown: bool = False
     # Whether he has played this week though he has no game in it now, as Sleeper's points say
-    # of a player let go after his game: see `Projector.for_lineups`.
+    # of a player let go after his game: see `with_played`.
     played: bool = False
 
     @property
@@ -150,6 +150,21 @@ class PlayerOutlook:
         if self.team is None or self.opponent is None:
             return False
         return self.team in (other.team, other.opponent)
+
+
+def with_played(
+    outlooks: Mapping[str, PlayerOutlook], scored: Mapping[str, float]
+) -> dict[str, PlayerOutlook]:
+    """A week's outlooks by player id, with `played` set for each player without a game whom
+    `scored`, Sleeper's points so far in the week, gives any: his NFL team let him go after he
+    played, so he is locked in his slot. Points of 0 do not say so: a player let go before the
+    week has them too."""
+    return {
+        player_id: replace(outlook, played=True)
+        if outlook.without_game and scored.get(player_id)
+        else outlook
+        for player_id, outlook in outlooks.items()
+    }
 
 
 class Projector:
@@ -293,10 +308,8 @@ class Projector:
         """The outlooks for `week`, by player id, as a lineup set for it reads them: after the
         next week to be played, out and doubtful no longer rule a player out (`status_over`).
 
-        `scored` holds Sleeper's points so far in the week by player id, where they are read. A
-        player without a game who has any was let go by his NFL team after he played, so he is
-        locked in his slot (`played`). Points of 0 do not say so: a player let go before the
-        week has them too.
+        `scored` holds Sleeper's points so far in the week by player id, where they are read, for
+        `with_played`.
 
         The values, the waiver targets and the trades leave those statuses out of their later
         weeks themselves."""
@@ -307,11 +320,7 @@ class Projector:
             else outlook
             for outlook in outlooks
         }
-        for player_id, points in (scored or {}).items():
-            outlook = found.get(player_id)
-            if points and outlook is not None and outlook.without_game:
-                found[player_id] = replace(outlook, played=True)
-        return found
+        return with_played(found, scored or {})
 
     def averages(
         self,

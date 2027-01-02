@@ -3,7 +3,10 @@
 He cannot score, so each report treats him as it does a starter listed Out.
 """
 
+import itertools
+from collections.abc import Sequence
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from typing import Protocol
 
@@ -14,7 +17,7 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.lineup.alerts import NOTHING_TO_FIX
 from sportstools.lineup.matchup import Side
-from sportstools.projections.models import Dataset
+from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.outlook import Projector
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
@@ -25,6 +28,7 @@ from tests.offseason import let_go
 from tests.test_cli_matchups import (
     FRIDAY,
     RIVAL_STARTERS,
+    THURSDAY_NIGHT,
     rival_dataset,
     thursday_game,
     with_rival,
@@ -33,8 +37,8 @@ from tests.test_cli_playoffs import BRACKET, FINAL, later_weeks, league_settings
 
 MATCHUPS = f"/league/{LEAGUE_ID}/matchups"
 STARTERS = ["101", "102", "103", "106", "105"]
-# The starting receiver, and the one on the bench.
-WADE, BACKUP = "103", "301"
+# The starting receiver, the one on the bench, and a back whose injury keeps him out.
+WADE, BACKUP, HURT = "103", "301", "107"
 CHANGE = "Start Backup Wideout (WR, KC) at WR in place of Wade Receiver (WR) (+9.4)"
 
 
@@ -253,6 +257,143 @@ def test_start_sit_goes_on_without_the_week_s_points_when_sleeper_does_not_give_
 
     # As before they are known, and as for one who has not played.
     assert "- Replaces Wade Receiver, who has no NFL team.\n" in lineup
+    assert "Could not read the week's points from Sleeper" in caplog.text
+
+
+def regular_season(
+    gone: str, points: float, mine: Sequence[str] = (), theirs: Sequence[str] = ()
+) -> tuple[FakeSleeper, Dataset]:
+    """As `let_go_after_thursday`, for the player `gone`, in a league that plays on to week 17
+    and has yet to reach its playoffs, with these players on your bench and the rival's."""
+    fake = team(*mine)
+    # Each has a game on Sunday, so neither is one who may have played before he was let go.
+    for player_id in (BACKUP, HURT):
+        fake.routes["/players/nfl"][player_id]["team"] = "GB"
+    let_go(fake, gone)
+    for side, bench in zip(fake.routes[f"{MATCHUPS}/15"], (mine, theirs), strict=True):
+        held = (*side["starters"], *bench)
+        side["players_points"] = {gone: points} if gone in held else {}
+    fake.routes[f"/league/{LEAGUE_ID}/rosters"][1]["players"] = [*RIVAL_STARTERS, *theirs]
+    fake.routes[BRACKET] = FINAL
+    league_settings(fake, playoff_week_start=16)
+    data = with_backup(rival_dataset(thursday_game()))
+    later = [
+        replace(game, week=week, kickoff=game.kickoff + timedelta(weeks=week - 15))
+        for week in (16, 17)
+        for game in data.schedule.games
+        if game.week == 15 and game.kickoff is not None
+    ]
+    return fake, replace(data, schedule=Schedule([*data.schedule.games, *later]))
+
+
+def test_a_pickup_does_not_fill_the_slot_of_a_starter_let_go_after_his_game(run: Run) -> None:
+    """His slot is used this week (#558), and open from the next one on."""
+    (played, data), (idle, _) = regular_season(WADE, 12.5), regular_season(WADE, 0.0)
+
+    locked, left_open = (run(fake, "waivers", data=data) for fake in (played, idle))
+
+    assert "- Week 15: starts at WR for a projected" in left_open
+    assert "- Week 15: " not in locked
+    for out in (locked, left_open):
+        assert "- Week 16: starts at WR for a projected" in out
+
+
+def side_of(out: str, name: str) -> str:
+    """The weeks a trade counts for one of its teams, as the report lists them."""
+    lines = out.split(f"  For {name}: ")[1].splitlines()[1:]
+    return "\n".join(itertools.takewhile(lambda line: line.startswith("    - "), lines))
+
+
+@pytest.mark.parametrize(
+    ("gone", "mine", "theirs", "give", "get", "name", "locked_out"),
+    [
+        (WADE, [HURT], [BACKUP], HURT, BACKUP, "you", "no change to your lineup."),
+        # He starts at FLEX, for a tight end projected for less.
+        (
+            "203",
+            [BACKUP],
+            [HURT],
+            BACKUP,
+            HURT,
+            "Rival Manager",
+            "+0.7. In: Backup Wideout (WR, GB). Out: Rival Tight (TE, GB).",
+        ),
+    ],
+    ids=["yours", "theirs"],
+)
+def test_a_player_in_a_trade_does_not_fill_the_slot_of_a_starter_let_go_after_his_game(  # noqa: PLR0913, PLR0917 - the two teams' parts
+    run: Run,
+    gone: str,
+    mine: list[str],
+    theirs: list[str],
+    give: str,
+    get: str,
+    name: str,
+    locked_out: str,
+) -> None:
+    (played, data), (idle, _) = (
+        regular_season(gone, points, mine, theirs) for points in (12.5, 0.0)
+    )
+    offer = ("trade", "--give", give, "--get", get)
+
+    locked, left_open = (side_of(run(fake, *offer, data=data), name) for fake in (played, idle))
+
+    starts = "+8.5. In: Backup Wideout (WR, GB).\n"
+    assert f"- Week 15: {starts}" in left_open
+    assert f"- Week 15: {locked_out}\n" in locked
+    for out in (locked, left_open):
+        assert f"- Week 16: {starts}" in out
+
+
+@pytest.mark.parametrize(("give", "get"), [(BACKUP, HURT), (HURT, BACKUP)])
+def test_a_trade_of_a_bench_player_let_go_after_his_game_counts_from_the_next_week(
+    run: Run, give: str, get: str
+) -> None:
+    """As a trade with any other player in it who has played this week."""
+    fake, data = regular_season(BACKUP, 12.5, [give], [get])
+
+    out = run(fake, "trade", "--give", give, "--get", get, data=data)
+
+    assert "counted over weeks 16 to 17, because a player in it has played in week 15" in out
+
+
+# Tad Ender, a starter, and the receiver both have a game to come.
+OFFER = ("trade", "--give", "Tad Ender", "--get", BACKUP)
+
+
+@pytest.mark.parametrize("argv", [("waivers",), OFFER], ids=["waivers", "trade"])
+def test_moves_read_the_week_s_points_only_for_a_starter_who_may_have_played(
+    run: Run, argv: tuple[str, ...]
+) -> None:
+    (needed, data), (everyone_plays, _) = (
+        regular_season(gone, 0.0, [HURT], [BACKUP]) for gone in (WADE, "110")
+    )
+    before_the_games = replace(
+        data,
+        schedule=Schedule([game for game in data.schedule.games if game.kickoff != THURSDAY_NIGHT]),
+    )
+    fakes = [(needed, data), (everyone_plays, data), (needed, before_the_games)]
+
+    counts = []
+    for fake, dataset in fakes:
+        fake.requests.clear()
+        run(fake, *argv, data=dataset)
+        counts.append(fake.requests.count(f"{MATCHUPS}/15"))
+
+    assert counts == [1, 0, 0]
+
+
+@pytest.mark.parametrize("argv", [("waivers",), OFFER], ids=["waivers", "trade"])
+def test_moves_go_on_without_the_week_s_points_when_sleeper_does_not_give_them(
+    run: Run, caplog: pytest.LogCaptureFixture, argv: tuple[str, ...]
+) -> None:
+    fake, data = regular_season(WADE, 12.5, theirs=[BACKUP])
+    del fake.routes[f"{MATCHUPS}/15"]
+
+    out = run(fake, *argv, data=data)
+
+    # As before they are known, and as for one who has not played.
+    assert "- Week 15: " in out
     assert "Could not read the week's points from Sleeper" in caplog.text
 
 
