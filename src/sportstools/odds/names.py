@@ -7,7 +7,7 @@ one name with another is here.
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 
 from sportstools.odds.models import Event, Outcome
@@ -96,6 +96,29 @@ def fitting(given: str, names: Collection[str]) -> list[str]:
     ]
 
 
+def _once(outcomes: tuple[Outcome, ...], names: Mapping[str, str]) -> tuple[Outcome, ...]:
+    """One book's outcomes in one market, less each that is there already under another spelling
+    of the player's name, at the same price. `names` has the one spelling for each that is to
+    change.
+
+    A line with a side at two prices stays whole, as nothing says which is right: with its other
+    side put together, a fair chance would be read from each of the two. So does one that the
+    book has twice under one spelling.
+    """
+    lines: dict[tuple[str, float | None], list[Outcome]] = {}
+    for each in outcomes:
+        name = each.description or ""
+        lines.setdefault((names.get(name, name), each.point), []).append(each)
+    again: set[Outcome] = set()
+    for entries in lines.values():
+        sides = {each.name: each for each in entries}
+        if len(set(entries)) == len(entries) and all(
+            each.price == sides[each.name].price for each in entries
+        ):
+            again |= set(entries) - set(sides.values())
+    return tuple(each for each in outcomes if each not in again)
+
+
 def one_spelling(event: Event, *first: str) -> Event:
     """The game with each player's name written one way at every book: as the first of the books
     `first` to price them has it, or else as the first other book that does.
@@ -104,7 +127,8 @@ def one_spelling(event: Event, *first: str) -> Event:
     be in the running against himself, and his bet valued without the other books' prices. Two
     names at one book that a suffix tells apart are taken for two players, such as a father and
     a son, and then a suffix counts at every book. A stop, an accent or a dash never does, as one
-    book can write one player both ways.
+    book can write one player both ways. A line it then has twice in one market is there once,
+    where the prices are the same.
     """
     order = {book: place for place, book in enumerate(first)}
     plain: dict[str, str] = {}
@@ -146,7 +170,10 @@ def one_spelling(event: Event, *first: str) -> Event:
             replace(
                 book,
                 markets=tuple(
-                    replace(market, outcomes=tuple(respelled(each) for each in market.outcomes))
+                    replace(
+                        market,
+                        outcomes=tuple(respelled(each) for each in _once(market.outcomes, changed)),
+                    )
                     for market in book.markets
                 ),
             )
