@@ -842,6 +842,14 @@ def test_a_part_of_a_name_begins_where_a_word_of_it_does(wanted: str, found: str
     assert find_player(wanted, roster, roster, "on your team") == found
 
 
+@pytest.mark.parametrize("nicknamed", ['Sam "Ace" Sample', "Sam (Ace) Sample"])
+def test_a_nickname_in_quotes_or_brackets_begins_a_word(nicknamed: str) -> None:
+    roster = named(nicknamed, "Ace Other")
+
+    with pytest.raises(TradeError, match=r"^'Ace' matches more than one player here: "):
+        find_player("Ace", roster, roster, "here")
+
+
 @pytest.mark.parametrize("wanted", ["Ann Sample", "Ample", "J. Sample", "Brien"])
 def test_what_begins_inside_a_word_of_a_name_matches_nobody(wanted: str) -> None:
     roster = named("Joann Sample", "A.J. Sample", "Pat O'Brien")

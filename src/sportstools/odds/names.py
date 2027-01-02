@@ -147,13 +147,13 @@ def closest(typed: str, names: Collection[str]) -> list[str]:
 
 def begins_a_word(typed: str, name: str) -> bool:
     """Whether what was typed of a player's name begins where a word of it does: at its start, or
-    after a space or a dash.
+    after a space, a dash, a quotation mark or a bracket, as a nickname does.
 
     "Hall" is no part of "Marshall", nor "Andre" of "De'Andre", nor "J. Sample" of "A.J. Sample",
     as each can be another man. So a stop or an apostrophe begins no word, and a book that leaves
     it out changes nothing.
     """
-    return any(f"{before}{typed}" in f" {name}" for before in " -")
+    return any(f"{before}{typed}" in f" {name}" for before in ' -"(')
 
 
 def fitting(given: str, names: Collection[str]) -> list[str]:
