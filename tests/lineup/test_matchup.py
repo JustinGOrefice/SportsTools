@@ -126,6 +126,9 @@ def test_what_each_starter_counts_for() -> None:
     assert count("RB", both, BEFORE, scored).basis is Basis.BYE
     unsigned = player("Unsigned", "WR", None, team=None, kickoff=None)
     assert count("WR", unsigned, BEFORE, scored).basis is Basis.NO_TEAM
+    # Having no team keeps him from playing, whatever becomes of his injury.
+    hurt_too = player("Hurt Too", "WR", None, team=None, kickoff=None, injury_status="Out")
+    assert count("WR", hurt_too, BEFORE, scored) == Entry("WR", hurt_too, Basis.NO_TEAM, 0.0)
     defence = player("Defence", "DEF", None)
     assert count("DEF", defence, BEFORE, scored) == Entry("DEF", defence, Basis.UNPROJECTED, 0.0)
     unknown = PlayerOutlook("999", "Unknown player 999")

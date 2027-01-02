@@ -407,7 +407,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   is used as a hedge, only when the books that show both sides agree. The [smart bets](#smart-bets), a
   [price typed in](#check-a-price) and the [closing prices](#bet-log) go by the same rule.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
-  book's prices with its margin removed. **Expected value** is what the promotion is worth
+  book's prices with its margin removed. A book that has one side of the line at two prices in
+  one market, such as an over at -125 and again at +110, counts there for neither side of it, as
+  nothing says which price is right. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
 - **Best play** has the highest expected value. **With a hedge** has the most profit that
   is locked in by betting the other side at another of your books, with the chance of a push
