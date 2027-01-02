@@ -94,6 +94,9 @@ class PlayerOutlook:
     # Whether his injury status covers only a week before this one, so that it does not rule him
     # out of this one: see `Projector.for_lineups`.
     status_over: bool = False
+    # Whether it is not known which team he had that week, as in the review of a past one, so
+    # that giving none does not say he had none.
+    team_unknown: bool = False
 
     @property
     def ruled_out(self) -> bool:
@@ -111,7 +114,7 @@ class PlayerOutlook:
     def teamless(self) -> bool:
         """Whether he has no NFL team. A player Sleeper's list does not have is not said to
         have none: he has no position either, and nothing is known of him."""
-        return self.team is None and self.position is not None
+        return self.team is None and self.position is not None and not self.team_unknown
 
     def covering_reason(self) -> str | None:
         """What absent teammates' chances add to his projection, when it is enough to say."""
@@ -213,6 +216,9 @@ class Projector:
         to `QUESTIONABLE_SCORE` of it, which is what such players scored when they played.
         The chance that he sits is left to the reasons, because a manager who checks before
         kickoff can still start someone else.
+
+        A player with no NFL team who has statistics for the week played before he was let go,
+        so he keeps that game's kickoff: he is locked in his slot, and his points count.
         """
         teams = {player_id: player.team for player_id, player in players.items()}
         next_week = self._next_week(season, week)
@@ -226,6 +232,10 @@ class Projector:
                 outlooks.append(PlayerOutlook(player_id, f"Unknown player {player_id}"))
                 continue
             game = self.dataset.schedule.game_for(season, week, player.team)
+            if player.team is None:
+                kickoff = self._kickoff_played(player_id, season, week)
+            else:
+                kickoff = game.kickoff if game else None
             stat_projection = projections.get(player_id)
             scored = score(stat_projection, league.scoring, spreads) if stat_projection else None
             covering_points = (
@@ -250,7 +260,7 @@ class Projector:
                     spread=scored.sd if scored else None,
                     opponent=game.opponent_of(player.team) if game and player.team else None,
                     home=game.home == player.team if game else None,
-                    kickoff=game.kickoff if game else None,
+                    kickoff=kickoff,
                     games=stat_projection.games if stat_projection else 0,
                     bye=player.team is not None and game is None,
                     covering=tuple(
@@ -336,6 +346,13 @@ class Projector:
                 missed=latest if missed else None,
             )
         return found
+
+    def _kickoff_played(self, player_id: str, season: int, week: int) -> datetime | None:
+        """When the game a player has statistics for in the week kicked off. None without one."""
+        logs = self.dataset.logs.get(player_id, ())
+        team = next((log.team for log in logs if log.when == (season, week)), None)
+        game = self.dataset.schedule.game_for(season, week, team)
+        return game.kickoff if game else None
 
     def _played_in(self, player_id: str, season: int) -> bool:
         return any(log.season == season for log in self.dataset.logs.get(player_id, ()))

@@ -238,13 +238,14 @@ def _foresight(
     """The player as the tool would have seen him before the week."""
     if projected is None:
         # Without a projection the engine leaves a starter where he is, unless he is on a
-        # bye or absent.
+        # bye or absent. Sleeper's list has his team today, not the one he had that week.
         return PlayerOutlook(
             player.player_id,
             player.name,
             player.position,
             injury_status=DID_NOT_PLAY if absent else None,
             bye=bye,
+            team_unknown=True,
         )
     return PlayerOutlook(
         player.player_id,

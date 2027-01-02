@@ -453,6 +453,24 @@ def test_a_starter_out_for_longer_does_not_count_in_the_weeks_after() -> None:
     ]
 
 
+def test_a_pickup_is_counted_against_the_bench_player_who_starts_for_one_with_no_team() -> None:
+    cut = player("Cut", "WR", None, team=None, kickoff=None)
+    backup, wire = player("Backup", "WR", 9.0), player("Wire", "WR", 15.0)
+    scrub = player("Scrub", "RB", 1.0)
+
+    advice = find_targets(
+        one_receiver_team(cut, [backup, scrub]),
+        ["Wire"],
+        weeks([cut, backup, scrub, wire]),
+        BEFORE,
+    )
+
+    # Cut cannot score, so Backup starts now and Wire adds 6 points to what he would.
+    assert targets(advice) == [("Wire", "Scrub")]
+    (week,) = advice.targets[0].weeks
+    assert (week.slot, week.leaver, week.gain) == ("WR", backup, pytest.approx(6.0))
+
+
 def test_players_the_tool_cannot_judge_are_never_dropped() -> None:
     starter = player("Starter", "WR", 8.0)
     bench = [

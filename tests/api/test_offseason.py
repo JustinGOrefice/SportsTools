@@ -650,7 +650,7 @@ def test_once_week_1_begins_the_tabs_say_who_has_no_nfl_team(tmp_path: Path) -> 
     assert trade["values_lines"][-1] == (
         "Not valued: Tad Ender (TE) and Wire Wonder (WR), with no NFL team."
     )
-    assert "He has no NFL team." in str(lineup)
+    assert "He has no NFL team, by a player list that is out of date." in str(lineup)
 
 
 def test_the_leagues_page_shows_both_when_only_some_are_renewed(summer: Service) -> None:
