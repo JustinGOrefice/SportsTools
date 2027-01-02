@@ -46,10 +46,10 @@ from sportstools.odds.maths import (
     price_from_probability,
 )
 from sportstools.odds.models import OWNER_BOOKS, SPREADS, Event
+from sportstools.odds.names import one_spelling
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NHL
 from sportstools.promos.legs import Leg
-from sportstools.promos.players import one_spelling
 from sportstools.smart_bets.pushes import GamePushes, PushChance, PushLookup, whole
 
 # The smallest edge worth listing. Below it an edge is lost in the error of the estimate.

@@ -48,12 +48,12 @@ from sportstools.bets.models import Bet
 from sportstools.lineup.matchup import GAME_LENGTH, Basis, MatchupOutlook, Side, Swing, swing
 from sportstools.lineup.matchup_report import MatchupReport
 from sportstools.lineup.survival import SurvivalOutlook, survival_swing
+from sportstools.odds.names import name_key
 from sportstools.odds.teams import NFL_TEAMS, named_in
 from sportstools.odds.the_odds_api import NFL
 from sportstools.projections.models import Game, Schedule
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.promos.models import PENNSYLVANIA
-from sportstools.promos.players import name_key
 
 # The starters who may still score: those projected, those whose game is on, and those with
 # no projection, such as a player with no past games, who play all the same.

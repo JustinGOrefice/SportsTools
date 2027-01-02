@@ -37,11 +37,12 @@ from itertools import combinations, product
 
 from sportstools.odds.consensus import family
 from sportstools.odds.models import FEATURED_MARKETS, MONEYLINE, SPREADS, TOTALS, Event
+from sportstools.odds.names import name_key
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
 from sportstools.promos import copula, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import ParlayBoost
-from sportstools.promos.players import Players, name_key
+from sportstools.promos.players import Players
 
 
 @dataclass(frozen=True)

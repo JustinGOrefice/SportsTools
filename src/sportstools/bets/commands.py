@@ -116,8 +116,8 @@ from sportstools.odds.models import (
     OddsNotFoundError,
     OddsSource,
 )
+from sportstools.odds.names import name_key
 from sportstools.odds.the_odds_api import NFL, credit_cost
-from sportstools.promos.players import name_key
 from sportstools.promos.plays import smart_play
 from sportstools.promos.report import money, when
 from sportstools.smart_bets.finder import SmartBet

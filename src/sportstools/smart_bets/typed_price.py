@@ -49,10 +49,10 @@ from sportstools.odds.models import (
     Market,
     Outcome,
 )
+from sportstools.odds.names import fitting, name_key, one_spelling
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.legs import Leg
-from sportstools.promos.players import fitting, name_key, one_spelling
 from sportstools.smart_bets.finder import DEFAULT_MIN_EDGE, SmartBet
 from sportstools.smart_bets.pushes import GamePushes, PushLookup
 
