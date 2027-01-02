@@ -170,11 +170,12 @@ _HOW = (
     f"{SAME_GAME_LINK:g}. A team defence has links of its own to the players in its game, the "
     f"strongest {DEFENCE_LINKS[(FACING, 'QB')]:g} with the quarterback it faces. A team's score "
     "is the sum of its starters'.",
-    "A starter whose game is over counts at his points in Sleeper. One whose game is on counts "
+    "A starter whose game is over counts at his points in Sleeper, and so does one his NFL team "
+    "let go after his game. One whose game is on counts "
     "at his points so far and the share of his projection for the time left, taking a game to "
     "last three and a half hours from kickoff and to score at an even rate. A team defence's "
     "points so far and its projection count by the time gone and the time left, since what its "
-    "points allowed score only falls as the game goes on. A starter on a bye, "
+    "points allowed score only falls as the game goes on. Any other starter on a bye, "
     "without an NFL team, ruled out or without a projection counts as 0. A questionable starter "
     "counts as if he plays, at his projection less the cut for being listed questionable.",
     "Your opponent's lineup counts as it is set now.",

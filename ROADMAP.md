@@ -586,9 +586,9 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   start if he sits.
 - A player with no NFL team is not started either (#470, 2027-01-01), as `alerts` and `matchups`
   already had it: until then a starter with no team was left in, and one on the bench could fill an
-  empty slot. One with statistics for this week's game was let go after it, so he stays locked where
-  he is. The review of a past week does not know which team a player had then, so it takes nobody
-  to have had none.
+  empty slot. One with statistics for this week's game, or with points other than 0 in Sleeper for
+  the week (#541, the same day), was let go after it, so he stays locked where he is. The review of
+  a past week does not know which team a player had then, so it takes nobody to have had none.
 - Out and doubtful cover only the next week to be played (#436, 2027-01-01), as the projections
   and the values already had it. In the lineup of a later week a player listed as either counts
   at his full projection, with a warning to check his status: in the later weeks of `playoffs`,
@@ -3868,6 +3868,9 @@ and newer versions of FastAPI and nflreadpy (#523). At about 6:54 PM: the check 
 as a command (#530) and as a page (#531), with changes to CI alone (#527, #529). They brought no new
 setting, secret or volume and no change to the store's schema. What holds for a bet at BetMGM holds
 for one at Fanatics: once it is logged, a version from before #525 refuses the whole log.
+
+The six fixes of that evening (#534 to #539) went up at about 10:14 PM, the same way. They brought
+no new setting, secret, volume or dependency and no change to the store's schema.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
@@ -8567,7 +8570,9 @@ the versions of what CI and the hooks fetch, and Dependabot's auto-merge; #443 (
 backup that cannot be deleted; #441 (#535), a note or a reason too long for the bet log; #470
 (#536), a starter with no NFL team; #445 (#538), a player two books spell differently; #474 (#537),
 a game gone from the odds provider that stopped the promotions; #431 (#539), a hedge on a moneyline
-where a draw is priced.
+where a draw is priced; #540 (#547), a bet logged as its form left the page with no word of it; #543
+(#548), a boosted price whose game is in play; #541 (#551), a starter let go by his NFL team after
+his game; #544 (#549), an accent in a player's name on the exposure page.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
@@ -9069,7 +9074,7 @@ rough order of value for the effort:
    Props followed on 2026-12-11. The bet log has a `player` column, which `bets add
    --player` fills and which a moneyline, a spread or a total refuses, and a prop's line
    names him. A prop counts on its player when he starts in one of the week's lineups in
-   the bet's game, matched by his full name whatever its case, punctuation or suffix, and
+   the bet's game, matched by his full name whatever its case, accents, punctuation or suffix, and
    an NFL prop whose game is in the owner's words, naming no team, is tied to the game
    through him when it kicks off that day. A prop on another sport or on several games
    stays apart. A player in two places, lineups and props, is listed with his open
