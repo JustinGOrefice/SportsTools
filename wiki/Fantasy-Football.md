@@ -102,6 +102,12 @@ chances, from each team's best lineup of the week.
   survive is not counted." Nor is a pickup's. Every week counts in full in the week the last
   two teams play, and while Sleeper has yet to make a cut whose week is over. A week the
   count runs past the week the last two play, as after a week with two cuts, counts nothing.
+  When Sleeper does not give this week's lineups and points, which the chances rest on, every
+  week counts in full too, and a line says so in place of the chances: "This league cuts the
+  lowest score each week, but Sleeper did not give week 15's lineups and points, so the chance
+  that a team is still in after it is not known, and every week counts in full." The draft and
+  trade [reviews](#review) say so too, where they say how the worth today is measured.
+  `playoffs`, which is nothing but those chances, ends with the error.
   On an 18-team league in week 1, `waivers` takes about 4.3 seconds against 3.2 without the
   chances. All of this is Claude's choice.
 - **Matchups and playoffs.** Sleeper may still pair the teams each week, but what counts is
