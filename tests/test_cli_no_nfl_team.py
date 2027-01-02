@@ -416,7 +416,7 @@ def test_start_sit_goes_on_without_the_week_s_points_when_sleeper_does_not_give_
 
     # As before they are known, and as for one who has not played.
     assert "- Replaces Wade Receiver, who has no NFL team.\n" in lineup
-    assert "Could not read the week's points from Sleeper" in caplog.text
+    assert "Could not read the week's matchups from Sleeper" in caplog.text
 
 
 def regular_season(
@@ -631,7 +631,7 @@ def test_moves_go_on_without_the_week_s_points_when_sleeper_does_not_give_them(
 
     # As before they are known, and as for one who has not played.
     assert "- Week 15: " in out
-    assert "Could not read the week's points from Sleeper" in caplog.text
+    assert "Could not read the week's matchups from Sleeper" in caplog.text
 
 
 def test_a_later_playoff_week_s_lineups_leave_out_a_starter_with_no_nfl_team() -> None:

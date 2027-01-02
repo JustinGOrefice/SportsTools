@@ -484,6 +484,7 @@ def test_a_league_that_is_over_needs_no_matchups(
     lines = capsys.readouterr().out.splitlines()
     assert lines[1].startswith("Synthetic League: This league's season is over: ")
     assert "could not be read" not in lines[1]
+    assert WEEK_15 not in sleeper.requests
 
 
 def plain(sleeper: FakeSleeper, status: str) -> None:
@@ -616,16 +617,15 @@ def test_a_team_with_no_game_this_week_may_have_a_bye_in_a_bracket_sleeper_does_
     assert short.splitlines()[3] == "Plain League: no game this week, title not read"
 
 
-def test_in_its_playoffs_a_league_s_missing_matchups_still_end_the_digest(
+def test_in_its_playoffs_a_league_goes_on_without_its_matchups_as_if_your_team_has_a_game(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Start/sit needs them there, to know whether your team has a game."""
     del sleeper.routes[WEEK_15]
 
     code = run(sleeper, settings)
 
-    assert code == 1
-    assert capsys.readouterr() == ("", f"error: Sleeper has nothing at {WEEK_15}\n")
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[:2] == [TITLE, UNREAD.splitlines()[1]]
 
 
 class FullDisk(MemoryCache):
@@ -747,6 +747,22 @@ def watch_while(
     monkeypatch.setattr(cli, "pause", pause)
     monkeypatch.setattr(command, "SleeperClient", sleeper.client)
     return main(["digest", "--watch"], settings=settings, dataset=last_team_dataset())
+
+
+def test_in_a_league_s_playoffs_the_watch_waits_for_its_matchups_as_long(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gone = partial(sleeper.routes.pop, WEEK_15)
+
+    code = watch_while(sleeper, settings, monkeypatch, gone, DUE)
+
+    assert code == 0
+    (request,) = push_service.requests
+    assert json.loads(decrypt(request.content))["body"] == UNREAD_SHORT.splitlines()[1]
+    assert store(settings).sent_at("digest-2026-15") == DUE + timedelta(minutes=30)
 
 
 def test_the_watch_waits_for_a_league_s_matchups_before_it_sends_the_digest(

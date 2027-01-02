@@ -23,6 +23,7 @@ from sportstools.exposure.tally import (
     Unstarted,
 )
 from sportstools.lineup.matchup import Basis
+from sportstools.lineup.matchup_report import UNREAD
 from sportstools.lineup.report import describe, percent
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.promos.report import money, when
@@ -292,7 +293,9 @@ def sections(exposure: Exposure, *, steps: Steps) -> list[tuple[str, list[str]]]
 def remarks(exposure: Exposure) -> list[str]:
     """What to say about the week as a whole, under the heading."""
     lines = []
-    if not exposure.games:
+    # What rides on a game in a league whose matchups could not be read is not known.
+    unread = any(item.reason == UNREAD for item in exposure.left_out)
+    if not exposure.games and not unread:
         lines.append(NO_GAMES)
     if exposure.open_bets is not None:
         lines.append(open_line(exposure.open_bets) or NO_BETS)

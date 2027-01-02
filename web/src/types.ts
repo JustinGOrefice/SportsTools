@@ -572,7 +572,8 @@ export interface Alert {
 export interface TeamAlerts {
   league: League;
   alerts: Alert[];
-  /** Why the lineup was not checked, or that nothing in it needs fixing. Null with alerts. */
+  /** What to say before the alerts, such as why the lineup was not checked or that nothing in it
+   * needs fixing. Null when they say it all. */
   remark: string | null;
 }
 

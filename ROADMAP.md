@@ -2902,9 +2902,10 @@ playoffs ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)):
   chances could not be read. The watch waits for them first, for the first half hour of its 3
   hours, and then sends the digest without them. Claude chose that over waiting until its last
   try before the first kickoff, which would leave no time to act on the changes, and no other
-  try if a push service could not take it. In a league's playoffs, and after them, missing
-  matchups still end the digest, since start/sit reads them there to know whether your team has
-  a game.
+  try if a push service could not take it. In a league's playoffs, where start/sit reads the
+  matchups to know whether your team has a game, missing ones still ended the digest until
+  [#599](https://github.com/JustinGOrefice/SportsTools/issues/599), later that day: the changes and
+  the alerts are now those of a team that has one.
 - `digest --watch` sends it 3 hours before the week's first kickoff (`--lead` changes it),
   to every device with notifications on, as the alerts go, and a tap opened the Leagues page
   until the short notification below. The owner chose the week's first game over Sunday
@@ -8720,6 +8721,13 @@ rough order of value for the effort:
      2026-12-21 a round Sleeper has not paired yet is checked, every league is skipped once
      its last playoff week is over, and the start/sit calls skip both cases in the same
      words, as Phase 2 records.
+   - Since [#599](https://github.com/JustinGOrefice/SportsTools/issues/599), 2027-01-02, one
+     league's missing matchups no longer end the report, or put off a check of `alerts --watch`,
+     for every league: that league's alerts are found without them. In its playoffs, where only
+     they say whether the team has a game, the alerts are shown all the same, since a lineup left
+     as it is costs more than an alert not needed, and the report, the pages and the notification
+     say that it is not known. The start/sit calls do the same. `matchups` and `playoffs` still
+     end with the error.
    - The injury statuses are as old as Sleeper's player list, which Sleeper asks to be
      fetched at most once a day. The client now says when it fetched the list, and the
      report shows it.
@@ -9165,7 +9173,8 @@ rough order of value for the effort:
      The players who start in more than one of the week's lineups, on either side, are
      listed with their leagues.
    - The points are those the chance to win counts, from the matchups as they stand, so a
-     league that `matchups` skips is left out for the same reason. It reads them after
+     league that `matchups` skips is left out for the same reason, and since #599 so is one
+     whose matchups Sleeper does not give, where the error ended the report. It reads them after
      the week's last kickoff too, so a Monday night game still counts while it is on. A
      starter who will not score as he stands, and a game that is over, ride on nothing.
    - A bet is tied to a game by the day of its kickoff and the teams its game names, by
