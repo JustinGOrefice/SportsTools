@@ -3334,4 +3334,5 @@ def exposure(
     # It needs each team's starters this week alone, so neither the game against the median
     # nor a best-ball league, which has no starters set, is worked out.
     matchups = matchup_chances(context, lineups, locked=True, whole_round=False, starters_only=True)
-    return tally(matchups, context.projector.dataset.schedule, bets)
+    schedule = context.projector.dataset.schedule
+    return tally(matchups, schedule, bets, context.players.values())

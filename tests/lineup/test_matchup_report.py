@@ -328,6 +328,18 @@ def test_cautions_name_what_the_figures_rest_on() -> None:
     assert cautions(MatchupOutlook(MINE, RIVAL, 0.5), median=False) == []
 
 
+def test_no_opponent_may_change_a_lineup_once_the_week_is_locked() -> None:
+    empty = Side("Rival Squad", (Entry("FLEX", None, Basis.EMPTY, 0.0),))
+
+    assert cautions(MatchupOutlook(MINE, empty, 0.5), median=False) == [
+        (
+            "Rival Squad starts 1 slot that will not score as it stands, so they may still change "
+            "their lineup."
+        )
+    ]
+    assert cautions(MatchupOutlook(MINE, empty, 0.5, locked=True), median=False) == []
+
+
 def test_the_report_lists_both_lineups_and_the_notes() -> None:
     league = League.model_validate(league_json())
     lineup = team_lineup([("QB", MINE.entries[0].player), ("WR", MINE.entries[1].player)])
@@ -593,6 +605,9 @@ def test_the_cautions_of_a_plain_cut_explain_the_chance_alone() -> None:
     assert survival_cautions(survival(others={2: RIVAL, 3: empty, 4: empty}))[0].startswith(
         "2 other teams start a slot that will not score"
     )
+    # Once every game of the week has kicked off no team can change its lineup.
+    locked = survival(others={2: RIVAL, 3: empty}, locked=True)
+    assert survival_cautions(locked) == [SURVIVAL_HOW]
 
 
 # Made-up best lineups of the week for your team, 1, the rival, 2, and the third team, 3, in a

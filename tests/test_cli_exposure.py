@@ -100,6 +100,33 @@ def test_exposure_lists_each_game_with_the_starters_and_the_bets_on_it(
     assert "call 1-800-GAMBLER" in out
 
 
+def test_exposure_lists_a_bet_on_a_starter_s_son_as_his_own(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with_rival(sleeper)
+    players = sleeper.routes["/players/nfl"]
+    players["301"] = players["101"] | {"player_id": "301", "full_name": "Quinn Backer Jr."}
+    on_father = bet(
+        id=1,
+        kickoff=SUNDAY,
+        market="player_pass_yds",
+        selection="Over",
+        point=250.5,
+        player="Quinn Backer",
+    )
+    on_son = on_father.model_copy(update={"id": 2, "player": "Quinn Backer Jr."})
+    write_log(settings.bets_file, [on_father, on_son])
+
+    assert run(sleeper, settings) == 0
+
+    out = capsys.readouterr().out
+    assert "; 1 open bet on him (#1): $20.00 of your own money, to win $18.18\n" in out
+    assert (
+        "  Quinn Backer Jr., in no lineup, in DAL at KC: 1 open bet on him (#2): $20.00 of your "
+        "own money, to win $18.18\n"
+    ) in out
+
+
 def test_exposure_without_a_bet_log_counts_the_lineups_alone(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

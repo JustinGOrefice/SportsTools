@@ -3883,7 +3883,8 @@ setting, secret or volume and no change to the store's schema. What holds for a 
 for one at Fanatics: once it is logged, a version from before #525 refuses the whole log.
 
 The six fixes of that evening (#534 to #539) went up at about 10:14 PM, the same way. They brought
-no new setting, secret, volume or dependency and no change to the store's schema.
+no new setting, secret, volume or dependency and no change to the store's schema. The seven after
+them (#547 to #553) went up on 2027-01-02 at about 12:08 AM, the same way, and brought none either.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
@@ -6063,6 +6064,8 @@ Since 2026-12-28 every leg of a parlay typed in can be matched, as an SGP+ or SG
 - A leg the parlay has already is refused, as when the form is sent again after its answer was
   lost: the parlay would have filled up with one leg twice, and a leg can't be taken out. It is
   known by its game, market, side, player and line, in the main market or the alternate one.
+  Since 2027-01-02 a suffix in the player's name counts too, so a parlay can have the same leg on
+  a father and on his son (#559).
 
 `bets link` and `bets leg` refused a game they could not match in `bets add`'s words, which
 told the owner to log the bet with `--event` or to give `--placed`, neither of which they
@@ -8588,9 +8591,13 @@ where a draw is priced; #540 (#547), a bet logged as its form left the page with
 his game; #544 (#549), an accent in a player's name on the exposure page; #545 (#553), a player two
 books spell differently left out of `check-estimate`; #546 (#552), a bet on a son taken for one on
 his father; #542 (#550), a starter to be taken out once every game has kicked off.
-Filed and closed on 2027-01-02: #558 (#568), a starter let go after his game whose slot `waivers`
-and `trade` took as open; #561 (#569), a starter who has played and is signed by a team that plays
-later in the week.
+Filed and closed on 2027-01-02: #559 (#562), a parlay that refused a son's leg beside the same leg
+on his father; #555 (#563), ø, ł and đ that never matched o, l and d; #557 (#564), a bench player on
+a bye to be checked before kickoff; #556 (#565), an opponent who may still change his lineup after
+the last kickoff; #560 (#566), a book that lists one player under two spellings; #554 (#567), a bet
+on a son tied to his father on the exposure page; #558 (#568), a starter let go after his game whose
+slot `waivers` and `trade` took as open; #561 (#569), a starter who has played and is signed by a
+team that plays later in the week.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -8666,7 +8673,8 @@ rough order of value for the effort:
      assumptions the figure is exact, so nothing is simulated.
    - The chance is given for the lineup as set and, when `start-sit` would change it, for
      the recommended lineup. The opponent's lineup counts as Sleeper has it set for the
-     week, and a slot of theirs that will not score as it stands is pointed out.
+     week, and a slot of theirs that will not score as it stands is pointed out until every
+     game of the week has kicked off (#556).
    - A starter whose game is over counts at his points in Sleeper. One whose game is on
      counts at his points so far and the share of his projection for the time left on the
      clock, taking a game to last three and a half hours and to score at an even rate,
@@ -9093,7 +9101,9 @@ rough order of value for the effort:
    names him. A prop counts on its player when he starts in one of the week's lineups in
    the bet's game, matched by his full name whatever its case, accents, punctuation or suffix, and
    an NFL prop whose game is in the owner's words, naming no team, is tied to the game
-   through him when it kicks off that day. A prop on another sport or on several games
+   through him when it kicks off that day. Since 2027-01-02 a suffix counts when the lineups or
+   Sleeper's player list have two players in the game whom it tells apart, such as a father and
+   a son (#554). A prop on another sport or on several games
    stays apart. A player in two places, lineups and props, is listed with his open
    bets.
 
