@@ -61,7 +61,7 @@ from sportstools.odds.models import (
     Market,
     Outcome,
 )
-from sportstools.odds.names import fitting, one_spelling
+from sportstools.odds.names import fitting, name_holds, one_spelling
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, night_leader, sgp_plus, valuation
@@ -1424,7 +1424,7 @@ def _is_the_bet(promotion: BoostedPrice, outcome: Outcome) -> bool:
     wanted, shown = promotion.pick.casefold(), outcome.name.casefold()
     # A side is spelled out, where a team can be named by part of its name. "Over" is
     # never a part of a team's name, whatever the team is called.
-    named = wanted == shown if _SIDES & {wanted, shown} else wanted in shown
+    named = wanted == shown if _SIDES & {wanted, shown} else name_holds(shown, wanted)
     line = (
         outcome.point is None
         if promotion.point is None
@@ -1435,7 +1435,8 @@ def _is_the_bet(promotion: BoostedPrice, outcome: Outcome) -> bool:
 
 def _quotes(promotion: BoostedPrice, games: Sequence[Event]) -> list[_Quote]:
     """Every book's price for the promotion's bet, in the games and markets it names. A part
-    of a name can fit more than one player, and the prices on each of them are here then.
+    of a name can fit more than one player, and the prices on each of them are here then. A team
+    written just as it was typed goes before one that is so but for accents.
 
     The player is looked for among everyone the games have a price on, so that a son who has none
     at this line is not taken for his father."""
@@ -1449,7 +1450,8 @@ def _quotes(promotion: BoostedPrice, games: Sequence[Event]) -> list[_Quote]:
         if _is_the_bet(promotion, outcome)
     ]
     if promotion.player is None:
-        return quotes
+        typed = promotion.pick.casefold()
+        return [quote for quote in quotes if typed in quote.outcome.name.casefold()] or quotes
     names = {
         outcome.description
         for event in games

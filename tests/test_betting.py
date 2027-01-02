@@ -323,6 +323,15 @@ def test_smart_bets_read_props_only_in_the_games_the_teams_named_play() -> None:
     assert smart_read_cost(choices, SCHEDULE, NOW, EVERYTHING).sport_wide == 0
 
 
+def test_smart_bets_find_a_team_named_without_its_accent() -> None:
+    games = Games(event(home_team="São Example"), event(event_id="game-2"))
+    choices = replace(SMART_PROPS, teams=("Sao Example",))
+
+    reads = smart_prop_reads(choices, games, NOW, EVERYTHING)
+
+    assert [read.event_id for read in reads] == ["game-1"]
+
+
 def test_smart_bets_read_no_prop_off_the_pennsylvania_list() -> None:
     choices = replace(SMART_PROPS, props=("player_receptions", "player_pass_yds"))
     unlisted = PaMarkets(frozenset())

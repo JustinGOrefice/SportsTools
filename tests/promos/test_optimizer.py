@@ -1684,6 +1684,31 @@ def test_a_side_is_spelled_out_where_a_team_is_named_by_part_of_its_name() -> No
     assert one(team, [rovers]).remarks != (optimizer.NOT_FOUND,)
 
 
+def test_a_boosted_price_is_on_the_side_as_typed_before_one_that_differs_by_an_accent() -> None:
+    sides = (Outcome("São Example", price(-150)), Outcome("Sao Sample", price(125)))
+    game = event(
+        *(book(key, Market("h2h", UPDATED, sides)) for key in ("draftkings", "fanduel")),
+        home_team="São Example",
+        away_team="Sao Sample",
+    )
+
+    found = one(boosted(market="h2h", pick="Sao", point=None, player=None, games=["Sao"]), [game])
+
+    assert only_leg(found).outcome.name == "Sao Sample"
+
+
+def test_a_boosted_price_finds_a_team_named_without_its_accent() -> None:
+    sides = (Outcome("São Example", price(-150)), Outcome("Other Example FC", price(125)))
+    game = event(
+        book("draftkings", Market("h2h", UPDATED, sides)),
+        home_team="São Example",
+        away_team="Other Example FC",
+    )
+    team = boosted(market="h2h", pick="Sao Example", point=None, player=None, games=["Other"])
+
+    assert one(team, [game]).remarks != (optimizer.NOT_FOUND,)
+
+
 def listed(*entries: tuple[str, str, str]) -> PaMarkets:
     """A Pennsylvania markets list with the given book, sport and market of each."""
     return PaMarkets(frozenset(entries))
