@@ -1,7 +1,7 @@
-"""One player's name, written in more than one way.
+"""One name, a player's or a team's, written in more than one way.
 
-The books, Sleeper and the owner each write a player's name in their own way, so what matches
-one name with another is here.
+The books, Sleeper and the owner each write a name in their own way, so what matches one name
+with another is here.
 """
 
 import re
@@ -38,6 +38,30 @@ _USUAL = str.maketrans(
 )
 
 
+def _letters(text: str) -> str:
+    """Text in one case without its accents, where a letter such as "ø" is the plain one it is
+    usually written with."""
+    apart = unicodedata.normalize("NFKD", text)
+    # A letter of another alphabet stays, so that two names in it are two.
+    plain = "".join(each for each in apart if unicodedata.category(each) not in _MARKS)
+    # A few letters with no small form, such as a mathematical J, have become capitals. The table
+    # comes last, as an "ǿ" is an "ø" only once its accent is off.
+    return plain.casefold().translate(_USUAL)
+
+
+def name_holds(name: str, typed: str) -> bool:
+    """Whether a team's name holds what was typed of it, case and accents aside.
+
+    Punctuation and dashes count, unlike in a player's name: "St Example" is a part of "West
+    Example" too, and "St. Example" is not.
+    """
+    wanted = _letters(typed)
+    # An accent typed alone leaves nothing, or a space, which every name holds.
+    if not wanted.strip():
+        return typed.casefold() in name.casefold()
+    return wanted in _letters(name)
+
+
 def plain_name(name: str) -> str:
     """A name in one case without accents, punctuation or dashes, with any suffix it has.
 
@@ -46,12 +70,7 @@ def plain_name(name: str) -> str:
     """
     # The punctuation goes first, as an accent typed for an apostrophe would leave a space.
     bare = re.sub(r"[^\w\s]", "", name.casefold().replace("-", " "))
-    apart = unicodedata.normalize("NFKD", bare)
-    # A letter of another alphabet stays, so that two names in it are two.
-    plain = "".join(each for each in apart if unicodedata.category(each) not in _MARKS)
-    # A few letters with no small form, such as a mathematical J, have become capitals. The table
-    # comes last, as an "ǿ" is an "ø" only once its accent is off.
-    return " ".join(plain.casefold().translate(_USUAL).split())
+    return " ".join(_letters(bare).split())
 
 
 def name_key(name: str) -> str:
