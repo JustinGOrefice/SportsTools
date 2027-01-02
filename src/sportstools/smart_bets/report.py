@@ -13,7 +13,12 @@ from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, Event, Usage, owner_books
 from sportstools.odds.pa_markets import LIST_NAME
 from sportstools.odds.the_odds_api import NFL
-from sportstools.promos.optimizer import SPORT_NAMES, game_gone, still_to_be_played
+from sportstools.promos.optimizer import (
+    SPORT_NAMES,
+    game_gone,
+    still_to_be_played,
+    teams_said,
+)
 from sportstools.promos.report import (
     RESULTS_NOTE,
     age,
@@ -110,6 +115,12 @@ class SmartBetReport:
     prop_games: int = 0
     # The games they were to be read in that the odds provider no longer has.
     gone: Sequence[Event] = ()
+    # The teams named to read them for, by a part of each name, and those of them that no listed
+    # game has. None when no game was listed.
+    teams: Sequence[str] = ()
+    unknown_teams: Sequence[str] = ()
+    # Whether no price was read at all though games are listed, as none was one to read props in.
+    unread: bool = False
     # Why nflverse's results could not be read for the chance of a push, when they could
     # not. None when they were read, or not needed.
     push_error: str | None = None
@@ -178,6 +189,8 @@ def _no_games(report: SmartBetReport) -> str:
     """Why no game could be looked through. The season is over only when there is no game at
     all: prices are shown for up to a day, and every game in them can have started since."""
     sport = sport_name(report.sport)
+    if report.unread:
+        return f"No prices were read for {sport}."
     if report.held and report.started == report.held:
         return (
             f"Every game in the prices last read for {sport} has started. A new read shows "
@@ -225,10 +238,13 @@ def _props(report: SmartBetReport) -> str | None:
         listed = {bet.leg.event.event_id for bet in report.bets}
         if on_them := [game for game in report.gone if game.event_id in listed]:
             gone += f" {still_to_be_played(on_them)}"
+    coming = bool(report.prop_games or report.gone)
+    teams = teams_said(report.teams, report.unknown_teams, "--sport", coming=coming)
+    more = "".join([gone, *(f" {said}" for said in teams)])
     if not report.prop_games:
-        return f"No game that has not kicked off was read for player props ({markets}).{gone}"
+        return f"No game that has not kicked off was read for player props ({markets}).{more}"
     count = "1 game" if report.prop_games == 1 else f"{report.prop_games} games"
-    return f"Player props ({markets}) were read in {count}, one game at a time.{gone}"
+    return f"Player props ({markets}) were read in {count}, one game at a time.{more}"
 
 
 def _push_error(report: SmartBetReport) -> str | None:

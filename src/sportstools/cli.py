@@ -1211,6 +1211,7 @@ def add_smart_bets_command(commands: argparse._SubParsersAction[argparse.Argumen
     smart_bets.add_argument(
         "--games",
         nargs="+",
+        type=team_name,
         default=[],
         metavar="TEAM",
         help="read player props only in the games these teams play, by a part of a "
@@ -1250,6 +1251,13 @@ def prop_market(text: str) -> str:
             f"{name!r} is read for every game at once: name it with --markets, not --props"
         )
     return name
+
+
+def team_name(text: str) -> str:
+    """A team's name or a part of one, which a blank is not: it is in every team's name."""
+    if not text.strip():
+        raise argparse.ArgumentTypeError("name a team, or a part of its name")
+    return text
 
 
 def run_smart_bets(

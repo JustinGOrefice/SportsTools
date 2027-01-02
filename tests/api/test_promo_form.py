@@ -440,6 +440,10 @@ def refusal(*problems: str) -> str:
             ["Competition: A sport needs a name, as The Odds API spells it."],
         ),
         (
+            {"games": ["Chiefs", " "]},
+            ["Teams: A team needs a name, or a part of one: take out any blank."],
+        ),
+        (
             {
                 "markets": ["outrights"],
                 "sport": "americanfootball_nfl_super_bowl_winner",
@@ -522,6 +526,27 @@ def test_a_file_with_problems_is_not_added_to(client: TestClient, settings: Sett
     assert response.status_code == 409
     assert response.json()["detail"].startswith("The promotions file has problems:")
     assert settings.promos_file.read_text(encoding="utf-8") == "[[promotion]]\nname = 1\n"
+
+
+def test_a_file_with_a_blank_team_is_refused_by_name_until_the_file_is_put_right(
+    client: TestClient, settings: Settings
+) -> None:
+    add(client, BOOST)
+    right = settings.promos_file.read_text(encoding="utf-8")
+    wrong = right.replace('games = ["Chiefs"]', 'games = ["Chiefs", ""]')
+    settings.promos_file.write_text(wrong, encoding="utf-8")
+
+    # As with any other problem in the file, the page can neither add to it nor take one out.
+    for response in (client.get(PROMOS), add(client, BONUS), remove(client, "Chiefs boost")):
+        assert response.status_code == 409
+        assert response.json() == {
+            "detail": "The promotions file has problems:\n  promotion 1 (Chiefs boost): games: a "
+            "team needs a name, or a part of one: take out any blank"
+        }
+    assert settings.promos_file.read_text(encoding="utf-8") == wrong
+
+    settings.promos_file.write_text(right, encoding="utf-8")
+    assert client.get(PROMOS).json()["entered"] == ["Chiefs boost"]
 
 
 def test_a_promotion_taken_out_is_gone_from_the_file_and_the_page(

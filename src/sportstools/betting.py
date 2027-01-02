@@ -223,6 +223,16 @@ def game_reads(
     brought that way needs no read of its own, and nor does one that the Pennsylvania
     markets list has none of the markets of, or a boosted price without the day of its game.
     """
+    return _game_reads(active, source.events, now, offered)
+
+
+def _game_reads(
+    active: Sequence[AnyPromotion],
+    games: Callable[[str], Sequence[Event]],
+    now: datetime,
+    offered: PaMarkets,
+) -> list[GameRead]:
+    """The reads of `game_reads`, with `games` giving the list of a sport's games."""
     covered = promo_markets(active, offered)
     wanted: dict[tuple[str, str], set[str]] = {}
     listed: dict[tuple[str, str], Event] = {}
@@ -232,7 +242,7 @@ def game_reads(
             markets = _own_read(promotion, sport, offered, covered)
             if not markets:
                 continue
-            for game in _games_read(promotion, source.events(sport), now):
+            for game in _games_read(promotion, games(sport), now):
                 key = (sport, game.event_id)
                 wanted.setdefault(key, set()).update(markets)
                 listed[key] = game
@@ -325,6 +335,9 @@ class PromoPrices:
     # the promotions it was read for. They have only the prices that the sport-wide read
     # brought, if any.
     gone: Mapping[str, Sequence[AnyPromotion]]
+    # Every game the provider lists in each sport read, with prices or without, so that a team in
+    # none of them is told from one whose games were not read.
+    listed: Mapping[str, Sequence[Event]]
 
 
 def read_promo_prices(
@@ -345,8 +358,16 @@ def read_promo_prices(
     prices = {
         sport: source.odds(sport, markets, CONSENSUS_BOOKS) for sport, markets in covered.items()
     }
+    lists: dict[str, Sequence[Event]] = {}
+
+    def games(sport: str) -> Sequence[Event]:
+        # Asked for once, as it is free but not kept when the prices are refreshed.
+        if sport not in lists:
+            lists[sport] = source.events(sport)
+        return lists[sport]
+
     gone = {}
-    for read in game_reads(active, source, now, offered):
+    for read in _game_reads(active, games, now, offered):
         priced = read.prices(source)
         if priced is None:
             gone[read.event_id] = read.read_for
@@ -359,10 +380,11 @@ def read_promo_prices(
             )
             if not own and not isinstance(promotion, KingOfTheCourt):
                 continue
-            for game in source.events(sport):
+            for game in games(sport):
                 if game.started(now) and promotion.names(game):
                     prices[sport] = with_game(prices.get(sport, ()), game)
-    return PromoPrices(prices, gone)
+    listed = {sport: [*prices.get(sport, ()), *lists.get(sport, ())] for sport in {*prices, *lists}}
+    return PromoPrices(prices, gone, listed)
 
 
 def with_game(events: Sequence[Event], game: Event) -> list[Event]:
@@ -430,13 +452,14 @@ def promo_report(  # noqa: PLR0913, PLR0917 - the list and the rules sit beside 
     prices = (
         read_promo_prices(active if read_for is None else read_for, source, now, offered)
         if active
-        else PromoPrices({}, {})
+        else PromoPrices({}, {}, {})
     )
     usage = source.usage() if active else None
     recommendations = recommend(
         active,
         prices.events,
         now,
+        listed=prices.listed,
         gone=prices.gone,
         offered=offered,
         players=players,
@@ -546,12 +569,16 @@ def smart_prop_reads(
     each prop market. None when no prop market asked for is on the Pennsylvania markets
     list at any of the owner's books.
     """
-    markets = tuple(smart_prop_markets(choices, offered))
-    if not markets:
-        return []
+    props = smart_prop_markets(choices, offered)
+    return _prop_reads(choices, props, source.events(choices.sport), now) if props else []
+
+
+def _prop_reads(
+    choices: SmartBetChoices, props: Sequence[str], games: Sequence[Event], now: datetime
+) -> list[GameRead]:
     return [
-        GameRead(choices.sport, event, markets)
-        for event in source.events(choices.sport)
+        GameRead(choices.sport, event, tuple(props))
+        for event in games
         if not event.started(now) and plays_in(event, choices.teams)
     ]
 
@@ -623,7 +650,8 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
     markets = smart_bet_markets(choices, offered)
     props = smart_prop_markets(choices, offered)
     events = source.odds(choices.sport, markets, CONSENSUS_BOOKS) if markets else []
-    prop_reads = smart_prop_reads(choices, source, now, offered)
+    listed = source.events(choices.sport) if props else []
+    prop_reads = _prop_reads(choices, props, listed, now)
     gone = []
     for read in prop_reads:
         priced = read.prices(source)
@@ -648,6 +676,8 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
         bets = size_stakes(bets, limits, choices.kelly)
     games = sum(1 for event in events if event.books and not event.started(now))
     uncounted, part_counted = _not_counted(plan, choices.sport, now)
+    # With no game listed there is none to look for a team in.
+    teams = tuple(choices.teams) if listed else ()
     return SmartBetReport(
         now,
         bets,
@@ -667,6 +697,11 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
         props=tuple(props),
         prop_games=len(prop_reads) - len(gone),
         gone=tuple(gone),
+        teams=teams,
+        unknown_teams=tuple(
+            team for team in teams if not any(plays_in(event, [team]) for event in listed)
+        ),
+        unread=bool(listed) and not markets and not prop_reads,
         push_error=None if pushes is None else pushes.error,
         part_counted=tuple(bet.id for bet in part_counted),
         uncounted_parlays=tuple(bet.id for bet in uncounted if bet.is_parlay),

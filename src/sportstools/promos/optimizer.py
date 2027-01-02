@@ -158,6 +158,8 @@ TWO_PRICES_NOT_COUNTED = "Not counted, as one market there has this bet at two p
 
 # What a promotion is told when nothing fits its limits.
 NO_FIT = "No current market fits this promotion's limits."
+# What a futures bet says of the names in its `games` that are no outcome's.
+NO_OUTCOME = "No book read prices an outcome called {names}. Check the name."
 # The longest and the shortest price a recommended bet can have, as decimal odds. The bet log
 # refuses odds past -100,000 or +100,000 as a typo (`LONGEST_ODDS`), so a bet past them could
 # not be logged once it was placed. The owner chose on 2026-12-25 that the optimizer leaves
@@ -452,6 +454,7 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
     now: datetime,
     method: MarginMethod = "power",
     *,
+    listed: Mapping[str, Sequence[Event]] | None = None,
     gone: Mapping[str, Collection[AnyPromotion]] | None = None,
     offered: PaMarkets | None = None,
     players: Players | None = None,
@@ -462,7 +465,9 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
     `events` holds the games of each sport, with prices, keyed by the sport's name.
     Games that have kicked off are left out, because their prices are in-play prices.
     A player two books spell differently is one player, by the name the promotion's own book
-    gives. `gone` has the ids of the games the odds provider no longer had when they were read on
+    gives. `listed` has every game the odds provider lists in each sport, with prices or without,
+    and is `events` when it is not given: a promotion says which team it names is in none of them.
+    `gone` has the ids of the games the odds provider no longer had when they were read on
     their own, each with the promotions it was read for. Those say what it leaves out. Any other
     says only to make sure of the game, and only when its bet is on it.
     With `offered`, the Pennsylvania markets list, a bet or a hedge is only ever in a
@@ -475,6 +480,7 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
     and that its value leaves that out.
     """
     gone = gone or {}
+    listed = events if listed is None else listed
     active = [promotion for promotion in promotions if promotion.active(now)]
     # Worked out once for a book, however many of the promotions are its own.
     spelled = {
@@ -494,6 +500,7 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
             for event in its_events.get(sport, ())
             if not event.started(now) and promotion.names(event)
         ]
+        not_listed, none_left = _not_listed(promotion, listed, now)
         if isinstance(promotion, BoostedPrice | KingOfTheCourt):
             # These two look at the night's games themselves, those under way among them.
             found = (
@@ -501,12 +508,17 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
                 if isinstance(promotion, BoostedPrice)
                 else _king(promotion, games, its_events, missing, now, method, offered)
             )
-            recommendations.append(_with_unknown_pushes(found))
+            # With no game left, a boosted price says already to check its team, sport and days.
+            found = _with_unknown_pushes(found)
+            recommendations.append(found if none_left else _saying(found, not_listed))
             continue
         sports = promotion.valued_sports
         left_out = offered.unlisted(promotion.book, sports, promotion.markets) if offered else []
         if len(left_out) == len(sports) * len(promotion.markets):
             recommendations.append(_nothing_to_read(promotion, left_out))
+            continue
+        if none_left:
+            recommendations.append(Recommendation(promotion, remarks=tuple(not_listed)))
             continue
         props = promotion.prop_markets
         chances = fair_chances(games, method)
@@ -527,20 +539,80 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
                 promotion, games, legs, method, offered=offered, players=players
             )
         found = _with_no_sgp_plus(_with_unmeasured(_with_only_same_game(found)))
-        if games_said := (
+        said = [
             *_props_said(promotion, games, props, left_out, players, missing=missing),
             *_bets_on_gone(found, gone, missing),
-        ):
-            # A promotion with no play still says why, before what was read for it.
-            said = found.remarks or (() if found.unhedged else (NO_FIT,))
-            found = replace(found, remarks=(*said, *games_said))
+        ]
         if left_out:
-            # A promotion with no play says why in place of the usual line, so it is kept.
-            said = found.remarks or (() if found.unhedged else (NO_FIT,))
-            spreads = _spreads_read(promotion, left_out)
-            found = replace(found, remarks=(*said, _partly_listed(promotion, left_out), *spreads))
-        recommendations.append(_with_unknown_pushes(found))
+            said += [_partly_listed(promotion, left_out), *_spreads_read(promotion, left_out)]
+        recommendations.append(_with_unknown_pushes(_saying(found, [*said, *not_listed])))
     return _with_both_sides(recommendations)
+
+
+def _saying(found: Recommendation, said: Sequence[str]) -> Recommendation:
+    """The recommendation with more said of it. One with no play still says why first."""
+    if not said:
+        return found
+    kept = found.remarks or (() if found.unhedged else (NO_FIT,))
+    return replace(found, remarks=(*kept, *said))
+
+
+def _not_listed(
+    promotion: AnyPromotion, listed: Mapping[str, Sequence[Event]], now: datetime
+) -> tuple[list[str], bool]:
+    """What to say of the teams a promotion names that no listed game has, and whether that, or
+    its days, leaves it no game at all. Nothing is said unless each of its sports was listed: a
+    team can be in the one that was not."""
+    if any(sport not in listed for sport in promotion.sports):
+        return [], False
+    games = [event for sport in promotion.sports for event in listed[sport]]
+    if promotion.futures:
+        names = {
+            outcome.name
+            for event in games
+            for book in event.books
+            for market in book.markets
+            for outcome in market.outcomes
+        }
+    else:
+        names = {f"{event.away_team or ''} {event.home_team or ''}" for event in games}
+    if not names:
+        return [], False
+    unknown = [
+        typed for typed in promotion.games if not any(name_holds(name, typed) for name in names)
+    ]
+    if promotion.futures:
+        return ([NO_OUTCOME.format(names=" or ".join(unknown))] if unknown else []), False
+    windowed = promotion.kickoff_from is not None or promotion.kickoff_to is not None
+    coming = any(not event.started(now) and promotion.names(event) for event in games)
+    said = teams_said(
+        promotion.games,
+        unknown,
+        "the sport",
+        " in the days it is for" if windowed else "",
+        coming=coming,
+    )
+    return said, bool(said) and not coming
+
+
+def teams_said(
+    names: Sequence[str], unknown: Sequence[str], check: str, days: str = "", *, coming: bool
+) -> list[str]:
+    """What to say of the teams named, each by a part of its name. No listed game has those that
+    are `unknown`, and `check` is what to look at beside the name. Unless a game is `coming`, none
+    of the others' games is still to kick off, or, with no team named, none in the `days`."""
+    said = []
+    if unknown:
+        name = "name" if len(unknown) == 1 else "names"
+        said.append(
+            f"No listed game has a team called {' or '.join(unknown)}. Check the {name} and "
+            f"{check}."
+        )
+    others = [name for name in names if name not in unknown]
+    if not coming and (others or (days and not names)):
+        team = f" with a team called {' or '.join(others)}" if others else ""
+        said.append(f"No listed game{team} is still to kick off{days}.")
+    return said
 
 
 def _with_both_sides(found: Sequence[Recommendation]) -> list[Recommendation]:
