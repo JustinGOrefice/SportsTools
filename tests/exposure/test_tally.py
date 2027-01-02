@@ -833,6 +833,19 @@ def test_a_bet_on_a_starter_s_son_in_the_same_game_is_the_son_s_own() -> None:
     assert found.unstarted == (Unstarted(SON, KC_GAME, (ON_SON,), (LEG_ON_SON,)),)
 
 
+def test_a_parlay_with_a_leg_on_a_father_and_one_on_his_son_is_on_each() -> None:
+    both = matched(*(CHIEFS_LEG | QUINN | {"player": name} for name in (FATHER, SON)))
+    alpha = team("Alpha League", [starter(FATHER, "KC", 10.0)], [])
+
+    found = tally(report(alpha), SCHEDULE, [both], [listed(SON, "DAL")])
+
+    (player,) = found.players
+    assert (player.player.name, player.parlays) == (FATHER, (both,))
+    assert found.unstarted == (Unstarted(SON, KC_GAME, (), (both,)),)
+    # Its money is counted once on the game.
+    assert [game.staked for game in found.games] == [10.0]
+
+
 @pytest.mark.parametrize("team_of_son", [None, "MIA", "NYJ", "ARI"])
 def test_a_suffix_is_ignored_when_no_second_player_is_in_the_game(team_of_son: str | None) -> None:
     """A free agent, and a player in another game of the week or in none, is not in this one."""
