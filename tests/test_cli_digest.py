@@ -596,6 +596,25 @@ def test_without_the_bracket_the_alerts_still_go_by_who_has_played(
     assert capsys.readouterr().out.startswith("Week 15: 1 change to make, 1 lineup alert\n")
 
 
+def test_without_a_round_s_second_week_the_alerts_still_go_by_who_has_played(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Two teams play one final over weeks 15 and 16, and Sleeper does not give week 16.
+    league = league_json()
+    league["settings"] |= {"playoff_round_type": 2, "playoff_teams": 2}
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [league]
+    sleeper.routes["/players/nfl"]["103"]["team"] = None
+    sleeper.routes[WEEK_15][0]["players_points"]["103"] = 12.4
+
+    code = run(sleeper, settings)
+
+    assert code == 0
+    # The empty flex alone.
+    out = capsys.readouterr().out
+    assert out.startswith("Week 15: 1 change to make, 1 lineup alert\n")
+    assert "chances could not be read from Sleeper" in out
+
+
 def test_a_team_with_no_game_this_week_may_have_a_bye_in_a_bracket_sleeper_does_not_give(
     sleeper: FakeSleeper,
     settings: Settings,

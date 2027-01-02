@@ -88,7 +88,8 @@ def _notes(pointers: Pointers) -> tuple[str, ...]:
         "scoring: his projection, or in a game that is on, the share of it for the time left, "
         f"as {pointers.matchup} counts it. A starter on a bye, ruled out or without an NFL team "
         "is left out, and so is a game that is over.",
-        f"A league is left out for the reason {pointers.matchup} gives.",
+        f"A league is left out for the reason {pointers.matchup} gives, or because Sleeper did "
+        "not give its matchups.",
         "The two chances after a starter's points are your chance to win that matchup if he "
         "scores one spread below his points and one spread above them, the spread the chance "
         "to win counts for him. The further apart they are, the more his score moves the "
@@ -262,6 +263,12 @@ def _numbers(bets: Sequence[Bet]) -> str:
     return _listing([f"#{bet.id}" for bet in bets])
 
 
+def _unread(exposure: Exposure) -> bool:
+    """Whether a league was left out because Sleeper did not give its matchups, so that what rides
+    on a game there, and who starts, is not known."""
+    return any(item.reason == UNREAD for item in exposure.left_out)
+
+
 def sections(exposure: Exposure, *, steps: Steps) -> list[tuple[str, list[str]]]:
     """Each section with something in it: its title, and its lines, indented as an outline.
 
@@ -273,12 +280,13 @@ def sections(exposure: Exposure, *, steps: Steps) -> list[tuple[str, list[str]]]
     found = []
     if exposure.games:
         found.append((GAMES, [line for game in exposure.games for line in game_lines(game, zone)]))
-    if exposure.players or exposure.unstarted:
+    unstarted = () if _unread(exposure) else exposure.unstarted
+    if exposure.players or unstarted:
         found.append(
             (
                 PLAYERS,
                 [player_line(player) for player in exposure.players]
-                + [unstarted_line(item) for item in exposure.unstarted],
+                + [unstarted_line(item) for item in unstarted],
             )
         )
     if other := exposure.other_bets:
@@ -293,9 +301,7 @@ def sections(exposure: Exposure, *, steps: Steps) -> list[tuple[str, list[str]]]
 def remarks(exposure: Exposure) -> list[str]:
     """What to say about the week as a whole, under the heading."""
     lines = []
-    # What rides on a game in a league whose matchups could not be read is not known.
-    unread = any(item.reason == UNREAD for item in exposure.left_out)
-    if not exposure.games and not unread:
+    if not exposure.games and not _unread(exposure):
         lines.append(NO_GAMES)
     if exposure.open_bets is not None:
         lines.append(open_line(exposure.open_bets) or NO_BETS)

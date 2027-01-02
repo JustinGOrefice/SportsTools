@@ -1536,7 +1536,9 @@ Leagues left out
   week's lineups, yours or your opponents', the props on him and the parlays with a leg on
   him. Each shows the leagues he starts in for you and against you, with the two chances in
   each, and his open bets with your money on them. A prop on a player in no lineup is listed
-  there too, under his name and the game it is on, and so is a parlay with a leg on him.
+  there too, under his name and the game it is on, and so is a parlay with a leg on him. While
+  Sleeper does not give a league's lineups, he may start there, so such a prop is shown on its
+  game alone.
 - **Bets.** An open bet counts on a game that kicks off on the bet's day when every team
   its game names, by nickname such as "Chiefs", plays in that game. A bet logged with
   `bets add --game` always does. One logged without a kickoff, or on another week or

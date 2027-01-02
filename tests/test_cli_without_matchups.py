@@ -34,6 +34,7 @@ EMPTY = (
     "  FLEX        Nobody starts here.\n"
     "              You could start: Tad Ender (TE, DET), Flex Option (WR, GB) [Questionable].\n"
 )
+QUARTERBACK = "Quinn Backer"
 POINTS = "  Projected points: 55.3 now, 65.1 with these changes (+9.9)."
 
 
@@ -241,6 +242,24 @@ def test_exposure_does_not_say_that_nothing_rides_on_a_game_it_cannot_tell(run: 
 
     assert NO_GAMES not in out
     assert f"Leagues left out\n  Synthetic League: {UNREAD}\n" in out
+
+
+def test_exposure_does_not_say_that_a_player_is_in_no_lineup_when_it_cannot_tell(
+    sleeper: FakeSleeper, run: Run, settings: Settings
+) -> None:
+    # He starts for you in both leagues. Plain League starts him no longer.
+    for part in ("rosters", "matchups/15"):
+        team = sleeper.routes[f"/league/{PLAIN_ID}/{part}"][0]
+        team["starters"] = ["0" if player == "101" else player for player in team["starters"]]
+    prop = bet(
+        kickoff=SUNDAY, market="player_pass_yds", selection="Over", point=250.5, player=QUARTERBACK
+    )
+    write_log(settings.bets_file, [prop])
+
+    both, alone = run("exposure"), run("exposure", "--league", "Plain")
+
+    assert f"{QUARTERBACK}, in no lineup" not in both
+    assert f"{QUARTERBACK}, in no lineup" in alone
 
 
 def test_exposure_gives_a_season_that_is_over_as_the_reason(sleeper: FakeSleeper, run: Run) -> None:

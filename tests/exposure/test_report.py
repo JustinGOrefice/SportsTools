@@ -311,7 +311,8 @@ def test_the_page_names_its_tabs_and_forms_where_the_command_line_names_commands
             "left, as the league's Matchup tab counts it. A starter on a bye, ruled out or "
             "without an NFL team is left out, and so is a game that is over."
         ),
-        "A league is left out for the reason the league's Matchup tab gives.",
+        "A league is left out for the reason the league's Matchup tab gives, or because Sleeper did "
+        "not give its matchups.",
     ]
     assert page[3:-1] == list(NOTES[3:-1])
     # The Bets page's forms name a prop's player: two until its game kicks off, and Correct
