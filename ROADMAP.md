@@ -8654,7 +8654,8 @@ rough order of value for the effort:
      assumptions the figure is exact, so nothing is simulated.
    - The chance is given for the lineup as set and, when `start-sit` would change it, for
      the recommended lineup. The opponent's lineup counts as Sleeper has it set for the
-     week, and a slot of theirs that will not score as it stands is pointed out.
+     week, and a slot of theirs that will not score as it stands is pointed out until every
+     game of the week has kicked off (#556).
    - A starter whose game is over counts at his points in Sleeper. One whose game is on
      counts at his points so far and the share of his projection for the time left on the
      clock, taking a game to last three and a half hours and to score at an even rate,
