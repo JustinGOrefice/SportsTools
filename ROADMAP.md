@@ -8681,7 +8681,9 @@ whole name is part of another's, and "St" found inside "West"; #587 (#595), your
 for a side it has at two prices, which was still bet, hedged and kept as a close; #588 (#596), a
 player who is ruled out, whose missed weeks still cost him a replacement player's points; #589
 (#597), the values of a draft being followed, which stayed as they were before a kickoff; #590
-(#598), the weekly digest, which one league's missing matchups ended for every league.
+(#598), the weekly digest, which one league's missing matchups ended for every league; #606 (#621),
+a bet at a clear price among the alternate lines, logged in the main market, where it got no closing
+price.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
