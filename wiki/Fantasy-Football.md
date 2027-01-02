@@ -470,6 +470,9 @@ committed or posted anywhere.
   week is over, so its season is, or Sleeper lists the league as complete. A later playoff
   round Sleeper has not paired yet, such as next week's, still gets calls. A team cut from
   a [guillotine league](#guillotine-leagues) is told so.
+- Only the week's lineups and points say whether your team has a game in the league's playoffs.
+  When Sleeper does not give them, the calls are made as if it has one, and the line with the
+  projected points ends with "Sleeper did not say whether this team has a game this week."
 - The report, its HTML page and the web app's league page say when Sleeper's player list,
   which holds the injury statuses, was fetched. Past 24 hours the statuses are marked out of
   date, with a warning at the top and under each team: each confidence then assumes that
@@ -531,6 +534,11 @@ Synthetic League (2026): Synthetic Squad
   words. In a [guillotine league](#guillotine-leagues) the last week is the one its last two
   teams play, and a team Sleeper has cut is told so in place of being told it has no
   players.
+- When Sleeper does not give one league's lineups and points for the week, that league's lineup
+  is checked all the same, as are the others, since a lineup left as it is costs more than an
+  alert you did not need. In the league's playoffs nothing else says whether your team has a
+  game, so the report says "Sleeper did not say whether this team has a game this week." before
+  the alerts. In any week, a starter let go after his game may then be flagged.
 - `--league` checks one league, and `--week` another week, such as next week for its byes.
 - The injury statuses come from Sleeper's player list. Sleeper asks that the list is
   fetched at most once a day, so a status is usually up to a day old, and `--refresh` does
@@ -750,6 +758,9 @@ Sent to 1 device.
   notification of its own, so it does not take the place of one sent before. It takes no
   `--week` or `--season`, and it reads the week again every 30 minutes, so it moves on to
   the next week by itself.
+- When only one league's lineups and points for the week are missing, no alert waits for them:
+  they all go at the same try. In that league's playoffs the notification says so after its
+  alerts: "Synthetic League: Sleeper did not say if you have a game."
 - Once the regular season is over it says so in one line, sends nothing and reads the week
   again every 30 minutes until there is a week 1 of the next season to watch.
 - The store keeps what reached a device or is owed to one: each alert, each round once its
@@ -872,10 +883,10 @@ Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your li
   chances could not be read from Sleeper." Where only the chance at the title is missing, as
   without the playoff bracket, it says "Your chance at the title could not be read from
   Sleeper." A team without players, such as one its league has cut, and one whose season is over
-  have no such chance, so their lines say nothing of it. The other leagues' lines are whole. `matchups` and `playoffs`, which are nothing
-  but those chances, end with the error. So does the digest when the lineups and points are
-  missing of a league in or past its playoffs, since `start-sit` needs them there to know
-  whether your team has a game.
+  have no such chance, so their lines say nothing of it. The other leagues' lines are whole.
+  In the league's playoffs the changes and alerts are then those of a team that has a game, as
+  `start-sit` and `alerts` give them. `matchups` and `playoffs`, which are nothing but those
+  chances, end with the error.
 - A lineup that decides nothing this week gets the reason `alerts` gives in place of its
   changes, and the title leaves its changes out: a team Sleeper lists no game for in the
   league's playoffs, such as one on a bye, a team whose league's season is over, and a team
@@ -1505,7 +1516,10 @@ Leagues left out
   the time left. Both lineups count as they are set now. A starter on a bye, ruled out or
   without an NFL team rides on nothing and is left out, as is a game that is over. So is one who
   has played this week for a team that let him go since, though his new team still has to play. A
-  league that `matchups` skips is left out for the same reason.
+  league that `matchups` skips is left out for the same reason. So is one whose lineups and
+  points Sleeper does not give for the week, your own starters with it, since without your
+  opponent's lineup the chances to win are not known. The other leagues and your bets are shown
+  in full.
 - **Chance to win.** The two chances after a starter's points are your chance to win
   that matchup if he scores one spread below his points, then one spread above them, the
   spread `matchups` counts for him. The further apart they are, the more his score moves
@@ -1522,7 +1536,9 @@ Leagues left out
   week's lineups, yours or your opponents', the props on him and the parlays with a leg on
   him. Each shows the leagues he starts in for you and against you, with the two chances in
   each, and his open bets with your money on them. A prop on a player in no lineup is listed
-  there too, under his name and the game it is on, and so is a parlay with a leg on him.
+  there too, under his name and the game it is on, and so is a parlay with a leg on him. While
+  Sleeper does not give a league's lineups, he may start there, so such a prop is shown on its
+  game alone.
 - **Bets.** An open bet counts on a game that kicks off on the bet's day when every team
   its game names, by nickname such as "Chiefs", plays in that game. A bet logged with
   `bets add --game` always does. One logged without a kickoff, or on another week or
