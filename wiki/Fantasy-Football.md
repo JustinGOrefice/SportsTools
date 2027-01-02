@@ -1516,6 +1516,12 @@ Leagues left out
   through its player, when it kicks off that day. A prop on a name two starters share
   counts on its game alone. For a prop logged without `--player`,
   `bets player 3 "First Last"` names the player of bet 3.
+- **A father and a son.** A suffix counts when two players whom it tells apart are in the bet's
+  game, by the lineups or by the teams in Sleeper's player list. With "Pat Shooter" and "Pat
+  Shooter Jr." both in the game, a prop or a parlay's leg is on the one it names, and one who
+  starts nowhere is listed among the players in no lineup. So name the son with his suffix:
+  "Pat Shooter" is the father. Where the two are a Jr. and a Sr., a name with no suffix fits
+  both alike and is on neither.
 - `--league`, `--week` and `--source baseline` work as for `matchups`.
 - It shows what rides where and gives no advice on it. The output is real league and bet
   data, so it stays out of the repository.

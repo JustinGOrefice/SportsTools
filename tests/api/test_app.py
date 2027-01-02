@@ -1253,6 +1253,9 @@ def test_exposure_lists_a_parlay_under_the_player_a_leg_is_on(
     recorder: Recorder, client: TestClient, tmp_path: Path
 ) -> None:
     with_rival(recorder)
+    # His son is in the same game, and in no lineup.
+    players = recorder.sleeper.routes["/players/nfl"]
+    players["301"] = players["101"] | {"player_id": "301", "full_name": "Quinn Backer Jr."}
     leg = {
         "event": "Dallas Cowboys at Kansas City Chiefs",
         "event_id": "made-up-game",

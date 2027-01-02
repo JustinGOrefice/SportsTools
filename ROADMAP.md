@@ -9081,7 +9081,9 @@ rough order of value for the effort:
    names him. A prop counts on its player when he starts in one of the week's lineups in
    the bet's game, matched by his full name whatever its case, accents, punctuation or suffix, and
    an NFL prop whose game is in the owner's words, naming no team, is tied to the game
-   through him when it kicks off that day. A prop on another sport or on several games
+   through him when it kicks off that day. Since 2027-01-02 a suffix counts when the lineups or
+   Sleeper's player list have two players in the game whom it tells apart, such as a father and
+   a son (#554). A prop on another sport or on several games
    stays apart. A player in two places, lineups and props, is listed with his open
    bets.
 
