@@ -299,7 +299,7 @@ class TradeAnalysis:
     # league that cuts a team each week, as `analyze_trade` takes them. None elsewhere.
     weights: tuple[Mapping[int, float], Mapping[int, float]] | None = None
     # In such a league, the week whose matchups Sleeper did not give: the chances are not known
-    # then, and every week counts in full. None otherwise.
+    # then, and each week after it counts in full. None otherwise.
     unread_week: int | None = None
 
     @property

@@ -62,8 +62,8 @@ SPARE = "Spare Runner (RB, KC)"
 # In place of it where Sleeper does not give the week's matchups.
 UNREAD_LINE = (
     "This league cuts the lowest score each week, but Sleeper did not give week 15's lineups and "
-    "points, so the chance that a team is still in after it is not known, and every week counts in "
-    "full."
+    "points, so the chance that a team is still in after it is not known, and each week after it "
+    "counts in full."
 )
 
 

@@ -105,8 +105,8 @@ chances, from each team's best lineup of the week.
   When Sleeper does not give this week's lineups and points, which the chances rest on, every
   week counts in full too, and a line says so in place of the chances: "This league cuts the
   lowest score each week, but Sleeper did not give week 15's lineups and points, so the chance
-  that a team is still in after it is not known, and every week counts in full." The draft and
-  trade [reviews](#review) say so too, where they say how the worth today is measured.
+  that a team is still in after it is not known, and each week after it counts in full." The
+  draft and trade [reviews](#review) say so too, where they say how the worth today is measured.
   `playoffs`, which is nothing but those chances, ends with the error.
   On an 18-team league in week 1, `waivers` takes about 4.3 seconds against 3.2 without the
   chances. All of this is Claude's choice.
@@ -2019,7 +2019,10 @@ Synthetic League (2026): Synthetic Squad
   - So a starter worth 12.0 over the two weeks after this one shows +12.0 from his kickoff on,
     whether he plays on Thursday or on Sunday.
   - Everybody else is set against the replacement level from before the week's first kickoff, so
-    his value holds until he plays, whoever has played before him.
+    his value holds until he plays, whoever has played before him. The level's line then says that
+    it is the one "for players yet to play".
+  - A player ruled out this week goes by his NFL team's game: from its kickoff on he is set against
+    the replacement player over the later weeks alone, the ones he may play in.
   - A player his NFL team let go after his game this week, and another signed since, has played it
     too, as his points in Sleeper say. Those are read only where a player on a team in the league
     may be one.
@@ -2410,7 +2413,8 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **Value** is each player's value above a replacement player, from `sportstools values`:
   what he is worth to any team in the league, whatever its roster. The points above are
   what the players are worth to these two teams, which is why the two can differ. This week counts
-  in a value [until the player's game kicks off](#player-values), and not after. Where a week
+  in a value [until the player's game kicks off](#player-values), and not after: once every game of
+  the league's last week has, a value this season is 0.0. Where a week
   left counts nothing for your team, and in a [guillotine league](#guillotine-leagues), where a
   value counts your team's chance to still be in each week, it is what he is worth to your team,
   as `values` gives it, and the notes say so.

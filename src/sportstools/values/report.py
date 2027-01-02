@@ -352,12 +352,15 @@ def covers_line(values: LeagueValues) -> str:
 
 def replacement_line(values: LeagueValues) -> str:
     """The replacement player's points at each position, and where he ranks at it: over the
-    weeks, or a game when no week counts."""
+    weeks, or a game when no week counts. Once a game of this week has kicked off they are those
+    for the players yet to play, as `begun_line` says of the rest."""
     levels = [
         f"{position} {found.points:.1f} (the {ordinal(found.rank)} best)"
         for position, found in sorted(values.replacements.items())
     ]
     unit = "" if values.ended is None else ", in points a game"
+    if values.begun in values.weeks:
+        unit = " for players yet to play"
     return f"Replacement level{unit}: {'; '.join(levels)}."
 
 
@@ -365,7 +368,7 @@ def weights_line(values: LeagueValues, *, best_ball: bool = False) -> str | None
     """How the weeks after the next cut's count, in a league that cuts a team each week, and
     that every player counts so, then in a `best_ball` league what the chances rest on, where
     a week turns on a cut after the next one. Where Sleeper did not give the matchups the chances
-    rest on, that every week counts in full. None in any other league."""
+    rest on, that each of them counts in full. None in any other league."""
     line = still_in_line(values.weights, values.weeks)
     if line is None:
         return unread_line(values.unread_week)

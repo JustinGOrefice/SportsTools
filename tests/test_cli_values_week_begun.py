@@ -108,8 +108,25 @@ def test_this_week_counts_until_a_player_s_own_game_kicks_off() -> None:
             assert (value.weeks, was.weeks) == (2, 3)
             assert value.points == pytest.approx(was.points * 2 / 3)
         else:
-            assert (value.points, value.weeks) == (was.points, was.weeks)
+            assert value == was
     assert teams == THURSDAY_TEAMS
+
+
+def test_a_player_ruled_out_goes_by_his_team_s_game() -> None:
+    """The week counts nothing for him either way. From the kickoff on he is set against the
+    replacement player over the weeks he may play in."""
+    fake = league()
+    fake.routes["/players/nfl"][OUT]["team"] = "KC"
+
+    before, after = (counted(fake, now).get(OUT) for now in (WEDNESDAY, THURSDAY_NIGHT))
+
+    assert before is not None
+    assert after is not None
+    assert after.outlook.ruled_out
+    assert (after.points, after.weeks) == (before.points, before.weeks)
+    assert after.weeks == 2
+    assert after.replacement == pytest.approx(before.replacement * 2 / 3)
+    assert after.replacement > 0
 
 
 def test_the_report_says_once_that_this_week_counts_for_some_players_alone(
@@ -124,8 +141,10 @@ def test_the_report_says_once_that_this_week_counts_for_some_players_alone(
     before, after = (run(league(), now, "values") for now in (WEDNESDAY, FRIDAY))
 
     assert f"{begins}  Replacement level: " in before
+    levels = before.split("  Replacement level: ")[1].split("\n")[0]
     assert "kicked off." not in before.split("\n\n")[0]
-    assert f"{begins}{line}  Replacement level: " in after
+    # The same as before the week, and said to be for those yet to play.
+    assert f"{begins}{line}  Replacement level for players yet to play: {levels}\n" in after
     assert after.count(line) == 1
 
 
@@ -140,6 +159,8 @@ def test_once_every_game_has_kicked_off_the_week_counts_for_nobody() -> None:
         "Every game of week 15 has kicked off, so it is not counted.",
         replacement_line(found),
     ]
+    # The one over the weeks after it, for everybody.
+    assert replacement_line(found).startswith("Replacement level: ")
     points, asked_early = (
         # But for the one ruled out of whichever week comes first.
         {value.player_id: value.points for value in values.values if value.player_id != OUT}

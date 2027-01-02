@@ -495,6 +495,18 @@ def test_a_trade_gives_a_player_another_team_signed_after_his_game_the_value_val
     assert row_of(trade, "Wade Receiver") == [value]
 
 
+@pytest.mark.parametrize(("points", "plays"), [(12.5, "2"), (0.0, "3")])
+def test_the_values_leave_out_this_week_for_one_on_another_team_too(
+    run: Run, points: float, plays: str
+) -> None:
+    fake, data = regular_season(BACKUP, points, theirs=[BACKUP])
+    sign(fake, BACKUP)
+
+    values = run(fake, "values", data=data)
+
+    assert row_of(values, "Backup Wideout")[-5:] == [plays, "wk", "on", "another", "team"]
+
+
 def test_the_values_leave_out_this_week_for_a_player_signed_after_his_game(run: Run) -> None:
     """As they do for everybody else who has played in it, also once nflverse has his statistics."""
     fake, data = regular_season(WADE, 12.5)

@@ -1,4 +1,5 @@
 import math
+import random
 from collections.abc import Mapping
 from dataclasses import replace
 
@@ -568,6 +569,35 @@ def test_a_player_yet_to_play_is_worth_the_same_once_the_replacement_player_has_
     assert second is not None
     assert values.replacements["QB"] == Replacement("QB", 1, 30)
     assert (first.value, second.value) == (10, 0)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_a_kickoff_changes_what_nobody_else_is_worth(seed: int) -> None:
+    rng = random.Random(seed)  # noqa: S311 - made-up players, not a secret
+    points = {f"{n}": rng.uniform(5, 25) for n in range(12)}
+    places = {player_id: rng.choice(["QB", "RB", "WR"]) for player_id in points}
+    weeks = [
+        week(
+            *(
+                outlook(player_id, places[player_id], most * rng.uniform(0.5, 1.5))
+                for player_id, most in points.items()
+            )
+        )
+        for _ in range(3)
+    ]
+    weights = {15: 1.0, 16: rng.random(), 17: rng.random()}
+    slots, played = ["QB", "RB", "FLEX"], set[str]()
+
+    before = league_values(slots, 2, (15, 16, 17), weeks, weights=weights)
+    for player_id in rng.sample(sorted(points), 12):
+        played.add(player_id)
+        after = league_values(slots, 2, (15, 16, 17), weeks, weights=weights, played=played)
+
+        was = {value.player_id: value for value in before.values}
+        now = {value.player_id: value for value in after.values}
+        assert {moved for moved, value in now.items() if value != was[moved]} == {player_id}
+        assert after.replacements == before.replacements
+        before = after
 
 
 def test_a_player_who_has_played_in_the_last_week_is_worth_nothing_more() -> None:

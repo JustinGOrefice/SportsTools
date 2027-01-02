@@ -208,7 +208,7 @@ class LeagueValues:
     # counts in full. A week it leaves out counts in full. None in any other league.
     weights: Mapping[int, float] | None = None
     # In such a league, the week whose matchups Sleeper did not give: the chance is not known
-    # then, and every week counts in full. None otherwise.
+    # then, and each week after it counts in full. None otherwise.
     unread_week: int | None = None
     # The weeks left that count nothing for the team the values are for, which `weeks` leaves
     # out, such as one of its bye in the league's playoffs.
