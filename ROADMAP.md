@@ -8609,7 +8609,8 @@ team that plays later in the week; #575 (#577), two wrong words for a player wit
 `matchups` and `alerts`; #574 (#578), an error in place of `waivers`, `values` and `trade` when
 Sleeper leaves out the matchups in a league that cuts a team each week; #572 (#579), a book with two
 prices on one side of a line, counted twice for it and never for the other side; #573 (#580), a
-father and a son in one game who were not told apart in same-game parlays.
+father and a son in one game who were not told apart in same-game parlays; #570 (#581), a trade that
+found nobody for a player typed without his accents or stops.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

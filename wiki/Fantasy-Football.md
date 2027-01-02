@@ -2298,10 +2298,13 @@ takes about a minute once the statistics are cached, and prints only totals.
 
 `sportstools trade` looks at a trade you name before you make it: what it does for your
 team and for the other team in it. Name each player you give with `--give` and each player
-you get with `--get`, by name, a part of a name or Sleeper id. The players you get must all
-be on one team, which is the other side of the trade. In a dynasty league either side can
-give [rookie picks](#naming-a-rookie-pick) too. It looks at one league, so pass `--league`
-if you have more than one. With made-up players:
+you get with `--get`, by name, a part of a name or Sleeper id. Accents, stops and dashes can be
+left out, so "Jose Sample" finds "José Sample", and a name that fits two players asks which one.
+A name that holds what you typed just as it is goes first: with a "Jose Sample Jr." on the same
+team, "Jose Sample" is him. The report names the players it took.
+The players you get must all be on one team, which is the other side of the trade. In a dynasty
+league either side can give [rookie picks](#naming-a-rookie-pick) too. It looks at one league, so
+pass `--league` if you have more than one. With made-up players:
 
 ```bash
 uv run sportstools trade --league Synthetic --give "Rush Carrier" --get "Wire Wonder"

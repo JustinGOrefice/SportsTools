@@ -86,6 +86,7 @@ from enum import StrEnum
 
 from sportstools.lineup.advice import Absences, Candidate, Status, classify
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
+from sportstools.odds.names import fitting
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.sleeper.models import League, Player
@@ -319,15 +320,22 @@ def find_player(
     """The one player among `candidates` whom `wanted` names, by his Sleeper id, his full name
     or a part of it, case aside.
 
-    `where` says where the player was looked for, as the error says it: "on your team".
+    What no name holds as it was typed is looked for as a bet's player is, by `fitting`, where
+    accents, punctuation and dashes do not count. `where` says where the player was looked for,
+    as the error says it: "on your team".
     """
     ids = list(dict.fromkeys(candidates))
     if wanted in ids:
         return wanted
     text = wanted.strip().casefold()
-    names = {player_id: _name(player_id, players).casefold() for player_id in ids}
-    found = [player_id for player_id in ids if names[player_id] == text]
-    found = found or [player_id for player_id in ids if text and text in names[player_id]]
+    names = {player_id: _name(player_id, players) for player_id in ids}
+    found = [player_id for player_id in ids if names[player_id].casefold() == text]
+    found = found or [
+        player_id for player_id in ids if text and text in names[player_id].casefold()
+    ]
+    if text and not found:
+        fits = fitting(text, names.values())
+        found = [player_id for player_id in ids if names[player_id] in fits]
     if len(found) == 1:
         return found[0]
     if not found:
