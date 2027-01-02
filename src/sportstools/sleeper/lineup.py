@@ -44,6 +44,8 @@ class LeagueLineup:
     league: League
     lineup: TeamLineup | None
     """None when the user has no team in the league."""
+    unread: bool = False
+    """Whether `lineup` is None because Sleeper did not give the league's rosters."""
 
 
 def build_lineup(

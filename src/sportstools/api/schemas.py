@@ -544,7 +544,8 @@ class LeagueDraftsOut(Schema):
     league: LeagueOut
     # Why nothing is followed in the league. None when a draft is, or `unordered` names one.
     reason: str | None
-    # What the values the players are ranked by cover, as the Values tab says it.
+    # What the values the players are ranked by cover, as the Values tab says it, and last, while
+    # they could not be worked out again, from when they are and why.
     lead: list[str]
     drafts: list[DraftOut]
     # The drafts whose picks go in no set order, which are not followed.
@@ -996,25 +997,29 @@ def _draft_out(board: Board, league: LeagueDrafts, players: Mapping[str, Player]
     )
 
 
-def _league_drafts_out(league: LeagueDrafts, players: Mapping[str, Player]) -> LeagueDraftsOut:
+def _league_drafts_out(
+    league: LeagueDrafts, players: Mapping[str, Player], old: str | None
+) -> LeagueDraftsOut:
+    lead = draft_report.lead(league)
     return LeagueDraftsOut(
         league=league_out(league.entry),
         reason=league.reason,
-        lead=draft_report.lead(league),
+        lead=lead if old is None or not league.following else [*lead, old],
         drafts=[_draft_out(board, league, players) for board in league.boards],
         unordered=draft_report.unordered_lines(league.unordered),
     )
 
 
-def draft_page(report: DraftReport, read_at: datetime) -> DraftPage:
-    """Every league's drafts that are not over, as `sportstools draft` prints them."""
+def draft_page(report: DraftReport, read_at: datetime, old: str | None) -> DraftPage:
+    """Every league's drafts that are not over, as `sportstools draft` prints them. `old` is what
+    to say of the values when they could not be worked out again."""
     notes = draft_report.notes(report, WEB_APP)
     return DraftPage(
         top=report.top,
         read=f"Read from Sleeper at {when(read_at, read_at.tzinfo)}.",
         following=draft_report.following_line(report),
         again=int(WATCH_SECONDS) if report.following else None,
-        leagues=[_league_drafts_out(league, report.players) for league in report.leagues],
+        leagues=[_league_drafts_out(league, report.players, old) for league in report.leagues],
         notes=[*notes, ATTRIBUTION] if notes else [],
     )
 

@@ -30,9 +30,9 @@ from sportstools.draft.board import (
 )
 from sportstools.draft.preseason import Preseason, preseason_values
 from sportstools.review.draft_review import is_rookie_draft
-from sportstools.sleeper.client import LIVE_DRAFT_MAX_AGE, SleeperClient
-from sportstools.sleeper.lineup import LeagueLineup, find_roster
-from sportstools.sleeper.models import Draft, DraftPick, League, Player
+from sportstools.sleeper.client import LIVE_DRAFT_MAX_AGE, SleeperClient, SleeperError
+from sportstools.sleeper.lineup import LeagueLineup, fetch_lineups, find_roster
+from sportstools.sleeper.models import Draft, DraftPick, League, Player, User
 from sportstools.values.worth import LeagueValues
 from sportstools.waivers.pool import rostered
 from sportstools.weekly import Parts, Week, team_names, team_values
@@ -178,24 +178,46 @@ def read_board(client: SleeperClient, league: LeagueDrafts, draft_id: str, top: 
     )
 
 
-def _open(drafts: Sequence[Draft]) -> list[Draft]:
-    return [draft for draft in drafts if not draft.is_complete]
+def _open(client: SleeperClient, league: League) -> tuple[list[Draft], list[Draft]]:
+    """A league's drafts that are not over: those to follow, then those whose picks go in no set
+    order."""
+    waiting = [draft for draft in client.drafts(league.league_id) if not draft.is_complete]
+    return (
+        [draft for draft in waiting if draft.type in ORDERED_TYPES],
+        [draft for draft in waiting if draft.type not in ORDERED_TYPES],
+    )
 
 
-def league_drafts(context: Week, entry: LeagueLineup, top: int) -> LeagueDrafts:
-    """A league's drafts that are not over, each as it stands."""
-    if entry.lineup is None:
+def draft_lineups(
+    client: SleeperClient, user: User, leagues: Sequence[League]
+) -> list[LeagueLineup]:
+    """What `fetch_lineups` gives, but a league with no draft to follow does without its rosters
+    when Sleeper does not give them: nothing in it is valued."""
+    found = []
+    for league in leagues:
+        try:
+            found += fetch_lineups(client, user, [league])
+        except SleeperError:
+            followed, _ = _open(client, league)
+            if followed:
+                raise
+            found.append(LeagueLineup(league, None, unread=True))
+    return found
+
+
+def _league_values(context: Week, entry: LeagueLineup) -> LeagueDrafts:
+    """A league's drafts that are not over, none of them read yet, and what they are read
+    against."""
+    if entry.lineup is None and not entry.unread:
         return LeagueDrafts(entry, reason=NO_TEAM)
-    waiting = _open(context.client.drafts(entry.league.league_id))
-    followed = [draft for draft in waiting if draft.type in ORDERED_TYPES]
-    unordered = [draft for draft in waiting if draft.type not in ORDERED_TYPES]
+    followed, unordered = _open(context.client, entry.league)
     if not followed:
         return LeagueDrafts(entry, unordered=unordered, reason=None if unordered else NO_DRAFT)
     found = replace(_valued(context, entry), unordered=unordered)
     if found.values is None:
         return found
-    boards = [read_board(context.client, found, draft.draft_id, top) for draft in followed]
-    return replace(found, boards=tuple(boards))
+    unread = [Board(draft, False, None, None, (), (), (), 0, 0) for draft in followed]
+    return replace(found, boards=tuple(unread))
 
 
 def _valued(context: Week, entry: LeagueLineup) -> LeagueDrafts:
@@ -224,20 +246,20 @@ def _valued(context: Week, entry: LeagueLineup) -> LeagueDrafts:
     )
 
 
-def draft_report(context: Week, lineups: Sequence[LeagueLineup], top: int) -> DraftReport:
-    """Every league's drafts that are not over, each as it stands."""
+def _part_values(context: Week, lineups: Sequence[LeagueLineup], top: int) -> DraftReport:
     return DraftReport(
         context.season,
-        [league_drafts(context, entry, top) for entry in lineups],
+        [_league_values(context, entry) for entry in lineups],
         context.season_notes,
         top,
         context.players,
     )
 
 
-def draft_reports(parts: Parts, top: int) -> DraftReport:
-    """The drafts of the leagues of every part, in one report."""
-    first, *others = [draft_report(context, lineups, top) for context, lineups in parts]
+def draft_values(parts: Parts, top: int) -> DraftReport:
+    """The drafts of the leagues of every part that are not over, in one report, none of them
+    read yet: `read_again` does that, against the values worked out here."""
+    first, *others = [_part_values(context, lineups, top) for context, lineups in parts]
     for other in others:
         first = replace(
             first,
@@ -248,9 +270,14 @@ def draft_reports(parts: Parts, top: int) -> DraftReport:
     return first
 
 
+def draft_reports(parts: Parts, top: int) -> DraftReport:
+    """The drafts of the leagues of every part that are not over, each as it stands."""
+    return read_again(parts[0][0].client, draft_values(parts, top))
+
+
 def read_again(client: SleeperClient, report: DraftReport) -> DraftReport:
-    """The same drafts read again from Sleeper, as they stand now. A draft already over is
-    left as it was."""
+    """The same drafts read from Sleeper, as they stand now. A draft already over is left as it
+    was."""
     leagues = []
     for league in report.leagues:
         boards = tuple(

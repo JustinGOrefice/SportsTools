@@ -270,7 +270,7 @@ def test_a_failed_read_at_a_kickoff_is_said_and_tried_again(watched: Watched) ->
         fake, data, SUNDAY - timedelta(hours=1), SUNDAY, SUNDAY + RETRY, doing={1: fail}
     )
 
-    assert failed.printed.startswith("Sleeper could not be read just now (")
+    assert failed.printed.startswith("The values are still those from Sun Dec 20, 12:00 PM EST: ")
     assert failed.printed.endswith("Trying again every 5 minutes.\n")
     assert "  Week 15 counts only for players whose game has not kicked off. " in at.printed
 
@@ -297,8 +297,8 @@ def test_picks_still_show_while_the_values_cannot_be_worked_out_again(watched: W
     )
 
     said = (
-        f"Sleeper could not be read just now (Sleeper has nothing at {path}), so the values are "
-        "still those from 2026-12-20 12:00 EST. Trying again every 5 minutes.\n"
+        "The values are still those from Sun Dec 20, 12:00 PM EST: what new ones need could not "
+        f"be read from Sleeper (Sleeper has nothing at {path}). Trying again every 5 minutes.\n"
     )
     assert failed.printed == said
     assert picked.printed.startswith("\nSynthetic League (2026): ")
@@ -488,7 +488,7 @@ def test_the_seasons_before_the_next_are_asked_for_again_when_they_cannot_be_rea
     _, failed, at, _ = watched(fake, data, kickoff - timedelta(hours=1), kickoff, kickoff + RETRY)
 
     assert failed.printed == (
-        f"nflverse could not be read just now ({error}), so the values are still those from "
-        "2027-01-03 12:00 EST. Trying again every 5 minutes.\n"
+        "The values are still those from Sun Jan 3, 12:00 PM EST: what new ones need could not "
+        f"be read from nflverse ({error}). Trying again every 5 minutes.\n"
     )
     assert "  Forecast for 2027, weeks 1 to 17, and the 5 seasons after it, " in at.printed

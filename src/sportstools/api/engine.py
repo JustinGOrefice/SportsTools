@@ -92,7 +92,14 @@ from sportstools.betting import (
 from sportstools.clock import current_time
 from sportstools.config import Settings
 from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
-from sportstools.draft.follow import DraftReport, draft_reports, read_again
+from sportstools.draft.follow import (
+    VALUES_RETRY,
+    DraftReport,
+    draft_lineups,
+    draft_values,
+    read_again,
+)
+from sportstools.draft.report import old_values
 from sportstools.exposure.tally import Exposure
 from sportstools.lineup.alerts import AlertReport
 from sportstools.lineup.matchup_report import MatchupReport
@@ -138,7 +145,7 @@ from sportstools.review.today import LeagueWorths
 from sportstools.review.trade_review import TradesReview, review_trades
 from sportstools.review.waiver_review import WaiversReview, review_waivers
 from sportstools.services import ServiceLine, service_lines
-from sportstools.sleeper import SleeperClient
+from sportstools.sleeper import SleeperClient, SleeperError
 from sportstools.sleeper.cache import Cache, FileCache
 from sportstools.sleeper.client import MAX_CALLS_PER_MINUTE, MINUTE
 from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups
@@ -185,6 +192,9 @@ ClientFactory = Callable[[bool], AbstractContextManager[SleeperClient]]
 
 # Loads the nflverse data for the given seasons.
 DatasetLoader = Callable[[list[int]], Dataset]
+
+# Reads the user's lineup in each of the given leagues.
+LineupReader = Callable[[SleeperClient, User, Sequence[League]], list[LeagueLineup]]
 
 # Loads the past results the chance of a push is taken from, for the season of a day.
 PushLoader = Callable[[date], PushChances]
@@ -271,6 +281,10 @@ ONE_SIDED = "A trade needs something on each side. Tick at least one box to give
 # only the draft itself is read each time. A trade of players meanwhile shows once they are
 # worked out again. A kickoff that changes them comes first (`LeagueDrafts.due`).
 DRAFT_VALUES_MAX_AGE = 15 * MINUTE
+
+# How long after the last look at the drafts their values still stand in for new ones that cannot
+# be worked out. After a longer time without one, the season or the leagues may be others.
+DRAFT_VALUES_KEPT = timedelta(days=1)
 
 # The first season the review offers: Sleeper's fantasy football began in 2017.
 FIRST_SEASON = 2017
@@ -421,8 +435,11 @@ class DraftsRead:
     report: DraftReport
     # When the drafts were read from Sleeper, in Eastern time.
     read_at: datetime
-    # When the values they are read against are to be worked out again.
+    # When the values they are read against were worked out, and when they are to be again.
+    valued_at: datetime
     due: datetime
+    # That the values are old and why, once they could not be worked out again.
+    old: str | None = None
 
 
 @dataclass(frozen=True)
@@ -734,14 +751,32 @@ class Engine:
         with self._lock, self._clients(refresh) as client:
             kept = self._drafts
             if refresh or kept is None or self._clock() >= kept.due:
-                report = draft_reports(self._draft_parts(client, username), top)
-                kickoffs = [league.due for league in report.leagues if league.due is not None]
-                due = min([self._clock() + timedelta(seconds=DRAFT_VALUES_MAX_AGE), *kickoffs])
-            else:
-                report, due = read_again(client, replace(kept.report, top=top)), kept.due
-            found = DraftsRead(report, self._now(), due)
+                # Dropped first, so none are left of a season that turns out to be over, and kept
+                # before the drafts are read, so that when these cannot be, the next read does
+                # not wait for the values again.
+                self._drafts = None
+                self._drafts = kept = self._draft_values(client, username, top, kept)
+            report = read_again(client, replace(kept.report, top=top))
+            found = replace(kept, report=report, read_at=self._now())
             self._drafts = found if report.following else None
             return found
+
+    def _draft_values(
+        self, client: SleeperClient, username: str, top: int, kept: DraftsRead | None
+    ) -> DraftsRead:
+        """The drafts to follow, with values worked out now to read them against. When what the
+        values need cannot be read, these are those `kept`, with why, until the next try."""
+        try:
+            report = draft_values(self._draft_parts(client, username), top)
+        except (SleeperError, NflverseError) as error:
+            if kept is None or self._clock() >= kept.read_at + DRAFT_VALUES_KEPT:
+                raise
+            due = self._clock() + VALUES_RETRY
+            return replace(kept, due=due, old=old_values(error, kept.valued_at))
+        kickoffs = [league.due for league in report.leagues if league.due is not None]
+        due = min([self._clock() + timedelta(seconds=DRAFT_VALUES_MAX_AGE), *kickoffs])
+        now = self._now()
+        return DraftsRead(report, now, now, due)
 
     def _draft_parts(
         self, client: SleeperClient, username: str
@@ -760,10 +795,12 @@ class Engine:
             user = client.user(username)
             found = offseason(client, user, now)
             if found.kept:
-                over = self._after(client, user, [*found.kept, *found.over], found.season)
+                leagues = [*found.kept, *found.over]
+                over = self._after(client, user, leagues, found.season, lineups=draft_lineups)
                 parts.append(over[:2])
         if found is None or not found.kept or found.ahead:
-            parts.insert(0, self._at_week(client, now, None, None, None)[:2])
+            week = self._at_week(client, now, None, None, None, lineups=draft_lineups)
+            parts.insert(0, week[:2])
         return parts
 
     def exposure(self, week: int | None = None, *, refresh: bool = False) -> ExposureWeek:
@@ -1752,7 +1789,7 @@ class Engine:
             else:
                 yield self._at_week(client, now, week, league_id, found, renewals=renewals)
 
-    def _at_week(  # noqa: PLR0913 - `renewals` is named
+    def _at_week(  # noqa: PLR0913 - `renewals` and `lineups` are named
         self,
         client: SleeperClient,
         now: WeekNow | PastWeek,
@@ -1761,6 +1798,7 @@ class Engine:
         found: Offseason | None,
         *,
         renewals: bool = False,
+        lineups: LineupReader = fetch_lineups,
     ) -> tuple[Week, list[LeagueLineup], Weeks]:
         """The week asked for, or this one, in every league or in one. `found` are the user's
         leagues between seasons, for the pages that go on then. With `renewals`, the id of a
@@ -1793,11 +1831,11 @@ class Engine:
             for number in range(1, LAST_WEEK + 1)
             if schedule.has_games(year, number) and week_over(now, year, number) is None
         ]
-        lineups = fetch_lineups(client, user, leagues)
+        teams = lineups(client, user, leagues)
         context = replace(
             self._context(client, user, year, week, current=now.week), ahead=now.ahead
         )
-        return context, lineups, Weeks(choices, now.week, listed)
+        return context, teams, Weeks(choices, now.week, listed)
 
     def _context(
         self,
@@ -1824,12 +1862,17 @@ class Engine:
         )
 
     def _after(
-        self, client: SleeperClient, user: User, leagues: Sequence[League], season: int
+        self,
+        client: SleeperClient,
+        user: User,
+        leagues: Sequence[League],
+        season: int,
+        lineups: LineupReader = fetch_lineups,
     ) -> tuple[Week, list[LeagueLineup], Weeks]:
         """What a request needs to look at leagues with only the seasons after `season` to
         count: they have no week to pick."""
         context = replace(self._context(client, user, season, LAST_WEEK), over=True)
-        return context, fetch_lineups(client, user, leagues), Weeks((), LAST_WEEK)
+        return context, lineups(client, user, leagues), Weeks((), LAST_WEEK)
 
     def _username(self) -> str:
         """The Sleeper user whose leagues the service reads."""

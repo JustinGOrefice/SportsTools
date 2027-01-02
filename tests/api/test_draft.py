@@ -23,8 +23,10 @@ from sportstools.draft.report import (
     forecast_rank_note,
     rank_note,
 )
+from sportstools.lineup.playoffs import Out
 from sportstools.places import WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
+from sportstools.values.report import nothing_left
 from tests.api.builders import (
     NOW,
     Recorder,
@@ -42,7 +44,7 @@ from tests.draft.builders import (
     with_draft,
     with_rookie_draft,
 )
-from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper
+from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper, set_week
 from tests.offseason import (
     DYNASTY,
     FIRST_GAME_2027,
@@ -304,6 +306,21 @@ def test_leagues_with_no_draft_to_follow_say_why(client: TestClient, recorder: R
         "Not followed: the 2026 auction draft, whose picks go in no set order."
     ]
     assert (body["again"], body["notes"]) == (None, [UNORDERED_NOTE, ATTRIBUTION])
+
+
+def test_a_draft_with_nothing_left_to_value_says_why(
+    client: TestClient, recorder: Recorder
+) -> None:
+    """Every game of the league's last week has kicked off."""
+    with_draft(recorder.sleeper)
+    set_week(recorder.sleeper, 17)
+    recorder.now = datetime(2027, 1, 3, 18, tzinfo=UTC)
+
+    body = read(client)
+
+    first = body["leagues"][0]
+    assert (first["reason"], first["drafts"]) == (nothing_left(Out.KICKED_OFF), [])
+    assert body["again"] is None
 
 
 @pytest.mark.parametrize("top", ["0", "1001", "many"])

@@ -263,8 +263,8 @@ def test_a_failed_read_is_said_once_and_tried_again_every_five_minutes(watched: 
     )
 
     assert failed.printed == (
-        f"Sleeper could not be read just now (Sleeper has nothing at {ROSTERS}), so the values "
-        "are still those from 2026-12-19 13:00 EST. Trying again every 5 minutes.\n"
+        "The values are still those from Sat Dec 19, 1:00 PM EST: what new ones need could not "
+        f"be read from Sleeper (Sleeper has nothing at {ROSTERS}). Trying again every 5 minutes.\n"
     )
     assert picked.printed.startswith("\nSynthetic League (2026): ")
     assert "2 of 6 picks made" in picked.printed
@@ -297,7 +297,7 @@ def test_a_later_failure_is_said_with_the_time_of_the_values_there_are_then(
     assert again.printed == "The values are up to date again.\n"
     assert ROSTERS in next_hour.requests
     assert next_hour.printed == ""
-    assert "the values are still those from 2026-12-19 15:05 EST. " in failed.printed
+    assert failed.printed.startswith("The values are still those from Sat Dec 19, 3:05 PM EST: ")
 
 
 def test_nflverse_s_failed_read_keeps_the_values_too(
@@ -315,8 +315,8 @@ def test_nflverse_s_failed_read_keeps_the_values_too(
         doing={1: lambda: monkeypatch.setattr(cli, "load_dataset", fail)},
     )
 
-    assert failed.printed.startswith(
-        "nflverse could not be read just now (Could not load the nflverse data: no network), so "
+    assert failed.printed.endswith(
+        " nflverse (Could not load the nflverse data: no network). Trying again every 5 minutes.\n"
     )
 
 

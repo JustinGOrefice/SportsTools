@@ -802,7 +802,7 @@ def _add_routes(app: FastAPI, engine: Engine, login: Login | None, devices: Devi
         """Every league's drafts that are not over, each read from Sleeper as it stands now:
         whose pick it is, and the best players still there, as `sportstools draft` shows them."""
         found = engine.draft(top, refresh=refresh)
-        return schemas.draft_page(found.report, found.read_at)
+        return schemas.draft_page(found.report, found.read_at, found.old)
 
     @app.get("/api/exposure")
     def exposure(week: Week = None, refresh: Refresh = False) -> reports.ExposurePage:

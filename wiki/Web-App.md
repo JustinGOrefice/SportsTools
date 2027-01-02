@@ -46,15 +46,20 @@ code the command line runs, so the two cannot disagree:
   with whose pick it is, your next one, the latest picks, the best players still there and your
   picks so far, or why none is followed. The card with whose pick it is is marked while you are
   on the clock. The page reads each draft again every 30 seconds while it is on your screen,
-  and at once when you come back to it, until every draft is over. If a read fails, the drafts
-  stay as they were, with when they were read and what went wrong, and the next read tries
-  again. The values behind the ranking are worked out when the page is first opened and every
-  15 minutes from then, or when you press "Refresh from Sleeper", so a trade of players during
-  a draft may take that long to show. They are also worked out again once a game of the week has
-  kicked off, since this week counts for a player
-  [until his own game does](Fantasy-Football#player-values). **Show 15 more** lists more of the
-  players still there, as `#/draft?top=30`. Each league's name leads to its Values tab. Between
-  seasons it goes on for a dynasty league's rookie draft, as `draft` does.
+  and at once when you come back to it, until every draft is over. If a draft cannot be read,
+  the drafts stay as they were, with when they were read and what went wrong, and the next read
+  tries again. The values behind the ranking are worked out when the page is first opened and
+  every 15 minutes from then, or when you press "Refresh from Sleeper", so a trade of players
+  during a draft may take that long to show. They are also worked out again once a game of the
+  week has kicked off, since this week counts for a player
+  [until his own game does](Fantasy-Football#player-values). When something they need cannot be
+  read, the picks go on showing with the values there are, and a line above them says from
+  when these are and why. The page tries the values again every 5 minutes, or when you press
+  "Refresh from Sleeper". It can only say what went wrong when it has no values yet, or when
+  nobody has looked at it for a day. A league with no draft to follow does not hold up the others
+  when its rosters cannot be read: it is listed without your team's name. **Show 15 more** lists
+  more of the players still there, as `#/draft?top=30`. Each league's name leads to its Values
+  tab. Between seasons it goes on for a dynasty league's rookie draft, as `draft` does.
 - **League page.** Six tabs. Lineup has the recommended lineup with a confidence for
   each call and the reasons behind it, and the bench with the chance each player outscores
   a starter, or why there are no calls, in `start-sit`'s words. Matchup has what

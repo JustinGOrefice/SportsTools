@@ -61,7 +61,7 @@ from sportstools.draft.follow import (
 )
 from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
 from sportstools.draft.forecast import SEASONS_AHEAD
-from sportstools.draft.report import changed_leagues, render_boards
+from sportstools.draft.report import changed_leagues, old_values, render_boards
 from sportstools.draft.report import render_text as render_draft
 from sportstools.exposure.report import render_text as render_exposure
 from sportstools.lineup import alerts
@@ -1751,18 +1751,14 @@ def watch_drafts(
                 due = values_due(valued, worked_out)
             except (SleeperError, NflverseError) as error:
                 if not failing:
-                    unsaid = (
-                        f"{unread(error)}, so the values are still those from "
-                        f"{worked_out:%Y-%m-%d %H:%M %Z}. Trying again every "
-                        f"{VALUES_RETRY // timedelta(minutes=1)} minutes."
-                    )
+                    unsaid = old_values(error, worked_out)
                 failing = True
                 due = pennsylvania_now() + VALUES_RETRY
         # The picks need less of Sleeper than the values do, and are shown without them.
         try:
             again = read_again(client, valued)
         except SleeperError as error:
-            print(f"{unread(error)}. Trying again.", flush=True)
+            print(f"Sleeper could not be read just now ({error}). Trying again.", flush=True)
             continue
         if unsaid:
             print(unsaid, flush=True)
@@ -1778,11 +1774,6 @@ def watch_drafts(
     )
     print(NOTHING_TO_FOLLOW if left else ALL_OVER, flush=True)
     return 0
-
-
-def unread(error: SleeperError | NflverseError) -> str:
-    source = "Sleeper" if isinstance(error, SleeperError) else "nflverse"
-    return f"{source} could not be read just now ({error})"
 
 
 def offseason_waivers(parts: Parts) -> WaiverReport:

@@ -6,12 +6,14 @@ belongs outside the repository.
 """
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
 
 from sportstools.draft.board import Available, Turn, latest, players_by_id
 from sportstools.draft.follow import (
     ALL_OVER,
     LATEST,
     NOTHING_TO_FOLLOW,
+    VALUES_RETRY,
     WATCH_SECONDS,
     Board,
     DraftReport,
@@ -29,7 +31,9 @@ from sportstools.draft.preseason import (
 )
 from sportstools.lineup.report import describe
 from sportstools.places import COMMANDS, Places, capital
-from sportstools.projections.nflverse import ATTRIBUTION
+from sportstools.projections.nflverse import ATTRIBUTION, NflverseError
+from sportstools.promos.report import when
+from sportstools.sleeper.client import SleeperError
 from sportstools.sleeper.models import Draft, DraftPick, Player
 from sportstools.values.report import (
     FIGURE_WIDTHS,
@@ -454,6 +458,17 @@ def lead(league: LeagueDrafts) -> list[str]:
         )
     weighted = weights_line(values)
     return [*lines, weighted] if weighted else lines
+
+
+def old_values(error: SleeperError | NflverseError, worked_out: datetime) -> str:
+    """That the players are still ranked by values `worked_out` a while ago, and why these could
+    not be worked out again. The picks beside them may be newer."""
+    source = "Sleeper" if isinstance(error, SleeperError) else "nflverse"
+    return (
+        f"The values are still those from {when(worked_out, worked_out.tzinfo)}: what new ones "
+        f"need could not be read from {source} ({error}). Trying again every "
+        f"{VALUES_RETRY // timedelta(minutes=1)} minutes."
+    )
 
 
 def _beyond(values: LeagueValues) -> str:
