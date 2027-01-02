@@ -107,7 +107,8 @@ code the command line runs, so the two cannot disagree:
   - The service works the promotion out again from the prices the page shows, for no credits.
     A bet it no longer recommends is not logged, and the page says how to log it yourself.
   - A bet already in your log for the same promotion is not logged again, and the page says
-    which number it has.
+    which number it has. A bet on a son is not taken for one on his father when a book lists
+    both: see [how a bet in your log is known](Betting#smart-bets).
   - When your log cannot be read, the page says so above the promotions, with the reason. A
     bet you have logged already is then shown as if you had not, and none can be logged until
     the log can be read. A price checked for a same-game parlay says so too. With bankroll

@@ -12,6 +12,7 @@ from sportstools.bets.closing import targets
 from sportstools.bets.commands import (
     OPTIONS,
     LoggedBets,
+    Namesakes,
     add_bet,
     correct_bet,
     featured_markets,
@@ -26,8 +27,12 @@ from sportstools.bets.history import correction, history_path, removal
 from sportstools.bets.log import BetLogError, read_log, write_log
 from sportstools.bets.models import Bet
 from sportstools.config import Settings
+from sportstools.odds.consensus import FairChance
+from sportstools.promos.legs import Leg as PricedLeg
+from sportstools.smart_bets.finder import SmartBet
 from tests.bets.builders import KICKOFF, NOW, bet, parlay, settled
 from tests.odds.fakes import EVENT_ID, OTHER_EVENT_ID
+from tests.promos.builders import book, event, points
 from tests.smart_bets.builders import bet as smart_bet
 
 ONCE = "bet #{id} is that bet already: {bet}"
@@ -41,7 +46,12 @@ def fields(logged: Bet, **changes: Any) -> dict[str, Any]:
     return logged.model_dump(exclude={"id"}) | changes
 
 
-def add(path: Path, values: dict[str, Any], once: str | None = None) -> str:
+def add(
+    path: Path,
+    values: dict[str, Any],
+    once: str | None = None,
+    namesakes: Namesakes | None = None,
+) -> str:
     folder = path.parent
     settings = Settings(
         sleeper_username=None,
@@ -49,7 +59,7 @@ def add(path: Path, values: dict[str, Any], once: str | None = None) -> str:
         bets_file=path,
         bankroll_file=folder / "bankroll.toml",
     )
-    return add_bet(path, values, settings, NOW, fields=OPTIONS, once=once).text
+    return add_bet(path, values, settings, NOW, fields=OPTIONS, once=once, namesakes=namesakes).text
 
 
 def change_note(path: Path, note: str) -> None:
@@ -353,6 +363,153 @@ def test_two_names_with_no_letter_the_key_keeps_are_two_players() -> None:
     assert logged_already([logged], fields(logged)) == logged
 
 
+FATHER, SON = "Pat Shooter", "Pat Shooter Jr."
+YARDS, POINTS = "player_pass_yds", "player_points"
+
+
+@pytest.mark.parametrize(
+    ("typed", "wanted", "listed"),
+    [
+        (FATHER, SON, (FATHER, SON)),
+        (SON, FATHER, (FATHER, SON)),
+        ("pat-shooter", SON, (FATHER, SON)),
+        ("PAT SHOOTER JR", FATHER, (FATHER, SON)),
+        ("Pat Shooter Sr.", SON, ("Pat Shooter Sr.", SON)),
+    ],
+)
+def test_two_players_a_book_lists_are_two_bets_though_only_a_suffix_tells_them_apart(
+    typed: str, wanted: str, listed: tuple[str, ...]
+) -> None:
+    logged = bet(**(PROP | {"player": typed}))
+
+    found = logged_already([logged], fields(logged, player=wanted), {(EVENT_ID, YARDS): listed})
+
+    assert found is None
+
+
+@pytest.mark.parametrize(
+    ("typed", "wanted", "namesakes"),
+    [
+        # A suffix left out, and no book that lists two players of the name.
+        (FATHER, SON, {(EVENT_ID, YARDS): (SON,)}),
+        (SON, FATHER, {(EVENT_ID, YARDS): (FATHER,)}),
+        # Nothing is known of this game's prices.
+        (FATHER, SON, {}),
+        (FATHER, SON, {(OTHER_EVENT_ID, YARDS): (FATHER, SON)}),
+        # An accent, a stop or a dash never makes two players.
+        ("Pat Shooter Jr", SON, {(EVENT_ID, YARDS): (FATHER, SON)}),
+        ("PÁT SHOOTER JR.", SON, {(EVENT_ID, YARDS): (FATHER, SON)}),
+        ("Pat-Shooter", FATHER, {(EVENT_ID, YARDS): (FATHER, SON)}),
+        # Nor do two books that each write the son's name, or both names, their own way.
+        ("Pat Shooter Jr", SON, {(EVENT_ID, YARDS): (FATHER, SON, "Pat Shooter Jr")}),
+        (
+            "Jose Shooter",
+            "José Shooter",
+            {
+                (EVENT_ID, YARDS): (
+                    "José Shooter",
+                    "José Shooter Jr.",
+                    "Jose Shooter",
+                    "Jose Shooter Jr",
+                )
+            },
+        ),
+        # It can be either of them, so it is not known to be the other.
+        (FATHER, SON, {(EVENT_ID, YARDS): (SON, "Pat Shooter Sr.")}),
+    ],
+    ids=[
+        "typed without it",
+        "typed with it",
+        "no prices",
+        "another game",
+        "a stop",
+        "an accent",
+        "a dash",
+        "two spellings of the son",
+        "two spellings of both",
+        "a Jr. and a Sr.",
+    ],
+)
+def test_one_bet_is_found_where_two_names_are_not_known_to_be_two_players(
+    typed: str, wanted: str, namesakes: dict[tuple[str, str], tuple[str, ...]]
+) -> None:
+    logged = bet(**(PROP | {"player": typed}))
+
+    assert logged_already([logged], fields(logged, player=wanted), namesakes) == logged
+
+
+@pytest.mark.parametrize("open_only", [False, True])
+def test_with_a_bet_on_each_in_the_log_the_one_by_his_own_name_is_found(open_only: bool) -> None:
+    """Once no book lists both, either name could be either's."""
+    father, son = (bet(**(PROP | {"id": n, "player": name})) for n, name in ((1, FATHER), (2, SON)))
+    find = on_same_side if open_only else logged_already
+
+    for log in ([father, son], [son, father]):
+        assert find(log, fields(father)) == father
+        assert find(log, fields(son)) == son
+        assert find(log, fields(son, player="PAT SHOOTER JR")) == son
+    # A third name fits neither better, so the first in the log is given.
+    assert find([father, son], fields(son, player="Pat Shooter Sr.")) == father
+
+
+def listed_both(over: float = +105) -> SmartBet:
+    """A smart bet on a son, in a game where a book lists his father too."""
+    game = event(
+        book("fanduel", points(SON, 24.5, over, -130)),
+        book("pinnacle", points(SON, 24.5, -110, -110), points(FATHER, 24.5, -110, -110)),
+        event_id=EVENT_ID,
+    )
+    priced = game.books[0].markets[0]
+    leg = PricedLeg(
+        game, "fanduel", priced.key, priced.outcomes[0], priced.updated, FairChance(0.52, 6)
+    )
+    return SmartBet(leg)
+
+
+ON_FATHER = {"market": "player_points", "selection": "Over", "player": FATHER, "point": 24.5}
+
+
+def test_a_smart_bet_on_a_son_is_not_his_father_s_in_the_log(path: Path) -> None:
+    add(path, fields(bet(**ON_FATHER)))
+    add(path, fields(bet(**ON_FATHER | {"player": "Pat Shooter Jr"})))
+
+    found = smart_bet_in(logged_bets(path), listed_both(), NOW)
+
+    assert [known.id for known in found] == [2]
+
+
+def test_a_father_s_bonus_bet_is_not_on_the_same_side_as_his_son_s_bet() -> None:
+    bonus = bet(**ON_FATHER, bonus_bet=True)
+    wanted = fields(bet(**ON_FATHER), player=SON)
+
+    assert on_same_side([bonus], wanted) == bonus
+    assert on_same_side([bonus], wanted, {(EVENT_ID, POINTS): (FATHER, SON)}) is None
+
+
+def test_a_history_not_read_does_not_matter_to_a_son_whose_father_s_bet_has_a_note(
+    path: Path,
+) -> None:
+    add(path, fields(bet(**ON_FATHER, notes="price moved late")))
+    history_path(path).write_text("not a history", encoding="utf-8")
+    log = logged_bets(path)
+
+    assert log.history_error is not None
+    assert history_missed(log, [listed_both()], NOW) is None
+
+
+def test_a_son_s_bet_is_added_once_beside_his_father_s(path: Path) -> None:
+    add(path, fields(bet(**ON_FATHER)))
+    son = fields(bet(**ON_FATHER), player=SON)
+
+    with pytest.raises(BetLogError, match="bet #1 is that bet already"):
+        add(path, son, ONCE)
+    add(path, son, ONCE, {(EVENT_ID, POINTS): (FATHER, SON)})
+    with pytest.raises(BetLogError, match="bet #2 is that bet already"):
+        add(path, son | {"player": "Pat Shooter Jr"}, ONCE, {(EVENT_ID, POINTS): (FATHER, SON)})
+
+    assert [each.player for each in read_log(path)] == [FATHER, SON]
+
+
 def same_game(**prop: Any) -> Bet:
     """A parlay of a team and a player's prop in one game, every leg matched."""
     whole = parlay(EVENT_ID, EVENT_ID, kickoff=KICKOFF, notes="same-game parlay for Boost")
@@ -370,6 +527,40 @@ def test_a_parlay_is_found_once_its_last_leg_is_matched_in_another_case(
 
     assert logged_already([half], offered) == half
     assert logged_already([matched], offered) == matched
+
+
+def test_a_parlay_on_a_son_is_not_the_one_on_his_father() -> None:
+    both_listed = {(EVENT_ID, YARDS): (FATHER, SON)}
+    father, son = same_game(player=FATHER), same_game(player=SON)
+    typed = same_game(player="pat shooter jr")
+
+    assert logged_already([father], fields(son), both_listed) is None
+    assert logged_already([father, typed], fields(son), both_listed) == typed
+    assert logged_already([father], fields(son), {(EVENT_ID, YARDS): (SON,)}) == father
+
+
+def test_two_players_in_one_leg_s_market_are_not_two_in_another_leg_s() -> None:
+    """A book lists the father's points and not his yards, so a name typed without its "Jr." is
+    the son's in the leg on yards."""
+    yards = same_game(player=SON)
+    on_points = yards.legs[1].model_copy(update={"market": POINTS})
+    whole = yards.model_copy(update={"legs": (on_points, yards.legs[1])})
+    typed = whole.model_copy(
+        update={"legs": (on_points, yards.legs[1].model_copy(update={"player": FATHER}))}
+    )
+
+    both = (FATHER, SON)
+    assert logged_already([typed], fields(whole), {(EVENT_ID, POINTS): both}) == typed
+    assert logged_already([typed], fields(whole), {(EVENT_ID, YARDS): both}) is None
+
+
+def test_a_parlay_on_a_father_and_his_son_is_found_whichever_leg_is_first() -> None:
+    whole = same_game(player=FATHER)
+    on_son = whole.legs[1].model_copy(update={"player": SON})
+    logged = whole.model_copy(update={"legs": (on_son, whole.legs[1]), "leg_count": 2})
+    wanted = fields(logged, legs=list(reversed(fields(logged)["legs"])))
+
+    assert logged_already([logged], wanted, {(EVENT_ID, YARDS): (FATHER, SON)}) == logged
 
 
 @pytest.mark.parametrize(

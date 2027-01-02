@@ -1193,6 +1193,47 @@ def test_a_prop_pair_is_logged_with_the_player_on_its_leg(
     ]
 
 
+def test_a_prop_pair_on_a_son_is_not_the_one_in_the_log_on_his_father(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    settings.promos_file.write_text(PROP_BOOST, encoding="utf-8")
+
+    def prices(son: tuple[float, float], father: tuple[float, float]) -> dict[str, Any]:
+        both = [
+            side | {"description": name}
+            for name, paid in (("Quinn Backer Jr.", son), ("Quinn Backer", father))
+            for side in passing_yards(*paid)["outcomes"]
+        ]
+        return market_json("player_pass_yds", both)
+
+    odds_api.routes[EVENT_ODDS_PATH] = event_json(
+        bookmakers=[
+            book_json("fanduel", "FanDuel", [prices((2.3, 1.6), (1.8, 1.8))]),
+            book_json("draftkings", "DraftKings", [prices((1.91, 1.91), (1.91, 1.91))]),
+        ]
+    )
+    (listed,) = read_prices(client)["same_game"]
+    assert "Quinn Backer Jr. passing yards" in listed["pair"]
+    assert log(client, pair=listed["pair"]).status_code == 200
+    # The bet in the log is put on his father.
+    (logged,) = read_log(settings.bets_file)
+    legs = tuple(
+        leg.model_copy(update={"player": leg.player and "Quinn Backer"}) for leg in logged.legs
+    )
+    pair = logged.selection.replace(" Jr.", "")
+    write_log(settings.bets_file, [logged.model_copy(update={"legs": legs, "selection": pair})])
+
+    (shown,) = client.get("/api/promos").json()["same_game"]
+    checked = check(client, pair=listed["pair"]).json()
+    son = log(client, pair=listed["pair"])
+    again = log(client, pair=listed["pair"])
+
+    assert (shown["logged"], checked["logged"], checked["log"] is None) == (None, None, False)
+    assert son.status_code == 200, son.text
+    assert again.status_code == 409
+    assert "in your log already, as bet #2" in again.json()["detail"]
+
+
 COLLEGE = "basketball_ncaab"
 COLLEGE_BOOST = f"""
 [[promotion]]

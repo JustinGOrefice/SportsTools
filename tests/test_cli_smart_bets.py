@@ -1086,6 +1086,38 @@ def test_smart_bets_know_a_logged_prop_by_its_player_his_side_and_his_line(
         assert stake.startswith("$1.00, because bets on one game share one maximum stake, and ")
 
 
+@pytest.mark.parametrize(
+    ("typed", "staked"),
+    [
+        ("Quinn Backer", "Quinn Backer Jr."),
+        ("quinn-backer", "Quinn Backer Jr."),
+        ("QUINN BACKER JR", "Quinn Backer"),
+    ],
+)
+def test_smart_bets_do_not_take_a_son_for_his_father_in_the_log(
+    props_api: FakeOddsApi,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    typed: str,
+    staked: str,
+) -> None:
+    books = props_api.routes[EVENT_ODDS_PATH]["bookmakers"]
+    for outcomes in (book["markets"][0]["outcomes"] for book in books):
+        outcomes.extend([each | {"description": "Quinn Backer Jr."} for each in outcomes])
+    prop = {"market": "player_pass_yds", "selection": "Over", "point": 250.5, "stake": 1}
+    write_log(settings.bets_file, [bet(player=typed, **prop)])
+    arguments = ["smart-bets", "--markets", "--props", "player_pass_yds", "--games", "chiefs"]
+
+    code = main([*arguments, "--bankroll", "1000"], settings=settings, odds=props_api.client())
+
+    assert code == 0
+    out = capsys.readouterr().out
+    listed = [line.split(": ")[0][3:] for line in out.splitlines() if "Over 250.5 +115" in line]
+    assert sorted(listed) == ["Quinn Backer", "Quinn Backer Jr."]
+    given = zip(listed, stakes(out), strict=True)
+    assert [name for name, stake in given if stake != IN_LOG] == [staked]
+
+
 def test_smart_bets_say_what_reading_props_would_cost_and_read_no_prices(
     props_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
