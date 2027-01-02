@@ -299,6 +299,7 @@ says what is wrong and which log shows why:
 | `backup`, `close-watch`, `alerts-watch`, `digest-watch`, `refresh-watch` | It has not looked for 30 minutes past the time it should have, so it has stopped |
 | The same | It runs, but none of its looks has gone well for 2 hours, as when Sleeper or The Odds API does not answer. Time in which it did not run, as while the server was off, does not count |
 | `backup` | The newest archive in the volume is over 28 hours old. It makes one in each UTC day, after 03:00, so one you make by hand just after midnight UTC is followed by one up to about 27 hours later. With an `--hour` later than 3, it has as many hours more |
+| `backup` | An archive too old to keep could not be deleted for 2 hours. Each night's backup is made all the same, and the delete is tried again every 10 minutes |
 | `backup-offsite` | The last copy that went through was over 3 hours ago, or none has gone through for 3 hours. It copies every hour. With no bucket in `offsite.env` the line says that it is not set up, and is not marked. Once copies have gone through, the last one's time stays and is marked instead, since the file may have been lost |
 | `alerts-watch`, `digest-watch` | It runs, but the push service of every device with notifications on refuses what it is sent, so nothing reaches you |
 | The same two | It runs, but no device has notifications on, as the last one was dropped once its push service said that they had ended there, or since the address or a key kept for it could not be used |

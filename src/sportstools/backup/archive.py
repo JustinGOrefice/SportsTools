@@ -33,13 +33,22 @@ class BackupError(Exception):
 
 
 @dataclass(frozen=True)
+class Pruned:
+    """What became of the archives too old to keep: those deleted, and why each of the others
+    could not be."""
+
+    deleted: tuple[Path, ...] = ()
+    problems: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Backup:
     """What one backup did: the archive it wrote, if there was anything to put in one, the
-    names of the files in it, and the old archives it deleted."""
+    names of the files in it, and what became of the old archives."""
 
     archive: Path | None
     files: tuple[str, ...]
-    deleted: tuple[Path, ...]
+    pruned: Pruned
 
 
 def archive_name(moment: datetime) -> str:
@@ -71,7 +80,8 @@ def archives(folder: Path) -> list[tuple[datetime, Path]]:
 
 def back_up(files: Sequence[Path], folder: Path, keep_days: int, now: datetime) -> Backup:
     """Put those of `files` that exist in one archive in `folder`, then delete the archives
-    made more than `keep_days` before `now`, keeping the newest."""
+    made more than `keep_days` before `now`, keeping the newest. The backup is made whether or
+    not they can be deleted."""
     try:
         contents = [(path.name, path.read_bytes()) for path in files if path.is_file()]
     except OSError as error:
@@ -111,16 +121,22 @@ def _write(archive: Path, contents: Sequence[tuple[str, bytes]], now: datetime) 
         raise BackupError(f"could not write {archive}: {error.strerror or error}") from error
 
 
-def prune(folder: Path, keep_days: int, now: datetime) -> tuple[Path, ...]:
-    """Delete the archives made more than `keep_days` before `now`, except the newest."""
+def prune(folder: Path, keep_days: int, now: datetime) -> Pruned:
+    """Delete the archives made more than `keep_days` before `now`, except the newest. One that
+    cannot be deleted does not keep the others."""
     cutoff = now - timedelta(days=keep_days)
-    old = tuple(path for made, path in archives(folder)[:-1] if made < cutoff)
-    for path in old:
+    deleted = []
+    problems = []
+    for made, path in archives(folder)[:-1]:
+        if made >= cutoff:
+            continue
         try:
             path.unlink(missing_ok=True)
         except OSError as error:
-            raise BackupError(f"could not delete {path}: {error.strerror}") from error
-    return old
+            problems.append(f"could not delete {path}: {error.strerror}.")
+        else:
+            deleted.append(path)
+    return Pruned(tuple(deleted), tuple(problems))
 
 
 def either(items: Sequence[str]) -> str:
@@ -136,18 +152,24 @@ def describe(backup: Backup, files: Sequence[Path], keep_days: int) -> str:
         line = f"Nothing to back up: there is no {either([path.name for path in files])} yet."
     else:
         line = f"Backed up {join(list(backup.files))} to {backup.archive}."
-    if backup.deleted:
-        count = len(backup.deleted)
-        older = "backup" if count == 1 else "backups"
-        line += f" Deleted {count} {older} older than {keep_days} days."
+    if backup.pruned.deleted:
+        line += f" {describe_deleted(backup.pruned, keep_days)}"
     return line
+
+
+def describe_deleted(pruned: Pruned, keep_days: int) -> str:
+    """How many old archives were deleted, as a sentence."""
+    count = len(pruned.deleted)
+    return f"Deleted {count} {'backup' if count == 1 else 'backups'} older than {keep_days} days."
 
 
 class Nightly:
     """Backs up once a day, after `hour` o'clock UTC, until it is stopped.
 
     A day whose hour passed while it wasn't running is backed up as soon as it starts, and
-    a day already backed up, by the archives in the folder, is not backed up again.
+    a day already backed up, by the archives in the folder, is not backed up again. An old
+    archive that cannot be deleted is tried again at each look, and is a problem until it is
+    gone, but the day's backup is made all the same.
     `clock`, `sleep` and `say` are the time now, a pause of some seconds, and where its
     lines go: the command line passes the real ones, and tests their stand-ins. `after` is
     done after each look at the clock, as keeping when it was (`services.py`).
@@ -173,12 +195,18 @@ class Nightly:
         self._sleep = sleep
         self._say = say
         self._after = after
-        # Whether the last try to back up went well, which one that failed is not until one
-        # does, and whether it found nothing to back up.
-        self.well = True
+        # Whether the last try to back up found nothing to, whether it failed, and why each old
+        # archive it left could not be deleted.
         self.nothing = False
+        self._failed = False
+        self._undeleted: tuple[str, ...] = ()
         found = archives(folder)
         self._last: date | None = found[-1][0].date() if found else None
+
+    @property
+    def well(self) -> bool:
+        """Whether the last try to back up went well and left no archive too old to keep."""
+        return not self._failed and not self._undeleted
 
     def run(self) -> None:
         """Back up each night until stopped, which Ctrl+C or stopping the container does.
@@ -197,19 +225,39 @@ class Nightly:
         keep_looking(self, self._sleep, self._after)
 
     def step(self) -> timedelta:
-        """Back up if today's backup is due and not yet made, and say how long to wait."""
+        """Back up if today's backup is due and not yet made, or else try again to delete what
+        the last one could not, and say how long to wait."""
         now = self._clock().astimezone(UTC)
-        if now.hour < self._hour or self._last == now.date():
-            return CHECK_EVERY
+        if now.hour >= self._hour and self._last != now.date():
+            self._back_up(now)
+        elif self._undeleted:
+            pruned = prune(self._folder, self._keep_days, now)
+            if pruned.deleted:
+                self._say(describe_deleted(pruned, self._keep_days))
+            self._left(pruned.problems)
+        return CHECK_EVERY
+
+    def _back_up(self, now: datetime) -> None:
         try:
             backup = back_up(self._files, self._folder, self._keep_days, now)
         except BackupError as error:
-            self.well = False
-            minutes = int(CHECK_EVERY.total_seconds() // 60)
-            self._say(f"error: {error} Trying again in {minutes} minutes.")
-            return CHECK_EVERY
-        self.well = True
+            self._failed = True
+            self._say(f"error: {error} Trying again in {_minutes()} minutes.")
+            return
+        self._failed = False
         self.nothing = backup.archive is None
         self._last = now.date()
         self._say(describe(backup, self._files, self._keep_days))
-        return CHECK_EVERY
+        self._left(backup.pruned.problems)
+
+    def _left(self, problems: tuple[str, ...]) -> None:
+        """Keep why old archives could not be deleted, and say what was not said at the last
+        look."""
+        for problem in problems:
+            if problem not in self._undeleted:
+                self._say(f"error: {problem} Trying again every {_minutes()} minutes.")
+        self._undeleted = problems
+
+
+def _minutes() -> int:
+    return int(CHECK_EVERY.total_seconds() // 60)

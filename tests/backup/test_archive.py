@@ -11,6 +11,7 @@ from sportstools.backup.archive import (
     Backup,
     BackupError,
     Nightly,
+    Pruned,
     archive_name,
     archive_time,
     back_up,
@@ -80,7 +81,7 @@ def test_a_backup_holds_the_files_that_exist(tmp_path: Path) -> None:
     backup = back_up(files, folder, 7, NOW)
 
     assert backup == Backup(
-        folder / "sportstools-20261221-0330.tar.gz", ("bets.csv", "promos.toml"), ()
+        folder / "sportstools-20261221-0330.tar.gz", ("bets.csv", "promos.toml"), Pruned()
     )
     assert backup.archive is not None
     assert contents(backup.archive) == {
@@ -95,7 +96,7 @@ def test_with_none_of_the_files_there_is_nothing_to_back_up(tmp_path: Path) -> N
 
     backup = back_up(files, tmp_path / "backups", 7, NOW)
 
-    assert backup == Backup(None, (), ())
+    assert backup == Backup(None, (), Pruned())
     assert not (tmp_path / "backups").exists()
     assert describe(backup, files, 7) == (
         "Nothing to back up: there is no bets.csv, promos.toml or bankroll.toml yet."
@@ -157,7 +158,7 @@ def test_archives_older_than_the_days_kept_are_deleted(tmp_path: Path) -> None:
 
     backup = back_up(write_files(tmp_path), folder, 7, NOW)
 
-    assert backup.deleted == (week_and_a_day, just_over_a_week)
+    assert backup.pruned == Pruned((week_and_a_day, just_over_a_week))
     assert sorted(folder.iterdir()) == [six_days, backup.archive]
     assert describe(backup, owner_files(tmp_path), 7) == (
         f"Backed up bets.csv and promos.toml to {backup.archive}. "
@@ -172,7 +173,7 @@ def test_the_newest_archive_is_kept_however_old(tmp_path: Path) -> None:
 
     backup = back_up(owner_files(tmp_path), folder, 7, NOW)
 
-    assert backup == Backup(None, (), (ten_days,))
+    assert backup == Backup(None, (), Pruned((ten_days,)))
     assert list(folder.iterdir()) == [nine_days]
     assert describe(backup, owner_files(tmp_path), 7).endswith(
         " Deleted 1 backup older than 7 days."
@@ -191,7 +192,7 @@ def test_other_files_in_the_folder_are_left_alone(tmp_path: Path) -> None:
         path.write_text("not an archive", encoding="utf-8")
     make_archive(folder, NOW - timedelta(days=1))
 
-    assert prune(folder, 0, NOW) == ()
+    assert prune(folder, 0, NOW) == Pruned()
     assert all(path.exists() for path in others)
 
 
@@ -341,22 +342,101 @@ def test_a_folder_that_cannot_be_made_stops_the_backup(tmp_path: Path) -> None:
     assert sorted(path.name for path in tmp_path.iterdir()) == ["bets.csv", "promos.toml"]
 
 
-def test_an_old_archive_that_cannot_be_deleted_is_an_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    folder = tmp_path / "backups"
-    old = make_archive(folder, NOW - timedelta(days=9))
-    make_archive(folder, NOW - timedelta(days=1))
+def hold(monkeypatch: pytest.MonkeyPatch, *held: Path) -> None:
+    """Refuse to delete these files, as Windows does while another program has them open."""
+    unlink = Path.unlink
 
     def refuse(self: Path, missing_ok: bool = False) -> None:
-        raise PermissionError(13, "Permission denied", str(self))
+        if self in held:
+            raise PermissionError(13, "Permission denied", str(self))
+        unlink(self, missing_ok=missing_ok)
 
     monkeypatch.setattr(Path, "unlink", refuse)
 
-    with pytest.raises(BackupError, match=r"could not delete .*: Permission denied"):
-        prune(folder, 7, NOW)
 
-    assert old.exists()
+def test_an_old_archive_that_cannot_be_deleted_keeps_neither_the_backup_nor_the_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "backups"
+    stuck = make_archive(folder, NOW - timedelta(days=9))
+    old = make_archive(folder, NOW - timedelta(days=8))
+    hold(monkeypatch, stuck)
+
+    backup = back_up(write_files(tmp_path), folder, 7, NOW)
+
+    assert backup.pruned == Pruned((old,), (f"could not delete {stuck}: Permission denied.",))
+    assert sorted(folder.iterdir()) == [stuck, backup.archive]
+    assert describe(backup, owner_files(tmp_path), 7) == (
+        f"Backed up bets.csv and promos.toml to {backup.archive}. "
+        "Deleted 1 backup older than 7 days."
+    )
+
+
+def test_a_night_with_an_old_archive_that_cannot_be_deleted_is_backed_up_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    night = Night(tmp_path, datetime(2026, 12, 21, 3, 0, tzinfo=UTC))
+    stuck = make_archive(night.folder, night.now - timedelta(days=9))
+    make_archive(night.folder, night.now - timedelta(days=1))
+    loop = night.loop()
+    well = []
+
+    with monkeypatch.context() as held:
+        hold(held, stuck)
+        for _ in range(6):
+            assert loop.step() == CHECK_EVERY
+            well.append(loop.well)
+            night.now += CHECK_EVERY
+    made = night.folder / "sportstools-20261221-0300.tar.gz"
+    left = night.archives()
+    loop.step()
+    well.append(loop.well)
+
+    assert left == [stuck.name, "sportstools-20261220-0300.tar.gz", made.name]
+    assert night.archives() == ["sportstools-20261220-0300.tar.gz", made.name]
+    # It is a problem until the archive is gone, and said once, not at each look.
+    assert well == [False] * 6 + [True]
+    assert night.said == [
+        f"Backed up bets.csv and promos.toml to {made}.",
+        f"error: could not delete {stuck}: Permission denied. Trying again every 10 minutes.",
+        "Deleted 1 backup older than 7 days.",
+    ]
+
+
+def test_an_old_archive_taken_away_by_hand_is_no_problem_any_more(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    night = Night(tmp_path, datetime(2026, 12, 21, 3, 0, tzinfo=UTC))
+    stuck = make_archive(night.folder, night.now - timedelta(days=9))
+    loop = night.loop()
+    with monkeypatch.context() as held:
+        hold(held, stuck)
+        loop.step()
+    stuck.unlink()
+    night.now += CHECK_EVERY
+
+    loop.step()
+
+    assert loop.well
+    assert len(night.said) == 2
+
+
+def test_the_next_night_is_backed_up_while_an_old_archive_cannot_be_deleted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    night = Night(tmp_path, datetime(2026, 12, 21, 3, 0, tzinfo=UTC))
+    stuck = make_archive(night.folder, night.now - timedelta(days=9))
+    hold(monkeypatch, stuck)
+    loop = night.loop()
+
+    loop.step()
+    night.now += timedelta(days=1)
+    loop.step()
+
+    made = ["sportstools-20261221-0300.tar.gz", "sportstools-20261222-0300.tar.gz"]
+    assert night.archives() == [stuck.name, *made]
+    assert [line.split(" ")[0] for line in night.said] == ["Backed", "error:", "Backed"]
+    assert not loop.well
 
 
 def test_a_backup_that_failed_is_a_problem_until_one_is_made(
