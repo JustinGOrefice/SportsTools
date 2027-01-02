@@ -69,7 +69,8 @@ def test_values_lists_your_players_and_the_leagues_best(
     ]
     assert (
         "One who is ruled out is set against the replacement player only from the first week he "
-        "may play, so his value is not his points less the level shown."
+        "may play, or on injured reserve at the chance that he is back by each week, so his value "
+        "is not his points less the level shown."
     ) in out
     assert "Commissioner Only (2026)\n  You have no team in this league." in out
     for note in NOTES:
@@ -243,7 +244,7 @@ def test_a_player_on_injured_reserve_counts_from_the_week_he_may_return(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Sore Catcher went on injured reserve in week 11. BUF's games in weeks 11 to 14 are the
-    four he misses, so he may play from week 15, at 19% then and 38% by week 17."""
+    four he misses, so he may play from week 15, at 19% then, 32% in week 16 and 38% by week 17."""
     sleeper = waiver_sleeper()
     sleeper.routes["/players/nfl"]["204"]["injury_status"] = "IR"
     dataset = replace(waiver_dataset(), reserve={"204": Placement(2026, 11)})
@@ -257,10 +258,16 @@ def test_a_player_on_injured_reserve_counts_from_the_week_he_may_return(
 
     assert code == 0
     out = capsys.readouterr().out
+    # The fifth best receiver scores 10.3 over the three weeks, and 3.1 of it at those chances.
+    assert "WR 10.3 (the 5th best)" in out
     assert (
-        "  10. Sore Catcher (WR, BUF) [IR, week 15: 38%]   20.4   +10.1   3 wk  free agent"
+        "   6. Sore Catcher (WR, BUF) [IR, week 15: 38%]   20.4   +17.3   3 wk  free agent"
     ) in out.splitlines()
     assert BACK_NOTE in out
+    assert (
+        "The replacement player's points in each week count at the same chance, since a team "
+        "starts somebody else until he is back."
+    ) in BACK_NOTE
 
 
 def test_injured_reserve_without_the_week_he_went_on_it_counts_nothing(

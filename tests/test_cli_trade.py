@@ -319,6 +319,6 @@ def test_a_player_on_injured_reserve_who_may_return_says_how_the_verdict_counts_
 
     assert code == 0
     out = capsys.readouterr().out
-    assert "Sore Catcher (WR, BUF) [IR, week 15: 38%]" in out
+    assert "    Get    Sore Catcher (WR, BUF) [IR, week 15: 38%]   +17.3" in out.splitlines()
     assert BACK_NOTE in out
     assert BACK_LINEUPS_NOTE in out
