@@ -192,25 +192,39 @@ def read_import(path: Path) -> list[Bet]:
 def render_rows(columns: Sequence[str], rows: Iterable[Mapping[str, str]]) -> str:
     """Rows of cells as the text of a CSV file, under a header of `columns`.
 
-    A note with a whole row of the file on a line of its own is refused here. Once written it
-    could not be told from a quote mark left open, and the file would no longer be read.
+    Two kinds of cell are refused here, as the file would no longer be read once they were
+    written: one longer than the reader takes, and a note with a whole row of the file on a line
+    of its own, which could not be told from a quote mark left open.
     """
     out = io.StringIO()
     writer = csv.DictWriter(out, columns, lineterminator="\n")
     writer.writeheader()
-    writer.writerows(rows)
+    for cells_of in rows:
+        _check_length(cells_of)
+        writer.writerow(cells_of)
     text = out.getvalue()
-    # A cell too long to be read back ends the look: what to do with one is #441.
-    with contextlib.suppress(csv.Error):
-        for row in _laid_out(text):
-            at = _left_open(columns, row)
-            if at is not None:
-                raise BetLogError(
-                    f"bet #{row.cells[columns.index('id')]}: a line of its {columns[at]} reads "
-                    "as a bet of its own, so the file could not be read again. Take that line "
-                    "out"
-                )
+    for row in _laid_out(text):
+        at = _left_open(columns, row)
+        if at is not None:
+            raise BetLogError(
+                f"bet #{row.cells[columns.index('id')]}: a line of its {columns[at]} reads "
+                "as a bet of its own, so the file could not be read again. Take that line "
+                "out"
+            )
     return text
+
+
+def _check_length(row: Mapping[str, str]) -> None:
+    """Refuse a row with a cell longer than the reader takes."""
+    most = csv.field_size_limit()
+    for column, cell in row.items():
+        # A line's end is read back as one character, whatever it was.
+        length = len(_as_read(cell))
+        if length > most:
+            raise BetLogError(
+                f"bet #{row['id']}: its {column} cannot have {length:,} characters, as the file "
+                f"could not be read again. Make that {most:,} or fewer."
+            )
 
 
 def render_csv(bets: Iterable[Bet]) -> str:
