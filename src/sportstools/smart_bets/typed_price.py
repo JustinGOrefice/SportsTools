@@ -390,9 +390,9 @@ class Judged:
     from_over: bool = False
     # The same bet at another of the owner's books that pays more, the best of them.
     longer: Leg | None = None
-    # Whether its own book has its side at two prices in the market it is to be logged in, where
-    # neither is kept as a close.
-    two_prices: bool = False
+    # The markets in which a bet on it would get no close now, as its own book has its side at two
+    # prices there.
+    no_close: frozenset[str] = frozenset()
 
     @property
     def enough_books(self) -> bool:
@@ -471,7 +471,7 @@ def judge(
     if chance is None:
         return Judged(typed, unjudged=_unjudged(others, typed))
     outcome = Outcome(typed.name, typed.price, typed.point, typed.player)
-    market, two_prices = _logged_in(event, typed)
+    market, no_close = _logged_in(event, typed)
     updated = min(
         at for book in others.books if (at := _updated(others, book, typed, side)) is not None
     )
@@ -486,7 +486,7 @@ def judge(
         bet,
         from_over=side != typed.name,
         longer=_longer(event, typed, chance, offered),
-        two_prices=two_prices,
+        no_close=no_close,
     )
 
 
@@ -622,9 +622,10 @@ def _unjudged(others: Event, typed: TypedBet) -> Unjudged:
     return Unjudged(Why.NO_LINE, points=nearest)
 
 
-def _logged_in(event: Event, typed: TypedBet) -> tuple[str, bool]:
-    """The market the bet is to be logged in, which its closing price is read from, and whether
-    its own book has its side at two prices there.
+def _logged_in(event: Event, typed: TypedBet) -> tuple[str, frozenset[str]]:
+    """The market the bet is to be logged in, and those in which it would get no close now, as
+    its own book has its side at two prices there. A main line closes from the main market alone,
+    and an alternate one from either.
 
     It is the one its own book shows the number in, and the main one of two, unless only the
     other has its side at one price: no close is taken from two. When that is not known, it is
@@ -633,7 +634,7 @@ def _logged_in(event: Event, typed: TypedBet) -> tuple[str, bool]:
     """
     book = event.book(typed.book)
     if book is None:
-        return typed.market, False
+        return typed.market, frozenset()
     twice = {
         market.key: at_two_prices(market, side)
         for market in _family(book, typed)
@@ -641,12 +642,15 @@ def _logged_in(event: Event, typed: TypedBet) -> tuple[str, bool]:
     }
     if twice:
         market = min(twice, key=lambda key: (twice[key], key != typed.market))
-        return market, twice[market]
+        unclear = all(twice.values())
+        return market, frozenset(
+            key for key, two in twice.items() if unclear or (two and key == typed.market)
+        )
     main, more = book.market(typed.market), typed.more_lines
     elsewhere = main is not None and any(
         (each.name, each.description) == (typed.name, typed.player) for each in main.outcomes
     )
-    return more if more is not None and elsewhere else typed.market, False
+    return more if more is not None and elsewhere else typed.market, frozenset()
 
 
 def _longer(event: Event, typed: TypedBet, chance: FairChance, offered: PaMarkets) -> Leg | None:

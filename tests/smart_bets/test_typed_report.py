@@ -473,14 +473,20 @@ def test_a_bet_in_the_log_is_named_by_the_market_it_is_in() -> None:
         found = check(bet, [*others, book("fanduel", *own)], logged=7, on_game=(there,))
         return [heading(found), *answer(found)]
 
-    # One like it would be logged as an alternate line now.
-    first = said("spreads", main, alternate_spreads((-3.5, +104, -130)))[0]
+    # One like it would be logged as an alternate line now. This one gets no close where it is.
+    first, *more = said("spreads", main, alternate_spreads((-3.5, +104, -130)))
     assert first == "In your log already: Home Team -3.5 +104 at FanDuel"
+    assert more[-1].startswith("FanDuel shows this side at two prices in spreads now, ")
     # One like it would be logged in the main market, and get no close.
     first, *more = said("alternate_spreads", main)
     assert first == "In your log already: Home Team -3.5 (alternate spread) +104 at FanDuel"
     assert not any("two prices" in line for line in more)
-    assert any("two prices" in line for line in said("spreads", main))
+    # An alternate line closes from either market, so one of two clear prices is enough.
+    both = alternate_spreads((-3.5, +104, -130), (-3.5, +150, None))
+    more = said("alternate_spreads", spread(-110, -110), both)
+    assert not any("two prices" in line for line in more)
+    more = said("alternate_spreads", main, both)
+    assert more[-1].startswith("FanDuel shows this side at two prices in alternate_spreads now, ")
 
 
 def test_lines_that_could_not_be_read_are_said() -> None:

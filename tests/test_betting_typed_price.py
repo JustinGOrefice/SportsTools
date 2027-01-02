@@ -513,7 +513,7 @@ def test_lines_at_other_numbers_are_not_read_to_see_where_a_bet_is_logged(
 
     assert spent == 1
     assert judged(found).leg.market == "player_pass_yds"
-    assert found.judged.two_prices
+    assert found.judged.no_close == {"player_pass_yds"}
 
 
 def test_a_part_of_a_name_that_fits_two_players_is_neither_of_them(

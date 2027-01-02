@@ -666,7 +666,7 @@ def test_a_line_at_two_prices_in_the_main_market_is_logged_where_it_has_one(
         found = judged(game, replace(bet, book="fanduel"))
         market = the_bet(found).leg.market
         assert smart_play(the_bet(found)).logged_as()["market"] == market
-        return market, found.two_prices
+        return market, market in found.no_close
 
     unclear, unclear_alternate = also_at(main, +150), also_at(alternate, +150)
 
@@ -694,7 +694,7 @@ def test_a_line_whose_other_side_alone_is_at_two_prices_is_logged_as_the_main_on
 
     found = judged(game, replace(bet_on(), book="fanduel"))
 
-    assert (the_bet(found).leg.market, found.two_prices) == ("spreads", False)
+    assert (the_bet(found).leg.market, found.no_close) == ("spreads", frozenset())
 
 
 def test_another_of_the_owners_books_that_pays_more_is_named() -> None:

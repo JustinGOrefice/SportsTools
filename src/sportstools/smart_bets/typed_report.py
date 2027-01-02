@@ -352,10 +352,10 @@ def _open_bets(check: TypedCheck) -> str | None:
 def _two_prices(check: TypedCheck) -> str | None:
     """That the bet may get no closing price, at a book whose prices are read for one."""
     judged = check.judged
-    if judged.bet is None or not judged.two_prices or judged.typed.book not in OWNER_BOOKS:
+    if judged.bet is None or judged.typed.book not in OWNER_BOOKS:
         return None
-    market = judged.bet.leg.market
-    if _market(check, judged.bet) != market:
+    market = _market(check, judged.bet)
+    if market not in judged.no_close:
         return None
     return (
         f"{_book(judged.typed)} shows this side at two prices in {market} now, and "
