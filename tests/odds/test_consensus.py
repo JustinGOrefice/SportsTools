@@ -183,6 +183,7 @@ def test_a_three_way_line_has_no_single_opposite() -> None:
 
     assert line(three_way, draw) == (HOME, AWAY, draw)
     assert opposite(three_way, draw) == []
+    assert opposite(market("h2h", HOME, AWAY, Outcome("Neither", 3.5)), HOME) == []
 
 
 def test_selection_names_an_outcome_the_same_way_at_every_book() -> None:

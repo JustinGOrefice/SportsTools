@@ -1823,6 +1823,19 @@ def test_a_boosted_price_is_hedged_at_a_book_that_shows_the_other_side_alone(
     assert hedged_in(found) == ("fanduel", market, "Under", price(-108))
 
 
+def test_a_boosted_price_on_a_yes_is_hedged_with_a_no_shown_alone() -> None:
+    sides = tuple(
+        Outcome(name, price(odds), None, "Star Scorer")
+        for name, odds in (("Yes", 120), ("No", -145))
+    )
+    both = Market("player_double_double", UPDATED, sides)
+    game = event(book("draftkings", both), book("fanduel", replace(both, outcomes=sides[1:])))
+
+    found = one(boosted(market=both.key, pick="Yes", point=None, odds=160), [game])
+
+    assert hedged_in(found) == ("fanduel", both.key, "No", price(-145))
+
+
 def test_a_bet_is_hedged_where_neither_book_shows_both_of_its_sides() -> None:
     """Which side is the other one does not depend on a book that shows the two together."""
     main = points("Star Scorer", 27.5, -110, -110)
@@ -1902,13 +1915,16 @@ def test_a_line_with_a_third_side_is_no_hedge() -> None:
         for name, odds in (("Dunk", 150), ("Layup", 160), ("Other", 400))
     )
     method = Market("player_first_basket_method", UPDATED, sides)
-    game = event(book("fanduel", method), book("draftkings", method))
     boost = promotion("profit_boost", boost=50, max_stake=25, markets=[method.key])
+    pick = boosted(book="fanduel", market=method.key, pick="Dunk", point=None, odds=180)
 
-    for entry in (boost, boosted(market=method.key, pick="Dunk", point=None, odds=180)):
-        try_it = one(entry, [game])
-        assert try_it.unhedged is not None
-        assert try_it.hedged is None
+    # DraftKings shows every side, or one other alone.
+    for shown in (sides, sides[1:2]):
+        game = event(book("fanduel", method), book("draftkings", replace(method, outcomes=shown)))
+        for entry in (boost, pick):
+            found = one(entry, [game])
+            assert found.unhedged is not None
+            assert found.hedged is None
 
 
 def test_a_hedge_carries_how_much_of_the_bet_s_fair_chance_is_an_estimate() -> None:
