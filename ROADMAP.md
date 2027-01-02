@@ -2573,7 +2573,12 @@ and was tested with made-up leagues only. Each choice in it is Claude's:
   week is over, when `playoffs` says the teams left are not known. So did every week of a
   best-ball league, which `playoffs` gave no chances for, until the fifth part. A week of the
   first part's horizon after the week the runs have the last two play, as after a week with
-  two cuts, where the first part's count runs a week long, counts nothing.
+  two cuts, where the first part's count runs a week long, counts nothing. Since
+  [#574](https://github.com/JustinGOrefice/SportsTools/issues/574), 2027-01-02, every week
+  counts in full too when Sleeper does not give the week's matchups, which the chances rest on,
+  where the error ended the three commands before. Their reports say so in place of the
+  chances, the waiver targets also where they have no move (`unread_week`), and `playoffs`
+  still ends with the error.
 - `waivers` projects every team's players in its own run of each week, and the runs of the
   chances reuse its outlooks and those of `values` and `trade`, so the projections run once a
   week. A player they leave out, such as a starter Sleeper lists for this week who is on no
@@ -3884,7 +3889,8 @@ for one at Fanatics: once it is logged, a version from before #525 refuses the w
 
 The six fixes of that evening (#534 to #539) went up at about 10:14 PM, the same way. They brought
 no new setting, secret, volume or dependency and no change to the store's schema. The seven after
-them (#547 to #553) went up on 2027-01-02 at about 12:08 AM, the same way, and brought none either.
+them (#547 to #553) went up on 2027-01-02 at about 12:08 AM, and the eight after those (#562 to
+#569) at about 2:38 AM, the same way. They brought none either.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
@@ -8597,8 +8603,10 @@ a bye to be checked before kickoff; #556 (#565), an opponent who may still chang
 the last kickoff; #560 (#566), a book that lists one player under two spellings; #554 (#567), a bet
 on a son tied to his father on the exposure page; #558 (#568), a starter let go after his game whose
 slot `waivers` and `trade` took as open; #561 (#569), a starter who has played and is signed by a
-team that plays later in the week; #572 (#579), a book with two prices on one side of a line,
-counted twice for it and never for the other side.
+team that plays later in the week; #575 (#577), two wrong words for a player with no NFL team, in
+`matchups` and `alerts`; #574 (#578), an error in place of `waivers`, `values` and `trade` when
+Sleeper leaves out the matchups in a league that cuts a team each week; #572 (#579), a book with two
+prices on one side of a line, counted twice for it and never for the other side.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
