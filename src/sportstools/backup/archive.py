@@ -195,11 +195,12 @@ class Nightly:
         self._sleep = sleep
         self._say = say
         self._after = after
-        # Whether the last try to back up found nothing to, whether it failed, and why each old
-        # archive it left could not be deleted.
+        # Whether the last try to back up found nothing to, and whether it failed.
         self.nothing = False
         self._failed = False
-        self._undeleted: tuple[str, ...] = ()
+        # Why each archive too old to keep could not be deleted. None before the first look,
+        # which finds those left from before this started.
+        self._undeleted: tuple[str, ...] | None = None
         found = archives(folder)
         self._last: date | None = found[-1][0].date() if found else None
 
@@ -225,12 +226,12 @@ class Nightly:
         keep_looking(self, self._sleep, self._after)
 
     def step(self) -> timedelta:
-        """Back up if today's backup is due and not yet made, or else try again to delete what
-        the last one could not, and say how long to wait."""
+        """Back up if today's backup is due and not yet made, or else delete what was left too
+        old to keep, and say how long to wait."""
         now = self._clock().astimezone(UTC)
         if now.hour >= self._hour and self._last != now.date():
             self._back_up(now)
-        elif self._undeleted:
+        elif self._undeleted != ():
             pruned = prune(self._folder, self._keep_days, now)
             if pruned.deleted:
                 self._say(describe_deleted(pruned, self._keep_days))
@@ -254,7 +255,7 @@ class Nightly:
         """Keep why old archives could not be deleted, and say what was not said at the last
         look."""
         for problem in problems:
-            if problem not in self._undeleted:
+            if problem not in (self._undeleted or ()):
                 self._say(f"error: {problem} Trying again every {_minutes()} minutes.")
         self._undeleted = problems
 

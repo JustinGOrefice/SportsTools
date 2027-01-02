@@ -421,6 +421,29 @@ def test_an_old_archive_taken_away_by_hand_is_no_problem_any_more(
     assert len(night.said) == 2
 
 
+def test_an_old_archive_left_from_before_a_start_is_still_a_problem(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    night = Night(tmp_path, datetime(2026, 12, 21, 4, 0, tzinfo=UTC))
+    stuck = make_archive(night.folder, night.now - timedelta(days=9))
+    made = make_archive(night.folder, night.now - timedelta(hours=1))
+    loop = night.loop()
+
+    with monkeypatch.context() as held:
+        hold(held, stuck)
+        loop.step()
+        well = loop.well
+    night.now += CHECK_EVERY
+    loop.step()
+
+    assert (well, loop.well) == (False, True)
+    assert night.archives() == [made.name]
+    assert night.said == [
+        f"error: could not delete {stuck}: Permission denied. Trying again every 10 minutes.",
+        "Deleted 1 backup older than 7 days.",
+    ]
+
+
 def test_the_next_night_is_backed_up_while_an_old_archive_cannot_be_deleted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
