@@ -473,14 +473,14 @@ def still_in_line(weights: Mapping[int, float] | None, weeks: Sequence[int]) -> 
 
 
 def unread_line(week: int | None) -> str | None:
-    """Why every week counts in full in a league that cuts a team each week, when Sleeper did not
-    give the matchups of `week`. None without a `week`."""
+    """Why each week after `week` counts in full in a league that cuts a team each week, when
+    Sleeper did not give the matchups of `week`. None without a `week`."""
     if week is None:
         return None
     return (
         f"This league cuts the lowest score each week, but Sleeper did not give week {week}'s "
         "lineups and points, so the chance that a team is still in after it is not known, and "
-        "every week counts in full."
+        "each week after it counts in full."
     )
 
 

@@ -1007,20 +1007,54 @@ def _league_values(  # noqa: PLR0913 - the weights are named
     that he is back by then, as `returning` gives it. `counted` says which of the weeks count
     for the team the values are for: with none of them left, as only a dynasty league's values
     may be, they are those of the seasons after this one alone. What a player is worth in those
-    is the same whichever weeks count."""
+    is the same whichever weeks count. This week counts for a player until his game kicks off, and
+    for nobody once every game has."""
     found = guillotine.cuts(league, rosters)
     left = found.left if found is not None and found.members is not None else None
     teams = left or league.total_rosters or len(rosters)
     later = later_seasons(context, league)
     slots = league.roster_slots.starting
-    back = returning(context, outlooks[0]) if outlooks else {}
+    back = returning(context, outlooks[0])
+    over = (context.week,) if _all_kicked_off(context) else ()
     values = league_values(
-        slots, teams, ahead, outlooks, later, weights=weights, returns=back, idle=counted.idle
+        slots,
+        teams,
+        ahead,
+        outlooks,
+        later,
+        weights=weights,
+        returns=back,
+        idle=(*counted.idle, *over),
+        played=_have_played(context, league, rosters, outlooks[0]),
     )
-    values = replace(values, teams_left=left is not None)
-    values = _with_drafted(context, league, values, outlooks[0] if outlooks else {})
+    begun = context.game_week().begun() and context.week not in counted.idle
+    values = replace(
+        values,
+        teams_left=left is not None,
+        idle=counted.idle,
+        begun=context.week if begun else None,
+    )
+    values = _with_drafted(context, league, values, outlooks[0])
     ended = _ended_for(context, counted)
     return values if ended is None else later_alone(values, ended)
+
+
+def _have_played(
+    context: Week,
+    league: League,
+    rosters: Sequence[Roster],
+    outlooks: Mapping[str, PlayerOutlook],
+) -> frozenset[str]:
+    """The players whose game this week has kicked off, from this week's `outlooks`, and those on a
+    team in the league who played in it before their NFL team let them go and another signed them
+    (`with_played`). One with no NFL team has no value, so nothing is read for him."""
+    signed = {pid for pid in rostered(rosters) if outlooks[pid].team is not None}
+    seen = _for_moves(context, league, signed, outlooks)
+    return frozenset(
+        player_id
+        for player_id, outlook in seen.items()
+        if classify(outlook, context.now) is Status.STARTED
+    )
 
 
 def _rookie(player: Player | None) -> bool:
@@ -1131,8 +1165,9 @@ def team_values(context: Week, entry: LeagueLineup, *, by_place: bool = False) -
     """Each player's value in a league for the rest of the season, and in a dynasty league
     the seasons after it, the owner's marked.
 
-    Once no week of the season is left, a dynasty league's values are those of the seasons
-    after it alone, and any other league has none, with the reason.
+    Once no week of the season is left, or every game of its last one has kicked off, a dynasty
+    league's values are those of the seasons after it alone, and any other league has none, with
+    the reason.
 
     `by_place` counts only the weeks that may still bring the owner's team first, second or
     third place (`_team_weeks`), as `values` does, and with none of them left gives what it
@@ -1159,6 +1194,8 @@ def team_values(context: Week, entry: LeagueLineup, *, by_place: bool = False) -
     counted = EVERY_WEEK
     if by_place:
         counted = _team_weeks(context, league, rosters, roster, ahead)
+    if counted.out is None and ahead == (context.week,) and _all_kicked_off(context):
+        counted = TeamWeeks(out=Out.KICKED_OFF)
     if counted.out is not None and later is None:
         return TeamValues(entry, None, over=_for_keepers(league, nothing_left(counted.out)))
     wanted = _valued_players(context, league, rosters)
@@ -1628,8 +1665,8 @@ def team_trade(
     values = _league_values(
         context, league, rosters, ahead, outlooks, weights=yours, counted=counted
     )
-    # After the values, which count this week for those who have played in it too. Among the
-    # players it moves too, since a trade of one who has played counts from next week.
+    # After the values, whose points a game take this week in for those who have played too. Among
+    # the players it moves too, since a trade of one who has played counts from next week.
     concerned = {*_in_play(lineup), *_in_play(their_lineup), *named.give, *named.get}
     outlooks[0] = _for_moves(context, league, concerned, outlooks[0])
     analysis = analyze_trade(

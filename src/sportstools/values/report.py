@@ -78,10 +78,11 @@ def _notes(places: Places) -> tuple[str, ...]:
     return (
         REPLACEMENT_NOTE,
         "Each league's own scoring, starting slots and number of teams go in. A week on a bye, "
-        "or ruled out this week as out or doubtful, counts nothing. Injured reserve counts "
-        "nothing until the first week a player may play again, and nothing in any week where "
-        "the weekly rosters do not show when he went on it. A team defence has no age, so in a "
-        "dynasty league it counts this season only.",
+        "or ruled out this week as out or doubtful, counts nothing, and nor does this week once "
+        "a player's game has kicked off. Injured reserve counts nothing until the first week a "
+        "player may play again, and nothing in any week where the weekly rosters do not show when "
+        "he went on it. A team defence has no age, so in a dynasty league it counts this season "
+        "only.",
         estimates_note(places),
     )
 
@@ -211,6 +212,22 @@ def idle_line(values: LeagueValues) -> str | None:
     )
 
 
+def begun_line(values: LeagueValues) -> str | None:
+    """That this week counts only for the players whose game is still to kick off, once one has,
+    or for nobody once every game has. None before then."""
+    week = values.begun
+    if week is None:
+        return None
+    if week not in values.weeks:
+        return f"Every game of week {week} has kicked off, so it is not counted."
+    line = f"Week {week} counts only for players whose game has not kicked off."
+    if values.weeks == (week,):
+        return f"{line} One who has played is worth nothing more this season."
+    return (
+        f"{line} One who has played is set against the replacement player over the weeks after it."
+    )
+
+
 def later_note(cap: int | None) -> str:
     """How a dynasty league's values count the seasons after this one."""
     counted = "for as long as he is projected to play"
@@ -335,12 +352,15 @@ def covers_line(values: LeagueValues) -> str:
 
 def replacement_line(values: LeagueValues) -> str:
     """The replacement player's points at each position, and where he ranks at it: over the
-    weeks, or a game when no week counts."""
+    weeks, or a game when no week counts. Once a game of this week has kicked off they are those
+    for the players yet to play, as `begun_line` says of the rest."""
     levels = [
         f"{position} {found.points:.1f} (the {ordinal(found.rank)} best)"
         for position, found in sorted(values.replacements.items())
     ]
     unit = "" if values.ended is None else ", in points a game"
+    if values.begun in values.weeks:
+        unit = " for players yet to play"
     return f"Replacement level{unit}: {'; '.join(levels)}."
 
 
@@ -348,7 +368,7 @@ def weights_line(values: LeagueValues, *, best_ball: bool = False) -> str | None
     """How the weeks after the next cut's count, in a league that cuts a team each week, and
     that every player counts so, then in a `best_ball` league what the chances rest on, where
     a week turns on a cut after the next one. Where Sleeper did not give the matchups the chances
-    rest on, that every week counts in full. None in any other league."""
+    rest on, that each of them counts in full. None in any other league."""
     line = still_in_line(values.weights, values.weeks)
     if line is None:
         return unread_line(values.unread_week)
@@ -364,6 +384,7 @@ def lead_lines(values: LeagueValues, *, best_ball: bool = False) -> list[str]:
     lines = (
         covers_line(values),
         idle_line(values),
+        begun_line(values),
         replacement_line(values),
         weights_line(values, best_ball=best_ball),
     )

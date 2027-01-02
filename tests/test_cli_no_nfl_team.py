@@ -482,7 +482,7 @@ def test_moves_leave_the_slot_of_a_starter_another_team_signed_after_his_game(ru
 def test_a_trade_gives_a_player_another_team_signed_after_his_game_the_value_values_does(
     run: Run,
 ) -> None:
-    """The values count this week for those who have played in it too."""
+    """This week counts nothing in either, since he has played in it."""
     fake, data = regular_season(WADE, 12.5, theirs=[BACKUP])
     sign(fake, WADE)
 
@@ -495,7 +495,19 @@ def test_a_trade_gives_a_player_another_team_signed_after_his_game_the_value_val
     assert row_of(trade, "Wade Receiver") == [value]
 
 
-def test_the_values_count_this_week_for_a_player_signed_after_his_game(run: Run) -> None:
+@pytest.mark.parametrize(("points", "plays"), [(12.5, "2"), (0.0, "3")])
+def test_the_values_leave_out_this_week_for_one_on_another_team_too(
+    run: Run, points: float, plays: str
+) -> None:
+    fake, data = regular_season(BACKUP, points, theirs=[BACKUP])
+    sign(fake, BACKUP)
+
+    values = run(fake, "values", data=data)
+
+    assert row_of(values, "Backup Wideout")[-5:] == [plays, "wk", "on", "another", "team"]
+
+
+def test_the_values_leave_out_this_week_for_a_player_signed_after_his_game(run: Run) -> None:
     """As they do for everybody else who has played in it, also once nflverse has his statistics."""
     fake, data = regular_season(WADE, 12.5)
     sign(fake, WADE)
@@ -505,8 +517,26 @@ def test_the_values_count_this_week_for_a_player_signed_after_his_game(run: Run)
     early, late = (run(fake, "values", data=found) for found in (data, after))
 
     for values in (early, late):
-        assert row_of(values, "Wade Receiver")[-3:] == ["3", "wk", "yours"]
-        assert row_of(values, "Rush Carrier")[-3:] == ["3", "wk", "yours"]
+        assert row_of(values, "Wade Receiver")[-3:] == ["2", "wk", "yours"]
+        assert row_of(values, "Rush Carrier")[-3:] == ["2", "wk", "yours"]
+        assert row_of(values, "Tad Ender")[-3:] == ["3", "wk", "yours"]
+
+
+def test_the_values_read_the_week_s_points_only_for_a_player_signed_since_his_last_game(
+    run: Run,
+) -> None:
+    """Nobody else can have played for another team. One with no team has no value, so his are
+    not worth asking for."""
+    signed, data = regular_season(WADE, 0.0)
+    sign(signed, WADE)
+    with_no_team, _ = regular_season(WADE, 0.0)
+    games = [game for game in data.schedule.games if game.kickoff != THURSDAY_NIGHT]
+    before_the_games = replace(data, schedule=Schedule(games))
+
+    asked = ((signed, data), (with_no_team, data), (signed, before_the_games))
+    counts = [reads(run, fake, dataset, "values") for fake, dataset in asked]
+
+    assert counts == [1, 0, 0]
 
 
 def side_of(out: str, name: str) -> str:

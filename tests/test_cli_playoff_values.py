@@ -263,7 +263,7 @@ def test_picking_a_later_week_gives_a_team_out_on_wins_no_values_and_no_trade(pi
     assert teams.over == refused
 
 
-def test_a_bye_between_two_weeks_that_count_is_left_out_of_the_weeks_named() -> None:
+def test_a_bye_after_a_week_that_is_over_is_left_out_of_the_weeks_named() -> None:
     # Week 14's games are over and in the standings, and Sleeper has not moved on to week 15.
     when: dict[str, Any] = {"week": 14, "now": MONDAY - WEEK}
 
@@ -271,8 +271,8 @@ def test_a_bye_between_two_weeks_that_count_is_left_out_of_the_weeks_named() -> 
 
     assert isinstance(found, LeagueValues)
     covers = covers_line(found)
-    assert (found.weeks, found.idle) == ((14, 16, 17), (15,))
-    assert covers == "Values for weeks 14, 16 and 17, with 8 teams."
+    assert (found.weeks, found.idle) == ((16, 17), (15,))
+    assert covers == "Values for weeks 16 to 17, with 8 teams."
 
 
 def test_a_dynasty_team_that_is_out_has_the_later_values_it_had(

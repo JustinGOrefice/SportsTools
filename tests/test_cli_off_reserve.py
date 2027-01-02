@@ -4,11 +4,13 @@ from pathlib import Path
 
 import pytest
 
+from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.sources import BASELINE
 from sportstools.waivers.report import ROOM_COUNTED, ROOM_NOT_COUNTED
 from tests.fakes import LEAGUE_ID, FakeSleeper
+from tests.test_cli_matchups import FRIDAY
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
 
@@ -17,6 +19,12 @@ def settings(tmp_path: Path) -> Settings:
     return Settings(
         sleeper_username="test_manager", cache_dir=tmp_path / "cache", projection_source=BASELINE
     )
+
+
+@pytest.fixture(autouse=True)
+def friday(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Before week 15's games: once one has kicked off, its players are locked in their slots."""
+    monkeypatch.setattr(cli, "current_time", lambda: FRIDAY)
 
 
 def with_hurt_runner(status: str | None) -> FakeSleeper:

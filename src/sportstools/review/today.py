@@ -74,7 +74,7 @@ class Today:
     # Why some picks, or all of them, have no value, in words.
     missing: tuple[str, ...] = ()
     # In a league that cuts a team each week, the week whose matchups Sleeper did not give, so
-    # that every week counts in full (`LeagueValues.unread_week`). None otherwise.
+    # that the later ones count in full (`LeagueValues.unread_week`). None otherwise.
     unread_week: int | None = None
 
     def worth(self, player_id: str) -> Worth | None:

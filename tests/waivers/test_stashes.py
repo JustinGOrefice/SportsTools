@@ -400,7 +400,7 @@ def test_during_the_season_the_notes_say_that_none_of_its_weeks_counts_for_the_t
         "No bid is suggested, because a bid goes by the points a move adds in a season's weeks, "
         "and no week left of this season counts for your team."
     )
-    lines = [later_only(out, COUNTED) for out in Out]
+    lines = [later_only(out, COUNTED) for out in (Out.PLAYOFFS, Out.PLACES)]
     assert lines == [
         (
             "Your team can no longer make the playoffs, so a move counts only the seasons from "

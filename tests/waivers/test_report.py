@@ -534,7 +534,7 @@ def test_the_weeks_that_count_nothing_come_before_a_roster_that_locks() -> None:
 
 
 def test_a_team_with_nothing_left_to_play_for_is_told_why_no_move_is_suggested() -> None:
-    lines = [no_moves(out) for out in Out]
+    lines = [no_moves(out) for out in (Out.PLAYOFFS, Out.PLACES)]
 
     assert lines == [
         (

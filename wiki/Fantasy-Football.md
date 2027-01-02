@@ -105,8 +105,8 @@ chances, from each team's best lineup of the week.
   When Sleeper does not give this week's lineups and points, which the chances rest on, every
   week counts in full too, and a line says so in place of the chances: "This league cuts the
   lowest score each week, but Sleeper did not give week 15's lineups and points, so the chance
-  that a team is still in after it is not known, and every week counts in full." The draft and
-  trade [reviews](#review) say so too, where they say how the worth today is measured.
+  that a team is still in after it is not known, and each week after it counts in full." The
+  draft and trade [reviews](#review) say so too, where they say how the worth today is measured.
   `playoffs`, which is nothing but those chances, ends with the error.
   On an 18-team league in week 1, `waivers` takes about 4.3 seconds against 3.2 without the
   chances. All of this is Claude's choice.
@@ -1956,10 +1956,10 @@ Synthetic League (2026), week 15: Synthetic Squad
 the expected points he scores from this week to the league's last week (that of its playoffs,
 or week 17 where its settings don't say, or in a [guillotine league](#guillotine-leagues) the
 week its last two teams play), minus what a replacement player at his position is
-expected to score over the same weeks. Weeks that can no longer bring your team first, second
-or third place are left out (below). With
-made-up players and `--top 4`, in a league of two teams whose QB and SUPER_FLEX slots start
-every quarterback there is:
+expected to score over the same weeks. This week is left out for a player whose game in it has
+kicked off, and so are weeks that can no longer bring your team first, second or third place
+(both below). With made-up players and `--top 4`, in a league of two teams whose QB and
+SUPER_FLEX slots start every quarterback there is:
 
 ```
 Synthetic League (2026): Synthetic Squad
@@ -2010,9 +2010,32 @@ Synthetic League (2026): Synthetic Squad
     `Per game` is what a player is projected to score in a game he plays, on average over the
     weeks left.
   - `Later` is the same whichever weeks count.
+- **Only the weeks to come count, this one until a player's own game kicks off.** What he scores
+  this week goes to the team that has him now, so from his kickoff on it is no part of what he is
+  worth to another.
+  - Once a game of the week has kicked off a line under the first says so: "Week 15 counts only for
+    players whose game has not kicked off. One who has played is set against the replacement player
+    over the weeks after it."
+  - So a starter worth 12.0 over the two weeks after this one shows +12.0 from his kickoff on,
+    whether he plays on Thursday or on Sunday.
+  - Everybody else is set against the replacement level from before the week's first kickoff, so
+    his value holds until he plays, whoever has played before him. The level's line then says that
+    it is the one "for players yet to play".
+  - A player ruled out this week goes by his NFL team's game: from its kickoff on he is set against
+    the replacement player over the later weeks alone, the ones he may play in.
+  - A player his NFL team let go after his game this week, and another signed since, has played it
+    too, as his points in Sleeper say. Those are read only where a player on a team in the league
+    may be one.
+  - Once every game of the week has kicked off it counts for nobody, and the first line names the
+    weeks after it. In the league's last week nothing is then left this season. A dynasty league's
+    values are those of the later seasons alone, as below, and any other league has the reason in
+    their place: "Your team has no game left to kick off, so nothing is left this season for a
+    player to be worth."
+  - His points a game still take the week in, so `Later` does not change as the week goes by.
+  - The draft board and the reviews' worth today go by the same rule.
 - **Plays** is how many of the weeks counted he is expected to play. A week in which his NFL team
-  has a bye, or this week when he is ruled out as out or doubtful, counts nothing, and he counts
-  in full in the later weeks.
+  has a bye, or this week when he is ruled out as out or doubtful or his game has kicked off, counts
+  nothing, and he counts in full in the later weeks.
 - **A player on injured reserve**, rostered or a free agent, counts as the waiver wire counts
   a free agent on it: from the first week he may play, each week at his projection times the
   chance that he has come back by then, as [`waivers`](#waivers) says. He is shown as
@@ -2389,7 +2412,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   points in Sleeper say that he has played.
 - **Value** is each player's value above a replacement player, from `sportstools values`:
   what he is worth to any team in the league, whatever its roster. The points above are
-  what the players are worth to these two teams, which is why the two can differ. Where a week
+  what the players are worth to these two teams, which is why the two can differ. This week counts
+  in a value [until the player's game kicks off](#player-values), and not after: once every game of
+  the league's last week has, a value this season is 0.0. Where a week
   left counts nothing for your team, and in a [guillotine league](#guillotine-leagues), where a
   value counts your team's chance to still be in each week, it is what he is worth to your team,
   as `values` gives it, and the notes say so.

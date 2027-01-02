@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from sportstools import cli
 from sportstools.cli import main
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION
@@ -18,6 +19,7 @@ from sportstools.review.season import NO_TEAM
 from sportstools.review.waiver_review import NO_MOVES
 from sportstools.weekly import not_under_way
 from tests.api.builders import (
+    NOW,
     Recorder,
     ReviewRecorder,
     leagues_from,
@@ -54,9 +56,12 @@ def printed(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> str:
-    """What `sportstools review <kind>` prints for the same leagues and results."""
+    """What `sportstools review <kind>` prints for the same leagues and results, at the time the
+    service's clock shows."""
     settings = make_settings(tmp_path / "cli")
-    main(["review", kind], settings=settings, client=sleeper.client(), dataset=dataset)
+    with pytest.MonkeyPatch.context() as clock:
+        clock.setattr(cli, "current_time", lambda: NOW)
+        main(["review", kind], settings=settings, client=sleeper.client(), dataset=dataset)
     return capsys.readouterr().out
 
 

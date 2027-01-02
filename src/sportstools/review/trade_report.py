@@ -402,8 +402,8 @@ def today_summary_line(trades: Sequence[Trade], roster: int, today: Today) -> st
 
 
 def today_basis(today: Today) -> str:
-    """How the worth today is measured, in a sentence or two, then that every week counts in full
-    where the chances they would count at are not known."""
+    """How the worth today is measured, in a sentence or two, then that the later weeks count in
+    full where the chances they would count at are not known."""
     if today.ended:
         covers = "in the seasons after this one"
     elif today.counts_later:

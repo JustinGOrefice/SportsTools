@@ -8070,6 +8070,22 @@ Since 2026-12-31 the values leave out the weeks that can no longer bring the own
 second or third place ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)), as
 Phase 3 records with the waiver wire's.
 
+Since 2027-01-02 they count only the weeks to come, as the owner chose that day
+([#576](https://github.com/JustinGOrefice/SportsTools/issues/576)): this week counts for a player
+until his game kicks off and not after, in `values`, the trade analyzer, the draft board and the
+reviews' worth today. Until then a player who had played on Thursday kept the week in his value
+until Sleeper moved on. One who has played for a team that has let him go since counts as having
+played (`weekly._have_played`). A player's points a game still take the week in, so what he is
+worth after this season does not change. Once the last week's every game has kicked off a dynasty
+league gets the later seasons alone, and any other the reason, as when no week counts for the
+team (`Out.KICKED_OFF`).
+
+A player yet to play is set against the replacement level from before the week's first kickoff,
+and one who has played against the level over the weeks after this. With one level for both,
+worked out over what each player has left, a starter in a made-up league of 12 teams worth 18.0
+over three weeks came out at 0.0 on Thursday night and 12.0 after the week, and a quarterback who
+played on Monday went from 8.4 before the week to 28.7 on Sunday night and 5.6 after it.
+
 Later values came to count how far a player may score from his expected rate on 2026-12-27
 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), in `values/ages.py` and
 `values/worth.py`. Until then a later season counted only what his expected rate adds, so a player
@@ -8611,7 +8627,8 @@ Sleeper leaves out the matchups in a league that cuts a team each week; #572 (#5
 prices on one side of a line, counted twice for it and never for the other side; #573 (#580), a
 father and a son in one game who were not told apart in same-game parlays; #570 (#581), a trade that
 found nobody for a player typed without his accents or stops; #571 (#582), a team typed without its
-accent that no bet or promotion found.
+accent that no bet or promotion found; #576 (#583), this week counted in the values of a player who
+had already played in it.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

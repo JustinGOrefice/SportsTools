@@ -18,6 +18,7 @@ from sportstools.values.report import (
     UNSIGNED_NOTE,
     TeamValues,
     ValuesReport,
+    begun_line,
     covers_line,
     ended_note,
     estimates_note,
@@ -189,6 +190,35 @@ def test_a_week_with_no_game_in_the_playoffs_is_said_to_count_nothing() -> None:
 
     assert lead == ["Values for weeks 16 to 17, with 12 teams.", line, level]
     assert none is None
+
+
+@pytest.mark.parametrize(
+    ("weeks", "line"),
+    [
+        (
+            (15, 16, 17),
+            "Week 15 counts only for players whose game has not kicked off. One who has played is "
+            "set against the replacement player over the weeks after it.",
+        ),
+        ((16, 17), "Every game of week 15 has kicked off, so it is not counted."),
+        (
+            (15,),
+            "Week 15 counts only for players whose game has not kicked off. One who has played is "
+            "worth nothing more this season.",
+        ),
+    ],
+    ids=["some", "all", "last-week"],
+)
+def test_once_a_game_has_kicked_off_what_counts_of_the_week_is_said(
+    weeks: tuple[int, ...], line: str
+) -> None:
+    values = replace(in_season(), weeks=weeks, begun=15)
+
+    lead, [_, counts, *_] = lead_lines(values), notes(values)
+
+    assert begun_line(in_season()) is None
+    assert lead == [covers_line(values), line, replacement_line(values)]
+    assert "counts nothing, and nor does this week once a player's game has kicked off." in counts
 
 
 CUT = player("Cut Man", "WR", None, team=None)
