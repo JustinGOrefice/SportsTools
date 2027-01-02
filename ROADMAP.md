@@ -8597,7 +8597,8 @@ a bye to be checked before kickoff; #556 (#565), an opponent who may still chang
 the last kickoff; #560 (#566), a book that lists one player under two spellings; #554 (#567), a bet
 on a son tied to his father on the exposure page; #558 (#568), a starter let go after his game whose
 slot `waivers` and `trade` took as open; #561 (#569), a starter who has played and is signed by a
-team that plays later in the week.
+team that plays later in the week; #572 (#579), a book with two prices on one side of a line,
+counted twice for it and never for the other side.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
