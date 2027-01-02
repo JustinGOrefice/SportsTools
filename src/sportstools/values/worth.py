@@ -23,7 +23,7 @@ one league than another. Weeks in which a player has a bye, or is ruled out by a
 that only covers this week (out or doubtful), count nothing; he counts in full in the
 later weeks. One who is ruled out is set against the replacement player only from the first
 week he may play, since a team starts somebody else until then. So his NFL team's kickoff
-changes nothing for one who sits this week out, and one with no week left that he may play is
+changes nothing for one who sits this week out, and one who is ruled out of every week left is
 worth nothing this season. A bye does not do the same: the replacement player has one too. A
 player listed questionable counts this week at his projection less the cut for that status, and
 his later seasons go by his projection before the cut. A player on injured reserve whom

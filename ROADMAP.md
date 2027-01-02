@@ -8092,8 +8092,9 @@ play on, as the owner approved that day
 sits this week out when his NFL team plays. Until then the weeks he misses were in the level, this
 one until that kickoff, and each cost him a replacement player's points. Of four made-up receivers
 worth 15, 14, 13 and 12 a week, two of whom start, the best was worth -6 over three weeks when
-listed Out for the first, and is worth +4 now. One with no week left that he may play is worth
-nothing this season, where he was worth less than nothing.
+listed Out for the first, and is worth +4 now. One who is ruled out of every week left is worth
+nothing this season, where he was worth less than nothing. The draft board lists him last all the
+same, unless a later season makes him worth something.
 
 A bye is left as it was. Over 12 made-up seasons with byes in weeks 5 to 14, values were set against
 what each player adds over the replacement player's points a game in the games he plays. The values'

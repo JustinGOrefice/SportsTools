@@ -9,11 +9,12 @@ The players still there are ranked by their values in the league: before its sea
 those of `preseason.py`, which has a forecast of its own, and after that by the league's own
 (`values/worth.py`), which `sportstools values` shows too. Here they count every week up to the
 league's last, and there only those that may still bring the owner's team first, second or third
-place. Each player is also given what he adds to the owner's lineup: the points over a
-replacement player that his best lineup gains with him, over the weeks the values count, from the
-players the owner has already. A slot nobody of his can fill counts as taken by a replacement
-player, so the first player at a position adds his whole value, and one who would only sit on the
-bench adds nothing. Bench players count nothing as cover.
+place. A player who cannot play again this season, and is worth nothing after it, goes last. Each
+player is also given what he adds to the owner's lineup: the points over a replacement player that
+his best lineup gains with him, over the weeks the values count, from the players the owner has
+already. A slot nobody of his can fill counts as taken by a replacement player, so the first
+player at a position adds his whole value, and one who would only sit on the bench adds nothing.
+Bench players count nothing as cover.
 
 Nothing here guesses who will still be there at the owner's next pick: the tool has no figures
 on where players are taken.
@@ -158,8 +159,13 @@ def available(
     top: int,
 ) -> list[Available]:
     """The `top` most valuable players not in `gone`, best first, each with what he adds to
-    a lineup of `yours`, the players the owner has already."""
-    left = [found for found in values.values if found.player_id not in gone][:top]
+    a lineup of `yours`, the players the owner has already.
+
+    One who plays in no week left and is worth nothing later comes after everybody else: his
+    value is zero, and the players a team in this league would not start are below that.
+    """
+    here = (found for found in values.values if found.player_id not in gone)
+    left = sorted(here, key=lambda found: not found.weeks and not found.later)[:top]
     held = [found for found in values.values if found.player_id in yours]
     now = lineup_points(slots, held)
     return [Available(found, lineup_points(slots, [*held, found]) - now) for found in left]

@@ -2039,9 +2039,10 @@ Synthetic League (2026): Synthetic Squad
   level shown, and for a player who sits this week out it does not change when his NFL team plays.
   - Above, Sore Catcher misses week 15. The replacement player scores 10.3 over the three weeks and
     6.9 over the last two, so he is worth 45.8 less 6.9, which is 38.9.
-  - With no week left that he may play, he shows +0.0 and "0 wk".
-  - A bye is not treated so, listed out or not: the replacement player has one too, so the level
-    counts every week.
+  - When he is ruled out of every week left, he shows +0.0 and "0 wk".
+  - A bye is not treated so, for a fit player or for one listed out or doubtful: the replacement
+    player has one too, so the level counts that week. For a player on injured reserve, a bye before
+    the next week he may play is left out with the other weeks he misses.
 - **A player on injured reserve**, rostered or a free agent, counts as the waiver wire counts
   a free agent on it: from the first week he may play, each week at his projection times the
   chance that he has come back by then, as [`waivers`](#waivers) says. He is shown as
@@ -2524,7 +2525,8 @@ uv run sportstools draft --watch         # read each draft again every 30 second
 - **The values, once the season has begun.** The same figures as `sportstools values`, but with
   every week up to the league's last counted, whether or not it can still bring your team a
   place that counts. A rookie who has yet to play has none until he does, so he is counted and
-  not ranked.
+  not ranked. A player who cannot play again this season, and is worth nothing after it, is listed
+  last, though his value is +0.0 and those of many others are below zero.
 - **Adds.** What your best lineup gains with a player over the weeks the values count, from the
   players you have already: your roster and your picks in this draft. A slot nobody of yours
   can fill counts as one a replacement player fills, so the first player at a position adds his
