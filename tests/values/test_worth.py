@@ -576,10 +576,16 @@ def test_a_kickoff_changes_what_nobody_else_is_worth(seed: int) -> None:
     rng = random.Random(seed)  # noqa: S311 - made-up players, not a secret
     points = {f"{n}": rng.uniform(5, 25) for n in range(12)}
     places = {player_id: rng.choice(["QB", "RB", "WR"]) for player_id in points}
+    out = {player_id for player_id in points if rng.random() < 0.25}
     weeks = [
         week(
             *(
-                outlook(player_id, places[player_id], most * rng.uniform(0.5, 1.5))
+                outlook(
+                    player_id,
+                    places[player_id],
+                    most * rng.uniform(0.5, 1.5),
+                    injury="Out" if player_id in out else None,
+                )
                 for player_id, most in points.items()
             )
         )
@@ -595,7 +601,8 @@ def test_a_kickoff_changes_what_nobody_else_is_worth(seed: int) -> None:
 
         was = {value.player_id: value for value in before.values}
         now = {value.player_id: value for value in after.values}
-        assert {moved for moved, value in now.items() if value != was[moved]} == {player_id}
+        changed = {moved for moved, value in now.items() if value != was[moved]}
+        assert changed == {player_id} - out
         assert after.replacements == before.replacements
         before = after
 
@@ -620,6 +627,133 @@ def test_the_weeks_after_one_he_has_played_in_count_as_they_do_for_everybody() -
 
     found = {value.player_id: (value.points, value.weeks) for value in values.values}
     assert found == {"1": (15, 2), "2": (17.5, 3)}
+
+
+def receivers(*injuries: str | None, weeks: int = 3) -> list[Mapping[str, PlayerOutlook]]:
+    """Weeks of four receivers worth 15, 14, 13 and 12 points in each, the first of them with the
+    `injuries` given, by number. Two of them start, so the third sets the level."""
+    hurt = dict(enumerate(injuries, 1))
+    return [
+        week(
+            *(
+                outlook(f"{n}", "WR", points, injury=hurt.get(n))
+                for n, points in enumerate((15, 14, 13, 12), 1)
+            )
+        )
+    ] * weeks
+
+
+@pytest.mark.parametrize("status", ["Out", "Doubtful"])
+def test_a_player_ruled_out_this_week_is_set_against_the_weeks_after_it(status: str) -> None:
+    before = league_values(["WR"], 2, (15, 16, 17), receivers(status))
+    after = league_values(["WR"], 2, (15, 16, 17), receivers(status), played={"1"})
+
+    first = before.get("1")
+    assert first is not None
+    assert (first.points, first.weeks) == (30, 2)
+    # Two weeks of the third best over them, and not three of the one over them all.
+    assert (first.replacement, first.value) == (26, 4)
+    # His NFL team's kickoff changes nothing for him.
+    assert after == before
+    # The level for the others is the one it was.
+    assert before.replacements["WR"] == Replacement("WR", 2, 36)
+    assert {value.player_id: value.value for value in before.values} == {
+        "1": 4,
+        "2": 6,
+        "3": 3,
+        "4": 0,
+    }
+
+
+def test_a_player_ruled_out_of_the_last_week_is_worth_nothing_more() -> None:
+    values = league_values(["WR"], 2, (17,), receivers("Out", weeks=1))
+
+    first = values.get("1")
+    assert first is not None
+    assert (first.points, first.weeks, first.replacement, first.rate) == (0, 0, 0, 15)
+
+
+def test_a_player_on_injured_reserve_is_set_against_the_weeks_from_his_first_on() -> None:
+    weeks = (14, 15, 16, 17)
+    returns = {"1": Return(11, 16, {16: 0.5, 17: 0.75}), "2": Return(9, 14, {14: 0.5, 15: 0.5})}
+    weights = {14: 1.0, 15: 0.9, 16: 0.8, 17: 0.5}
+
+    values = league_values(
+        ["WR"], 1, weeks, receivers("IR", "IR", weeks=4), returns=returns, weights=weights
+    )
+
+    found = {value.player_id: (value.points, value.replacement) for value in values.values}
+    # The third is the best over the four weeks, so the fourth is the one left out: he scores 12
+    # times what the weeks from the sixteenth on count for, and 12 times what they all do.
+    assert found["1"] == (pytest.approx(15 * (0.4 + 0.375)), pytest.approx(12 * 1.3))
+    # One who may play this week is set against all of them, until it is gone for him.
+    assert found["2"] == (pytest.approx(14 * 0.95), pytest.approx(12 * 3.2))
+    gone = league_values(
+        ["WR"],
+        1,
+        weeks,
+        receivers("IR", "IR", weeks=4),
+        returns=returns,
+        weights=weights,
+        played={"1", "2"},
+    )
+    now = {value.player_id: value.replacement for value in gone.values}
+    assert (now["1"], now["2"]) == (found["1"][1], pytest.approx(12 * 2.2))
+
+
+@pytest.mark.parametrize("status", ["IR", "PUP", "Sus"])
+def test_a_player_with_no_week_he_may_play_in_is_worth_nothing_this_season(status: str) -> None:
+    later = Later(2026, {"1": 25, "2": 25}, {"WR": flat(0.9)})
+
+    hurt = league_values(["WR"], 2, (15, 16, 17), receivers(status), later).get("1")
+    fit = league_values(["WR"], 2, (15, 16, 17), receivers(), later).get("1")
+
+    assert hurt is not None
+    assert fit is not None
+    assert (hurt.points, hurt.weeks, hurt.replacement) == (0, 0, 0)
+    # What he is worth after the season goes by his points a game, as if he were fit.
+    assert (hurt.total, hurt.later) == (fit.later, fit.later)
+
+
+def test_a_bye_still_counts_in_what_a_player_is_set_against() -> None:
+    """The replacement player misses a week of his own, so he is not set against one week less
+    for it, and nor is a player listed Out while his team has no game for him to miss."""
+    off = [outlook("1", "WR", None, bye=True), outlook("1", "WR", None, injury="Out", bye=True)]
+    weeks = receivers()
+
+    fit, hurt = (
+        league_values(["WR"], 2, (15, 16, 17), [weeks[0] | week(first), *weeks[1:]]).get("1")
+        for first in off
+    )
+
+    assert fit is not None
+    assert hurt is not None
+    assert (fit.points, fit.replacement) == (hurt.points, hurt.replacement) == (30, 36)
+
+
+def test_a_bye_before_a_player_may_return_is_one_of_the_weeks_he_is_out() -> None:
+    hurt = outlook("1", "WR", 15, injury="IR")
+    first = receivers("IR")[0] | week(replace(hurt, points=None, bye=True))
+    returns = {"1": Return(11, 16, {16: 0.5, 17: 0.5})}
+
+    values = league_values(
+        ["WR"], 2, (15, 16, 17), [first, *receivers("IR", weeks=2)], returns=returns
+    )
+
+    found = values.get("1")
+    assert found is not None
+    assert (found.points, found.weeks, found.replacement) == (15, 2, 24)
+
+
+def test_a_player_ruled_out_of_a_week_that_does_not_count_is_valued_as_if_he_were_fit() -> None:
+    hurt, fit = (
+        league_values(["WR"], 2, (15, 16, 17), receivers(status), idle=(15,)).get("1")
+        for status in ("Out", None)
+    )
+
+    assert hurt is not None
+    assert fit is not None
+    assert (hurt.points, hurt.replacement) == (fit.points, fit.replacement) == (30, 26)
 
 
 def test_a_team_with_no_week_left_that_counts_keeps_the_later_values_alone() -> None:

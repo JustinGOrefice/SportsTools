@@ -1980,7 +1980,7 @@ Synthetic League (2026): Synthetic Squad
    1. Quinn Backer (QB, KC)                      54.5   +54.5   3 wk  yours
    2. Sam Signal (QB, BUF)                       45.0   +45.0   3 wk  yours
    3. Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk  yours
-   4. Sore Catcher (WR, BUF) [Out]               45.8   +35.5   2 wk  free agent
+   4. Sore Catcher (WR, BUF) [Out]               45.8   +38.9   2 wk  free agent
 ```
 
 - **The replacement player** is the best one the league leaves out of its lineups when
@@ -2018,11 +2018,9 @@ Synthetic League (2026): Synthetic Squad
     over the weeks after it."
   - So a starter worth 12.0 over the two weeks after this one shows +12.0 from his kickoff on,
     whether he plays on Thursday or on Sunday.
-  - Everybody else is set against the replacement level from before the week's first kickoff, so
-    his value holds until he plays, whoever has played before him. The level's line then says that
-    it is the one "for players yet to play".
-  - A player ruled out this week goes by his NFL team's game: from its kickoff on he is set against
-    the replacement player over the later weeks alone, the ones he may play in.
+  - A player yet to play is set against the replacement level from before the week's first
+    kickoff, so his value holds until he plays, whoever has played before him. The level's line
+    then says that it is the one "for players yet to play".
   - A player his NFL team let go after his game this week, and another signed since, has played it
     too, as his points in Sleeper say. Those are read only where a player on a team in the league
     may be one.
@@ -2036,15 +2034,24 @@ Synthetic League (2026): Synthetic Squad
 - **Plays** is how many of the weeks counted he is expected to play. A week in which his NFL team
   has a bye, or this week when he is ruled out as out or doubtful or his game has kicked off, counts
   nothing, and he counts in full in the later weeks.
+- **A player who is ruled out** is set against the replacement player only from the first week he
+  may play, since a team starts somebody else until then. So his value is not his points less the
+  level shown, and for a player who sits this week out it does not change when his NFL team plays.
+  - Above, Sore Catcher misses week 15. The replacement player scores 10.3 over the three weeks and
+    6.9 over the last two, so he is worth 45.8 less 6.9, which is 38.9.
+  - With no week left that he may play, he shows +0.0 and "0 wk".
+  - A bye is not treated so, listed out or not: the replacement player has one too, so the level
+    counts every week.
 - **A player on injured reserve**, rostered or a free agent, counts as the waiver wire counts
   a free agent on it: from the first week he may play, each week at his projection times the
   chance that he has come back by then, as [`waivers`](#waivers) says. He is shown as
   `Sore Catcher (WR, BUF) [IR, week 15: 38%]`: he may play from week 15, with a 38% chance
-  to be back by the last week shown, and Plays counts the weeks he may play. His later
-  seasons go by his projection in full. One whom the weekly rosters do not show going on
-  injured reserve this season, and the other statuses that rule a player out, count nothing
-  in any week. The trade analyzer shows his value the same way, and its lineups count a player
-  on injured reserve on either team as `waivers` does.
+  to be back by the last week shown, and Plays counts the weeks he may play. The replacement
+  player counts in full from week 15 on, whatever that chance, so even a good player can show a
+  value below zero. His later seasons go by his projection in full. One whom the weekly rosters do
+  not show going on injured reserve this season, and the other statuses that rule a player out,
+  count nothing in any week. The trade analyzer shows his value the same way, and its lineups count
+  a player on injured reserve on either team as `waivers` does.
 - A team defence has no age, so in a dynasty league it counts this season only. An individual
   defender has one, so his value follows his position's age curve.
 - Outside a dynasty league the values cover this season only, so in a keeper league a
@@ -2414,10 +2421,11 @@ Synthetic League (2026), week 15: Synthetic Squad
   what he is worth to any team in the league, whatever its roster. The points above are
   what the players are worth to these two teams, which is why the two can differ. This week counts
   in a value [until the player's game kicks off](#player-values), and not after: once every game of
-  the league's last week has, a value this season is 0.0. Where a week
-  left counts nothing for your team, and in a [guillotine league](#guillotine-leagues), where a
-  value counts your team's chance to still be in each week, it is what he is worth to your team,
-  as `values` gives it, and the notes say so.
+  the league's last week has, a value this season is 0.0. One who is ruled out is set against the
+  replacement player only from the first week he may play. Where a week left counts nothing for
+  your team, and in a [guillotine league](#guillotine-leagues), where a value counts your team's
+  chance to still be in each week, it is what he is worth to your team, as `values` gives it, and
+  the notes say so.
 - **In a dynasty league** the trade also counts what the players and any rookie picks are
   worth after this season: those got and picked up, less those given and dropped. The values
   gain `Later`

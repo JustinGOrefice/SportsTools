@@ -704,7 +704,10 @@ def test_a_league_that_cuts_a_team_each_week_says_a_value_is_what_he_is_worth_to
     """The values count your team's chance to still be in, so a value is not the same for
     every team in such a league."""
     any_team = "what he is worth to any team in the league, whatever its roster."
-    this_week = "This week counts in a player's value until his game kicks off, and not after."
+    this_week = (
+        "This week counts in a player's value until his game kicks off, and not after. One who is "
+        "ruled out is set against the replacement player only from the first week he may play."
+    )
     to_you = (
         "Value is a player's expected points over the weeks shown above a replacement "
         "player's, as `sportstools values` gives it: what he is worth to your team, whatever "
