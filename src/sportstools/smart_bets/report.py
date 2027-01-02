@@ -13,7 +13,7 @@ from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, Event, Usage, owner_books
 from sportstools.odds.pa_markets import LIST_NAME
 from sportstools.odds.the_odds_api import NFL
-from sportstools.promos.optimizer import SPORT_NAMES, game_gone
+from sportstools.promos.optimizer import SPORT_NAMES, game_gone, still_to_be_played
 from sportstools.promos.report import (
     RESULTS_NOTE,
     age,
@@ -221,6 +221,10 @@ def _props(report: SmartBetReport) -> str | None:
     gone = ""
     if report.gone:
         gone = f" {game_gone(report.gone, '{its} player props are not counted')}"
+        # The read of the whole sport can have brought prices on one of them.
+        listed = {bet.leg.event.event_id for bet in report.bets}
+        if on_them := [game for game in report.gone if game.event_id in listed]:
+            gone += f" {still_to_be_played(on_them)}"
     if not report.prop_games:
         return f"No game that has not kicked off was read for player props ({markets}).{gone}"
     count = "1 game" if report.prop_games == 1 else f"{report.prop_games} games"

@@ -389,8 +389,16 @@ def test_a_game_the_odds_provider_no_longer_has_is_named(
     del api.routes[EVENT_ODDS_PATH]
 
     found, spent = check(client, bets[0])
+    assert typed_cost(bets[1], client.kept()) == 2
     with pytest.raises(OddsNotFoundError) as refused:
         check(client, bets[1])
+
+    # The answer is kept, so a second check asks nothing.
+    assert typed_cost(bets[1], client.kept()) == 0
+    asked = len(api.requests)
+    with pytest.raises(OddsNotFoundError):
+        check(client, bets[1])
+    assert len(api.requests) == asked
 
     # The main lines came with the whole sport's, and judge the spread. The game's own read says
     # that it may be off.

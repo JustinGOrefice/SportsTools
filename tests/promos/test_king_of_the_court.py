@@ -10,7 +10,12 @@ from sportstools.odds.models import Event, Market, Outcome
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NBA, NFL
 from sportstools.promos import optimizer
-from sportstools.promos.models import KingOfTheCourt, PromoFileError, parse_promotions
+from sportstools.promos.models import (
+    AnyPromotion,
+    KingOfTheCourt,
+    PromoFileError,
+    parse_promotions,
+)
 from sportstools.promos.night_leader import (
     ENTRANTS,
     LOWEST_CHANCE,
@@ -362,12 +367,17 @@ LOOK_AGAIN = (
 )
 
 
+def gone(*event_ids: str) -> dict[str, list[AnyPromotion]]:
+    """Games read for the King of the Court that the odds provider no longer had."""
+    return {event_id: [king()] for event_id in event_ids}
+
+
 def test_a_game_the_odds_provider_no_longer_has_is_named_and_its_players_left_out() -> None:
     another = game(number=4, away_team="Tall Trees", home_team="Low Hills")
     under_way = game(CENTER, number=5, kickoff=NOW - timedelta(hours=1))
 
-    one = found(king(), [*SLATE, EARLY], gone={"game-3"})
-    more = found(king(), [*SLATE, EARLY, another, under_way], gone={"game-3", "game-4"})
+    one = found(king(), [*SLATE, EARLY], gone=gone("game-3"))
+    more = found(king(), [*SLATE, EARLY, another, under_way], gone=gone("game-3", "game-4"))
 
     # It has no line for another reason than that no book has one yet, and if it was put off to
     # another night the chances are not too high.
@@ -396,10 +406,10 @@ def test_a_night_with_no_line_says_which_games_the_odds_provider_no_longer_has()
         f"chance of leading that night can be worked out. {LOOK_AGAIN}"
     )
 
-    assert found(king(), [EARLY], gone={"game-3"}).remarks == (none_left,)
+    assert found(king(), [EARLY], gone=gone("game-3")).remarks == (none_left,)
     # They have not all started, so it is not said that they have.
-    assert found(king(), [EARLY, under_way], gone={"game-3"}).remarks == (none_left, started)
-    assert found(king(), [game(), EARLY, under_way], gone={"game-3"}).remarks == (
+    assert found(king(), [EARLY, under_way], gone=gone("game-3")).remarks == (none_left, started)
+    assert found(king(), [game(), EARLY, under_way], gone=gone("game-3")).remarks == (
         optimizer.KING_NO_LINES,
         started,
         f"The odds provider no longer has Early Birds at Night Owls, {NO_LONGER} its players are "

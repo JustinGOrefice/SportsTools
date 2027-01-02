@@ -113,6 +113,8 @@ GAME_GONE = (
 # the whole sport brought.
 GONE_NO_PRICE = "there is nothing to set the boosted price against"
 GONE_CHECK = "make sure it is still to be played before you bet"
+# The same of a bet on a game that the promotion has named already, as its props were left out.
+GONE_BET = "Make sure that {games} {are} still to be played before you bet."
 # When its game is in play.
 KICKED_OFF = "Its game has kicked off, so the boosted price can no longer be taken."
 # When the game is found and the books read do not show its bet at all.
@@ -415,7 +417,7 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
     now: datetime,
     method: MarginMethod = "power",
     *,
-    gone: Collection[str] = (),
+    gone: Mapping[str, Collection[AnyPromotion]] | None = None,
     offered: PaMarkets | None = None,
     players: Players | None = None,
     pushes: PushLookup | None = None,
@@ -425,7 +427,8 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
     `events` holds the games of each sport, with prices, keyed by the sport's name.
     Games that have kicked off are left out, because their prices are in-play prices.
     `gone` has the ids of those the odds provider no longer had when they were read on their
-    own, and a promotion that one was read for says so.
+    own, each with the promotions it was read for. Those say what it leaves out. Any other says
+    only to make sure of the game, and only when its bet is on it.
     With `offered`, the Pennsylvania markets list, a bet or a hedge is only ever in a
     market it has at that book for the sport, and the markets it leaves out are named.
     `players`, each player's team and position, lets a parlay boost pair a player prop
@@ -435,10 +438,12 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
     ranked. Without it, or where the chance is not known, a play on one says that it can push
     and that its value leaves that out.
     """
+    gone = gone or {}
     recommendations = []
     for promotion in promotions:
         if not promotion.active(now):
             continue
+        missing = {event_id for event_id, read_for in gone.items() if promotion in read_for}
         games = [
             event
             for sport in promotion.sports
@@ -448,9 +453,9 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
         if isinstance(promotion, BoostedPrice | KingOfTheCourt):
             # These two look at the night's games themselves, those under way among them.
             found = (
-                _boosted_game(promotion, events, gone, now, method, offered, pushes)
+                _boosted_game(promotion, events, gone, missing, now, method, offered, pushes)
                 if isinstance(promotion, BoostedPrice)
-                else _king(promotion, games, events, gone, now, method, offered)
+                else _king(promotion, games, events, missing, now, method, offered)
             )
             recommendations.append(_with_unknown_pushes(found))
             continue
@@ -478,10 +483,13 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
                 promotion, games, legs, method, offered=offered, players=players
             )
         found = _with_no_sgp_plus(_with_unmeasured(_with_only_same_game(found)))
-        if props_said := _props_said(promotion, games, props, left_out, players, gone=gone):
+        if games_said := (
+            *_props_said(promotion, games, props, left_out, players, missing=missing),
+            *_bets_on_gone(found, gone, missing),
+        ):
             # A promotion with no play still says why, before what was read for it.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
-            found = replace(found, remarks=(*said, *props_said))
+            found = replace(found, remarks=(*said, *games_said))
         if left_out:
             # A promotion with no play says why in place of the usual line, so it is kept.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
@@ -549,6 +557,32 @@ def game_gone(games: Sequence[Event], so: str) -> str:
     its = "its" if len(games) == 1 else "their"
     names = _and([_matchup(game) for game in games])
     return GAME_GONE.format(games=names, so=so.format(its=its))
+
+
+def still_to_be_played(games: Sequence[Event]) -> str:
+    """To make sure of games the odds provider no longer has, once they have been named."""
+    are = "is" if len(games) == 1 else "are"
+    return GONE_BET.format(games=_and([_matchup(game) for game in games]), are=are)
+
+
+def _bets_on_gone(
+    found: Recommendation, gone: Collection[str], named: Collection[str]
+) -> list[str]:
+    """What to say of the games of a promotion's bets that the odds provider no longer has: the
+    read of the whole sport can have brought prices on them. Those `named` are in the report
+    already, as they were read for this promotion."""
+    options = [option for option in (found.unhedged, found.hedged) if option is not None]
+    legs = [
+        *(leg for option in options for leg in (*option.legs, option.hedge_leg) if leg is not None),
+        *(leg for parlay in found.same_game for leg in parlay.legs),
+    ]
+    games = {leg.event.event_id: leg.event for leg in legs if leg.event.event_id in gone}
+    known = [game for event_id, game in games.items() if event_id in named]
+    others = [game for event_id, game in games.items() if event_id not in named]
+    return [
+        *([still_to_be_played(known)] if known else []),
+        *([game_gone(others, GONE_CHECK)] if others else []),
+    ]
 
 
 def _with_unknown_pushes(found: Recommendation) -> Recommendation:
@@ -838,21 +872,16 @@ def _props_said(  # noqa: PLR0913 - what `recommend` found, passed on whole
     left_out: Sequence[tuple[str, str]],
     players: Players | None,
     *,
-    gone: Collection[str],
+    missing: Collection[str],
 ) -> list[str]:
-    """What to say of the player props a promotion names, once any of them was read."""
+    """What to say of the player props a promotion names, once any of them was read. `missing`
+    has the ids of the games read for it that the odds provider no longer has."""
     props_left_out = [market for _, market in left_out if market in props]
     if not props or len(props_left_out) >= len(promotion.sports) * len(props):
         return []
     said = [_props_read(games, props)]
-    # A game in a sport with none of its props on the list was read for another promotion.
-    missing = [
-        event
-        for event in games
-        if event.event_id in gone and any((event.sport, prop) not in left_out for prop in props)
-    ]
-    if missing:
-        said.append(game_gone(missing, f"{{its}} {_one_game_kind(props)} are not counted"))
+    if gone := [event for event in games if event.event_id in missing]:
+        said.append(game_gone(gone, f"{{its}} {_one_game_kind(props)} are not counted"))
     if isinstance(promotion, ParlayBoost):
         parlay = promotion
     elif isinstance(promotion, ProfitBoost) and promotion.parlays:
@@ -1402,13 +1431,16 @@ def _boosted_game(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passe
     promotion: BoostedPrice,
     events: Mapping[str, Sequence[Event]],
     gone: Collection[str],
+    missing: Collection[str],
     now: datetime,
     method: MarginMethod,
     offered: PaMarkets | None,
     pushes: PushLookup | None,
 ) -> Recommendation:
     """A boosted price on its one game, however many of its team's games are listed. One the
-    odds provider no longer has is still its game: the bet does not pass to the team's next."""
+    odds provider no longer has is still its game: the bet does not pass to the team's next.
+
+    `gone` has the ids of every such game, and `missing` of the one read for this promotion."""
     if not loggable(promotion.price):
         return Recommendation(
             promotion, remarks=(BOOST_PAST_THE_LOG.format(odds=f"{promotion.odds:+,.0f}"),)
@@ -1426,21 +1458,22 @@ def _boosted_game(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passe
     if game.started(now):
         return Recommendation(promotion, remarks=(KICKED_OFF,))
     found = _boosted(promotion, game, method, offered, pushes)
-    # The read of the whole sport can have its game under another id, at the same kickoff.
-    same = [event for event in listed if event.kickoff == game.kickoff and promotion.names(event)]
-    lost = next((event for event in same if event.event_id in gone), None)
-    return found if lost is None else _with_game_gone(found, game, lost)
+    lost = next((event for event in listed if event.event_id in missing), None)
+    return _with_game_gone(found, lost, game if game.event_id in gone else None)
 
 
-def _with_game_gone(found: Recommendation, game: Event, lost: Event) -> Recommendation:
-    """A boosted price on `game`, whose own read found it `lost`, saying so: in place of what it
-    says when no price on its bet was read, and beside its value when the read of the whole
-    sport brought some under the same id."""
-    if found.remarks == (NOT_FOUND,):
-        return replace(found, remarks=(game_gone([lost], GONE_NO_PRICE),))
-    if game.event_id != lost.event_id:
-        return found
-    return replace(found, remarks=(*found.remarks, game_gone([lost], GONE_CHECK)))
+def _with_game_gone(found: Recommendation, lost: Event | None, off: Event | None) -> Recommendation:
+    """A boosted price, with what to say of a game the odds provider no longer has: `lost` is the
+    one that its own read asked for, and `off` the one it is on, whichever read found that."""
+    if found.remarks != (NOT_FOUND,):
+        # The read of the whole sport brought prices on its bet.
+        if off is None:
+            return found
+        return replace(found, remarks=(*found.remarks, game_gone([off], GONE_CHECK)))
+    if lost is None and off is not None and not off.books:
+        lost = off
+    # Otherwise prices on its game were read, and its bet is not among them.
+    return found if lost is None else replace(found, remarks=(game_gone([lost], GONE_NO_PRICE),))
 
 
 def _none_listed_boost(promotion: BoostedPrice, left_out: Sequence[tuple[str, str]]) -> str:

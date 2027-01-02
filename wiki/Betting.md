@@ -529,10 +529,11 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
 - **A game the odds provider no longer has.** The list of games is kept for an hour, so a game
   on it can have been postponed or moved when its own prices are read. The promotion it was
   read for names the game, and the rest of the report is shown. A boosted price on it has
-  nothing to be set against, unless the read of every game at once brought its bet, and then
-  the report says to make sure the game is still to be played. A promotion over several games
-  goes on with the others. To look again, read the prices once the hour is over, or with
-  `--refresh` on the command line.
+  nothing to be set against, unless the read of every game at once brought its bet. A promotion
+  over several games goes on without that game's player props and alternate lines. A bet can
+  still be on the game's moneyline, main spread or total, when the read of every game at once
+  brought those, and the report then says to make sure the game is still to be played. To look
+  again, read the prices once the hour is over, or with `--refresh` on the command line.
 - Player props are for a profit boost or a parlay boost, and alternate lines for those, a bonus
   bet and a no-sweat bet. The other kinds look for their best play among moneylines, spreads
   and totals alone. Each market a promotion needs costs one credit, and a promotion's own
