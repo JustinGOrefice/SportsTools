@@ -30,8 +30,10 @@ his later seasons go by his projection before the cut. A player on injured reser
 nflverse's weekly rosters show going on it this season counts from the first week he may play,
 each week at his projection times the chance that he has come back by then
 (`waivers/returns.py`), as the waiver wire counts a free agent on it; his later seasons go by
-his projection in full. Any other player on injured reserve, or with another status that rules
-him out, counts nothing in any week.
+his projection in full. The replacement player's points in each week count at the same chance,
+since a team starts somebody else until he is back, and so they do in a week of his team's bye.
+So one sure to be back is worth what a fit player is. Any other player on injured reserve, or with
+another status that rules him out, counts nothing in any week.
 A position without projections is not valued, and its slots are left out of the count. A
 team defence has no age, so in a dynasty league it is valued on this season alone. In a
 league that cuts the lowest score each week, each week after the next cut's counts at the
@@ -142,8 +144,8 @@ class PlayerValue:
     points: float
     # How many of the weeks he is expected to play: not on a bye and not ruled out.
     weeks: int
-    # The replacement player's expected points over the same weeks, from the first one the player
-    # is not ruled out of.
+    # The replacement player's expected points over the same weeks, each at the chance that the
+    # player is not ruled out of it.
     replacement: float
     # His expected points a game if he plays: the projections' average over the weeks.
     rate: float = 0.0
@@ -242,9 +244,11 @@ class SeasonPoints:
     weeks: int
     # His expected points a game if he plays, whether or not he is hurt now.
     rate: float
-    # The place among the weeks of the first one counted that he is not ruled out of, from 0. The
-    # number of weeks where there is none.
-    first: int
+    # What he is expected to score in each of the weeks, before any weight.
+    expected: tuple[float, ...]
+    # What each week counts for in the points he is set against: its weight times the chance that he
+    # is not ruled out of it, and 0 for a week that is not counted.
+    against: tuple[float, ...]
 
 
 def healed(outlooks: Mapping[str, PlayerOutlook]) -> dict[str, PlayerOutlook]:
@@ -266,12 +270,14 @@ def _expected(outlook: PlayerOutlook | None, back: float = 0.0) -> float | None:
     return outlook.points * back if is_ruled_out(outlook) else outlook.points
 
 
-def _sits_out(outlook: PlayerOutlook, back: float) -> bool:
-    """Whether a player is ruled out of a week, with no chance, `back`, that he has come back from
-    injured reserve by then. Not where he is listed Out or Doubtful while his team has a bye: he
-    misses no game by it, and counts as a fit player on a bye does."""
+def _may_play(outlook: PlayerOutlook | None, back: float) -> float:
+    """The chance that a player is not ruled out of a week: for one who is, `back`, the chance that
+    he has come back from injured reserve by then. Not where he is listed Out or Doubtful while his
+    team has a bye: he misses no game by it, and counts as a fit player on a bye does."""
+    if outlook is None:
+        return 0.0
     misses_none = outlook.bye and (outlook.injury_status or "").casefold() in SHORT_TERM
-    return is_ruled_out(outlook) and not back and not misses_none
+    return back if is_ruled_out(outlook) and not misses_none else 1.0
 
 
 def season_points(
@@ -301,36 +307,30 @@ def season_points(
     totals = {}
     for player_id in first:
         found = [
-            (weight, week[player_id], back.get(player_id, 0.0))
+            (weight, week.get(player_id), back.get(player_id, 0.0))
             for weight, week, back in zip(counted, readings, chances, strict=True)
-            if player_id in week
         ]
         # The rate goes by his projection before any cut for being listed questionable.
         projected = [
-            item.points + item.questionable_cut for _, item, _ in found if item.points is not None
+            item.points + item.questionable_cut
+            for _, item, _ in found
+            if item is not None and item.points is not None
         ]
         if not projected:
             continue
+        expected = tuple(_expected(item, back) or 0.0 for _, item, back in found)
         played = [
             (weight, points)
-            for weight, item, back in found
-            if weight is not None and (points := _expected(item, back))
+            for weight, points in zip(counted, expected, strict=True)
+            if weight is not None and points
         ]
-        plays = (
-            place
-            for place, (weight, week, back) in enumerate(
-                zip(counted, readings, chances, strict=True)
-            )
-            if weight is not None
-            and player_id in week
-            and not _sits_out(week[player_id], back.get(player_id, 0.0))
-        )
         totals[player_id] = SeasonPoints(
             first[player_id],
             sum(weight * points for weight, points in played),
             len(played),
             sum(projected) / len(projected),
-            next(plays, len(readings)),
+            expected,
+            tuple((weight or 0.0) * _may_play(item, back) for weight, item, back in found),
         )
     return totals
 
@@ -445,43 +445,34 @@ def league_values(  # noqa: PLR0913 - the weights are named
     week: every player's points then count times the weight, as what he is worth to your
     team, and so do the replacement players'. A week it leaves out counts in full.
     `returns` gives, for players on injured reserve, when each may play again and the chance
-    that he is back by each week: each such week counts his projection times that chance. A
-    week without one, or a player not in it, counts nothing while he is ruled out. `idle`
-    names the weeks among `weeks` that count nothing for the team the values are for, as in a
-    bye in its league's playoffs. They still count in each player's points a game, and so in
-    what he is worth after this season. `played` names the players whose game in the first of
-    `weeks` has kicked off, for whom it counts nothing in the same way. Each of them is set
-    against the replacement player over the weeks he has left: with this week in, a starter who
-    played on Thursday would be worth less than a free agent until the week is over. One who is
-    ruled out is set against him from the first week he may play in, for the same reason.
+    that he is back by each week: each week counts his projection times that chance, and so
+    the points of the replacement player he is set against. A player not in it counts
+    nothing while he is ruled out. `idle` names the weeks among `weeks` that count nothing
+    for the team the values are for, as in a bye in its league's playoffs. They still count
+    in each player's points a game, and so in what he is worth after this season. `played`
+    names the players whose game in the first of `weeks` has kicked off, for whom it counts
+    nothing in the same way. Each of them is set against the replacement player over the
+    weeks he has left: with this week in, a starter who played on Thursday would be worth
+    less than a free agent until the week is over. One who is ruled out is set against him
+    from the first week he may play in, for the same reason.
     """
     left = tuple(week for week in weeks if week not in idle)
     counted = [(weights or {}).get(week, 1.0) if week in left else None for week in weeks]
-    back = {
-        player_id: found
-        for player_id, found in (returns or {}).items()
-        if any(found.chances.get(week, 0.0) > 0 for week in left)
-    }
-    backs = [
-        {player_id: found.chances.get(week, 0.0) for player_id, found in back.items()}
-        for week in weeks
-    ]
+    back = returns or {}
+    backs = [{player_id: found.by(week) for player_id, found in back.items()} for week in weeks]
+    whole = season_points(outlooks, counted, backs)
+    # The same with nothing counted of the first week, for those who have played in it.
+    rest = season_points(outlooks, [None, *counted[1:]], backs) if played else whole
+    totals = [(rest if player_id in played else whole)[player_id] for player_id in whole]
 
     @cache
-    def points_from(first: int) -> dict[str, SeasonPoints]:
-        """Each player's points with nothing counted of the weeks before the one at `first`."""
-        return season_points(outlooks, [None] * first + counted[first:], backs if back else None)
+    def levels(counts: tuple[float, ...]) -> dict[str, Replacement]:
+        """The replacement players over the weeks, each week counting for what `counts` gives."""
+        return _point_levels(slots, teams, whole.values(), counts)
 
-    totals = [
-        points_from(1 if player_id in played else 0)[player_id] for player_id in points_from(0)
-    ]
     # As before the week's first kickoff, for those yet to play: from what is left of the week
     # alone, each of them would be worth more as the others' games go by.
-    levels = {
-        first: _point_levels(slots, teams, points_from(first).values())
-        for first in {0, *(item.first for item in totals)}
-    }
-    replacements = levels[0]
+    replacements = levels(tuple(weight or 0.0 for weight in counted))
     rates = _rate_levels(slots, teams, totals)
     values = []
     for item in totals:
@@ -493,7 +484,7 @@ def league_values(  # noqa: PLR0913 - the weights are named
             item.outlook,
             item.points,
             item.weeks,
-            levels[item.first][position].points,
+            levels(item.against)[position].points,
             item.rate,
             back=_comeback(back.get(player_id), left) if item.weeks else None,
         )
@@ -615,10 +606,17 @@ def _startable(slots: Iterable[str]) -> set[str]:
 
 
 def _point_levels(
-    slots: Sequence[str], teams: int, found: Iterable[SeasonPoints]
+    slots: Sequence[str], teams: int, found: Iterable[SeasonPoints], counts: Sequence[float]
 ) -> dict[str, Replacement]:
-    """The replacement player at each position by points over the weeks."""
-    by_position = _by_position(found, _startable(slots), lambda item: item.points)
+    """The replacement player at each position by points over the weeks, each week counting for
+    what `counts` gives."""
+    by_position = _by_position(
+        found,
+        _startable(slots),
+        lambda item: sum(
+            count * points for count, points in zip(counts, item.expected, strict=True)
+        ),
+    )
     return replacement_levels(slots, teams, by_position)
 
 

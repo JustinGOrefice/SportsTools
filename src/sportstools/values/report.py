@@ -82,8 +82,9 @@ def _notes(places: Places) -> tuple[str, ...]:
         "a player's game has kicked off. Injured reserve counts nothing until the first week a "
         "player may play again, and nothing in any week where the weekly rosters do not show when "
         "he went on it. One who is ruled out is set against the replacement player only from the "
-        "first week he may play, so his value is not his points less the level shown. A team "
-        "defence has no age, so in a dynasty league it counts this season only.",
+        "first week he may play, or on injured reserve at the chance that he is back by each week, "
+        "so his value is not his points less the level shown. A team defence has no age, so in a "
+        "dynasty league it counts this season only.",
         estimates_note(places),
     )
 
@@ -138,7 +139,8 @@ BACK_NOTE = (
     "documented source says when he will be back, so each week from then counts his "
     "projection times the chance that he has come back by it, from how often players on "
     "injured reserve came back in 2022 to 2024: 38% is his chance to be back by the last "
-    "week shown. His later seasons go by his projection in full."
+    "week shown. The replacement player's points in each week count at the same chance, since a "
+    "team starts somebody else until he is back. His later seasons go by his projection in full."
 )
 
 # How a player's points a game are carried through the seasons after this one.

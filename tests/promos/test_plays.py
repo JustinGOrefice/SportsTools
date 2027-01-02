@@ -10,6 +10,8 @@ import pytest
 
 from sportstools.bets.closing import Target, capture
 from sportstools.bets.models import PARLAY, Bet
+from sportstools.odds.consensus import alternates
+from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.models import BookOdds, Event, Market
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.early_win import NBA
@@ -23,6 +25,7 @@ from tests.promos.builders import (
     NOW,
     SUPER_BOWL,
     alternate_spreads,
+    alternate_totals,
     book,
     competition,
     event,
@@ -31,6 +34,7 @@ from tests.promos.builders import (
     points,
     promotion,
     spread,
+    total,
 )
 
 GAME = "Away Team at Home Team"
@@ -310,7 +314,8 @@ def boosted(**settings: Any) -> AnyPromotion:
         "point": 29.5,
         "kickoff_to": NOW + timedelta(days=3),
     }
-    return promotion("boosted_price", **(values | settings))
+    given = {key: value for key, value in (values | settings).items() if value is not None}
+    return promotion("boosted_price", **given)
 
 
 def test_a_boosted_price_is_logged_at_the_boosted_odds_with_no_boost() -> None:
@@ -346,6 +351,71 @@ def test_a_boosted_price_is_logged_in_the_market_its_own_book_shows_it_in() -> N
 
     assert logged(play).market == alternate
     assert logged(hedge).market == "player_points"
+
+
+def also_at(market: Market, *odds: float) -> Market:
+    """The market with its first side at these prices too, in American odds."""
+    first = market.outcomes[0]
+    more = (replace(first, price=decimal_from_american(each)) for each in odds)
+    return replace(market, outcomes=(*market.outcomes, *more))
+
+
+@pytest.mark.parametrize(
+    ("named", "main", "alternate"),
+    [
+        ({}, points("Made-up Scorer", 29.5, -110, -110), points("Made-up Scorer", 29.5, 105)),
+        (
+            {"player": None, "pick": "Home", "point": -3.5},
+            spread(-110, -110),
+            alternate_spreads((-3.5, 105, None)),
+        ),
+        (
+            {"player": None, "point": 44.5},
+            total(-110, -110),
+            alternate_totals((44.5, 105, None)),
+        ),
+    ],
+    ids=["player", "spread", "total"],
+)
+def test_a_boosted_price_at_two_prices_in_the_main_market_is_logged_where_it_has_one(
+    named: dict[str, Any], main: Market, alternate: Market
+) -> None:
+    alternate = replace(alternate, key=alternates(main.key))
+    both = [main.key, alternate.key]
+
+    def logged_in(*own: Market, markets: list[str] = both) -> str:
+        game = event(book("fanduel", *own), book("draftkings", main))
+        play, hedge = plays(found(boosted(**named, market=markets), [game]))
+        # The hedge is the other book's own.
+        assert logged(hedge).market == main.key
+        return logged(play).market
+
+    unclear, unclear_alternate = also_at(main, 150), also_at(alternate, 150)
+
+    assert logged_in(unclear, alternate) == alternate.key
+    assert logged_in(unclear, alternate, markets=both[::-1]) == alternate.key
+    # Anywhere else it stays in the market it was logged in.
+    assert logged_in(main, alternate) == main.key
+    assert logged_in(also_at(main, -110), alternate) == main.key
+    assert logged_in(main, unclear_alternate) == main.key
+    assert logged_in(unclear, unclear_alternate) == main.key
+    assert logged_in(unclear) == main.key
+    assert logged_in(unclear_alternate) == alternate.key
+    # A market that the promotion does not name is none of its own.
+    assert logged_in(unclear, alternate, markets=[main.key]) == main.key
+
+
+def test_a_boosted_price_valued_among_the_alternate_lines_is_logged_there() -> None:
+    """Its close is read at its own number in both markets, so the clear price is found."""
+    main = points("Made-up Scorer", 29.5, -118, -108)
+    alternate = points("Made-up Scorer", 29.5, -120, -106, key="player_points_alternate")
+    game = event(book("draftkings", alternate), book("fanduel", main, also_at(alternate, 150)))
+
+    play = plays(found(boosted(market=[main.key, alternate.key]), [game]))[0]
+
+    bet = logged(play)
+    (target,) = capture([bet], [Target(bet)], [game], NOW).captured
+    assert (bet.market, target.bet.closing_odds) == (alternate.key, -118)
 
 
 def test_a_boosted_price_its_own_book_does_not_show_is_logged_where_it_was_valued() -> None:
