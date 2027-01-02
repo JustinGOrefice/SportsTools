@@ -193,6 +193,7 @@ def test_the_chance_he_is_back_counts_only_while_he_is_ruled_out() -> None:
     found = season_points(weeks, backs=[{"1": 0.25}, {"1": 0.5}])["1"]
 
     assert (found.points, found.weeks) == (24, 2)
+    assert found.against == (1, 1)
 
 
 def test_injured_reserve_counts_from_the_week_he_may_return() -> None:
@@ -521,11 +522,14 @@ def test_an_idle_week_counts_for_nobody_s_points_and_still_sets_his_rate() -> No
 
 def test_a_chance_to_be_back_counts_only_in_the_weeks_that_do() -> None:
     hurt = outlook("1", "WR", 20, injury="IR")
+    bye = outlook("1", "WR", None, injury="IR", bye=True)
     weeks = [week(hurt, outlook("2", "WR", 10))] * 2
     this_week = Return(10, 15, {15: 0.5})
     both = Return(10, 15, {15: 0.5, 16: 0.75})
 
-    gone = league_values(["WR"], 1, (15, 16), weeks, returns={"1": this_week}, idle=(15,))
+    gone = league_values(
+        ["WR"], 1, (15, 16), [weeks[0], weeks[1] | week(bye)], returns={"1": this_week}, idle=(15,)
+    )
     back = league_values(["WR"], 1, (15, 16), weeks, returns={"1": both}, idle=(15,))
 
     found = [
@@ -670,9 +674,9 @@ def test_a_week_a_player_is_missing_from_keeps_its_place_among_the_weeks() -> No
     hurt, gone, fit = receivers("Out")
     weeks = [hurt, {key: found for key, found in gone.items() if key != "1"}, fit]
 
-    assert season_points(weeks)["1"].first == 2
-    # With only the week he is out of and the one he is missing from, there is no week for him.
-    assert season_points(weeks[:2])["1"].first == 2
+    found = season_points(weeks)["1"]
+
+    assert (found.expected, found.against) == ((0, 0, 15), (0, 0, 1))
 
 
 def test_a_player_ruled_out_of_the_last_week_is_worth_nothing_more() -> None:
@@ -683,32 +687,116 @@ def test_a_player_ruled_out_of_the_last_week_is_worth_nothing_more() -> None:
     assert (first.points, first.weeks, first.replacement, first.rate) == (0, 0, 0, 15)
 
 
-def test_a_player_on_injured_reserve_is_set_against_the_weeks_from_his_first_on() -> None:
-    weeks = (14, 15, 16, 17)
-    returns = {"1": Return(11, 16, {16: 0.5, 17: 0.75}), "2": Return(9, 14, {14: 0.5, 15: 0.5})}
-    weights = {14: 1.0, 15: 0.9, 16: 0.8, 17: 0.5}
+def test_a_player_on_injured_reserve_is_set_against_each_week_at_his_chance_to_be_back() -> None:
+    returns = {"1": Return(10, 15, {15: 0.19, 16: 0.32, 17: 0.38})}
 
-    values = league_values(
-        ["WR"], 1, weeks, receivers("IR", "IR", weeks=4), returns=returns, weights=weights
+    values = league_values(["WR"], 2, (15, 16, 17), receivers("IR"), returns=returns)
+
+    first = values.get("1")
+    assert first is not None
+    assert (first.points, first.weeks) == (pytest.approx(15 * 0.89), 3)
+    # The fourth best is the one left out while he is hurt, and counts at the same chances.
+    assert first.replacement == pytest.approx(12 * 0.89)
+    assert first.value == pytest.approx(2.67)
+    # The level for the others is the one it was.
+    assert values.replacements["WR"] == Replacement("WR", 2, 36)
+    others = {value.player_id: value.value for value in values.values if value.player_id != "1"}
+    assert others == {"2": 6, "3": 3, "4": 0}
+
+
+def test_his_chances_count_beside_what_the_weeks_count_for() -> None:
+    """In a league that cuts a team each week, with one week that does not count for the team and
+    the first of them over for the players who have played."""
+    weeks = (13, 14, 15, 16, 17)
+    early, late = Return(9, 13, dict.fromkeys(weeks, 0.5)), Return(11, 16, {16: 0.5, 17: 0.75})
+    weights = {13: 1.0, 14: 0.9, 15: 0.8, 16: 0.6, 17: 0.4}
+
+    def levels(played: set[str]) -> list[tuple[float, float]]:
+        values = league_values(
+            ["WR"],
+            1,
+            weeks,
+            receivers("IR", "IR", weeks=5),
+            returns={"1": early, "2": late},
+            weights=weights,
+            idle=(15,),
+            played=played,
+        )
+        found = (values.get(player_id) for player_id in ("1", "2"))
+        return [(value.points, value.replacement) for value in found if value is not None]
+
+    # Each against the fourth best, who is left out while both are hurt: 12 a week.
+    late_back = (pytest.approx(14 * (0.3 + 0.3)), pytest.approx(12 * (0.3 + 0.3)))
+    assert levels(set()) == [
+        (pytest.approx(15 * (0.5 + 0.45 + 0.3 + 0.2)), pytest.approx(12 * 1.45)),
+        late_back,
+    ]
+    # This week is gone for both, and the second could not have played in it.
+    assert levels({"1", "2"}) == [
+        (pytest.approx(15 * (0.45 + 0.3 + 0.2)), pytest.approx(12 * 0.95)),
+        late_back,
+    ]
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_a_player_sure_to_be_back_is_worth_what_a_fit_one_is(seed: int) -> None:
+    """Whatever the weeks count for, and with a bye of his in one of them. One who has no chance
+    is worth nothing this season."""
+    rng = random.Random(seed)  # noqa: S311 - made-up players, not a secret
+    weeks = (13, 14, 15, 16, 17)
+    off = rng.choice(weeks[1:])
+    players = [outlook(f"{n}", rng.choice(["RB", "WR"]), rng.uniform(5, 25)) for n in range(1, 10)]
+    fit = [
+        week(*players) | (week(replace(players[0], points=None, bye=True)) if at == off else {})
+        for at in weeks
+    ]
+    hurt = [found | week(replace(found["1"], injury_status="IR")) for found in fit]
+    weights = {at: rng.random() for at in weeks}
+    idle = [at for at in weeks if rng.random() < 0.25]
+    played = {"1"} if rng.random() < 0.5 else set[str]()
+    sure = {at: 1.0 for at in weeks if at != off}
+
+    was, back, never = (
+        league_values(
+            ["RB", "WR", "FLEX"],
+            2,
+            weeks,
+            outlooks,
+            weights=weights,
+            idle=idle,
+            played=played,
+            returns={"1": Return(9, 13, chances)},
+        )
+        for outlooks, chances in ((fit, sure), (hurt, sure), (hurt, {}))
     )
 
-    found = {value.player_id: (value.points, value.replacement) for value in values.values}
-    # The third is the best over the four weeks, so the fourth is the one left out: he scores 12
-    # times what the weeks from the sixteenth on count for, and 12 times what they all do.
-    assert found["1"] == (pytest.approx(15 * (0.4 + 0.375)), pytest.approx(12 * 1.3))
-    # One who may play this week is set against all of them, until it is gone for him.
-    assert found["2"] == (pytest.approx(14 * 0.95), pytest.approx(12 * 3.2))
-    gone = league_values(
-        ["WR"],
-        1,
-        weeks,
-        receivers("IR", "IR", weeks=4),
-        returns=returns,
-        weights=weights,
-        played={"1", "2"},
+    assert was.replacements == back.replacements
+    found = [values.get("1") for values in (was, back, never)]
+    figures = [
+        (value.points, value.replacement, value.weeks) for value in found if value is not None
+    ]
+    assert figures[0] == figures[1]
+    assert figures[2] == (0, 0, 0)
+
+
+def test_a_player_back_in_full_next_week_is_worth_what_he_is_without_a_return() -> None:
+    """One who comes off the reserve list, fit or listed Out, as `off_reserve` gives them."""
+    returns = {
+        player_id: Return(15, 16, {16: 1.0, 17: 1.0}, injured=False) for player_id in ("1", "2")
+    }
+
+    values, without = (
+        league_values(["WR"], 2, (15, 16, 17), receivers("Out"), returns=found)
+        for found in (returns, None)
     )
-    now = {value.player_id: value.replacement for value in gone.values}
-    assert (now["1"], now["2"]) == (found["1"][1], pytest.approx(12 * 2.2))
+
+    assert {value.player_id: value.value for value in values.values} == {
+        "1": 4,
+        "2": 6,
+        "3": 3,
+        "4": 0,
+    }
+    assert values.replacements == without.replacements
 
 
 @pytest.mark.parametrize("status", ["IR", "PUP", "Sus"])
@@ -741,18 +829,32 @@ def test_a_bye_still_counts_in_what_a_player_is_set_against() -> None:
     assert (fit.points, fit.replacement) == (hurt.points, hurt.replacement) == (30, 36)
 
 
-def test_a_bye_before_a_player_may_return_is_one_of_the_weeks_he_is_out() -> None:
-    hurt = outlook("1", "WR", 15, injury="IR")
-    first = receivers("IR")[0] | week(replace(hurt, points=None, bye=True))
-    returns = {"1": Return(11, 16, {16: 0.5, 17: 0.5})}
+@pytest.mark.parametrize(
+    ("off", "chances", "against"),
+    [
+        # Before the first week he may play, whether or not he could have played already.
+        (15, {16: 0.5, 17: 0.75}, 0.5 + 0.75),
+        # After it he may be back by then, and the week counts as in a fit player's level.
+        (16, {15: 0.5, 17: 0.75}, 0.5 + 0.5 + 0.75),
+        (17, {15: 0.5, 16: 0.75}, 0.5 + 0.75 + 0.75),
+    ],
+)
+def test_a_bye_counts_at_the_chance_that_a_player_is_back_by_then(
+    off: int, chances: dict[int, float], against: float
+) -> None:
+    bye = outlook("1", "WR", None, injury="IR", bye=True)
+    weeks = [
+        found | (week(bye) if at == off else {})
+        for at, found in zip((15, 16, 17), receivers("IR"), strict=True)
+    ]
 
-    values = league_values(
-        ["WR"], 2, (15, 16, 17), [first, *receivers("IR", weeks=2)], returns=returns
-    )
+    found = league_values(
+        ["WR"], 2, (15, 16, 17), weeks, returns={"1": Return(9, 13, chances)}
+    ).get("1")
 
-    found = values.get("1")
     assert found is not None
-    assert (found.points, found.weeks, found.replacement) == (15, 2, 24)
+    assert (found.points, found.weeks) == (15 * 1.25, 2)
+    assert found.replacement == 12 * against
 
 
 def test_a_player_ruled_out_of_a_week_that_does_not_count_is_valued_as_if_he_were_fit() -> None:

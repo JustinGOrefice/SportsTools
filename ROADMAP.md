@@ -8134,6 +8134,20 @@ While the replacement player's own bye is to come the level has lost a week to i
 leaving out a second is too much. Only from about week 11 on would it be nearer. A player listed Out
 during his team's bye counts as a fit one on a bye does.
 
+On injured reserve the level counts each week at the chance that the player is back by then, since
+2027-01-02 too, as the owner decided that day
+([#600](https://github.com/JustinGOrefice/SportsTools/issues/600)). Until then his own points
+counted at that chance and the replacement player's in full, so a good player who might come back
+could be worth less than one who could not. The best of the four receivers above, on injured reserve
+with chances of 19%, 32% and 38% in the three weeks, was worth -22.65, and is worth +2.67 now.
+His team's bye counts at the chance that he is back by then, so one sure to be back is worth what a
+fit player is, and a bye before the first week he may play from now on is left out. In 64 made-up
+leagues of 12 teams, looked at from weeks 1 to 16, 3,267 players who might come back were followed
+through 400 made-up seasons each, in which they came back by their chances. What each added in the
+games he played was counted over the points a game of the best player left out, among those not out
+for longer than this week. Against that their values were 58.6 points too low on average before, and
+are 0.2 too high now. Those of the fit players in the same leagues are 1.2 too high.
+
 Later values came to count how far a player may score from his expected rate on 2026-12-27
 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), in `values/ages.py` and
 `values/worth.py`. Until then a later season counted only what his expected rate adds, so a player
@@ -8685,8 +8699,9 @@ player who is ruled out, whose missed weeks still cost him a replacement player'
 (#598), the weekly digest, which one league's missing matchups ended for every league; #599 (#619),
 the lineup alerts, start/sit, exposure and the digest, which one league's missing matchups ended for
 every league; #601 (#620), a player's name typed in, which was found inside another player's name;
-#606 (#621), a bet at a clear price among the alternate lines, logged in the main market, where it
-got no closing price.
+#600 (#618), a player on injured reserve, whose chance to be back did not count for the replacement
+player he is set against; #606 (#621), a bet at a clear price among the alternate lines, logged in
+the main market, where it got no closing price.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
