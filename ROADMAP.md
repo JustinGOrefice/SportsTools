@@ -3862,6 +3862,13 @@ dependency and no change to the store's schema. Once a bet at BetMGM is logged, 
 from before #522 refuses the whole log. After that bet is removed it reads the log again, but it
 can't add or remove a bet, since the history keeps the row.
 
+Two more went up that evening, after the same backup, run on a copy and checks. At about 6:28 PM:
+Fanatics in the bet log (#525), a limit on how many connections the web service keeps open (#526)
+and newer versions of FastAPI and nflreadpy (#523). At about 6:54 PM: the check of a price typed in,
+as a command (#530) and as a page (#531), with changes to CI alone (#527, #529). They brought no new
+setting, secret or volume and no change to the store's schema. What holds for a bet at BetMGM holds
+for one at Fanatics: once it is logged, a version from before #525 refuses the whole log.
+
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
 
@@ -8558,7 +8565,7 @@ app says of a bet logged once its form is gone; #468 (#514), open bets on a game
 no bankroll rules; #491 (#510), what the server's containers may do; #486, #490 and #504 (#512),
 the versions of what CI and the hooks fetch, and Dependabot's auto-merge; #443 (#534), an old
 backup that cannot be deleted; #441 (#535), a note or a reason too long for the bet log; #470
-(#536), a starter with no NFL team.
+(#536), a starter with no NFL team; #445 (#538), a player two books spell differently.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.

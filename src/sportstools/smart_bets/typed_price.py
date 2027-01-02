@@ -49,7 +49,7 @@ from sportstools.odds.models import (
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.legs import Leg
-from sportstools.promos.players import name_key, one_spelling
+from sportstools.promos.players import fitting, name_key, one_spelling
 from sportstools.smart_bets.finder import DEFAULT_MIN_EDGE, SmartBet
 from sportstools.smart_bets.pushes import GamePushes, PushLookup
 
@@ -510,17 +510,8 @@ def _players(event: Event, typed: TypedBet) -> list[str]:
 
 
 def _named(event: Event, typed: TypedBet) -> list[str]:
-    """The players the name typed in fits: the one written just so, or else with the same
-    name but for its accents, stops and suffix, or else whose name holds what was typed."""
-    given = typed.player or ""
-    names, key = _players(event, typed), name_key(given)
-    for fits in (
-        [name for name in names if name.casefold() == given.casefold()],
-        [name for name in names if name_key(name) == key],
-    ):
-        if fits:
-            return fits
-    return [name for name in names if key in name_key(name)]
+    """The players the name typed in fits."""
+    return fitting(typed.player or "", _players(event, typed))
 
 
 def means(event: Event, judged: TypedBet, given: str) -> bool:

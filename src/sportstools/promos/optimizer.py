@@ -77,7 +77,7 @@ from sportstools.promos.models import (
     ParlayInsurance,
     ProfitBoost,
 )
-from sportstools.promos.players import Players, one_spelling
+from sportstools.promos.players import Players, fitting, one_spelling
 from sportstools.promos.same_game import (
     MEASURED_SPORTS,
     MOST_LEGS,
@@ -404,7 +404,8 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
 
     `events` holds the games of each sport, with prices, keyed by the sport's name.
     Games that have kicked off are left out, because their prices are in-play prices.
-    With `offered`, the Pennsylvania markets list, a bet or a hedge is only ever in a
+    A player two books spell differently is one player, by the name the promotion's own book
+    gives. With `offered`, the Pennsylvania markets list, a bet or a hedge is only ever in a
     market it has at that book for the sport, and the markets it leaves out are named.
     `players`, each player's team and position, lets a parlay boost pair a player prop
     with its game in a same-game parlay.
@@ -413,22 +414,30 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
     ranked. Without it, or where the chance is not known, a play on one says that it can push
     and that its value leaves that out.
     """
+    active = [promotion for promotion in promotions if promotion.active(now)]
+    # Worked out once for a book, however many of the promotions are its own.
+    spelled = {
+        book: {
+            sport: [one_spelling(event, book) for event in listed]
+            for sport, listed in events.items()
+        }
+        for book in {promotion.book for promotion in active}
+    }
     recommendations = []
-    for promotion in promotions:
-        if not promotion.active(now):
-            continue
+    for promotion in active:
+        its_events = spelled[promotion.book]
         games = [
             event
             for sport in promotion.sports
-            for event in events.get(sport, ())
+            for event in its_events.get(sport, ())
             if not event.started(now) and promotion.names(event)
         ]
         if isinstance(promotion, BoostedPrice | KingOfTheCourt):
             # These two look at the night's games themselves, those under way among them.
             found = (
-                _boosted_game(promotion, events, now, method, offered, pushes)
+                _boosted_game(promotion, its_events, now, method, offered, pushes)
                 if isinstance(promotion, BoostedPrice)
-                else _king(promotion, games, events, now, method, offered)
+                else _king(promotion, games, its_events, now, method, offered)
             )
             recommendations.append(_with_unknown_pushes(found))
             continue
@@ -1086,7 +1095,6 @@ def _king(  # noqa: PLR0913, PLR0917 - what `recommend` was given, passed on who
         for sport in sports
         for event in events.get(sport, ())
     )
-    games = [one_spelling(event, promotion.book) for event in games]
     expected = expected_figures(games, method)
     if not expected:
         nothing = KING_ALL_STARTED if started and not games else KING_NO_LINES
@@ -1276,7 +1284,7 @@ class _Quote:
 
 
 def _is_the_bet(promotion: BoostedPrice, outcome: Outcome) -> bool:
-    """Whether a book's outcome is the bet the promotion names."""
+    """Whether a book's outcome is on the side and the line the promotion names."""
     wanted, shown = promotion.pick.casefold(), outcome.name.casefold()
     # A side is spelled out, where a team can be named by part of its name. "Over" is
     # never a part of a team's name, whatever the team is called.
@@ -1286,15 +1294,16 @@ def _is_the_bet(promotion: BoostedPrice, outcome: Outcome) -> bool:
         if promotion.point is None
         else outcome.point is not None and math.isclose(outcome.point, promotion.point)
     )
-    player = promotion.player is None or (
-        promotion.player.casefold() in (outcome.description or "").casefold()
-    )
-    return named and line and player
+    return named and line
 
 
 def _quotes(promotion: BoostedPrice, games: Sequence[Event]) -> list[_Quote]:
-    """Every book's price for the promotion's bet, in the games and markets it names."""
-    return [
+    """Every book's price for the promotion's bet, in the games and markets it names. A part
+    of a name can fit more than one player, and the prices on each of them are here then.
+
+    The player is looked for among everyone the games have a price on, so that a son who has none
+    at this line is not taken for his father."""
+    quotes = [
         _Quote(event, book.book, book.title, market, outcome)
         for event in games
         for book in event.books
@@ -1303,6 +1312,18 @@ def _quotes(promotion: BoostedPrice, games: Sequence[Event]) -> list[_Quote]:
         for outcome in market.outcomes
         if _is_the_bet(promotion, outcome)
     ]
+    if promotion.player is None:
+        return quotes
+    names = {
+        outcome.description
+        for event in games
+        for book in event.books
+        for market in book.markets
+        for outcome in market.outcomes
+        if outcome.description
+    }
+    fits = fitting(promotion.player, names)
+    return [quote for quote in quotes if quote.outcome.description in fits]
 
 
 def _ordinary(promotion: BoostedPrice, quotes: Sequence[_Quote]) -> list[tuple[str, float]]:

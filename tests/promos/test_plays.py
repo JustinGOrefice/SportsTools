@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from sportstools.bets.closing import Target, capture
 from sportstools.bets.models import PARLAY, Bet
 from sportstools.odds.models import Event, Market
 from sportstools.odds.the_odds_api import NFL
@@ -153,6 +154,23 @@ def test_a_boosted_player_prop_is_logged_with_its_player() -> None:
     assert (bet.selection, bet.point) == ("Over", 251.5)
     assert play.name == "Made-up Passer passing yards: Over 251.5 at FanDuel"
     assert (logged(hedge).player, logged(hedge).selection) == ("Made-up Passer", "Under")
+
+
+def test_a_hedge_its_book_spells_otherwise_still_gets_its_closing_price() -> None:
+    boost = promotion("profit_boost", boost=30, max_stake=25, markets=["player_points"])
+    game = event(
+        book("fanduel", points("Pat Shooter Jr.", 24.5, 120, -140)),
+        book("draftkings", points("Pat Shooter Jr", 24.5, 110, -130)),
+    )
+
+    _, hedge = plays(found(boost, [game]))
+    bet = logged(hedge)
+    (target,) = capture([bet], [Target(bet)], [game], NOW).captured
+
+    # It is logged by the name the page showed, which is FanDuel's.
+    assert (bet.book, bet.player, bet.selection) == ("draftkings", "Pat Shooter Jr.", "Under")
+    assert target.bet.closing_odds == bet.odds == -130
+    assert target.bet.closing_fair is not None
 
 
 def test_a_boosted_alternate_line_is_logged_in_its_own_market() -> None:

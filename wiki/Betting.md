@@ -385,6 +385,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   prices any line for the player in full, or every such line is too far away, there is no
   fair chance, and the report says which and gives the chance at which the boosted price
   breaks even beside the chances the ordinary prices imply.
+- **A name written two ways.** Books write a player's name differently, such as "Jr." at one
+  and "Jr" at another. Names are matched without their accents, stops, dashes and suffixes, so
+  that is one player: every book's price counts toward the fair chance, and a hedge is found
+  at the other book. The report gives the name as the promotion's own book writes it, and a
+  boosted price finds its player whichever way you wrote the name. When one book lists two
+  players that only a suffix tells apart, such as a father and a son, a suffix counts in their
+  names at every book. The [smart bets](#smart-bets) and the [closing prices](#bet-log) match
+  names the same way.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
   book's prices with its margin removed. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
@@ -907,7 +915,8 @@ repository.
   `--reason` gives one, which a settled bet needs. What a settled bet won or lost is worked
   out again, but a payout that was given, such as a cash-out's, stays, which the answer
   says: settle the bet again to change it. A closing price is read for one side at one
-  book, so changing the book, the pick or the player clears it, and so does changing the
+  book, so changing the book, the pick or the player clears it (a capital, a stop or an
+  accent put right in the player's name does not), and so does changing the
   line of an alternate line, a player's too, whose price is read at your number, or of
   any other prop, read at the line nearest yours. It can be read again until the game
   kicks off, unless the bet is now at Fanatics, where no prices are read. A main spread's
@@ -1019,6 +1028,9 @@ repository.
   a time, at up to a credit for each prop market on the game, so `bets close` alone lists
   the props it left and what they could cost, and `--props` says the cost as it reads them.
   A game read in the last ten minutes costs nothing again, unless `--refresh` is given.
+  The player is found whichever way your log and the book write the name, unless it could be
+  a father's or a son's and the game has both. Once no book prices one of the two any more, his
+  name is taken for the other's.
   When your line has gone, the nearest one is taken and the report says how far it moved,
   except for a player's alternate line (below).
   Its `--market` must be The Odds API's key, such as `player_pass_yds`. A game whose props
