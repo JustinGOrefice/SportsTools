@@ -171,7 +171,7 @@ def _prices_draw(market: Market) -> bool | None:
     return False if len(names) == MIN_OUTCOMES else None
 
 
-def _on_line(market: Market, outcome: Outcome) -> list[Outcome]:
+def on_line(market: Market, outcome: Outcome) -> list[Outcome]:
     """Every price a book has on the line `outcome` belongs to, its own included, in the book's
     order."""
     same = [other for other in market.outcomes if other.description == outcome.description]
@@ -188,8 +188,21 @@ def _on_line(market: Market, outcome: Outcome) -> list[Outcome]:
 def _two_prices(market: Market, outcome: Outcome) -> bool:
     """Whether a side of the line `outcome` belongs to is at two prices in the book's market.
     Nothing says which of them is right, so the book counts for no side of the line."""
-    prices = set(_on_line(market, outcome))
+    prices = set(on_line(market, outcome))
     return len({side.name for side in prices}) != len(prices)
+
+
+def at_two_prices(market: Market, outcome: Outcome) -> bool:
+    """Whether a book's market has `outcome` at another price too. Nothing says which of them is
+    right, so neither is one to bet or hedge at, or to keep as a close.
+
+    Two markets of a book, such as the main one and its alternate lines, can each have the line
+    at a price of its own, and both are real.
+    """
+    return any(
+        other.name == outcome.name and other.price != outcome.price
+        for other in on_line(market, outcome)
+    )
 
 
 def line(market: Market, outcome: Outcome) -> tuple[Outcome, ...] | None:
@@ -199,7 +212,7 @@ def line(market: Market, outcome: Outcome) -> tuple[Outcome, ...] | None:
     whole margin. None means the book does not show the line in full, or has a side of it
     more than once, and no fair price can be worked out from it.
     """
-    sides = _on_line(market, outcome)
+    sides = on_line(market, outcome)
     names = {side.name for side in sides}
     if len(sides) < MIN_OUTCOMES or len(names) != len(sides):
         return None
@@ -214,7 +227,7 @@ def opposite(market: Market, outcome: Outcome) -> Outcome | None:
 
     The bet's own side may be at two prices, as that leaves no doubt about the other one.
     """
-    others = [other for other in _on_line(market, outcome) if other.name != outcome.name]
+    others = [other for other in on_line(market, outcome) if other.name != outcome.name]
     if len(others) != 1 or _DRAW in {outcome.name, others[0].name}:
         return None
     return others[0]

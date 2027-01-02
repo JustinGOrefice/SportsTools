@@ -271,6 +271,20 @@ class GameWeek:
             for game in self.schedule.games
         )
 
+    def next_kickoff(self) -> datetime | None:
+        """When the next game this week kicks off. None when none whose time is known is left."""
+        return min(
+            (
+                game.kickoff
+                for game in self.schedule.games
+                if game.season == self.season
+                and game.week == self.week
+                and game.kickoff is not None
+                and game.kickoff > self.now
+            ),
+            default=None,
+        )
+
     def games_to_come(self) -> bool:
         """Whether any game this week has yet to kick off. A game without a time counts."""
         return any(

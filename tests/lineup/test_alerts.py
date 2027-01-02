@@ -53,6 +53,26 @@ SCHEDULE = Schedule(
 WEEK = GameWeek(SCHEDULE, 2026, 15, BEFORE)
 
 
+@pytest.mark.parametrize(
+    ("now", "found"),
+    [
+        (EARLY - timedelta(days=1), EARLY),
+        (EARLY - timedelta(seconds=1), EARLY),
+        # A game at its kickoff has started.
+        (EARLY, KICKOFF),
+        # The game left has no time.
+        (KICKOFF, None),
+    ],
+)
+def test_the_next_kickoff_is_the_week_s_own(now: datetime, found: datetime | None) -> None:
+    others = [Game(2026, 16, "KC", "DAL", kickoff=EARLY + timedelta(hours=1))]
+    others.append(replace(others[0], season=2025, week=15))
+
+    week = GameWeek(Schedule([*others, *SCHEDULE.games]), 2026, 15, now)
+
+    assert week.next_kickoff() == found
+
+
 def problems(lineup: TeamLineup, context: GameWeek = WEEK) -> list[tuple[str, Problem, str]]:
     return [(alert.slot, alert.problem, alert.message) for alert in find_alerts(lineup, context)]
 

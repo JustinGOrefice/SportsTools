@@ -81,8 +81,9 @@ def _notes(places: Places) -> tuple[str, ...]:
         "or ruled out this week as out or doubtful, counts nothing, and nor does this week once "
         "a player's game has kicked off. Injured reserve counts nothing until the first week a "
         "player may play again, and nothing in any week where the weekly rosters do not show when "
-        "he went on it. A team defence has no age, so in a dynasty league it counts this season "
-        "only.",
+        "he went on it. One who is ruled out is set against the replacement player only from the "
+        "first week he may play, so his value is not his points less the level shown. A team "
+        "defence has no age, so in a dynasty league it counts this season only.",
         estimates_note(places),
     )
 

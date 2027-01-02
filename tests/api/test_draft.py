@@ -1,7 +1,7 @@
 """The Draft page: each league's drafts that are not over, as `sportstools draft` shows them,
 and what is read again while one is followed. Nothing here is real league data."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -205,6 +205,38 @@ def test_the_values_are_worked_out_again_once_old_or_when_asked(
     assert best() == "Wire Wonder (WR, DET)"
     assert best(refresh=True) == "Sore Catcher (WR, BUF) [Out]"
     assert recorder.refreshes == [False, False, False, False, True]
+
+
+def test_the_values_are_worked_out_again_once_a_game_has_kicked_off(
+    client: TestClient, recorder: Recorder
+) -> None:
+    fake = recorder.sleeper
+    with_draft(fake)
+    # Every game of week 15 kicks off then.
+    kickoff = datetime(2026, 12, 20, 18, tzinfo=UTC)
+
+    def weeks_at(time: datetime) -> tuple[str, list[str]]:
+        """The weeks the values count, and what was asked of Sleeper for them."""
+        fake.requests.clear()
+        recorder.now = time
+        lead: str = read(client)["leagues"][0]["lead"][0]
+        return lead, fake.requests.copy()
+
+    look = timedelta(seconds=30)
+    whole, rest = "Values for weeks 15 to 17, with 2 teams.", "Values for weeks 16 to 17, with"
+    lead, _ = weeks_at(kickoff - 10 * look)
+    assert lead == whole
+    lead, asked = weeks_at(kickoff - look)
+    assert (lead, asked) == (whole, EACH_READ)
+    lead, asked = weeks_at(kickoff)
+    assert lead.startswith(rest)
+    assert f"/league/{LEAGUE_ID}/rosters" in asked
+
+    # No other game is left in the week, so the values are kept as long as at any time.
+    for age, kept in ((look, True), (timedelta(seconds=DRAFT_VALUES_MAX_AGE), False)):
+        lead, asked = weeks_at(kickoff + age)
+        assert lead.startswith(rest)
+        assert (asked == EACH_READ) is kept
 
 
 def test_a_failed_read_is_said_and_the_next_one_goes_on(

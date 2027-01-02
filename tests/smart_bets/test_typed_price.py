@@ -658,6 +658,24 @@ def test_the_same_odds_in_rounded_decimals_do_not_pay_more() -> None:
     assert judged(game, bet_on(odds=-105)).longer is None
 
 
+def test_a_side_at_two_prices_is_neither_a_better_price_nor_an_implied_chance() -> None:
+    shown = spread(+104, -130)
+    twice = replace(shown, outcomes=(*shown.outcomes, replace(shown.outcomes[0], price=price(150))))
+    others = each_of(OTHER_BOOKS, spread(-110, -110))
+    unclear = event(*others, book("fanduel", twice))
+    in_two_markets = event(*others, book("fanduel", twice, alternate_spreads((-3.5, +102, -125))))
+
+    assert judged(unclear, bet_on(odds=-105)).longer is None
+    longer = judged(in_two_markets, bet_on(odds=-105)).longer
+    assert longer is not None
+    assert (longer.market, longer.price) == ("alternate_spreads", price(102))
+
+    alone = event(book("fanduel", twice), book("betmgm", alternate_spreads((-3.5, -120, None))))
+    why = judged(alone, bet_on(odds=-105)).unjudged
+    assert why is not None
+    assert (why.why, why.implied) == (Why.ONE_SIDE, pytest.approx((1 / price(-120),)))
+
+
 # When the lines at other numbers are read too.
 
 

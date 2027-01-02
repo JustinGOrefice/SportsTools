@@ -9,6 +9,7 @@ import unicodedata
 from collections import Counter
 from collections.abc import Collection, Mapping
 from dataclasses import replace
+from functools import lru_cache
 
 from sportstools.odds.models import Event, Outcome
 
@@ -18,6 +19,9 @@ _SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 # What Unicode calls an accent once it is taken off its letter, and a letter that only changes the
 # one beside it, as the Hawaiian apostrophe does.
 _MARKS = frozenset({"Mn", "Lm"})
+
+# What is typed for an apostrophe.
+_APOSTROPHE = re.compile("['\u2018\u2019\u00b4`]")
 
 # Letters found in names that are no plain letter with an accent to Unicode, and so have none to
 # take off, with what each is usually written with instead.
@@ -47,19 +51,6 @@ def _letters(text: str) -> str:
     # A few letters with no small form, such as a mathematical J, have become capitals. The table
     # comes last, as an "ǿ" is an "ø" only once its accent is off.
     return plain.casefold().translate(_USUAL)
-
-
-def name_holds(name: str, typed: str) -> bool:
-    """Whether a team's name holds what was typed of it, case and accents aside.
-
-    Punctuation and dashes count, unlike in a player's name: "St Example" is a part of "West
-    Example" too, and "St. Example" is not.
-    """
-    wanted = _letters(typed)
-    # An accent typed alone leaves nothing, or a space, which every name holds.
-    if not wanted.strip():
-        return typed.casefold() in name.casefold()
-    return wanted in _letters(name)
 
 
 def plain_name(name: str) -> str:
@@ -100,6 +91,58 @@ def same_player(given: str, names: Collection[str]) -> list[str]:
     return [name for name in names if plain_name(name) == plain] or [
         name for name in names if name_key(name) == key
     ]
+
+
+# A report looks for the teams of each promotion in every game of a read, so the same names come
+# again and again.
+@lru_cache(maxsize=4096)
+def _ways(name: str) -> tuple[str, str]:
+    """A team's name as `plain_name` has it, and with a space for each stop and such, as
+    "D.C. Example" is written "DC Example" and "D C Example". Both are empty for marks alone."""
+    return plain_name(name), " ".join(re.findall(r"\w+", _letters(name)))
+
+
+def closeness(name: str, typed: str) -> int | None:
+    """How near a team's name is to what was typed of it: 0 is the nearest. None when the name
+    does not hold it.
+
+    What was typed begins where a word of the name does, so "St Sample" is no part of "West
+    Sample". One word can also be the end of a longer one, as "Birds" is of "Seabirds". Accents,
+    punctuation and dashes do not count. A whole name is nearer than a part, and of two whole names
+    or two parts the one written just so is nearer.
+    """
+    shown, wanted = name.casefold(), typed.casefold()
+    if shown == wanted:
+        return 0
+    # An apostrophe does not part two words, or "Sample's" would be a part of "Sample State".
+    joined, apart = given = _ways(_APOSTROPHE.sub("", typed))
+    # A mark typed alone is looked for as it is.
+    if not (joined and apart):
+        return 2 if wanted in shown else None
+    ways = _ways(name)
+    if not {*given}.isdisjoint(ways):
+        return 1
+    if re.search(rf"(?<!\w){re.escape(wanted)}", shown):
+        return 2
+    # Letters with a mark between them are a whole word, so "A&M" begins neither "American" nor
+    # "A Michigan".
+    ending = "" if joined.split()[-1] == apart.split()[-1] else " "
+    if any(f" {each}{ending}" in f" {way} " for each in given for way in ways):
+        return 3
+    return 4 if wanted.isalnum() and any(f"{joined} " in f"{way} " for way in ways) else None
+
+
+def name_holds(name: str, typed: str) -> bool:
+    """Whether a team's name holds what was typed of it: see `closeness`."""
+    return closeness(name, typed) is not None
+
+
+def closest(typed: str, names: Collection[str]) -> list[str]:
+    """Those of `names` that what was typed of a team's name can mean: the nearest to it, by
+    `closeness`. There is more than one when it fits them alike."""
+    near = {name: closeness(name, typed) for name in names}
+    best = min((each for each in near.values() if each is not None), default=None)
+    return [] if best is None else [name for name, each in near.items() if each == best]
 
 
 def fitting(given: str, names: Collection[str]) -> list[str]:

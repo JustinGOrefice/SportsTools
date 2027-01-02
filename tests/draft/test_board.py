@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from sportstools.draft.board import (
     Turn,
     available,
@@ -168,6 +170,21 @@ def test_only_the_top_players_left_are_listed() -> None:
     found = available(values, ["WR"], set(), set(), 1)
 
     assert [(one.value.player_id, one.gain) for one in found] == [("a", 9.0)]
+
+
+def test_one_who_cannot_play_again_goes_last() -> None:
+    gone_for_good = replace(value("out", "WR", 0.0), weeks=0)
+    hurt_now = replace(value("later", "WR", 0.0), weeks=0, later=7.0)
+    backup = value("backup", "WR", 3.0, replacement=9.0)
+    values = league(value("best", "WR", 9.0), hurt_now, gone_for_good, backup)
+    assert [found.player_id for found in values.values] == ["best", "later", "out", "backup"]
+
+    def board(top: int) -> list[str]:
+        return [one.value.player_id for one in available(values, ["WR"], set(), set(), top)]
+
+    # His +0.0 is more than a fit backup's value, and he will not play. A later season counts.
+    assert board(10) == ["best", "later", "backup", "out"]
+    assert board(3) == ["best", "later", "backup"]
 
 
 def test_rookies_with_no_value_still_there() -> None:

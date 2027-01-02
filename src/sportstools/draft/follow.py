@@ -1,16 +1,18 @@
 """The drafts of the owner's leagues that are not over, read from Sleeper (#333).
 
-A league's values are worked out once: for a draft held before its season begins, by the
-forecast in `preseason.py`, and after that as `sportstools values` works them out at the time, but
-with every week up to the league's last counted, whether or not it can still bring the owner's
-team a place that counts. Each draft is then read again as often as it is followed: its picks, its
-traded picks and its status. Snake and linear drafts are followed, full drafts and a dynasty
+A league's values are worked out for a draft held before its season begins by the forecast in
+`preseason.py`, and after that as `sportstools values` works them out at the time, but with every
+week up to the league's last counted, whether or not it can still bring the owner's team a place
+that counts. They hold until the week's next kickoff, after which those who play in it count for
+the weeks after it alone (#589). Each draft is read again as often as it is followed: its picks,
+its traded picks and its status. Snake and linear drafts are followed, full drafts and a dynasty
 league's rookie drafts alike. An auction draft, or any other whose picks go in no set order, is
 named and left out, as the draft review leaves an auction out.
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 
 from sportstools.draft.board import (
     ORDERED_TYPES,
@@ -28,7 +30,7 @@ from sportstools.draft.board import (
 from sportstools.draft.preseason import Preseason, preseason_values
 from sportstools.review.draft_review import is_rookie_draft
 from sportstools.sleeper.client import LIVE_DRAFT_MAX_AGE, SleeperClient
-from sportstools.sleeper.lineup import LeagueLineup, find_roster
+from sportstools.sleeper.lineup import LeagueLineup, fetch_lineups, find_roster
 from sportstools.sleeper.models import Draft, DraftPick, League, Player
 from sportstools.values.worth import LeagueValues
 from sportstools.waivers.pool import rostered
@@ -96,6 +98,14 @@ class LeagueDrafts:
     mine: frozenset[str] = frozenset()
     # The players in their first season at a position the league starts, with an NFL team.
     rookies: frozenset[str] = frozenset()
+    # When `values` go out of date: the next kickoff of the week they were worked out in, or for a
+    # forecast the first of its season. None when none is to come.
+    due: datetime | None = None
+
+    @property
+    def following(self) -> bool:
+        """Whether any of its drafts is still to be followed."""
+        return any(not board.over for board in self.boards)
 
 
 @dataclass(frozen=True)
@@ -111,7 +121,7 @@ class DraftReport:
     @property
     def following(self) -> bool:
         """Whether any draft is still to be followed."""
-        return any(not board.over for league in self.leagues for board in league.boards)
+        return any(league.following for league in self.leagues)
 
 
 NO_TEAM = "You have no team in this league."
@@ -162,23 +172,35 @@ def _open(drafts: Sequence[Draft]) -> list[Draft]:
 
 def league_drafts(context: Week, entry: LeagueLineup, top: int) -> LeagueDrafts:
     """A league's drafts that are not over, each as it stands."""
-    league: League = entry.league
     if entry.lineup is None:
         return LeagueDrafts(entry, reason=NO_TEAM)
-    waiting = _open(context.client.drafts(league.league_id))
+    waiting = _open(context.client.drafts(entry.league.league_id))
     followed = [draft for draft in waiting if draft.type in ORDERED_TYPES]
     unordered = [draft for draft in waiting if draft.type not in ORDERED_TYPES]
     if not followed:
         return LeagueDrafts(entry, unordered=unordered, reason=None if unordered else NO_DRAFT)
+    found = replace(_valued(context, entry), unordered=unordered)
+    if found.values is None:
+        return found
+    boards = [read_board(context.client, found, draft.draft_id, top) for draft in followed]
+    return replace(found, boards=tuple(boards))
+
+
+def _valued(context: Week, entry: LeagueLineup) -> LeagueDrafts:
+    """What a league's drafts are read against, before any is read, or why there is nothing."""
+    league: League = entry.league
     worth = team_values(context, entry)
     if worth.values is None:
-        return LeagueDrafts(entry, unordered=unordered, reason=worth.over or NO_TEAM)
+        return LeagueDrafts(entry, reason=worth.over or NO_TEAM)
     values, preseason = preseason_values(context, league, worth.values)
     rosters = context.client.rosters(league.league_id)
     roster = find_roster(rosters, context.user.user_id)
-    found = LeagueDrafts(
+    games = context.game_week()
+    if preseason is not None:
+        # A forecast holds until the first game of its own season, whatever is played before it.
+        games = replace(games, season=preseason.season, week=1)
+    return LeagueDrafts(
         entry,
-        unordered=unordered,
         values=values,
         preseason=preseason,
         names=team_names(context.client, league, rosters),
@@ -186,9 +208,8 @@ def league_drafts(context: Week, entry: LeagueLineup, top: int) -> LeagueDrafts:
         rostered=rostered(rosters),
         mine=worth.mine,
         rookies=_rookies(context.players, tuple(values.replacements)),
+        due=games.next_kickoff(),
     )
-    boards = [read_board(context.client, found, draft.draft_id, top) for draft in followed]
-    return replace(found, boards=tuple(boards))
 
 
 def draft_report(context: Week, lineups: Sequence[LeagueLineup], top: int) -> DraftReport:
@@ -230,22 +251,42 @@ def read_again(client: SleeperClient, report: DraftReport) -> DraftReport:
     return replace(report, leagues=leagues)
 
 
+def values_again(
+    parts: Sequence[tuple[Week, Sequence[LeagueLineup]]], report: DraftReport, now: datetime
+) -> DraftReport:
+    """The same drafts, for `read_again` to read against the values as they are `now`. A league's
+    are worked out again, with its rosters read again, only while it has a draft to follow and
+    once a game has kicked off since they were. `parts` are those the report was made from."""
+    entries = [(context, entry) for context, lineups in parts for entry in lineups]
+    leagues = []
+    for (context, entry), league in zip(entries, report.leagues, strict=True):
+        if league.due is None or now < league.due or not league.following:
+            leagues.append(league)
+            continue
+        (lineup,) = fetch_lineups(context.client, context.user, [entry.league])
+        found = replace(_valued(replace(context, now=now), lineup), unordered=league.unordered)
+        # With nothing left to value no draft is followed any more, and `found` says why.
+        leagues.append(found if found.values is None else replace(found, boards=league.boards))
+    return replace(report, leagues=leagues)
+
+
 def moved(before: Board, after: Board) -> bool:
-    """Whether a draft has changed between two reads: a pick made, its status, or a pick traded,
-    which changes whose turn each pick is."""
+    """Whether a draft has changed between two reads: a pick made, its status, a pick traded,
+    which changes whose turn each pick is, or a figure of a player listed, as after a kickoff."""
     return (
         len(before.picks) != len(after.picks)
         or before.draft.status != after.draft.status
         or before.order != after.order
+        or before.available != after.available
     )
 
 
-def changed_drafts(before: DraftReport, after: DraftReport) -> set[str]:
-    """The ids of the drafts that have changed between two reads, as `moved` tells them."""
-    earlier = {board.draft.draft_id: board for league in before.leagues for board in league.boards}
-    return {
-        board.draft.draft_id
-        for league in after.leagues
-        for board in league.boards
-        if board.draft.draft_id not in earlier or moved(earlier[board.draft.draft_id], board)
-    }
+def changed_leagues(before: DraftReport, after: DraftReport) -> list[LeagueDrafts]:
+    """The leagues with a draft that has changed between two reads, as `moved` tells them, and
+    those whose drafts are followed no more because nothing is left to value."""
+    return [
+        league
+        for was, league in zip(before.leagues, after.leagues, strict=True)
+        if len(was.boards) != len(league.boards)
+        or any(map(moved, was.boards, league.boards, strict=True))
+    ]

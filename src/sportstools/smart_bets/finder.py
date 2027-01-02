@@ -33,6 +33,7 @@ from sportstools.odds.consensus import (
     TRUSTED_BOOKS,
     FairChance,
     Selection,
+    at_two_prices,
     fair_chances,
     family,
     family_chances,
@@ -213,7 +214,8 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
     """Every bet at the owner's books with an edge of `min_edge` or more, largest first.
 
     Games that have kicked off are left out, because their prices are in-play prices. An
-    outcome more than one of them prices on the same line is listed once, at the best price. The
+    outcome more than one of them prices on the same line is listed once, at the best price. One
+    that a market of a book has at two prices has none there (`at_two_prices`). The
     fair chance is the consensus of every book read, the owner's own included, so a price
     has to beat an average that it is itself part of.
 
@@ -317,7 +319,8 @@ def _owner_legs(
     offered: PaMarkets | None,
     props: Collection[str] = (),
 ) -> Iterator[tuple[Selection, Leg]]:
-    """Every outcome the owner's books offer whose line enough books price.
+    """Every outcome the owner's books offer, at one price in its market, whose line enough books
+    price.
 
     A main market's line must be priced in full. A player prop is looked up by its market
     family, as `family_chances` keys it, so a line in the alternate market finds the
@@ -334,7 +337,11 @@ def _owner_legs(
                     if market.key in props:
                         chosen = replace(chosen, market=family(market.key))
                     chance = chances.get(chosen)
-                    if chance is not None and chance.books >= min_books:
+                    if (
+                        chance is not None
+                        and chance.books >= min_books
+                        and not at_two_prices(market, outcome)
+                    ):
                         yield chosen, Leg(event, key, market.key, outcome, market.updated, chance)
 
 
