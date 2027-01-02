@@ -243,6 +243,15 @@ def test_the_trade_needs_one_league(settings: Settings, capsys: pytest.CaptureFi
             ["--league", "Synthetic", "--give", "Rush", "--get", "Quinn"],
             "No player on another team in Synthetic League matches 'Quinn'.",
         ),
+        # A part of a name that begins inside a word of it is another name.
+        (
+            ["--league", "Synthetic", "--give", "Carrier", "--get", "Onder"],
+            "No player on another team in Synthetic League matches 'Onder'.",
+        ),
+        (
+            ["--league", "Synthetic", "--give", "Arrier", "--get", "Wonder"],
+            "No player on your team matches 'Arrier'.",
+        ),
         (
             ["--league", "Synthetic", "--give", "ru", "--get", "Wire"],
             "'ru' matches more than one player on your team: Rush Carrier (RB, DAL); Hurt "

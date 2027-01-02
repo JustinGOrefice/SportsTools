@@ -29,7 +29,14 @@ from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, tzinfo
 
-from sportstools.lineup.alerts import Alert, AlertReport, Problem, TeamAlerts, brief
+from sportstools.lineup.alerts import (
+    GAME_UNREAD_BRIEF,
+    Alert,
+    AlertReport,
+    Problem,
+    TeamAlerts,
+    brief,
+)
 from sportstools.projections.models import Schedule
 from sportstools.promos.report import NOON
 from sportstools.push.notify import Notification
@@ -184,7 +191,7 @@ def notification(
         if item.kickoff is not None and not slate.holds(item.kickoff):
             line += f" His game kicks off {day_and_time(item.kickoff, zone)}."
         lines.append(line)
-    return Notification(title, "\n".join(lines), ALERTS_PAGE, tag)
+    return Notification(title, _body(lines, alerts), ALERTS_PAGE, tag)
 
 
 def _counted(alerts: Sequence[Due]) -> str:
@@ -195,6 +202,13 @@ def _counted(alerts: Sequence[Due]) -> str:
 def _line(item: Due) -> str:
     """An alert's line, under its league's name."""
     return f"{item.team.entry.league.name}, {item.alert.slot}: {brief(item.alert)}"
+
+
+def _body(lines: Sequence[str], alerts: Sequence[Due]) -> str:
+    """A notification's body: the `lines` of its alerts, and after them one for each of their
+    leagues that Sleeper did not say your team has a game in."""
+    unread = dict.fromkeys(item.team.entry.league.name for item in alerts if item.team.game_unread)
+    return "\n".join([*lines, *(f"{name}: {GAME_UNREAD_BRIEF}" for name in unread)])
 
 
 @dataclass(frozen=True)
@@ -242,7 +256,7 @@ def catch_up(report: AlertReport, alerts: Sequence[Due], last: datetime) -> Batc
     context = report.context
     title = f"{_counted(alerts)} for week {context.week}"
     tag = missed_tag(context.season, context.week)
-    body = "\n".join(_line(item) for item in alerts)
+    body = _body([_line(item) for item in alerts], alerts)
     return Batch(tuple(alerts), Notification(title, body, ALERTS_PAGE, tag), last)
 
 

@@ -13,8 +13,8 @@ of kickoffs.
 
 Where Sleeper does not give what a league's chances rest on, such as the week's matchups, its
 line says so and has the rest, and the other leagues' lines are whole (#590). In a league's
-playoffs, and after them, start/sit needs the matchups too, to know whether your team has a
-game, so there the error still ends the digest.
+playoffs the matchups also say whether your team has a game: without them, its changes and
+alerts are those of a team that has one (#599).
 
 The notification is short, since a phone shows only part of a long one: on 2026-12-31 the
 owner could not read the whole of one, and chose one short line a league, none for a league
@@ -46,7 +46,7 @@ from datetime import datetime
 
 from sportstools.lineup import freshness, matchup_report, playoffs_report
 from sportstools.lineup.advice import Advice
-from sportstools.lineup.alerts import BEST_BALL, NO_GAME, TeamAlerts, team_alerts
+from sportstools.lineup.alerts import BEST_BALL, NO_GAME, TeamAlerts
 from sportstools.lineup.matchup_report import TeamMatchup
 from sportstools.lineup.playoffs_report import TeamPlayoffs
 from sportstools.lineup.report import NO_PLAYERS, Report, TeamAdvice, has_players
@@ -58,7 +58,7 @@ from sportstools.push.notify import Notification
 from sportstools.sleeper import SleeperError
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
-from sportstools.weekly import Week, lineup_alerts, start_sit, team_matchup, team_playoffs
+from sportstools.weekly import Week, league_alerts, start_sit, team_matchup, team_playoffs
 
 logger = logging.getLogger(__name__)
 
@@ -338,15 +338,14 @@ def _league_reports(
     start/sit calls, `team`.
 
     Where Sleeper does not give what a chance rests on, it is `UNREAD`, and so is the title's
-    where the matchup's is, or with `every_chance` the error is raised. The alerts read the
-    week's matchups first. Where Sleeper does not give them they are found without: before a
-    league's playoffs the matchups only say who has played already for an NFL team that let him
-    go since. In its playoffs start/sit has read them by then, or ended the digest.
+    where the matchup's is, or with `every_chance` the error is raised. The week's matchups are
+    read first, and by themselves, as the alerts go by them whatever else is missing, and are
+    asked for once where Sleeper does not give them.
 
     A team without players, or whose season is over, has no chance to miss, so what Sleeper does
     not give of its league is neither said nor raised.
     """
-    entry, client, week = team.entry, context.client, context.game_week()
+    entry, client = team.entry, context.client
     # A lineup that decides nothing by start/sit's rule has no matchup nor alerts by it either.
     idle = team.skipped
     empty = team.advice is not None and not has_players(team.advice)
@@ -354,19 +353,19 @@ def _league_reports(
     unread = UNREAD if idle in {None, NO_GAME} and not empty else idle or NO_PLAYERS
     matchup = TeamMatchup(entry, skipped=idle or unread)
     title = TeamPlayoffs(entry, skipped=unread)
-    alerts = None if idle is None else TeamAlerts(entry, skipped=idle)
+    sides = None
     try:
-        if alerts is None:
-            alerts = lineup_alerts(client, context.user, week, [entry]).teams[0]
+        if idle is None and entry.lineup is not None:
+            sides = client.matchups(entry.league.league_id, context.week)
             matchup = team_matchup(context, entry)
         title = team_playoffs(context, entry)
     except SleeperError as error:
         if every_chance and unread == UNREAD:
             raise
         logger.warning("Could not read a league's chances from Sleeper: %s", error)
-    if alerts is None:
-        rosters = client.rosters(entry.league.league_id)
-        alerts = team_alerts(entry, None, week, paired=False, rosters=rosters)
+    if idle is not None:
+        return matchup, title, TeamAlerts(entry, skipped=idle)
+    alerts = league_alerts(client, context.user, context.game_week(), entry, sides)
     return matchup, title, alerts
 
 
