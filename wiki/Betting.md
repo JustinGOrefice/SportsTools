@@ -431,6 +431,11 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   two prices and the other at one, the bet is logged as an alternate line, since a main line closes
   from the main market alone. The [smart bets](#smart-bets), a [longer price at
   another of your books](#check-a-price) and the [closing prices](#bet-log) go by the same rule.
+  A side can also be there twice at one price. The book then counts by an estimate, as for a line
+  with one side, if it has a line near it in full. So where a report says that a book "does not
+  price each side of this line once", the book has one side alone, or a side twice. When a side
+  there twice is all that keeps a book from giving a fair chance, and no other book gives one, a
+  boosted price and a [price typed in](#check-a-price) name the book, so you can look in its app.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
   book's prices with its margin removed. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
@@ -510,7 +515,7 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   `kickoff_from` and `kickoff_to` keep the cost down. Every prop your book prices is valued
   under the boost against the fair chance across the market and its alternate lines, with
   each book counted once, by its line in full or else by an estimate (see the line with one
-  side, above). The report says how many books price both sides of the play's line, and in
+  side, above). The report says how many of those books counted by an estimate, and in
   how many of the games the props were priced. A prop market is read only where the
   Pennsylvania markets list has it at the promotion's book, so add it there first (see
   [Odds](#odds)). A parlay boost's `markets` can name player props the same way, read
@@ -1634,8 +1639,9 @@ turn. Wherever one book shows a line with one side and another book prices the s
 in full, it sets the estimate against the other books' fair chance, and prints the miss
 by how far the line's price is from the book's line in full, inside the limit in use and
 outside it, beside what taking nothing out of the price would miss and how far books that
-price a line in full differ from each other. A player two books spell differently is one
-player here, as in the reports.
+price a line in full differ from each other. A book's line is counted once, from the first of
+its two markets that gives an estimate. A player two books spell differently is one player here,
+as in the reports.
 
 ```bash
 uv run sportstools check-estimate                       # 20 NFL games, two markets, 40 credits at most

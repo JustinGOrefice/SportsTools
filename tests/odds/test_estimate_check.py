@@ -179,6 +179,51 @@ def test_a_line_shown_twice_with_one_side_is_checked_once() -> None:
     assert len(compare([(game(twice, DRAFTKINGS), "player_receptions")])) == 1
 
 
+# FanDuel's main market, with the over at 5.5 at two prices beside 4.5 in full.
+TWO_PRICES = market(
+    "player_receptions", over(4.5, 1.9), under(4.5, 1.9), over(5.5, 2.6), over(5.5, 3.1)
+)
+
+
+@pytest.mark.parametrize("main_first", [True, False])
+def test_a_line_is_checked_by_the_first_market_that_gives_an_estimate(main_first: bool) -> None:
+    clear = market("player_receptions_alternate", over(5.5, 2.5))
+    shown = (TWO_PRICES, clear) if main_first else (clear, TWO_PRICES)
+    fanduel = BookOdds("fanduel", "FanDuel", shown)
+
+    found = compare([(game(fanduel, DRAFTKINGS), "player_receptions")])
+
+    estimate = one_sided_estimate(fanduel, clear, over(5.5, 2.5))
+    assert estimate is not None
+    assert [(each.estimate, each.untouched) for each in found] == [(estimate.probability, 1 / 2.5)]
+
+
+def test_a_line_two_markets_give_an_estimate_for_is_checked_by_the_first() -> None:
+    first = market("player_receptions", over(4.5, 1.9), under(4.5, 1.9), over(5.5, 2.6))
+    second = market("player_receptions_alternate", over(5.5, 2.5))
+
+    for shown, taken in (((first, second), 2.6), ((second, first), 2.5)):
+        fanduel = BookOdds("fanduel", "FanDuel", shown)
+        found = compare([(game(fanduel, DRAFTKINGS), "player_receptions")])
+        assert [each.untouched for each in found] == [1 / taken]
+
+
+@pytest.mark.parametrize("sides", [[over(5.5, 2.6)], [over(5.5, 2.6), under(5.5, 1.5)]])
+def test_a_side_there_twice_at_one_price_is_checked_once(sides: list[Outcome]) -> None:
+    again = market("player_receptions_alternate", over(5.5, 2.6), *sides)
+    fanduel = BookOdds("fanduel", "FanDuel", (FANDUEL.markets[0], again))
+
+    found = compare([(game(fanduel, DRAFTKINGS), "player_receptions")])
+
+    assert [each.untouched for each in found] == [1 / side.price for side in sides]
+
+
+def test_a_line_with_a_side_at_two_prices_alone_is_not_checked() -> None:
+    fanduel = BookOdds("fanduel", "FanDuel", (TWO_PRICES,))
+
+    assert compare([(game(fanduel, DRAFTKINGS), "player_receptions")]) == []
+
+
 def test_a_line_with_one_side_and_no_full_line_at_its_book_is_not_checked() -> None:
     alone = BookOdds("fanduel", "FanDuel", (market("player_receptions_alternate", over(5.5, 2.6)),))
 
@@ -376,7 +421,7 @@ def test_the_report_gives_the_miss_by_distance_and_the_credits_used() -> None:
         f"Read 2 games of {SPORT}: 2 for player_receptions.",
         "Credits used: 4, of the 40 allowed.",
     ]
-    assert "2 lines were shown with one side by one book and in full by another." in lines
+    assert "2 lines were estimated at one book and priced in full by another." in lines
     assert "  Under 5 points: no lines" in lines
     assert any(line.startswith("  10 to 20 points: 2 lines, missed by ") for line in lines)
     within = f"  Within the limit in use, {MAX_ESTIMATE_GAP:g} points: 2 lines, missed by "
@@ -399,7 +444,10 @@ def test_the_report_says_when_there_was_nothing_to_check() -> None:
     text = run(fake.client(), Plan(SPORT, ("player_receptions",), 40, 2), NOW)
 
     assert "2 listed games could not be read and were skipped." in text
-    assert "so there was nothing to check." in text
+    assert (
+        "No line was estimated at one book and priced in full by another, so there was nothing "
+        "to check."
+    ) in text
     assert "Read 0 games" in text
 
 
@@ -409,6 +457,7 @@ def test_a_miss_reads_low_and_counts_one_line() -> None:
         Plan(SPORT, ("player_receptions",), 40, 1), reading, [comparison(1.0, 0.45)], None
     )
     assert "  Under 5 points: 1 line, missed by 5.0 on average and ran 5.0 low" in text
+    assert "\n1 line was estimated at one book and priced in full by another.\n" in text
 
 
 def test_the_command_line_takes_prop_markets_and_whole_numbers() -> None:

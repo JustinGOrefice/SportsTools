@@ -595,13 +595,13 @@ def test_a_prop_whose_chance_rests_on_estimates_says_how_rough_they_are() -> Non
         all_five[3] == "1. Quinn Backer: Over 260.5 +160 at DraftKings (player_pass_yds_alternate)"
     )
     assert all_five[6] == (
-        "     None of the books prices both sides of this line, so its fair chance was "
+        "     None of the books prices each side of this line once, so its fair chance was "
         "estimated from the nearest line it prices in full. Where that could be checked it "
         "was about 2.8 points out on average, and a little high, which can make an edge "
         "that is not there."
     )
-    assert one[6].startswith("     1 of the books prices one side of this line, so")
-    assert two[6].startswith("     2 of the books price one side of this line, so")
+    assert one[6].startswith("     1 of the books does not price each side of this line once, so")
+    assert two[6].startswith("     2 of the books do not price each side of this line once, so")
     assert not any("push" in line for line in all_five)
     assert not any("estimated from" in line for line in render_text(one_bet_report()).split("\n"))
 

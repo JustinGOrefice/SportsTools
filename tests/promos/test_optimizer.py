@@ -25,6 +25,7 @@ from tests.promos.builders import (
     KICKOFF,
     NOW,
     UPDATED,
+    at_two,
     book,
     event,
     moneyline,
@@ -1311,12 +1312,6 @@ def test_a_boosted_price_is_hedged_with_the_other_side_at_the_other_book() -> No
     assert hedge.guaranteed > 0
 
 
-def at_two(market: Market, name: str, american: float) -> Market:
-    """The market with the side of this name at a second price, before the one it has."""
-    (side,) = (each for each in market.outcomes if each.name == name)
-    return replace(market, outcomes=(replace(side, price=price(american)), *market.outcomes))
-
-
 def test_a_side_its_own_book_has_at_two_prices_is_no_play() -> None:
     unclear = at_two(moneyline(-250, 205), "Away Team", 600)
     first = event(book("fanduel", unclear), book("draftkings", moneyline(-250, 205)))
@@ -1468,7 +1463,7 @@ def test_a_boosted_price_is_set_beside_no_book_with_it_at_two_prices() -> None:
     )
     assert none.unhedged is None
     assert none.remarks == (
-        optimizer.ONE_SIDED,
+        optimizer.SIDE_TWICE.format(books="Draftkings, Fanduel"),
         f"{left_out} Draftkings, Fanduel.",
         "The boosted price breaks even at a 43.5% chance.",
     )
@@ -1631,6 +1626,68 @@ def test_a_line_too_far_from_the_book_s_full_line_gets_no_estimate() -> None:
     # Without a full line for the player at all, the reason is the other one.
     alone = one(boosted(point=30.5), [event(book("fanduel", points("Star Scorer", 30.5, 250)))])
     assert alone.remarks[0] == optimizer.ONE_SIDED
+
+
+FULL = points("Star Scorer", 29.5, -110, -110)
+OVER_ALONE = points("Star Scorer", 29.5, -110)
+NEAR = points("Star Scorer", 28.5, -130, 105)
+FAR = points("Star Scorer", 20.5, -900, 600)
+AT_FANDUEL = optimizer.SIDE_TWICE.format(books="Fanduel")
+
+
+@pytest.mark.parametrize(
+    ("shown", "why"),
+    [
+        # The line with its over alone.
+        ([OVER_ALONE], optimizer.ONE_SIDED),
+        ([OVER_ALONE, FAR], optimizer.TOO_FAR),
+        # A side there twice, where it would count with that side there once.
+        ([at_two(FULL, "Over", 150)], AT_FANDUEL),
+        ([at_two(FULL, "Under", 150)], AT_FANDUEL),
+        ([at_two(FULL, "Over", -110)], AT_FANDUEL),
+        ([at_two(FULL, "Over", -110), FAR], AT_FANDUEL),
+        ([at_two(OVER_ALONE, "Over", 150), NEAR], AT_FANDUEL),
+        # One of the two prices is near enough to the full line, whichever comes first.
+        ([at_two(OVER_ALONE, "Over", 900), NEAR], AT_FANDUEL),
+        ([at_two(points("Star Scorer", 29.5, 900), "Over", -110), NEAR], AT_FANDUEL),
+        # And where it would not count then either.
+        ([at_two(OVER_ALONE, "Over", 150)], optimizer.ONE_SIDED),
+        ([at_two(OVER_ALONE, "Over", -110)], optimizer.ONE_SIDED),
+        ([at_two(OVER_ALONE, "Over", 150), FAR], optimizer.TOO_FAR),
+        ([OVER_ALONE, at_two(NEAR, "Over", 150)], optimizer.ONE_SIDED),
+    ],
+)
+def test_a_boosted_price_with_no_fair_chance_says_why(shown: list[Market], why: str) -> None:
+    alone = one(boosted(), [event(book("fanduel", *shown))])
+    beside = one(boosted(), [event(book("betmgm", OVER_ALONE), book("fanduel", *shown))])
+
+    assert alone.unhedged is None
+    assert alone.remarks[0] == why
+    # Another book that gives no fair chance changes nothing of it, and is not named.
+    assert beside.remarks[0] == why
+
+
+def test_the_reasons_for_no_fair_chance_read_as_they_should() -> None:
+    assert optimizer.ONE_SIDED == (
+        "No book read prices both sides of this line, or has another line for the same player "
+        "with each side once to take its margin from, so there is no fair chance to set the "
+        "boosted price against."
+    )
+    assert AT_FANDUEL == (
+        "A side of this line is there twice at Fanduel, so its margin cannot be worked out there, "
+        "and no other book read gives a fair chance to set the boosted price against."
+    )
+
+
+@pytest.mark.parametrize("second", [-110, 150])
+def test_a_boosted_moneyline_says_which_books_have_a_team_twice(second: float) -> None:
+    team = boosted(market="h2h", pick="Home", player=None, point=None)
+    unclear = at_two(moneyline(-110, -110), "Away Team", second)
+    game = event(book("fanduel", unclear), book("draftkings", unclear), book("betmgm", unclear))
+
+    found = one(team, [game])
+
+    assert found.remarks[0] == optimizer.SIDE_TWICE.format(books="Fanduel, Draftkings, Betmgm")
 
 
 @pytest.mark.parametrize(

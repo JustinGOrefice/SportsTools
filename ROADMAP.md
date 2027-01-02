@@ -5893,7 +5893,10 @@ show it:
   edge of 5% or more carries a warning, because it usually means a price is out of date.
   Since 2027-01-02 ([#587](https://github.com/JustinGOrefice/SportsTools/issues/587)) a side
   that one market of a book has at two prices has no price there, as nothing says which is
-  right: no bet, promotion or hedge is taken at either, and neither is kept as a close.
+  right: no bet, promotion or hedge is taken at either, and neither is kept as a close. Where a
+  side that is there twice, at two prices or at one, is the only reason that a boosted price or a
+  price typed in has no fair chance, the answer names the books
+  ([#608](https://github.com/JustinGOrefice/SportsTools/issues/608)).
 - A stake is a quarter of the Kelly amount. It is held to a `StakeLimits` of plain
   figures: a budget, a maximum stake and, when there is a loss limit, the room left
   before it. `smart_bets/rules.py` takes them from the bankroll rules and the bet log

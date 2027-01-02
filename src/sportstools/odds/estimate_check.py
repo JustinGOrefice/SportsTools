@@ -116,7 +116,8 @@ def compare(
     """Every line a book shows with one side that another book prices in full.
 
     Each event comes with the market family it was read for. A book's estimate is made
-    whatever the distance, so that the miss can be seen at every distance.
+    whatever the distance, so that the miss can be seen at every distance. A line is taken once
+    from a book, from the first of its markets that gives an estimate.
 
     A player two books spell differently is one player, as in the reports, so that no line is
     left out for its spelling. No name is shown, so it does not matter which book's is kept.
@@ -138,11 +139,11 @@ def compare(
                     # A book that prices the line in full somewhere counts by that.
                     if book.book in priced or key[1:] in seen:
                         continue
-                    seen.add(key[1:])
                     others = list(priced.values())
                     estimate = one_sided_estimate(book, market, outcome, method)
                     if estimate is None or not others:
                         continue
+                    seen.add(key[1:])
                     comparisons.append(
                         Comparison(
                             market_family,
@@ -302,13 +303,13 @@ def render_text(
     lines.append("")
     if not comparisons:
         lines.append(
-            "No line was shown with one side by one book and in full by another, so there "
-            "was nothing to check."
+            "No line was estimated at one book and priced in full by another, so there was "
+            "nothing to check."
         )
     else:
+        count = "1 line was" if len(comparisons) == 1 else f"{len(comparisons)} lines were"
         lines += [
-            f"{len(comparisons)} lines were shown with one side by one book and in full by "
-            "another.",
+            f"{count} estimated at one book and priced in full by another.",
             "The estimate against the other books' fair chance, in points of chance, by how "
             "far the line's price is from the book's line in full that its margin came from:",
         ]

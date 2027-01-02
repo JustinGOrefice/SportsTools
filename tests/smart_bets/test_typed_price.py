@@ -36,6 +36,7 @@ from tests.promos.builders import (
     KnownPushes,
     alternate_spreads,
     alternate_totals,
+    at_two,
     book,
     event,
     moneyline,
@@ -735,7 +736,75 @@ def test_a_side_at_two_prices_is_neither_a_better_price_nor_an_implied_chance() 
     alone = event(book("fanduel", twice), book("betmgm", alternate_spreads((-3.5, -120, None))))
     why = judged(alone, bet_on(odds=-105)).unjudged
     assert why is not None
-    assert (why.why, why.implied) == (Why.ONE_SIDE, pytest.approx((1 / price(-120),)))
+    assert (why.why, why.names) == (Why.TWICE, ("Fanduel",))
+    assert why.implied == pytest.approx((1 / price(-120),))
+
+
+MAIN = points("Star Scorer", 24.5, -110, -110)
+OVER_ALONE = points("Star Scorer", 24.5, -110)
+NEAR = points("Star Scorer", 23.5, -130, +105)
+FAR = points("Star Scorer", 15.5, -900, +600)
+
+
+@pytest.mark.parametrize("name", ["Over", "Under"])
+@pytest.mark.parametrize(
+    ("shown", "why"),
+    [
+        # The line with its over alone, which an under is judged by too.
+        ([OVER_ALONE], Why.ONE_SIDE),
+        ([OVER_ALONE, FAR], Why.ONE_SIDE),
+        # A side there twice, where the book would count with that side there once.
+        ([at_two(MAIN, "Over", 150)], Why.TWICE),
+        ([at_two(MAIN, "Under", 150)], Why.TWICE),
+        ([at_two(MAIN, "Over", -110)], Why.TWICE),
+        ([at_two(OVER_ALONE, "Over", 150), NEAR], Why.TWICE),
+        # One of the two prices is near enough to the full line, whichever comes first.
+        ([at_two(OVER_ALONE, "Over", 900), NEAR], Why.TWICE),
+        ([at_two(points("Star Scorer", 24.5, 900), "Over", -110), NEAR], Why.TWICE),
+        # And where it would not count then either.
+        ([at_two(OVER_ALONE, "Over", 150)], Why.ONE_SIDE),
+        ([at_two(OVER_ALONE, "Over", -110)], Why.ONE_SIDE),
+        ([at_two(OVER_ALONE, "Over", 150), FAR], Why.ONE_SIDE),
+        ([OVER_ALONE, at_two(NEAR, "Over", 150)], Why.ONE_SIDE),
+        # Another player's side is there twice at the number.
+        ([OVER_ALONE, at_two(points("Sam Sample", 24.5, -110, -110), "Over", 150)], Why.ONE_SIDE),
+    ],
+)
+def test_a_side_there_twice_is_the_reason_only_where_the_book_would_count_without_it(
+    name: str, shown: list[Market], why: Why
+) -> None:
+    game = event(book("betmgm", OVER_ALONE), book("fanduel", *shown))
+
+    found = judged(game, passer(name))
+
+    assert found.unjudged is not None
+    assert found.unjudged.why is why
+    assert found.unjudged.names == (("Fanduel",) if why is Why.TWICE else ())
+
+
+def test_an_over_is_not_said_to_want_for_an_under_there_twice() -> None:
+    """An over is never judged by the under, so the under there once would not help it."""
+    under = replace(MAIN, outcomes=MAIN.outcomes[1:])
+    game = event(book("fanduel", at_two(under, "Under", 150), NEAR))
+
+    over = judged(game, passer("Over")).unjudged
+
+    assert over is not None
+    assert over.why is Why.ONE_SIDE
+
+
+def test_a_team_there_twice_is_the_reason_only_on_a_line_that_treats_a_draw_alike() -> None:
+    other_bet = each_of(OTHER_BOOKS, DRAW)
+    own = book("fanduel", NO_DRAW)
+    alike = event(*other_bet, own, book("betmgm", at_two(NO_DRAW, "Away Team", 150)))
+    drawn = book("betmgm", at_two(DRAW, "Away Team", 150))
+    typed_in = on_the_moneyline(book_key="fanduel")
+
+    found = judged(alike, typed_in).unjudged
+    assert found is not None
+    assert (found.why, found.names) == (Why.TWICE, ("Betmgm",))
+    for not_alike in (event(*other_bet, own, drawn), event(own, drawn)):
+        assert judged(not_alike, typed_in).unjudged == Unjudged(Why.DRAW)
 
 
 # When the lines at other numbers are read too.

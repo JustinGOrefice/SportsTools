@@ -28,11 +28,11 @@ from sportstools.odds.consensus import (
     Selection,
     alternates,
     at_two_prices,
+    counts_with_sides_once,
     fair_chances,
     family,
     family_chances,
     has_draw,
-    line,
 )
 from sportstools.odds.maths import (
     MIN_AMERICAN,
@@ -358,6 +358,8 @@ class Why(Enum):
     NO_LINE = auto()
     # Other books show the line with one side, and no full line to take their margin from.
     ONE_SIDE = auto()
+    # Other books would give a fair chance, were a side of the line not there twice.
+    TWICE = auto()
     # Other books price the moneyline, and none is known to treat a draw as the bet's own does.
     DRAW = auto()
 
@@ -367,7 +369,7 @@ class Unjudged:
     """Why a price cannot be judged, and what the books do show."""
 
     why: Why
-    # The players the books price, or those the name fits.
+    # The players the books price, or those the name fits. Or the books with a side twice.
     names: tuple[str, ...] = ()
     # The nearest numbers other books show for the same side, lowest first.
     points: tuple[float, ...] = ()
@@ -592,12 +594,21 @@ def _updated(others: Event, book: BookOdds, typed: TypedBet, side: str) -> datet
 
 def _unjudged(others: Event, typed: TypedBet) -> Unjudged:
     """What the other books show, when none gives the bet a fair chance."""
-    if any(
-        (shown := _shown(market, typed)) is not None and line(market, shown) is not None
+    # An under can be judged by the over: see `_consensus`.
+    sides = {typed.name, _OVER} if typed.name == _UNDER else {typed.name}
+    # Each book that would give one, had it each side of its line once, and whether its line
+    # treats a draw as the bet's does.
+    would = [
+        (book.title, has_draw(others, market, shown) == typed.draw)
         for book in others.books
         for market in _family(book, typed)
-    ):
-        # A book that shows the line in full gives a fair chance, unless it is another bet's.
+        for shown in market.outcomes
+        if shown.name in sides
+        and (shown.point, shown.description) == (typed.point, typed.player)
+        and counts_with_sides_once(book, market, shown)
+    ]
+    twice = tuple(dict.fromkeys(title for title, alike in would if alike))
+    if would and not twice:
         return Unjudged(Why.DRAW)
     same = [each for each in _outcomes(others, typed) if each.description == typed.player]
     at_line = [each for each in same if each.point == typed.point]
@@ -609,7 +620,8 @@ def _unjudged(others: Event, typed: TypedBet) -> Unjudged:
             for market in _family(book, typed)
             if (shown := _shown(market, typed)) is not None and not at_two_prices(market, shown)
         }
-        return Unjudged(Why.ONE_SIDE, implied=tuple(sorted(implied)))
+        why = Why.TWICE if twice else Why.ONE_SIDE
+        return Unjudged(why, names=twice, implied=tuple(sorted(implied)))
     numbers = {
         each.point
         for each in same

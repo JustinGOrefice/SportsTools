@@ -39,6 +39,7 @@ from sportstools.odds.consensus import (
     alternate_line,
     at_two_prices,
     book_chance,
+    counts_with_sides_once,
     fair_chances,
     family,
     family_chances,
@@ -129,8 +130,14 @@ NOT_FOUND = (
 # And when they show it, but none prices both of its sides, here or on another line for
 # the same player whose margin could be taken out of this one.
 ONE_SIDED = (
-    "No book read prices both sides of this line, or of another line for the same player "
-    "to take its margin from, so there is no fair chance to set the boosted price against."
+    "No book read prices both sides of this line, or has another line for the same player with "
+    "each side once to take its margin from, so there is no fair chance to set the boosted price "
+    "against."
+)
+# And when a book would give a fair chance, were a side of the line not there twice.
+SIDE_TWICE = (
+    "A side of this line is there twice at {books}, so its margin cannot be worked out there, and "
+    "no other book read gives a fair chance to set the boosted price against."
 )
 # And when a book does price another line for the player in full, but this one is too far
 # from it for an estimate: see `MAX_ESTIMATE_GAP`.
@@ -289,7 +296,7 @@ KING_NO_HEDGE = (
 )
 # What it says when no book read has a line to work the chances of leading out from.
 KING_NO_LINES = (
-    "No book read prices both sides of a points, rebounds and assists line for that night yet, "
+    "No book read has a points, rebounds and assists line with each side once for that night yet, "
     "so no player's chance of leading it can be worked out. Books add them on the day. Once the "
     "last game has started, it is too late to bet."
 )
@@ -317,8 +324,8 @@ KING_STARTED = (
 )
 KING_ALL_STARTED = "That night's games have all started, so there is no bet left to make."
 KING_UNPRICED = (
-    "No book read prices both sides of a points, rebounds and assists line yet for {games}. Read "
-    "again nearer tip-off."
+    "No book read has a points, rebounds and assists line with each side once yet for {games}. "
+    "Read again nearer tip-off."
 )
 KING_TOO_HIGH = (
     "With players missing, every chance of leading here is too high and every share too low."
@@ -1694,8 +1701,7 @@ def _boosted(
     quotes = [quote for quote in quotes if quote.draw in draws]
     counted = _counted(quotes, method)
     if not counted:
-        why = TOO_FAR if _too_far(quotes, method) else ONE_SIDED
-        remarks = (why, elsewhere, _break_even(promotion, quotes))
+        remarks = (_no_chance(quotes), elsewhere, _break_even(promotion, quotes))
         return Recommendation(promotion, remarks=remarks)
     chance = FairChance(
         sum(found.probability for found, _ in counted) / len(counted),
@@ -1746,13 +1752,21 @@ def _counted(quotes: Sequence[_Quote], method: MarginMethod) -> list[tuple[BookC
     return list(counted.values())
 
 
-def _too_far(quotes: Sequence[_Quote], method: MarginMethod) -> bool:
-    """Whether some book would give an estimate for the bet, if its line were not so far out."""
-    for quote in quotes:
-        book = quote.event.book(quote.book)
-        if book and book_chance(book, quote.market, quote.outcome, method, max_gap=None):
-            return True
-    return False
+def _no_chance(quotes: Sequence[_Quote]) -> str:
+    """Why no book gives a fair chance for the bet."""
+
+    def giving(max_gap: float | None) -> dict[str, None]:
+        """The books that would give one, had they each side of the line once."""
+        return dict.fromkeys(
+            quote.title
+            for quote in quotes
+            if (book := quote.event.book(quote.book))
+            and counts_with_sides_once(book, quote.market, quote.outcome, max_gap)
+        )
+
+    if twice := giving(MAX_ESTIMATE_GAP):
+        return SIDE_TWICE.format(books=", ".join(twice))
+    return TOO_FAR if giving(None) else ONE_SIDED
 
 
 def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = None) -> Leg | None:

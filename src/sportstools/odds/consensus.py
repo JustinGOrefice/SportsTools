@@ -11,7 +11,7 @@ either team at the first, and returns its stake at the second. See `has_draw`.
 
 import math
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from statistics import median
 
 from sportstools.odds.maths import MIN_OUTCOMES, MarginMethod, fair_probabilities
@@ -78,8 +78,8 @@ class FairChance:
 
     probability: float
     books: int
-    # How many of those books show the line with one side only, so that what they add is
-    # an estimate: see `one_sided_chance`.
+    # How many of those books show the line with one side only, or with a side twice at one
+    # price, so that what they add is an estimate: see `one_sided_chance`.
     estimated: int = 0
 
 
@@ -371,6 +371,17 @@ def book_chance(
         return BookChance(fair[sides.index(outcome)])
     estimate = one_sided_chance(book, market, outcome, method, max_gap)
     return None if estimate is None else BookChance(estimate, estimated=True)
+
+
+def counts_with_sides_once(
+    book: BookOdds, market: Market, outcome: Outcome, max_gap: float | None = MAX_ESTIMATE_GAP
+) -> bool:
+    """Whether a book would give `outcome` a fair chance, were each side of its line there once.
+    Where the book gives none as it is, a side that is there twice is then the only reason."""
+    # Of a side at two prices, `outcome` is the one that stays.
+    sides = {side.name: side for side in (*on_line(market, outcome), outcome)}
+    once = replace(market, outcomes=tuple(sides.values()))
+    return book_chance(book, once, outcome, max_gap=max_gap) is not None
 
 
 def fair_chances(

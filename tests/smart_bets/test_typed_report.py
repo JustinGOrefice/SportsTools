@@ -38,6 +38,7 @@ from tests.promos.builders import (
     UPDATED,
     KnownPushes,
     alternate_spreads,
+    at_two,
     book,
     event,
     moneyline,
@@ -269,12 +270,15 @@ ALONE = points("Star Scorer", 24.5, +105, key="player_points_alternate")
 SCORER: dict[str, object] = {"market": "player_points", "point": 24.5, "player": "Star Scorer"}
 
 
-def test_an_estimated_chance_is_said_to_be_one() -> None:
-    books = [book("betrivers", MAIN), book("betmgm", LOWER, ALONE)]
+@pytest.mark.parametrize("shown", [ALONE, at_two(MAIN, "Over", -110)])
+def test_an_estimated_chance_is_said_to_be_one(shown: Market) -> None:
+    """The line with its over alone, and with its over there twice at one price."""
+    books = [book("betrivers", MAIN), book("betmgm", LOWER, shown)]
 
     said = answer(check(typed(+110, name="Over", **SCORER), books))
 
-    assert any(line.startswith("1 of the books prices one side of this line") for line in said)
+    estimated = "1 of the books does not price each side of this line once, so its fair chance was"
+    assert any(line.startswith(estimated) for line in said)
 
 
 @pytest.mark.parametrize(
@@ -293,7 +297,7 @@ def test_an_under_taken_from_the_over_says_so(full: int, some: str) -> None:
     (told,) = [line for line in said if line.startswith("Too few books price this under")]
     assert some in told
     assert told.endswith("so the under's here is as rough, and a little low.")
-    assert not any("one side of this line" in line for line in said)
+    assert not any("each side of this line" in line for line in said)
 
 
 # Why a price cannot be judged.
@@ -345,16 +349,37 @@ TOUCHDOWN: dict[str, object] = {
         (
             typed(+130, **TOUCHDOWN),
             [yes("betrivers", 2.2), yes("fanduel", 2.0)],
-            "The other books show only one side of this line, and no line near it with both sides "
-            "to take their margin from. At this price the bet breaks even at a chance of 43.5%. "
-            "Their prices for it imply 45.5% to 50.0%, with each book's margin still in them.",
+            "The other books show only one side of this line, and no line near it with each side "
+            "once to take their margin from. At this price the bet breaks even at a chance of "
+            "43.5%. The other books' prices for it imply 45.5% to 50.0%, with each book's margin "
+            "still in them.",
         ),
         (
             typed(+130, **TOUCHDOWN),
             [yes("betrivers", 2.0)],
-            "The other books show only one side of this line, and no line near it with both sides "
-            "to take their margin from. At this price the bet breaks even at a chance of 43.5%. "
-            "Their prices for it imply 50.0%, with each book's margin still in them.",
+            "The other books show only one side of this line, and no line near it with each side "
+            "once to take their margin from. At this price the bet breaks even at a chance of "
+            "43.5%. The other books' prices for it imply 50.0%, with each book's margin still in "
+            "them.",
+        ),
+        (
+            # Each has the line but for its over there twice, at two prices or at one.
+            typed(+130, **OVER),
+            [
+                book("betrivers", at_two(MAIN, "Over", 150)),
+                book("fanduel", at_two(MAIN, "Over", -110)),
+                book("betmgm", ALONE),
+            ],
+            "A side of this line is there twice at Betrivers, Fanduel, so its margin cannot be "
+            "worked out there, and no other book gives a fair chance. At this price the bet "
+            "breaks even at a chance of 43.5%. The other books' prices for it imply 48.8% to "
+            "52.4%, with each book's margin still in them.",
+        ),
+        (
+            typed(+130, **OVER),
+            [book("betrivers", at_two(MAIN, "Over", 150))],
+            "A side of this line is there twice at Betrivers, so its margin cannot be worked out "
+            "there, and no other book gives a fair chance.",
         ),
         (
             typed(+110, "h2h", point=None),
@@ -382,7 +407,7 @@ def test_an_under_shown_by_its_over_alone_implies_nothing() -> None:
     far = points("Star Scorer", 39.5, +900, key="player_points_alternate")
     found = check(typed(**SCORER | {"name": "Under", "point": 39.5}), [book("fanduel", MAIN, far)])
 
-    assert answer(found)[0].endswith("with both sides to take their margin from.")
+    assert answer(found)[0].endswith("with each side once to take their margin from.")
 
 
 def test_a_game_that_has_kicked_off_cannot_be_judged() -> None:

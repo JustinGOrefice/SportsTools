@@ -114,6 +114,12 @@ def points(
     return Market(key, UPDATED, tuple(sides))
 
 
+def at_two(market: Market, name: str, american: float) -> Market:
+    """The market with the side of this name at a second price, before the one it has."""
+    (side,) = (each for each in market.outcomes if each.name == name)
+    return replace(market, outcomes=(replace(side, price=price(american)), *market.outcomes))
+
+
 # One line of a game's alternate spreads or totals: its number, then the two sides' prices
 # in American odds. A second price of None leaves the line with one side.
 AlternateLine = tuple[float, float, float | None]

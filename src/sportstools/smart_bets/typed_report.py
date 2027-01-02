@@ -261,6 +261,7 @@ def _from_over(bet: SmartBet) -> str:
 def _why(typed: TypedBet, unjudged: Unjudged) -> str:
     """Why the price cannot be judged, in one reason."""
     names = ", ".join(unjudged.names)
+    implied = _implied(typed, unjudged.implied)
     return {
         Why.STARTED: (
             "The game has kicked off, so the other books' prices on it are in-play prices."
@@ -273,7 +274,14 @@ def _why(typed: TypedBet, unjudged: Unjudged) -> str:
             f"{typed.player} fits more than one player: {names}. Give the full name."
         ),
         Why.NO_LINE: _no_line(typed, unjudged.points),
-        Why.ONE_SIDE: _one_side(typed, unjudged.implied),
+        Why.ONE_SIDE: (
+            "The other books show only one side of this line, and no line near it with each side "
+            f"once to take their margin from.{implied}"
+        ),
+        Why.TWICE: (
+            f"A side of this line is there twice at {names}, so its margin cannot be worked out "
+            f"there, and no other book gives a fair chance.{implied}"
+        ),
         Why.DRAW: (
             "Some books price this moneyline with a draw and some without, which are different "
             f"bets, and no other book is known to have the same one as {_book(typed)}."
@@ -296,18 +304,15 @@ def _no_line(typed: TypedBet, points: Sequence[float]) -> str:
     return said
 
 
-def _one_side(typed: TypedBet, implied: Sequence[float]) -> str:
-    said = (
-        "The other books show only one side of this line, and no line near it with both sides to "
-        "take their margin from."
-    )
+def _implied(typed: TypedBet, implied: Sequence[float]) -> str:
+    """Where the price breaks even, beside the chances the other books' prices imply, if any."""
     if not implied:
-        return said
+        return ""
     low, high = implied[0], implied[-1]
     spread = f"{low:.1%}" if math.isclose(low, high) else f"{low:.1%} to {high:.1%}"
     return (
-        f"{said} At this price the bet breaks even at a chance of {1.0 / typed.price:.1%}. Their "
-        f"prices for it imply {spread}, with each book's margin still in them."
+        f" At this price the bet breaks even at a chance of {1.0 / typed.price:.1%}. The other "
+        f"books' prices for it imply {spread}, with each book's margin still in them."
     )
 
 

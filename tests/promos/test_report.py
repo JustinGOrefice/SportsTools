@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -35,6 +36,7 @@ from tests.promos.builders import (
     KICKOFF,
     NOW,
     UPDATED,
+    at_two,
     book,
     event,
     moneyline,
@@ -690,38 +692,46 @@ def one_sided(key: str) -> BookOdds:
     return book(key, alternates, points("Star Scorer", 25.5, -130, -102))
 
 
+def over_twice(key: str) -> BookOdds:
+    """The same with the under at 24.5 too, and the over there a second time at its price."""
+    line = at_two(points("Star Scorer", 24.5, -150, 120), "Over", -150)
+    return book(key, line, points("Star Scorer", 25.5, -130, -102))
+
+
 ESTIMATE = (
-    "so the margin on the nearest line that book prices in full was taken out of its one "
-    "price. Where that could be checked it was about 2.8 points out on average, and a "
-    "little high."
+    "so the margin on the nearest line that book prices in full was taken out of its price. "
+    "Where that could be checked it was about 2.8 points out on average, and a little high."
 )
 
 
-def test_a_fair_chance_that_rests_on_lines_with_one_side_says_so() -> None:
+@pytest.mark.parametrize("estimated", [one_sided, over_twice])
+def test_a_fair_chance_that_rests_on_estimates_says_so(
+    estimated: Callable[[str], BookOdds],
+) -> None:
     full = book("pinnacle", points("Star Scorer", 24.5, -140, 110))
 
-    alone = boosted_report(one_sided("fanduel"))
-    several = boosted_report(*(one_sided(key) for key in ("fanduel", "betmgm", "betrivers")))
+    alone = boosted_report(estimated("fanduel"))
+    several = boosted_report(*(estimated(key) for key in ("fanduel", "betmgm", "betrivers")))
     one_of_four = boosted_report(
-        full, book("betmgm", points("Star Scorer", 24.5, -138, 112)), full, one_sided("fanduel")
+        full, book("betmgm", points("Star Scorer", 24.5, -138, 112)), full, estimated("fanduel")
     )
     two_of_five = boosted_report(
         full,
         book("betmgm", points("Star Scorer", 24.5, -138, 112)),
         book("lowvig", points("Star Scorer", 24.5, -135, 115)),
-        one_sided("fanduel"),
-        one_sided("betrivers"),
+        estimated("fanduel"),
+        estimated("betrivers"),
     )
     none = boosted_report(full, book("betmgm", points("Star Scorer", 24.5, -138, 112)))
 
-    assert f"      It prices one side, {ESTIMATE}" in alone
-    # One book is few, and its one side is an estimate: both are said.
+    assert f"      It does not price each side once, {ESTIMATE}" in alone
+    # One book is few, and what it gives is an estimate: both are said.
     assert any(line.startswith("      Only 1 book prices this line") for line in alone)
-    assert f"      None of them prices both sides of it, {ESTIMATE}" in several
+    assert f"      None of them prices each side of it once, {ESTIMATE}" in several
     assert any(line.startswith("      Fair chance") and "from 3 books" in line for line in several)
-    assert f"      1 of them prices one side of it, {ESTIMATE}" in one_of_four
-    assert f"      2 of them price one side of it, {ESTIMATE}" in two_of_five
-    assert not any("one side" in line for line in none)
+    assert f"      1 of them does not price each side of it once, {ESTIMATE}" in one_of_four
+    assert f"      2 of them do not price each side of it once, {ESTIMATE}" in two_of_five
+    assert not any("each side" in line for line in none)
 
 
 def test_a_promotion_not_worth_using_says_so() -> None:

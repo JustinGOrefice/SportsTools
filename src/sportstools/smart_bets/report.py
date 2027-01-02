@@ -433,13 +433,14 @@ def _bet(number: int, bet: SmartBet, report: SmartBetReport) -> str:
 
 
 def estimated(chance: FairChance) -> str:
-    """What to say of a fair chance that rests, in part or in whole, on lines with one side."""
+    """What to say of a fair chance that rests, in part or in whole, on lines a book has with one
+    side, or with a side twice."""
     if chance.estimated == chance.books:
-        who = "None of the books prices both sides of this line"
+        who = "None of the books prices each side of this line once"
     elif chance.estimated == 1:
-        who = "1 of the books prices one side of this line"
+        who = "1 of the books does not price each side of this line once"
     else:
-        who = f"{chance.estimated} of the books price one side of this line"
+        who = f"{chance.estimated} of the books do not price each side of this line once"
     return (
         f"{who}, so its fair chance was estimated from the nearest line it prices in full. "
         f"Where that could be checked it was about {TYPICAL_ESTIMATE_MISS:g} points out on "

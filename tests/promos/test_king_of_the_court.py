@@ -25,7 +25,16 @@ from sportstools.promos.night_leader import (
 from sportstools.promos.optimizer import Recommendation, expected_figures, recommend
 from sportstools.promos.plays import plays
 from sportstools.promos.report import KING_NOTE, PromoReport, render_text
-from tests.promos.builders import NOW, UPDATED, book, event, moneyline, price, promotion
+from tests.promos.builders import (
+    NOW,
+    UPDATED,
+    at_two,
+    book,
+    event,
+    moneyline,
+    price,
+    promotion,
+)
 
 TONIGHT = NOW + timedelta(hours=3)
 LATE = NOW + timedelta(hours=6)
@@ -307,7 +316,7 @@ def test_games_no_book_has_a_line_in_yet_are_named() -> None:
 
     assert result.remarks[:-1] == (
         optimizer.KING_ANY_PLAYER,
-        "No book read prices both sides of a points, rebounds and assists line yet for Early "
+        "No book read has a points, rebounds and assists line with each side once yet for Early "
         "Birds at Night Owls, Tall Trees at home team. Read again nearer tip-off.",
         TOO_HIGH,
     )
@@ -417,7 +426,43 @@ def test_a_night_with_no_line_says_which_games_the_odds_provider_no_longer_has()
     )
 
 
-@pytest.mark.parametrize("slate", [[], [game()], [game(("Big Center", 46.5, -110, None))]])
+def over_twice(second: float, **overrides: Any) -> Event:
+    """A game whose one line has its over there twice, and its under once."""
+    line = at_two(lines(CENTER), "Over", second)
+    return game(**overrides, books=(book("draftkings", line), book("fanduel", line)))
+
+
+@pytest.mark.parametrize("second", [-112, 150])
+def test_a_game_whose_lines_have_a_side_twice_is_named(second: float) -> None:
+    twice = over_twice(second, number=3, away_team="Early Birds", home_team="Night Owls")
+
+    result = found(king(), [*SLATE, twice])
+
+    assert result.remarks[1:3] == (
+        "No book read has a points, rebounds and assists line with each side once yet for Early "
+        "Birds at Night Owls. Read again nearer tip-off.",
+        TOO_HIGH,
+    )
+
+
+def test_what_a_night_with_no_lines_says() -> None:
+    assert optimizer.KING_NO_LINES == (
+        "No book read has a points, rebounds and assists line with each side once for that night "
+        "yet, so no player's chance of leading it can be worked out. Books add them on the day. "
+        "Once the last game has started, it is too late to bet."
+    )
+
+
+@pytest.mark.parametrize(
+    "slate",
+    [
+        [],
+        [game()],
+        [game(("Big Center", 46.5, -110, None))],
+        [over_twice(-112)],
+        [over_twice(150)],
+    ],
+)
 def test_a_night_with_no_lines_yet_says_so(slate: list[Event]) -> None:
     result = found(king(), slate)
 

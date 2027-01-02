@@ -659,17 +659,20 @@ def _makes_or_costs(value: float) -> str:
 
 
 def _estimated(chance: FairChance) -> str:
-    """What to say of a fair chance that rests, in part or in whole, on lines with one side."""
-    if chance.estimated == chance.books:
-        who = "None of them prices both sides of it" if chance.books > 1 else "It prices one side"
+    """What to say of a fair chance that rests, in part or in whole, on lines a book has with one
+    side, or with a side twice."""
+    if chance.books == 1:
+        who = "It does not price each side once"
+    elif chance.estimated == chance.books:
+        who = "None of them prices each side of it once"
     elif chance.estimated == 1:
-        who = "1 of them prices one side of it"
+        who = "1 of them does not price each side of it once"
     else:
-        who = f"{chance.estimated} of them price one side of it"
+        who = f"{chance.estimated} of them do not price each side of it once"
     return (
-        f"{who}, so the margin on the nearest line that book prices in full was taken out "
-        f"of its one price. Where that could be checked it was about {TYPICAL_ESTIMATE_MISS:g} "
-        "points out on average, and a little high."
+        f"{who}, so the margin on the nearest line that book prices in full was taken out of its "
+        f"price. Where that could be checked it was about {TYPICAL_ESTIMATE_MISS:g} points out on "
+        "average, and a little high."
     )
 
 
