@@ -125,6 +125,32 @@ def test_days_and_hours_are_checked(
     assert expected in capsys.readouterr().err
 
 
+def test_an_old_archive_that_cannot_be_deleted_is_a_warning(
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    stuck = folder / archive_name(NOW - timedelta(days=9))
+    stuck.write_bytes(b"made nine days ago")
+
+    def refuse(self: Path, missing_ok: bool = False) -> None:
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+    args = build_parser().parse_args(["backup", "--to", str(folder)])
+
+    code = back_up_command(args, settings, clock=lambda: NOW, sleep=stop)
+
+    assert code == 0
+
+    said = capsys.readouterr()
+    assert said.out == f"Backed up bets.csv to {folder / archive_name(NOW)}.\n"
+    assert said.err == f"warning: could not delete {stuck}: Permission denied.\n"
+
+
 def test_a_backup_that_fails_says_why(
     settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

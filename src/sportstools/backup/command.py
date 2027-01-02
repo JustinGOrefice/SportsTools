@@ -121,6 +121,9 @@ def back_up_command(
         print(f"error: {error}", file=sys.stderr)
         return 1
     print(describe(backup, files, args.keep))
+    # The backup is made all the same, so this is no failure of it.
+    for problem in backup.pruned.problems:
+        print(f"warning: {problem}", file=sys.stderr)
     return 0
 
 
