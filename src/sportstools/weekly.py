@@ -284,6 +284,12 @@ class Week:
         return self.projector.season_notes(self.season)
 
 
+# The leagues a command looks at, each part with the week that its leagues count from. There is one
+# part, but between seasons, when the leagues of the next season come first, then those of the one
+# that is over.
+type Parts = Sequence[tuple[Week, Sequence[LeagueLineup]]]
+
+
 @dataclass(frozen=True)
 class PastWeek:
     """A week, or a whole season, that is over, so its lineups are not looked at."""

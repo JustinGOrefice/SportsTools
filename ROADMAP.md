@@ -8093,7 +8093,9 @@ worth after this season does not change. Once the last week's every game has kic
 league gets the later seasons alone, and any other the reason, as when no week counts for the
 team (`Out.KICKED_OFF`). While a draft is followed, by `draft --watch` or on the Draft page, its
 values are worked out again once a game of the week has kicked off
-([#589](https://github.com/JustinGOrefice/SportsTools/issues/589)).
+([#589](https://github.com/JustinGOrefice/SportsTools/issues/589)). `draft --watch` also works
+them out every hour, from all that `draft` reads, so one left on for days shows what `draft` would
+([#603](https://github.com/JustinGOrefice/SportsTools/issues/603)).
 
 A player yet to play is set against the replacement level from before the week's first kickoff,
 and one who has played against the level over the weeks after this. With one level for both,

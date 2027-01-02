@@ -50,15 +50,18 @@ from sportstools.config import Settings, load_settings
 from sportstools.draft.follow import (
     ALL_OVER,
     NOTHING_TO_FOLLOW,
+    VALUES_RETRY,
     WATCH_SECONDS,
-    changed_leagues,
+    DraftReport,
     draft_reports,
     read_again,
+    same_projections,
     values_again,
+    values_due,
 )
 from sportstools.draft.follow import DEFAULT_TOP as DRAFT_TOP
 from sportstools.draft.forecast import SEASONS_AHEAD
-from sportstools.draft.report import render_boards
+from sportstools.draft.report import changed_leagues, render_boards
 from sportstools.draft.report import render_text as render_draft
 from sportstools.exposure.report import render_text as render_exposure
 from sportstools.lineup import alerts
@@ -157,6 +160,7 @@ from sportstools.weekly import (
     LAST_WEEK,
     NO_CALENDAR,
     Offseason,
+    Parts,
     PastWeek,
     ReadSchedule,
     Week,
@@ -310,8 +314,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--watch",
         action="store_true",
         help=f"read each draft again every {WATCH_SECONDS:.0f} seconds and show it again when a "
-        "pick is made or a kickoff changes a value listed, until every draft is over or you press "
-        "Ctrl+C",
+        "pick is made or a value listed changes, until every draft is over or you press Ctrl+C. "
+        "The values are worked out again every hour and after each kickoff",
     )
     # It looks from the week it is now.
     draft.set_defaults(week=None)
@@ -729,8 +733,8 @@ def run_week(
         return show_exposure(context, lineups, settings)
     if args.command == "digest":
         return show_digest(args, context, lineups, settings, clock=pennsylvania_now)
-    if args.command == "draft":
-        return show_draft(args, [(context, lineups)])
+    if args.command == "trade":
+        return show_trade(context, lineups[0], args.give, args.get)
     # The commands that print one report and nothing more.
     printed: dict[str, Callable[[], str]] = {
         "matchups": lambda: render_matchups(matchup_chances(context, lineups)),
@@ -771,7 +775,7 @@ def show_leagues(user: User, season: str, leagues: Sequence[League]) -> int:
     return 0
 
 
-def run_with_dataset(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on whole
+def dataset_parts(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on whole
     args: argparse.Namespace,
     client: SleeperClient,
     settings: Settings,
@@ -779,16 +783,14 @@ def run_with_dataset(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passe
     lineups: Sequence[LeagueLineup],
     dataset: Dataset,
     chosen: ChosenWeek,
-) -> int:
-    """The commands that look at one week, which need nflverse's schedule or statistics."""
+) -> Parts | int:
+    """What `weekly_parts` gives a command that looks at one week, which needs nflverse's schedule
+    or statistics."""
     if args.command == "alerts":
         return show_alerts(args, client, user, lineups, dataset.schedule, chosen)
     if not has_games(args, dataset.schedule, chosen):
         return 1
-    context = week_context(args, client, settings, user, dataset, chosen)
-    if args.command == "trade":
-        return show_trade(context, lineups[0], args.give, args.get)
-    return run_week(args, context, lineups, settings)
+    return [(week_context(args, client, settings, user, dataset, chosen), lineups)]
 
 
 def week_context(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on whole
@@ -932,6 +934,32 @@ def run_weekly(
     username: str,
 ) -> int:
     """The commands that look at one week, this one or a later one."""
+
+    def read() -> Parts | int:
+        return weekly_parts(args, client, settings, dataset, username)
+
+    parts = read()
+    if isinstance(parts, int):
+        return parts
+    if args.command == "draft":
+        return show_draft(args, client, parts, read)
+    if len(parts) > 1:
+        return show_offseason(args, parts)
+    context, lineups = parts[0]
+    return run_week(args, context, lineups, settings)
+
+
+def weekly_parts(
+    args: argparse.Namespace,
+    client: SleeperClient,
+    settings: Settings,
+    dataset: Dataset | None,
+    username: str,
+) -> Parts | int:
+    """The leagues that a command looking at one week is asked for, with the week that it is, read
+    from the start. An exit code when there is nothing more to show: for the alerts, which need no
+    projections and are printed here, and where there is no week or league to look at, once why has
+    been printed."""
     # The calendar is read before the leagues and the statistics: once a season is over,
     # what is said of it needs none of the next one's, which may not be there yet.
     now = week_now(client.state(), schedule_reader(settings, dataset))
@@ -942,21 +970,21 @@ def run_weekly(
         user = client.user(username)
         leagues = offseason(client, user, now)
         if leagues.kept:
-            return run_offseason(args, client, settings, dataset, user, leagues)
+            return offseason_parts(args, client, settings, dataset, user, leagues)
     if isinstance(now, PastWeek) and args.season is None:
         return say_over(now)
-    return run_one_week(args, client, settings, dataset, username, now)
+    return one_week_parts(args, client, settings, dataset, username, now)
 
 
-def run_one_week(  # noqa: PLR0913, PLR0917 - what `run_weekly` has gathered, passed on whole
+def one_week_parts(  # noqa: PLR0913, PLR0917 - what `weekly_parts` has gathered, passed on whole
     args: argparse.Namespace,
     client: SleeperClient,
     settings: Settings,
     dataset: Dataset | None,
     username: str,
     now: WeekNow | PastWeek,
-) -> int:
-    """A command that looks at one week, in the season asked for or the one it is."""
+) -> Parts | int:
+    """What `weekly_parts` gives for one week, in the season asked for or the one it is."""
     user, season, leagues = fetch_leagues(client, username, args.season or str(now.season))
     if not leagues:
         before = no_leagues_yet(now, user) if season == str(now.season) else None
@@ -976,7 +1004,7 @@ def run_one_week(  # noqa: PLR0913, PLR0917 - what `run_weekly` has gathered, pa
         return 1
     lineups = fetch_lineups(client, user, chosen)
     found = read_dataset(settings, dataset, year)
-    return run_with_dataset(args, client, settings, user, lineups, found, week)
+    return dataset_parts(args, client, settings, user, lineups, found, week)
 
 
 def run_age_curves(args: argparse.Namespace, settings: Settings) -> int:
@@ -1615,16 +1643,16 @@ def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource 
     return 0
 
 
-def run_offseason(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on whole
+def offseason_parts(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on whole
     args: argparse.Namespace,
     client: SleeperClient,
     settings: Settings,
     dataset: Dataset | None,
     user: User,
     found: Offseason,
-) -> int:
-    """The values, a trade or the waiver targets, while some of the leagues count only the
-    seasons to come."""
+) -> Parts | int:
+    """What `weekly_parts` gives the values, a trade, the waiver targets or the drafts, while some
+    of the leagues count only the seasons to come."""
     leagues = [*found.ahead, *found.kept, *found.over]
     if args.command == "trade" and args.league is None:
         # Unless one is named, a trade is looked for in the leagues with something to count.
@@ -1648,22 +1676,15 @@ def run_offseason(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed o
             return 1
         context = week_context(args, client, settings, user, data, week, over=over)
         parts.append((context, fetch_lineups(client, user, part)))
-    return show_offseason(args, parts)
+    return parts
 
 
-def show_offseason(
-    args: argparse.Namespace, parts: Sequence[tuple[Week, Sequence[LeagueLineup]]]
-) -> int:
-    """What `run_offseason` was asked for, from the parts it has read: those of the next
-    season first, then those of the season that is over."""
+def show_offseason(args: argparse.Namespace, parts: Parts) -> int:
+    """The values or the waiver targets of two parts of leagues between seasons, in one report."""
     context, lineups = parts[0]
-    if args.command == "trade":
-        return show_trade(context, lineups[0], args.give, args.get)
     if args.command == "waivers":
         print(waiver_report.render_text(offseason_waivers(parts)))
         return 0
-    if args.command == "draft":
-        return show_draft(args, parts)
     report = player_values(context, lineups, args.top)
     for others, teams in parts[1:]:
         report = replace(
@@ -1679,11 +1700,12 @@ def show_offseason(
 
 
 def show_draft(
-    args: argparse.Namespace, parts: Sequence[tuple[Week, Sequence[LeagueLineup]]]
+    args: argparse.Namespace, client: SleeperClient, parts: Parts, read: Callable[[], Parts | int]
 ) -> int:
-    """`draft`: each league's drafts that are not over, and with `--watch` each again as picks
-    are made and as a kickoff changes the values of players listed, until every draft is over or
-    the watch is stopped."""
+    """`draft`: each league's drafts that are not over, and with `--watch` each again as picks are
+    made and the values of players listed change, until every draft is over or the watch is stopped.
+    `read` reads the leagues from the start, as `parts` were, for a watch to work the values out
+    again."""
     report = draft_reports(parts, args.top)
     print(render_draft(report), flush=True)
     if not args.watch:
@@ -1695,35 +1717,60 @@ def show_draft(
         f"Reading each draft again every {WATCH_SECONDS:.0f} seconds. Press Ctrl+C to stop.",
         flush=True,
     )
-    client = parts[0][0].client
-    first = report
     try:
-        while report.following:
-            pause(WATCH_SECONDS)
-            valued, stale = report, None
-            try:
-                valued = values_again(parts, report, pennsylvania_now())
-            except (SleeperError, NflverseError) as error:
-                source = "Sleeper" if isinstance(error, SleeperError) else "nflverse"
-                stale = (
-                    f"{source} could not be read just now ({error}), so the values are those from "
-                    "before the last kickoff. Trying again."
-                )
-            # The picks need less of Sleeper than the values do, and are shown without them.
-            try:
-                again = read_again(client, valued)
-            except SleeperError as error:
-                print(f"Sleeper could not be read just now ({error}). Trying again.", flush=True)
-                continue
-            if stale:
-                print(stale, flush=True)
-            changed = changed_leagues(report, again)
-            if changed:
-                print(f"\n{render_boards(changed, again.players)}", flush=True)
-            report = again
+        return watch_drafts(client, parts, report, read)
     except KeyboardInterrupt:
         print("Stopped following the drafts.", flush=True)
         return 0
+
+
+def watch_drafts(
+    client: SleeperClient, parts: Parts, report: DraftReport, read: Callable[[], Parts | int]
+) -> int:
+    """Read the drafts of a report again at each look, and show those that changed, until none is
+    left to follow. `parts` are what the report was made from."""
+    first = valued = report
+    worked_out = pennsylvania_now()
+    due = values_due(report, worked_out)
+    # Whether the last try to work the values out again failed, and why until it has been said.
+    failing, unsaid = False, ""
+    while report.following:
+        pause(WATCH_SECONDS)
+        if pennsylvania_now() >= due:
+            client.drop_old_players()
+            try:
+                found = read()
+                if isinstance(found, int):
+                    return found
+                parts = same_projections(found, parts)
+                valued = values_again(parts, valued)
+                if failing and not unsaid:
+                    print("The values are up to date again.", flush=True)
+                failing, unsaid = False, ""
+                worked_out = pennsylvania_now()
+                due = values_due(valued, worked_out)
+            except (SleeperError, NflverseError) as error:
+                if not failing:
+                    unsaid = (
+                        f"{unread(error)}, so the values are still those from "
+                        f"{worked_out:%Y-%m-%d %H:%M %Z}. Trying again every "
+                        f"{VALUES_RETRY // timedelta(minutes=1)} minutes."
+                    )
+                failing = True
+                due = pennsylvania_now() + VALUES_RETRY
+        # The picks need less of Sleeper than the values do, and are shown without them.
+        try:
+            again = read_again(client, valued)
+        except SleeperError as error:
+            print(f"{unread(error)}. Trying again.", flush=True)
+            continue
+        if unsaid:
+            print(unsaid, flush=True)
+            unsaid = ""
+        changed = changed_leagues(report, again)
+        if changed:
+            print(f"\n{render_boards(changed, again.players)}", flush=True)
+        report = valued = again
     # A draft is left behind, and not over, once its league has nothing left to value.
     left = any(
         was.boards and not league.boards
@@ -1733,7 +1780,12 @@ def show_draft(
     return 0
 
 
-def offseason_waivers(parts: Sequence[tuple[Week, Sequence[LeagueLineup]]]) -> WaiverReport:
+def unread(error: SleeperError | NflverseError) -> str:
+    source = "Sleeper" if isinstance(error, SleeperError) else "nflverse"
+    return f"{source} could not be read just now ({error})"
+
+
+def offseason_waivers(parts: Parts) -> WaiverReport:
     """The waiver targets of the leagues of each part between seasons, in one report: those of
     the next season's first, then those of the season that is over."""
     context, lineups = parts[0]

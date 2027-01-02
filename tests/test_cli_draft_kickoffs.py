@@ -2,11 +2,10 @@
 again once one has, since a player who has played counts for the weeks after it alone (#576).
 Nothing here is real league data."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
 
 import httpx
 import pytest
@@ -31,7 +30,7 @@ from tests.draft.builders import (
     with_draft,
     with_rookie_draft,
 )
-from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper, clock_at, game, set_week
+from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper, game, set_week
 from tests.offseason import (
     DYNASTY,
     FIRST_GAME,
@@ -52,6 +51,8 @@ from tests.waivers.builders import waiver_dataset, waiver_sleeper
 SUNDAY = datetime(2026, 12, 20, 18, tzinfo=UTC)
 SATURDAY = SUNDAY - timedelta(days=1)
 LOOK = timedelta(seconds=30)
+# How long after a failed try the values are next worked out.
+RETRY = timedelta(minutes=5)
 WEEK = timedelta(weeks=1)
 OTHER_DRAFT_ID = "900000000000000010"
 
@@ -85,7 +86,8 @@ class Look:
 
 
 class Watched:
-    """Runs `draft --watch` on a clock that each wait moves to the next look."""
+    """Runs `draft --watch` on a clock that each wait moves to the next look. What a test puts in
+    `data` while it runs is what nflverse has from then on."""
 
     def __init__(
         self,
@@ -100,10 +102,18 @@ class Watched:
         )
         self.capsys = capsys
         self.now = SATURDAY
+        self.data = waiver_dataset()
+        # Every run shares it, as on a computer, so Sleeper is not asked for its player list twice
+        # in a day.
+        self.cache = MemoryCache(clock=self._clock)
+        # When nflverse was read, as it is each time that the values are worked out.
+        self.reads: list[datetime] = []
         self.pause: Callable[[], object] = lambda: None
         monkeypatch.setattr(cli, "current_time", lambda: self.now)
         monkeypatch.setattr(cli, "pause", lambda _: self.pause())
         monkeypatch.setattr(cli, "load_past_seasons", lambda season, *_: past_seasons(season))
+        monkeypatch.setattr(cli, "load_dataset", self._load)
+        monkeypatch.setattr(cli, "load_schedule", lambda *_: self.data.schedule)
 
     def __call__(
         self,
@@ -111,10 +121,12 @@ class Watched:
         data: Dataset,
         *times: datetime,
         doing: Mapping[int, Callable[[], object]] | None = None,
+        argv: Sequence[str] = (),
+        code: int = 0,
     ) -> list[Look]:
         """What is printed and asked at the start, at the first of `times`, at a look at each of
-        the others, and as the watch ends. `doing` has what happens just before a look, by its
-        number. After the last look the watch is stopped with Ctrl+C."""
+        the others, and as the watch ends, with the exit code given. `doing` has what happens just
+        before a look, by its number. After the last look the watch is stopped with Ctrl+C."""
         found: list[Look] = []
 
         def note() -> None:
@@ -128,24 +140,28 @@ class Watched:
             self.now = times[len(found)]
             (doing or {}).get(len(found), lambda: None)()
 
-        def clock() -> float:
-            return self.now.timestamp()
-
-        self.now, self.pause = times[0], pause
-        client = fake.client(cache=MemoryCache(clock=clock), clock=clock)
-        code = self._run(client, data, "--watch")
-        assert code == 0
+        self.now, self.pause, self.data = times[0], pause, data
+        ended = self._run(fake, "--watch", *argv)
+        assert ended == code
         note()
         return found
 
-    def fresh(self, fake: FakeSleeper, data: Dataset) -> str:
+    def fresh(self, fake: FakeSleeper, *argv: str) -> str:
         """What `draft` prints at the time it is now, started anew."""
-        code = self._run(fake.client(clock=clock_at(self.now)), data)
+        code = self._run(fake, *argv)
         assert code == 0
         return self.capsys.readouterr().out
 
-    def _run(self, client: Any, data: Dataset, *argv: str) -> int:
-        return main(["draft", *argv], settings=self.settings, client=client, dataset=data)
+    def _clock(self) -> float:
+        return self.now.timestamp()
+
+    def _load(self, *_: object) -> Dataset:
+        self.reads.append(self.now)
+        return self.data
+
+    def _run(self, fake: FakeSleeper, *argv: str) -> int:
+        client = fake.client(cache=self.cache, clock=self._clock)
+        return main(["draft", *argv], settings=self.settings, client=client)
 
 
 @pytest.fixture
@@ -187,12 +203,12 @@ def test_a_kickoff_shows_the_draft_again_with_the_values_from_then_on(watched: W
     assert (before.printed, after.printed) == ("", "")
     assert "\n  Values for weeks 15 to 17, with 2 teams.\n  Week 15 counts only for " in at.printed
     assert " Wire Wonder (WR, DET)                      18.5 " in at.printed
-    fresh = watched.fresh(fake, data)
+    fresh = watched.fresh(fake)
     assert at.printed.strip() in fresh
 
 
 def test_each_kickoff_counts_and_the_last_leaves_the_weeks_after(watched: Watched) -> None:
-    fake, data = drafting(), week_15(KC=3, MIA=6)
+    fake, data = drafting(), week_15(KC=6, MIA=3)
     # An auction is named each time, and not followed.
     fake.routes[f"{LEAGUE}/drafts"].append(draft_json(draft_id=OTHER_DRAFT_ID, type="auction"))
     times = [SUNDAY + timedelta(hours=hours) for hours in (-1, 0, 3, 6, 7)]
@@ -228,33 +244,34 @@ def test_a_kickoff_that_moves_no_figure_shown_waits_for_the_next_pick(watched: W
 
 def test_sleeper_is_asked_for_more_only_at_a_kickoff(watched: Watched) -> None:
     fake, data = drafting(), week_15(KC=3)
-    times = [SUNDAY + timedelta(minutes=minutes) for minutes in (-180, -90, -1, 0, 1, 60, 180)]
+    times = [SUNDAY + timedelta(minutes=minutes) for minutes in (-50, -20, 0, 1, 30, 50)]
 
     _, *looks, _ = watched(fake, data, *times)
 
-    again = [f"{LEAGUE}/rosters", f"{LEAGUE}/users"]
+    again = [path for path in looks[1].requests if path not in each_read()]
+    assert f"{LEAGUE}/rosters" in again
     assert [look.requests for look in looks] == [
         each_read(),
-        each_read(),
         [*again, *each_read()],
         each_read(),
         each_read(),
-        [*again, *each_read()],
+        each_read(),
     ]
+    assert watched.reads == [times[0], SUNDAY]
 
 
-def test_a_failed_read_at_a_kickoff_is_said_and_tried_at_the_next_look(watched: Watched) -> None:
+def test_a_failed_read_at_a_kickoff_is_said_and_tried_again(watched: Watched) -> None:
     fake, data = drafting(), week_15(KC=3)
 
     def fail() -> None:
         fake.failures.extend([httpx.ConnectError("no network")] * 4)
 
     _, failed, at, _ = watched(
-        fake, data, SUNDAY - timedelta(hours=1), SUNDAY, SUNDAY + LOOK, doing={1: fail}
+        fake, data, SUNDAY - timedelta(hours=1), SUNDAY, SUNDAY + RETRY, doing={1: fail}
     )
 
     assert failed.printed.startswith("Sleeper could not be read just now (")
-    assert failed.printed.endswith("before the last kickoff. Trying again.\n")
+    assert failed.printed.endswith("Trying again every 5 minutes.\n")
     assert "  Week 15 counts only for players whose game has not kicked off. " in at.printed
 
 
@@ -271,7 +288,7 @@ def test_picks_still_show_while_the_values_cannot_be_worked_out_again(watched: W
     _, failed, picked, at, _ = watched(
         fake,
         data,
-        *(SUNDAY - timedelta(hours=1), SUNDAY, SUNDAY + LOOK, SUNDAY + 2 * LOOK),
+        *(SUNDAY - timedelta(hours=1), SUNDAY, SUNDAY + LOOK, SUNDAY + RETRY),
         doing={
             1: gone,
             2: lambda: picks.append(pick_json(2, "201", 1)),
@@ -281,15 +298,17 @@ def test_picks_still_show_while_the_values_cannot_be_worked_out_again(watched: W
 
     said = (
         f"Sleeper could not be read just now (Sleeper has nothing at {path}), so the values are "
-        "those from before the last kickoff. Trying again.\n"
+        "still those from 2026-12-20 12:00 EST. Trying again every 5 minutes.\n"
     )
     assert failed.printed == said
-    assert picked.printed.startswith(f"{said}\nSynthetic League (2026): ")
+    assert picked.printed.startswith("\nSynthetic League (2026): ")
     assert "2 of 6 picks made" in picked.printed
     assert begun not in picked.printed
     assert begun in at.printed
-    fresh = watched.fresh(fake, data)
-    assert at.printed.strip() in fresh
+    again, board = at.printed.split("\n", 1)
+    assert again == "The values are up to date again."
+    fresh = watched.fresh(fake)
+    assert board.strip() in fresh
 
 
 def test_a_look_at_which_nothing_can_be_read_says_so_once(watched: Watched) -> None:
@@ -299,12 +318,13 @@ def test_a_look_at_which_nothing_can_be_read_says_so_once(watched: Watched) -> N
         fake.failures.extend([httpx.ConnectError("no network")] * 8)
 
     _, failed, at, _ = watched(
-        fake, data, SUNDAY - timedelta(hours=1), SUNDAY, SUNDAY + LOOK, doing={1: fail}
+        fake, data, SUNDAY - timedelta(hours=1), SUNDAY, SUNDAY + RETRY, doing={1: fail}
     )
 
     assert failed.printed.startswith("Sleeper could not be read just now (")
     assert failed.printed.endswith("). Trying again.\n")
     assert failed.printed.count("\n") == 1
+    assert at.printed.startswith("\nSynthetic League (2026): ")
     assert "  Week 15 counts only for players whose game has not kicked off. " in at.printed
 
 
@@ -323,7 +343,7 @@ def test_a_trade_of_players_shows_once_the_values_are_worked_out_again(watched: 
     assert "Wire Wonder" not in at.printed
     # What a player adds goes by the team you have now.
     assert " Spare Back (RB, GB)                         8.5    +8.5   1 wk    +8.5\n" in at.printed
-    fresh = watched.fresh(fake, data)
+    fresh = watched.fresh(fake)
     assert at.printed.strip() in fresh
 
 
@@ -334,22 +354,23 @@ def test_a_league_with_no_draft_left_to_follow_is_left_alone(watched: Watched) -
     other_draft(fake, OTHER_LEAGUE_ID)
     path = f"/draft/{OTHER_DRAFT_ID}"
 
-    _, both, over, at, _ = watched(
+    later = SUNDAY + timedelta(hours=3)
+
+    _, both, over, at, after, _ = watched(
         fake,
         data,
-        SUNDAY - timedelta(hours=1),
-        SUNDAY,
-        SUNDAY + LOOK,
-        SUNDAY + timedelta(hours=3),
+        *(SUNDAY - timedelta(hours=1), SUNDAY, SUNDAY + LOOK, later, later + LOOK),
         doing={2: lambda: fake.routes[path].update(status="complete")},
     )
 
     assert f"\n{DYNASTY} (2026): " in both.printed
     assert f"\n\n{REDRAFT} (2026): " in both.printed
     assert "): over, 0 of 6 picks made." in over.printed
-    assert not [asked for asked in at.requests if OTHER_LEAGUE_ID in asked or path in asked]
+    assert not [asked for asked in at.requests if path in asked]
     assert "  Values for weeks 16 to 17 and the seasons after this one, " in at.printed
     assert REDRAFT not in at.printed
+    assert after == Look("", each_read())
+    assert watched.reads[1:] == [SUNDAY, later]
 
 
 def test_a_forecast_of_the_next_season_holds_through_a_kickoff_of_this_one(
@@ -361,7 +382,7 @@ def test_a_forecast_of_the_next_season_holds_through_a_kickoff_of_this_one(
     fake.routes[f"/league/{OTHER_LEAGUE_ID}/drafts"] = []
     kickoff = FIRST_GAME + 17 * WEEK
 
-    start, at, _ = watched(fake, data, kickoff - timedelta(hours=1), kickoff)
+    start, at, _ = watched(fake, data, kickoff - timedelta(minutes=30), kickoff)
 
     assert "  Forecast for 2027, weeks 1 to 17, and the 5 seasons after it, " in start.printed
     assert at == Look("", each_read())
@@ -379,7 +400,7 @@ def test_the_first_game_of_a_season_puts_the_league_s_values_in_the_forecast_s_p
 
     assert "  Forecast for 2027, weeks 1 to 17, " in start.printed
     assert "  Values for weeks 2 to 17 and the seasons after this one, " in at.printed
-    fresh = watched.fresh(fake, data)
+    fresh = watched.fresh(fake)
     assert at.printed.strip() in fresh
     assert after == Look("", each_read(RENEWED_DRAFT_ID))
 
@@ -402,7 +423,7 @@ def test_the_leagues_of_both_seasons_are_told_apart(watched: Watched) -> None:
     assert f"\n{REDRAFT} (2027): Synthetic Squad\n  Values for weeks 2 to 16, " in at.printed
     assert f"{DYNASTY} (2026): Synthetic Squad\n  Values for the seasons from 2027 on" in at.printed
     assert after.printed == ""
-    fresh = watched.fresh(fake, data)
+    fresh = watched.fresh(fake)
     assert at.printed.strip() in fresh
 
 
@@ -464,10 +485,10 @@ def test_the_seasons_before_the_next_are_asked_for_again_when_they_cannot_be_rea
 
     monkeypatch.setattr(cli, "load_past_seasons", load)
 
-    _, failed, at, _ = watched(fake, data, kickoff - timedelta(hours=1), kickoff, kickoff + LOOK)
+    _, failed, at, _ = watched(fake, data, kickoff - timedelta(hours=1), kickoff, kickoff + RETRY)
 
     assert failed.printed == (
-        f"nflverse could not be read just now ({error}), so the values are those from before the "
-        "last kickoff. Trying again.\n"
+        f"nflverse could not be read just now ({error}), so the values are still those from "
+        "2027-01-03 12:00 EST. Trying again every 5 minutes.\n"
     )
     assert "  Forecast for 2027, weeks 1 to 17, and the 5 seasons after it, " in at.printed

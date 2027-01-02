@@ -323,6 +323,15 @@ class SleeperClient:
             self._players_as_of = datetime.fromtimestamp(stored_at, UTC)
         return self._players
 
+    def drop_old_players(self) -> None:
+        """Have `players` read the list again once the one it gave is a day old. Until then the
+        cache has no newer one. This client would otherwise give the same list for as long as it
+        is used, which for a draft that is followed can be days."""
+        as_of = self._players_as_of
+        if as_of is not None and self._clock() - as_of.timestamp() >= PLAYERS_MAX_AGE:
+            self._players = None
+            self._players_refresh_failed = False
+
     @property
     def players_as_of(self) -> datetime | None:
         """When the player list `players` gave was fetched from Sleeper. None before then.

@@ -2548,20 +2548,23 @@ uv run sportstools draft --watch         # read each draft again every 30 second
   can fill counts as one a replacement player fills, so the first player at a position adds his
   whole value, and one who would only sit on your bench adds nothing. Bench players count
   nothing as cover.
-- **`--watch`** prints a draft again each time a pick is made or traded, or its status
-  changes, and stops once every draft it follows is over, or when you press Ctrl+C. A failed
-  read is tried again at the next look.
-  - The values are worked out when it starts, and again once a game of the week has kicked off,
-    since this week counts for a player [until his own game does](#player-values). The draft is
-    printed again then if a figure listed has changed. When they cannot be worked out again just
-    then, the watch says so, goes on showing the picks with the values it has, and tries again at
-    each look.
+- **`--watch`** prints a draft again each time something it shows of the draft changes, such as a
+  pick made, a traded pick that is your next one, or a value listed. It stops once every draft it
+  follows is over, or when you press Ctrl+C. A failed read is tried again at the next look.
+  - The values are worked out when it starts, then every hour, and again once a game of the week
+    has kicked off, since this week counts for a player
+    [until his own game does](#player-values). Each time they are what `draft` would show if you
+    started it then, so you can leave the watch on for days: they take in trades, new statistics,
+    a new week, and injuries and NFL teams from Sleeper's player list, which is fetched once a day.
+    Working them out takes some seconds, and a pick made in them shows right after.
+  - When they cannot be worked out, the watch says so once, with when the values it has are from.
+    It goes on showing the picks with those, tries again every 5 minutes, and says when they are
+    up to date again.
   - Before the season the forecast holds until the first game kicks off, and the league's own
     values take its place then.
-  - The rosters are read again with the values, so a trade of players during a draft shows from
-    the next kickoff on, or when you start the watch again.
-  - It counts from the week it was started in. Start it again once Sleeper has moved on to the
-    next week.
+  - It follows the drafts there were when it started. Start it again for a draft or a league that
+    has come since. When `draft` no longer finds a league, as when it has been renewed for the next
+    season, the watch says so and follows it no more.
 - **In the web app** the [Draft page](Web-App#web-app) shows the same for every league, and reads each
   draft again as `--watch` does for as long as it is on your screen.
 

@@ -567,6 +567,24 @@ def render_text(report: DraftReport) -> str:
     return "\n\n".join([*sections, *tail])
 
 
+def _shown(league: LeagueDrafts, players: Mapping[str, Player]) -> list[list[str]]:
+    """What has a league's drafts shown again once it changes: the weeks counted, and each draft
+    as the terminal shows it. The replacement level alone, or that the week has begun, waits for
+    the next pick."""
+    boards = [_board_text(board, league, players) for board in league.boards]
+    return [lead(league)[:1], *boards]
+
+
+def changed_leagues(before: DraftReport, after: DraftReport) -> list[LeagueDrafts]:
+    """The leagues whose drafts show something else than at the read before, such as a pick made
+    or a figure of a player listed. Those whose drafts are followed no more are among them."""
+    return [
+        league
+        for was, league in zip(before.leagues, after.leagues, strict=True)
+        if _shown(was, before.players) != _shown(league, after.players)
+    ]
+
+
 def render_boards(leagues: Sequence[LeagueDrafts], players: Mapping[str, Player]) -> str:
     """Some of a report's leagues, as `league_text` shows them, without the notes: for drafts
     read again that have changed."""
