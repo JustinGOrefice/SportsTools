@@ -262,8 +262,7 @@ def test_an_opponent_who_will_not_score_in_a_slot_may_still_change_his_lineup(
 
     out = capsys.readouterr().out
     assert (
-        "    RB          Hurt Runner (RB, SEA) [IR]                  bye      0.0        "
-        "ruled out\n"
+        "    RB          Hurt Runner (RB, SEA) [IR]                  bye      0.0        bye\n"
     ) in out
     assert "    FLEX        (nobody)                                             0.0\n" in out
     assert (

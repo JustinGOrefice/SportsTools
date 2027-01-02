@@ -461,7 +461,8 @@ committed or posted anywhere.
   which holds the injury statuses, was fetched. Past 24 hours the statuses are marked out of
   date, with a warning at the top and under each team: each confidence then assumes that
   every player shown as able to play does play. A player listed as out is still not
-  started, but the call says his status is out of date, so check it before kickoff. The
+  started, but the call says his status is out of date, so check it before kickoff. One on a
+  bye has no game whatever his status, so the call says only that he is on a bye. The
   same warning shows when the list's age is not known, or when an older copy is used
   because a new one could not be had. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
   change the 24-hour limit. When the projections were built from nflverse's data more
