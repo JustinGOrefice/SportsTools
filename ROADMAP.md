@@ -8589,7 +8589,8 @@ his game; #544 (#549), an accent in a player's name on the exposure page; #545 (
 books spell differently left out of `check-estimate`; #546 (#552), a bet on a son taken for one on
 his father; #542 (#550), a starter to be taken out once every game has kicked off.
 Filed and closed on 2027-01-02: #558 (#568), a starter let go after his game whose slot `waivers`
-and `trade` took as open.
+and `trade` took as open; #561 (#569), a starter who has played and is signed by a team that plays
+later in the week.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
