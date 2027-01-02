@@ -1099,7 +1099,8 @@ repository.
   prices for another bet. Match every leg of those all the same: `exposure` and the stake
   limits of `smart-bets` count a parlay on the games of its matched legs, and the list says
   how many are left. A leg the parlay has already is refused, since a leg can't be taken out
-  again.
+  again. A name with another suffix is another player there, such as a father and a son, so the
+  same leg on "Pat Shooter" and on "Pat Shooter Jr." is two legs.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Bonus bets.** Once a bonus bet has been won, lost or cashed out, the report says what

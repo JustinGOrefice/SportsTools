@@ -6053,6 +6053,8 @@ Since 2026-12-28 every leg of a parlay typed in can be matched, as an SGP+ or SG
 - A leg the parlay has already is refused, as when the form is sent again after its answer was
   lost: the parlay would have filled up with one leg twice, and a leg can't be taken out. It is
   known by its game, market, side, player and line, in the main market or the alternate one.
+  Since 2027-01-02 a suffix in the player's name counts too, so a parlay can have the same leg on
+  a father and on his son (#559).
 
 `bets link` and `bets leg` refused a game they could not match in `bets add`'s words, which
 told the owner to log the bet with `--event` or to give `--placed`, neither of which they
