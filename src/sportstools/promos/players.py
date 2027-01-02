@@ -31,7 +31,8 @@ def plain_name(name: str) -> str:
     # The punctuation goes first, as an accent typed for an apostrophe would leave a space.
     bare = re.sub(r"[^\w\s]", "", name.casefold().replace("-", " "))
     plain = unicodedata.normalize("NFKD", bare).encode("ascii", "ignore").decode()
-    return " ".join(plain.split())
+    # A few letters with no small form, such as a mathematical J, have become capitals.
+    return " ".join(plain.casefold().split())
 
 
 def name_key(name: str) -> str:
@@ -48,7 +49,7 @@ def name_key(name: str) -> str:
 
 def same_player(given: str, names: Collection[str]) -> list[str]:
     """Those of `names` that are the name given: the one written just so, or else the same but
-    for accents, stops and dashes, or else but for a suffix too.
+    for accents, punctuation and dashes, or else but for a suffix too.
 
     There is more than one when the suffix is all that tells them apart, as a father and a son,
     and the name given has neither's.

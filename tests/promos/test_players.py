@@ -28,6 +28,7 @@ from tests.promos.builders import book, event, moneyline, points
         ("Sam Sample, Jr.", "Sam Sample"),
         ('Sam "Ace" Sample', "Sam Ace Sample"),
         ("Sam Großsample", "Sam Grosssample"),
+        ("\U0001d412am Sample", "Sam Sample"),
     ],
 )
 def test_names_written_two_ways_are_the_same_key(first: str, second: str) -> None:
