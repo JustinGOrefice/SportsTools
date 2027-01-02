@@ -2,7 +2,8 @@
 
 A player's value is the expected points he scores over the weeks left, from this week to
 the league's last week (that of its playoffs, or week 17 where its settings do not say),
-minus what a replacement player at his position would score over the same weeks. The
+minus what a replacement player at his position would score over the same weeks. This week is
+one of them until his game kicks off: what he scores then goes to whoever has him now. The
 replacement player is the best one a league of this size, with these starting slots, leaves
 out of its lineups:
 
@@ -209,6 +210,9 @@ class LeagueValues:
     # The weeks left that count nothing for the team the values are for, which `weeks` leaves
     # out, such as one of its bye in the league's playoffs.
     idle: tuple[int, ...] = ()
+    # This week, once a game of it has kicked off: it counts only for a player whose own has not,
+    # and `weeks` leaves it out once every game has. None before then, and where it is `idle`.
+    begun: int | None = None
 
     def get(self, player_id: str) -> PlayerValue | None:
         return next((value for value in self.values if value.player_id == player_id), None)
@@ -399,6 +403,7 @@ def league_values(  # noqa: PLR0913 - the weights are named
     weights: Mapping[int, float] | None = None,
     returns: Mapping[str, Return] | None = None,
     idle: Collection[int] = (),
+    played: Collection[str] = (),
 ) -> LeagueValues:
     """Each player's value for the rest of the season in a league, and after it if
     `later` is given.
@@ -414,12 +419,13 @@ def league_values(  # noqa: PLR0913 - the weights are named
     week without one, or a player not in it, counts nothing while he is ruled out. `idle`
     names the weeks among `weeks` that count nothing for the team the values are for, as in a
     bye in its league's playoffs. They still count in each player's points a game, and so in
-    what he is worth after this season.
+    what he is worth after this season. `played` names the players whose game in the first of
+    `weeks` has kicked off, for whom it counts nothing in the same way. Each of them is set
+    against the replacement player over the weeks he has left: with this week in, a starter who
+    played on Thursday would be worth less than a free agent until the week is over.
     """
     left = tuple(week for week in weeks if week not in idle)
-    counted = None
-    if weights or idle:
-        counted = [(weights or {}).get(week, 1.0) if week in left else None for week in weeks]
+    counted = [(weights or {}).get(week, 1.0) if week in left else None for week in weeks]
     back = {
         player_id: found
         for player_id, found in (returns or {}).items()
@@ -429,23 +435,26 @@ def league_values(  # noqa: PLR0913 - the weights are named
         {player_id: found.chances.get(week, 0.0) for player_id, found in back.items()}
         for week in weeks
     ]
-    totals = season_points(outlooks, counted, backs if back else None).values()
-    replacements = replacement_levels(
-        slots, teams, _by_position(totals, _startable(slots), lambda item: item.points)
-    )
+    whole = season_points(outlooks, counted, backs if back else None)
+    # The same with nothing counted of the first week, as for those who have played in it.
+    rest = season_points(outlooks, [None, *counted[1:]], backs if back else None)
+    totals = [(rest if player_id in played else whole)[player_id] for player_id in whole]
+    replacements = _point_levels(slots, teams, totals)
+    rest_levels = _point_levels(slots, teams, rest.values())
     rates = _rate_levels(slots, teams, totals)
     values = []
     for item in totals:
         position = item.outlook.position
         if position not in replacements:
             continue
+        player_id = item.outlook.player_id
         found = PlayerValue(
             item.outlook,
             item.points,
             item.weeks,
-            replacements[position].points,
+            (rest_levels if player_id in played else replacements)[position].points,
             item.rate,
-            back=_comeback(back.get(item.outlook.player_id), left) if item.weeks else None,
+            back=_comeback(back.get(player_id), left) if item.weeks else None,
         )
         if later is not None:
             found = _with_later(found, rates[position], later)
@@ -479,6 +488,7 @@ def later_alone(values: LeagueValues, ended: Ended) -> LeagueValues:
         ended=ended,
         weights=None,
         idle=(),
+        begun=None,
     )
 
 
@@ -561,6 +571,14 @@ def _comeback(found: Return | None, weeks: Sequence[int]) -> Comeback | None:
 
 def _startable(slots: Iterable[str]) -> set[str]:
     return {position for slot in slots for position in _valued_positions(slot)}
+
+
+def _point_levels(
+    slots: Sequence[str], teams: int, found: Iterable[SeasonPoints]
+) -> dict[str, Replacement]:
+    """The replacement player at each position by points over the weeks."""
+    by_position = _by_position(found, _startable(slots), lambda item: item.points)
+    return replacement_levels(slots, teams, by_position)
 
 
 def _rate_levels(

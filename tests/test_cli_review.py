@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset, Schedule
@@ -28,6 +29,7 @@ from tests.review.builders import (
 )
 from tests.review.trade_builders import trade_sleeper, transactions_path
 from tests.review.waiver_builders import waiver_moves_dataset, waiver_moves_sleeper
+from tests.test_cli_matchups import FRIDAY
 from tests.waivers.builders import waiver_dataset
 
 FOOTER = "\n".join(
@@ -48,6 +50,12 @@ def settings(tmp_path: Path) -> Settings:
     return Settings(
         sleeper_username="test_manager", cache_dir=tmp_path / "cache", projection_source=BASELINE
     )
+
+
+@pytest.fixture(autouse=True)
+def friday(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Before week 15's games, which what a player is worth today counts until they kick off."""
+    monkeypatch.setattr(cli, "current_time", lambda: FRIDAY)
 
 
 @pytest.fixture

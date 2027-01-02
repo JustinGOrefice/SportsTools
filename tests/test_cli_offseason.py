@@ -81,6 +81,8 @@ CLOSED = (
 )
 DYNASTY_CLOSED = f"  This league's season is over: its playoffs ended in week 17. {CLOSED}\n"
 REDRAFT_CLOSED = f"  This league's season is over: its playoffs ended in week 16. {CLOSED}\n"
+# Three days before week 17's games.
+BEFORE_WEEK_17 = FIRST_GAME + timedelta(weeks=16, days=-3)
 
 
 @pytest.fixture
@@ -204,8 +206,12 @@ def test_nothing_moves_from_the_last_week_to_the_day_after_it(
     assert [each.league(DYNASTY) for each in after] == [before] * 3
 
 
-def test_a_dynasty_league_s_last_week_still_counts_and_the_next_one_does_not(run: Run) -> None:
-    last = run(dynasty_sleeper(WEEK_17), "values", data=season_dataset(16))
+def test_a_dynasty_league_s_last_week_still_counts_and_the_next_one_does_not(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with monkeypatch.context() as before_its_games:
+        before_its_games.setattr(cli, "current_time", lambda: BEFORE_WEEK_17)
+        last = run(dynasty_sleeper(WEEK_17), "values", data=season_dataset(16))
     after = run(dynasty_sleeper(WEEK_18), "values", data=season_dataset(17))
 
     assert "Values for week 17 and the seasons after this one, with 2 teams." in last.out
@@ -215,14 +221,18 @@ def test_a_dynasty_league_s_last_week_still_counts_and_the_next_one_does_not(run
     assert REDRAFT_OVER in after.out
 
 
-def test_a_league_that_does_not_say_when_its_playoffs_end_is_over_after_week_17(run: Run) -> None:
+def test_a_league_that_does_not_say_when_its_playoffs_end_is_over_after_week_17(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Week 17 is taken as its last, so its week 18 never counts."""
     last, during, after = dynasty_sleeper(WEEK_17), dynasty_sleeper(WEEK_18), dynasty_sleeper()
     for fake in (last, during, after):
         for league in fake.routes[LEAGUES_2026]:
             del league["settings"]["playoff_teams"]
 
-    week_17 = run(last, "values", data=season_dataset(16))
+    with monkeypatch.context() as before_its_games:
+        before_its_games.setattr(cli, "current_time", lambda: BEFORE_WEEK_17)
+        week_17 = run(last, "values", data=season_dataset(16))
     week_18 = run(during, "values", data=season_dataset(17))
     over = run(after, "values")
 

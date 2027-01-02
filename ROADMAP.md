@@ -8062,6 +8062,26 @@ Since 2026-12-31 the values leave out the weeks that can no longer bring the own
 second or third place ([#366](https://github.com/JustinGOrefice/SportsTools/issues/366)), as
 Phase 3 records with the waiver wire's.
 
+Since 2027-01-02 they count only the weeks to come, as the owner chose that day
+([#576](https://github.com/JustinGOrefice/SportsTools/issues/576)): this week counts for a player
+until his game kicks off and not after, in `values`, the trade analyzer, the draft board and the
+reviews' worth today. Until then a player who had played on Thursday kept the week in his value
+until Sleeper moved on. One who has played for a team that has let him go since counts as having
+played (`weekly._have_played`). A player's points a game still take the week in, so what he is
+worth after this season does not change. Once the last week's every game has kicked off a dynasty
+league gets the later seasons alone, and any other the reason, as when no week counts for the
+team (`Out.KICKED_OFF`). How the level is set is Claude's:
+
+- **The level.** It is worked out over what each player has left, so a replacement player who has
+  played loses this week too. A player who has played is set against the one over the weeks after
+  this. Set against the first, a made-up starter worth 18.0 over three weeks came out at 0.0 on
+  Thursday night and 12.0 after the week, and a quarterback who had played in the last week at
+  19.8 below nothing.
+- **What that leaves.** The first level falls while most players have played and some have not. In
+  the same made-up league of 12 teams a quarterback who plays on Monday goes from 8.4 before the
+  week to 28.7 on Sunday night and 5.6 after it. Keeping the level as it was before the first
+  kickoff for those yet to play would hold him at 8.4 until he does.
+
 Later values came to count how far a player may score from his expected rate on 2026-12-27
 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), in `values/ages.py` and
 `values/worth.py`. Until then a later season counted only what his expected rate adds, so a player

@@ -76,6 +76,8 @@ ALERTS = "/api/alerts"
 # What each page answers once the season's first game is over, where it is not the same.
 AFTER_THE_OPENER = {
     "/api/exposure": [f"{game}, Sun Sep 12, 1:00 PM EDT" for game in ("BUF at MIA", "GB at DET")],
+    # The quarterback, first until then, has played.
+    f"{LEAGUE}/values": ["Wade Receiver (WR, MIA)", "257.5", "+257.5", "15 wk"],
 }
 
 

@@ -704,12 +704,13 @@ def test_a_league_that_cuts_a_team_each_week_says_a_value_is_what_he_is_worth_to
     """The values count your team's chance to still be in, so a value is not the same for
     every team in such a league."""
     any_team = "what he is worth to any team in the league, whatever its roster."
+    this_week = "This week counts in a player's value until his game kicks off, and not after."
     to_you = (
         "Value is a player's expected points over the weeks shown above a replacement "
         "player's, as `sportstools values` gives it: what he is worth to your team, whatever "
         "its roster, with each week after the next cut's at your team's chance to still be in "
         "then. The trade's points are what the players are worth to these two teams, each at "
-        "its own chance."
+        f"its own chance. {this_week}"
     )
     weights = ({15: 1.0, 16: 0.82}, {15: 1.0, 16: 0.7})
 
@@ -722,7 +723,7 @@ def test_a_league_that_cuts_a_team_each_week_says_a_value_is_what_he_is_worth_to
     assert place == [weighted.index(to_you)]
     assert not any(any_team in note for note in weighted)
     for notes in (plain, full):
-        assert any(any_team in note for note in notes)
+        assert any(any_team in note and note.endswith(this_week) for note in notes)
         assert to_you not in notes
 
 

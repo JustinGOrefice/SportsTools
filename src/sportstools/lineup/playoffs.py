@@ -66,6 +66,8 @@ class Out(StrEnum):
 
     PLAYOFFS = "can no longer make the playoffs"
     PLACES = "can no longer play for first, second or third place"
+    # Of its league's last week, for the values alone: the week still counts in a lineup.
+    KICKED_OFF = "has no game left to kick off"
 
 
 @dataclass(frozen=True)

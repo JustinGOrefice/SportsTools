@@ -77,10 +77,11 @@ def _notes(places: Places) -> tuple[str, ...]:
     return (
         REPLACEMENT_NOTE,
         "Each league's own scoring, starting slots and number of teams go in. A week on a bye, "
-        "or ruled out this week as out or doubtful, counts nothing. Injured reserve counts "
-        "nothing until the first week a player may play again, and nothing in any week where "
-        "the weekly rosters do not show when he went on it. A team defence has no age, so in a "
-        "dynasty league it counts this season only.",
+        "or ruled out this week as out or doubtful, counts nothing, and nor does this week once "
+        "a player's game has kicked off. Injured reserve counts nothing until the first week a "
+        "player may play again, and nothing in any week where the weekly rosters do not show when "
+        "he went on it. A team defence has no age, so in a dynasty league it counts this season "
+        "only.",
         estimates_note(places),
     )
 
@@ -207,6 +208,22 @@ def idle_line(values: LeagueValues) -> str | None:
     return (
         f"Your team has {no_game_in(values.idle)}, so nobody's points then are counted, and a "
         "value is what a player is worth to you."
+    )
+
+
+def begun_line(values: LeagueValues) -> str | None:
+    """That this week counts only for the players whose game is still to kick off, once one has,
+    or for nobody once every game has. None before then."""
+    week = values.begun
+    if week is None:
+        return None
+    if week not in values.weeks:
+        return f"Every game of week {week} has kicked off, so it is not counted."
+    line = f"Week {week} counts only for players whose game has not kicked off."
+    if values.weeks == (week,):
+        return f"{line} One who has played is worth nothing more this season."
+    return (
+        f"{line} One who has played is set against the replacement player over the weeks after it."
     )
 
 
@@ -362,6 +379,7 @@ def lead_lines(values: LeagueValues, *, best_ball: bool = False) -> list[str]:
     lines = (
         covers_line(values),
         idle_line(values),
+        begun_line(values),
         replacement_line(values),
         weights_line(values, best_ball=best_ball),
     )

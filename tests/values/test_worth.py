@@ -534,6 +534,64 @@ def test_a_chance_to_be_back_counts_only_in_the_weeks_that_do() -> None:
     assert found == [(0, 0, None), (15, 1, chance)]
 
 
+def test_the_first_week_counts_nothing_for_a_player_who_has_played_in_it() -> None:
+    later = Later(2026, {"1": 25, "2": 25, "3": 25, "4": 25}, {"WR": flat(0.9)})
+    found = week(*(outlook(f"{n}", "WR", points) for n, points in enumerate((20, 15, 12, 11), 1)))
+    weeks = [found] * 3
+
+    before = league_values(["WR"], 2, (15, 16, 17), weeks, later)
+    after = league_values(["WR"], 2, (15, 16, 17), weeks, later, played={"1", "4"})
+
+    assert after.weeks == before.weeks == (15, 16, 17)
+    counted = {value.player_id: (value.points, value.weeks) for value in after.values}
+    assert counted == {"1": (40, 2), "2": (45, 3), "3": (36, 3), "4": (22, 2)}
+    # The best two start, so the third of them by the points each has left is the replacement,
+    # and over the two weeks the first and the fourth have left he scores 24.
+    assert after.replacements["WR"] == Replacement("WR", 2, 36)
+    values = {value.player_id: value.value for value in after.values}
+    assert values == {"1": 16, "2": 9, "3": 0, "4": -2}
+    # What each scores a game takes the week in, and so does what he is worth after the season.
+    rates = {value.player_id: value.rate for value in after.values}
+    assert rates == {"1": 20, "2": 15, "3": 12, "4": 11}
+    kept, was = after.later(), before.later()
+    assert kept == was
+    assert after.rates == before.rates
+
+
+def test_a_replacement_player_who_has_played_loses_the_week_too() -> None:
+    weeks = [week(outlook("1", "QB", 20), outlook("2", "QB", 15))] * 2
+
+    values = league_values(["QB"], 1, (16, 17), weeks, played={"2"})
+
+    first, second = values.get("1"), values.get("2")
+    assert first is not None
+    assert second is not None
+    assert values.replacements["QB"] == Replacement("QB", 1, 15)
+    assert (first.value, second.value) == (25, 0)
+
+
+def test_a_player_who_has_played_in_the_last_week_is_worth_nothing_more() -> None:
+    weeks = [week(outlook("1", "QB", 20), outlook("2", "QB", 18), outlook("3", "QB", 15))]
+
+    values = league_values(["QB"], 2, (17,), weeks, played={"1"})
+
+    first = values.get("1")
+    assert first is not None
+    assert (first.points, first.weeks, first.value, first.rate) == (0, 0, 0, 20)
+
+
+def test_the_weeks_after_one_he_has_played_in_count_as_they_do_for_everybody() -> None:
+    weeks = [week(outlook("1", "QB", 20), outlook("2", "QB", 10))] * 4
+    weights = {15: 1.0, 16: 0.5, 17: 0.25}
+
+    values = league_values(
+        ["QB"], 1, (14, 15, 16, 17), weeks, weights=weights, idle=(15,), played={"1"}
+    )
+
+    found = {value.player_id: (value.points, value.weeks) for value in values.values}
+    assert found == {"1": (15, 2), "2": (17.5, 3)}
+
+
 def test_a_team_with_no_week_left_that_counts_keeps_the_later_values_alone() -> None:
     hurt = outlook("4", "WR", 9, injury="IR")
     weeks = [found | {"4": hurt} for found in bye_weeks()]

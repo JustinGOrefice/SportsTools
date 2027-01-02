@@ -75,10 +75,14 @@ _COVER = (
     "A team defense always plays, so it never counts as cover."
 )
 
+# What of this week a value counts once its games are on.
+_THIS_WEEK = "This week counts in a player's value until his game kicks off, and not after."
+
 _VALUE = (
     "Value is a player's expected points over the weeks shown above a replacement player's, "
     "as `sportstools values` gives it: what he is worth to any team in the league, whatever "
-    "its roster. The trade's points are what the players are worth to these two teams."
+    "its roster. The trade's points are what the players are worth to these two teams. "
+    f"{_THIS_WEEK}"
 )
 
 # The same in a league that cuts a team each week, where `values` counts each week after the
@@ -88,7 +92,8 @@ _VALUE_TO_YOU = (
     "Value is a player's expected points over the weeks shown above a replacement player's, "
     "as `sportstools values` gives it: what he is worth to your team, whatever its roster, "
     "with each week after the next cut's at your team's chance to still be in then. The "
-    "trade's points are what the players are worth to these two teams, each at its own chance."
+    "trade's points are what the players are worth to these two teams, each at its own chance. "
+    f"{_THIS_WEEK}"
 )
 
 # The same where a week left counts nothing for your team, such as one of its bye.
