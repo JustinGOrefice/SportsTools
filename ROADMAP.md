@@ -8584,7 +8584,8 @@ his father; #542 (#550), a starter to be taken out once every game has kicked of
 Filed and closed on 2027-01-02: #559 (#562), a parlay that refused a son's leg beside the same leg
 on his father; #555 (#563), ø, ł and đ that never matched o, l and d; #557 (#564), a bench player on
 a bye to be checked before kickoff; #556 (#565), an opponent who may still change his lineup after
-the last kickoff; #560 (#566), a book that lists one player under two spellings.
+the last kickoff; #560 (#566), a book that lists one player under two spellings; #554 (#567), a bet
+on a son tied to his father on the exposure page.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
@@ -9088,7 +9089,9 @@ rough order of value for the effort:
    names him. A prop counts on its player when he starts in one of the week's lineups in
    the bet's game, matched by his full name whatever its case, accents, punctuation or suffix, and
    an NFL prop whose game is in the owner's words, naming no team, is tied to the game
-   through him when it kicks off that day. A prop on another sport or on several games
+   through him when it kicks off that day. Since 2027-01-02 a suffix counts when the lineups or
+   Sleeper's player list have two players in the game whom it tells apart, such as a father and
+   a son (#554). A prop on another sport or on several games
    stays apart. A player in two places, lineups and props, is listed with his open
    bets.
 
