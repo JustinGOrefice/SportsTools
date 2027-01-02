@@ -23,6 +23,10 @@ What each starter counts for:
 - A starter whose NFL team let him go after his game this week counts at the points Sleeper
   has for him, with no spread. His game cannot be found by his team any more, but points
   other than 0 say that he played. With 0 he counts for 0 either way.
+- So does one another NFL team has signed since, as the owner chose on 2027-01-02: a game of
+  that team's still to come adds nothing. Points other than 0 before it kicks off say that he
+  played. With 0, and once it has kicked off, only his statistics say so, which nflverse has
+  by the next day, and until then he counts as any starter in that game.
 - A starter without a projection, such as a player with no past games, counts for nothing,
   and the report says so.
 - A questionable starter counts at his projection less the cut for being listed
@@ -253,8 +257,9 @@ def count(
     so_far = scored.get(player.player_id, 0.0)
     if kickoff is not None and kickoff <= now:
         return _kicked_off(slot, player, now - kickoff, so_far)
-    if player.without_game and so_far:
-        # His NFL team let him go after his game, so nothing is still to come.
+    if so_far and player.moved_if_played(now):
+        # His NFL team let him go after his game, so nothing is still to come, though another
+        # may have signed him for a game later this week.
         return Entry(slot, player, Basis.SCORED, so_far, so_far=so_far)
     projection = player.projection
     idle = _idle(player)

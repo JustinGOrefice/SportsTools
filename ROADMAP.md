@@ -590,6 +590,14 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   the week (#541, the same day), was let go after it, so he stays locked where he is. `waivers` and
   `trade` go by those points too since 2027-01-02 (#558). The review of a past week does not know
   which team a player had then, so it takes nobody to have had none.
+- A starter who has played this week, was let go and then signed by a team whose game is still to
+  come counts for the points he has, with nothing added for the second game, and is locked in his
+  slot (the owner's decision of 2027-01-02, #561). Points other than 0 in Sleeper before his own
+  game kicks off say that he has played, and so do statistics for the week with another team, from
+  when nflverse has them. Once the second game has kicked off the points may be from either, so
+  until the statistics are in he counts as any starter in it. Before the playoffs `start-sit`,
+  `waivers` and `trade` read the points, one request a league, only when somebody who may be in
+  the lineup has no NFL team, or another one than in his last game.
 - Once every game of the week has kicked off no change is listed, as nobody can come in any more
   (#542, 2027-01-01). Until then a starter with no game is taken out even when nobody on the bench
   fits, since a free agent may still be picked up.

@@ -390,9 +390,6 @@ def test_lineup_once_every_game_has_kicked_off_leaves_a_starter_with_no_game(
 ) -> None:
     """Nobody can come in for a starter on a bye any more, so he is no change to make."""
     recorder.sleeper.routes["/players/nfl"]["103"]["team"] = "SEA"
-    # With points he would have played for another team this week.
-    matchup = recorder.sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]
-    matchup["players_points"]["103"] = 0.0
     before = client.get(LINEUP).json()["lineup"]
     recorder.now = recorder.now.replace(day=20, hour=23)
 

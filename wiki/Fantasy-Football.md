@@ -444,6 +444,12 @@ committed or posted anywhere.
   so do his statistics, once nflverse has them. Until then a player who scored exactly 0 cannot
   be told from one who did not play, so the report says to replace him. If he did play, there is
   nothing to change.
+- One whom another NFL team signs after his game is locked too, even when that team still has to
+  play this week: he counts for the points he has, and the second game adds nothing. His points in
+  Sleeper, when they are other than 0, say that he played, until the second game kicks off. From
+  then on they may be from either game, so he counts as any starter in the second one until
+  nflverse has his statistics from the first, usually by the next day. A player on your bench who
+  has played for another team this week is locked there in the same way.
 - Once every game of the week has kicked off nobody can come in any more, so no change is
   listed, here, in `matchups` or in the [digest](#weekly-digest). A starter on a bye or with
   no NFL team is then left in his slot, and the report says why. While a game is still to
@@ -495,12 +501,14 @@ Synthetic League (2026): Synthetic Squad
   only a warning, and so is one listed as out or doubtful when `--week` asks for a later week
   than the next to be played.
 - Under each alert are the bench players who could take the slot: those whose position
-  fits it, whose game is still to come and who are not ruled out. It does not rank them.
+  fits it, whose game is still to come, who have not played for another NFL team this week and
+  who are not ruled out. It does not rank them.
   `start-sit` says which one to start, because that takes the projections.
 - A starter whose game has kicked off is locked, so he is not checked. Once every game of
   the week has kicked off there is nothing left to fix, and the report says so.
 - A starter whose NFL team let him go after his game is locked too, and Sleeper's points for
-  the week say so, so he is not checked either. A player let go before the week has 0 points, and
+  the week say so, so he is not checked either, whether or not another team has signed him
+  since. A player let go before the week has 0 points, and
   so has one who played and scored nothing. Once a game of the week has kicked off, the alert on
   a starter with no NFL team and 0 points therefore says that "he will not score unless he has
   already played this week". If he has, there is nothing to change.
@@ -1059,7 +1067,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   the game goes on, so its points so far and its projection count by the time gone and the
   time left.
 - A starter whose NFL team let him go after his game this week counts at his points in
-  Sleeper, like any starter whose game is over.
+  Sleeper, like any starter whose game is over. So does one another team has signed since: a
+  game that team still has to play adds nothing, as [`start-sit`](#startsit) has it.
 - A starter on a bye, without an NFL team or ruled out counts as 0, as does a starter with
   no projection, such as a player with no past games. The report names each one without a projection,
   on either team. A questionable starter counts as if he plays, at his projection less
@@ -1467,7 +1476,8 @@ Leagues left out
 - Each starter counts for the points he still has to score under that league's scoring,
   as `matchups` counts them: his projection, or in a game that is on, the share of it for
   the time left. Both lineups count as they are set now. A starter on a bye, ruled out or
-  without an NFL team rides on nothing and is left out, as is a game that is over. A
+  without an NFL team rides on nothing and is left out, as is a game that is over. So is one who
+  has played this week for a team that let him go since, though his new team still has to play. A
   league that `matchups` skips is left out for the same reason.
 - **Chance to win.** The two chances after a starter's points are your chance to win
   that matchup if he scores one spread below his points, then one spread above them, the
@@ -1557,8 +1567,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   pickup there takes a slot from your weakest starter, and counts byes on both sides. A free
   agent who would only sit on your bench adds nothing.
 - **A starter who has played this week** is locked in his slot, as in `start-sit`, so no pickup
-  counts there until next week. One his NFL team let go after his game is locked too, as his
-  points in Sleeper say that he has played.
+  counts there until next week. One his NFL team let go after his game is locked too, whether or
+  not another team has signed him since, as his points in Sleeper say that he has played.
 - **Only weeks that may bring your team first, second or third place count**, in every league
   with playoffs. That is the owner's rule, of 2026-12-31: those three places are paid, and the
   others are not. [`values`](#player-values) and [`trade`](#trade-analyzer) go by it too, and
@@ -2353,7 +2363,8 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **A player who has played this week** moves the trade to next week, because which team
   his points this week go to is not known here. Any other starter who has played, on either team,
   is locked in his slot this week, so nobody the trade brings counts there. Both go for a player
-  his NFL team let go after his game too, as his points in Sleeper say that he has played.
+  his NFL team let go after his game too, whether or not another team has signed him since, as his
+  points in Sleeper say that he has played.
 - **Value** is each player's value above a replacement player, from `sportstools values`:
   what he is worth to any team in the league, whatever its roster. The points above are
   what the players are worth to these two teams, which is why the two can differ. Where a week

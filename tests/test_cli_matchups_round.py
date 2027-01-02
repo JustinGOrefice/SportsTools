@@ -28,8 +28,9 @@ NEXT_FRIDAY = datetime(2026, 12, 25, 12, tzinfo=UTC)
 SUNDAY_NIGHT = datetime(2026, 12, 20, 23, tzinfo=UTC)
 # Sunday evening of week 16, two hours after its every game kicked off, so they are on.
 NEXT_SUNDAY = datetime(2026, 12, 27, 20, tzinfo=UTC)
-# What the rival's starters scored in week 15: 110.0 in all.
+# What each team's starters scored in week 15: 101.5 and 110.0 in all.
 RIVAL_POINTS = {"201": 30.0, "202": 20.0, "203": 25.0, "206": 15.0, "205": 20.0}
+MY_POINTS = {"101": 20.5, "102": 15.0, "103": 30.0, "105": 36.0}
 # What the made-up teams count for in week 15 as set, as `matchups` has it for that week
 # alone: 55.3 as set and 66.2 with the empty flex filled, against 57.6.
 AS_SET = "55.3 ± 1.0 as set and 65.1 ± 1.2 with the changes, against 57.6 ± 1.2"
@@ -350,7 +351,8 @@ def test_a_round_s_first_week_stays_in_view_once_its_every_game_has_kicked_off(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT)
-    sleeper.routes[f"{MATCHUPS}/15"][1]["players_points"] = RIVAL_POINTS
+    mine, theirs = sleeper.routes[f"{MATCHUPS}/15"]
+    mine["players_points"], theirs["players_points"] = MY_POINTS, RIVAL_POINTS
 
     run(sleeper, settings)
 

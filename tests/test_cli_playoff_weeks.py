@@ -1079,7 +1079,8 @@ def test_a_player_whose_game_has_started_is_not_the_drop_for_a_stash() -> None:
 
 
 def test_a_starter_let_go_after_his_game_is_not_the_drop_for_a_stash() -> None:
-    """Rush Carrier played on Thursday night, and his new team, Dallas, is off this week."""
+    """Rush Carrier played for Miami on Thursday night, and his new team, Dallas, is off this
+    week."""
     fake = dynasty()
     thursday = on_thursday("MIA")
     games = [
@@ -1087,7 +1088,8 @@ def test_a_starter_let_go_after_his_game_is_not_the_drop_for_a_stash() -> None:
         for found in thursday.schedule.games
         if not (found.week == 15 and "DAL" in {found.home, found.away})
     ]
-    dataset = replace(thursday, schedule=Schedule(games))
+    logs = [replace(found, team="MIA") for found in thursday.logs["102"]]
+    dataset = replace(thursday, logs={**thursday.logs, "102": logs}, schedule=Schedule(games))
 
     def drops(points: float) -> set[str | None]:
         mine = fake.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]

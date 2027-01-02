@@ -162,8 +162,10 @@ def test_a_starter_whose_game_has_kicked_off_is_not_checked() -> None:
     "starter",
     [
         player("Cut", "WR", 9.0, team=None),
-        # Another NFL team has signed him since, and it has no game this week.
+        # Another NFL team has signed him since, and it has no game this week, or one to come.
         player("Cut", "WR", 9.0, team="SEA"),
+        player("Cut", "WR", 9.0, team="DAL", injury_status="Out"),
+        player("Cut", "WR", 9.0, team="DAL", injury_status="Questionable"),
         player("Cut", None, None, team=None),
     ],
 )
@@ -172,20 +174,34 @@ def test_a_starter_let_go_after_his_game_is_not_checked(
 ) -> None:
     """Sleeper has points for him, so he has played: his slot is locked and they count."""
     lineup = team_lineup([("WR", starter), ("RB", None)], bench=[player("Spare", "WR", 5.0)])
-    five_hours_on = GameWeek(SCHEDULE, 2026, 15, EARLY + timedelta(hours=5))
+    hours_on = GameWeek(SCHEDULE, 2026, 15, EARLY + timedelta(hours=2))
     side = Matchup(roster_id=1, matchup_id=3, players_points={"Cut": points, "Spare": 0.0})
 
-    team = team_alerts(entry(lineup), side, five_hours_on)
+    team = team_alerts(entry(lineup), side, hours_on)
 
     assert [(alert.slot, alert.problem) for alert in team.alerts] == [("RB", Problem.EMPTY)]
 
 
-def test_points_say_nothing_of_a_starter_whose_game_is_still_to_come() -> None:
-    hurt = team_lineup([("RB", player("Hurt", "RB", 9.0, injury_status="Out"))])
+def test_points_say_nothing_of_a_team_defence_before_its_game() -> None:
+    """It may have some for having allowed nothing so far."""
+    hurt = player("Hurt", "DEF", 9.0, injury_status="Out")
+    lineup = team_lineup([("DEF", hurt)], bench=[player("Spare", "DEF", 5.0)])
 
-    [alert] = find_alerts(hurt, WEEK, {"Hurt": 18.4})
+    [alert] = find_alerts(lineup, WEEK, {"Hurt": 10.0, "Spare": 10.0})
 
     assert alert.problem is Problem.OUT
+    assert [option.name for option in alert.options] == ["Spare"]
+
+
+def test_a_bench_player_who_has_played_for_a_team_that_let_him_go_is_no_option() -> None:
+    """His new team's game is still to come, but he is locked on the bench (#561)."""
+    bench = [player(name, "RB", 5.0) for name in ("Signed", "Spare")]
+    lineup = team_lineup([("RB", None)], bench=bench)
+
+    [alert] = find_alerts(lineup, WEEK, {"Signed": 18.4, "Spare": 0.0})
+
+    assert [option.name for option in alert.options] == ["Spare"]
+    assert alert.fitting == 2
 
 
 @pytest.mark.parametrize("scored", [{}, {"Cut": 0.0}])

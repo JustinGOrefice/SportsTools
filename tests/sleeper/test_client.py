@@ -87,6 +87,11 @@ def test_league_users(sleeper: FakeSleeper) -> None:
 
 
 def test_matchups(sleeper: FakeSleeper) -> None:
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0] |= {
+        "points": 101.5,
+        "players_points": {"101": 65.5, "105": 36.0},
+    }
+
     mine, rival = sleeper.client().matchups(LEAGUE_ID, 15)
 
     assert mine.points == 101.5

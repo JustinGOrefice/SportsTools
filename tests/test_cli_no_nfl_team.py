@@ -1,12 +1,14 @@
 """A starter with no NFL team, through the reports that read the same lineup (#470).
 
-He cannot score, so each report treats him as it does a starter listed Out.
+He cannot score, so each report treats him as it does a starter listed Out. One let go after his
+game this week has scored, and is locked in his slot, whether or not another team has signed him
+since (#541, #558, #561).
 """
 
 import itertools
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Protocol
 
@@ -190,6 +192,111 @@ def test_the_reports_keep_a_starter_let_go_after_his_game_by_sleeper_s_points(
     assert "alert" not in digest
 
 
+def sign(fake: FakeSleeper, player_id: str, *, status: str | None = None) -> None:
+    """Detroit, whose game is on Sunday, signs a player, and lists him with this injury."""
+    fake.routes["/players/nfl"][player_id] |= {"team": "DET", "injury_status": status}
+
+
+def row_of(out: str, name: str) -> list[str]:
+    """The words after a player's name and team in his own row, which one word starts, such as
+    his slot."""
+    rows = (line.split(f" {name} (") for line in out.splitlines())
+    rest = next(row[1] for row in rows if len(row) == 2 and len(row[0].split()) == 1)
+    return rest.split(")", 1)[1].split()
+
+
+@pytest.mark.parametrize("playoffs", [15, 16])
+def test_the_reports_keep_a_starter_another_team_signed_after_his_game(
+    run: Run, playoffs: int
+) -> None:
+    """He counts for the points he has, and his new team's game adds nothing (#561)."""
+    fake, data = let_go_after_thursday(12.5)
+    sign(fake, WADE, status="Questionable")
+    fake.routes[BRACKET] = FINAL
+    league_settings(fake, playoff_week_start=playoffs)
+
+    lineup, matchup, alerts, digest, exposure = (
+        run(fake, name, data=data)
+        for name in ("start-sit", "matchups", "alerts", "digest", "exposure")
+    )
+
+    assert "No changes to make." in lineup
+    assert "- He has already played this week, so this slot is locked.\n" in lineup
+    # Neither his new team's game nor a projection for it is shown or counted.
+    assert "Projected points: 47.7." in lineup
+    assert row_of(lineup, "Wade Receiver") == ["[Questionable]", "locked"]
+    assert row_of(matchup, "Wade Receiver") == ["[Questionable]", "12.5", "scored"]
+    assert "Wade Receiver" not in alerts
+    assert NOTHING_TO_FIX in alerts
+    assert "no changes to make" in digest
+    assert "alert" not in digest
+    # The other starter in Detroit's game rides on it still.
+    assert "Tad Ender (TE, DET)" in exposure
+    assert "Wade Receiver" not in exposure
+
+
+def test_a_starter_another_team_signed_with_no_points_counts_for_the_game_to_come(
+    run: Run,
+) -> None:
+    """Points of 0 do not say that he has played, so he is any starter of his new team."""
+    fake, data = let_go_after_thursday(0.0)
+    sign(fake, WADE, status="Out")
+
+    lineup, matchup, alerts = (
+        run(fake, name, data=data) for name in ("start-sit", "matchups", "alerts")
+    )
+
+    assert "- Replaces Wade Receiver, who is listed Out.\n" in lineup
+    assert row_of(matchup, "Wade Receiver")[-2:] == ["ruled", "out"]
+    assert "Wade Receiver is listed Out." in alerts
+
+
+def test_a_bench_player_another_team_signed_after_his_game_does_not_come_in(run: Run) -> None:
+    fake, data = let_go_after_thursday(0.0)
+    sign(fake, WADE, status="Out")
+    fake.routes["/players/nfl"][BACKUP]["team"] = "DET"
+    fake.routes[f"{MATCHUPS}/15"][0]["players_points"] = {BACKUP: 7.5}
+    league_settings(fake, playoff_week_start=16)
+    fake.routes[BRACKET] = FINAL
+
+    lineup, matchup, alerts = (
+        run(fake, name, data=data) for name in ("start-sit", "matchups", "alerts")
+    )
+
+    for out in (lineup, matchup):
+        taken_out = "Take Wade Receiver (WR, DET) [Out] out of WR: nobody available can replace"
+        assert taken_out in out
+    assert "He is locked, because he has already played this week.\n" in lineup
+    assert "Nobody on your bench who fits this slot can play" in alerts
+
+
+def test_his_statistics_say_that_he_had_played_once_his_new_team_s_game_is_on(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sleeper's points may then be from either game, so until nflverse has Thursday's he counts
+    as any starter in the second."""
+    fake, data = let_go_after_thursday(12.5)
+    sign(fake, WADE)
+    # An hour into Detroit's game, with one still to come on Monday night.
+    monkeypatch.setattr(cli, "current_time", lambda: datetime(2026, 12, 20, 19, tzinfo=UTC))
+    monday = datetime(2026, 12, 22, 1, 15, tzinfo=UTC)
+    games = [
+        replace(game, kickoff=monday) if (game.week, game.home) == (15, "MIA") else game
+        for game in data.schedule.games
+    ]
+    before = replace(data, schedule=Schedule(games))
+    thursday = log(15, "DAL", "KC", rec=4.0, rec_yd=85.0)
+    after = replace(before, logs={**data.logs, WADE: [*data.logs[WADE], thursday]})
+
+    early, late = (run(fake, "matchups", data=data) for data in (before, after))
+    lineup = run(fake, "start-sit", data=after)
+
+    assert row_of(early, "Wade Receiver")[-5:] == ["12.5", "so", "far,", "game", "on"]
+    # His game was Dallas's, at Kansas City.
+    assert row_of(late, "Wade Receiver") == ["@KC", "12.5", "scored"]
+    assert row_of(lineup, "Wade Receiver") == ["@KC", "locked"]
+
+
 def test_a_starter_with_no_nfl_team_and_no_points_is_flagged_after_the_first_game(
     run: Run,
 ) -> None:
@@ -222,28 +329,51 @@ def test_the_points_of_an_opponent_s_starter_let_go_after_his_game_count(run: Ru
     assert row.split()[-2:] == ["21.3", "scored"]
 
 
-def test_start_sit_reads_the_week_s_points_only_for_a_starter_who_may_have_played(
-    run: Run,
+def reads(run: Run, fake: FakeSleeper, data: Dataset, *argv: str) -> int:
+    """How often a command reads the week's points, one request to Sleeper each time."""
+    fake.requests.clear()
+    run(fake, *argv, data=data)
+    return fake.requests.count(f"{MATCHUPS}/15")
+
+
+@pytest.mark.parametrize(
+    ("moves", "logged", "thursday", "count"),
+    [
+        # Everybody plays for the team of his last game.
+        ({}, True, True, 0),
+        # A starter with no team may have played for the one that let him go, and one with a new
+        # team for the last one, as may a player on the bench who could come in.
+        ({WADE: None}, True, True, 1),
+        ({WADE: "DET"}, True, True, 1),
+        ({BACKUP: "DET"}, True, True, 1),
+        # One on the bench with no team cannot come in, whether or not he has played.
+        ({BACKUP: None}, True, True, 0),
+        # Dallas played on Thursday, so his points may be from its game.
+        ({WADE: "DAL"}, True, True, 0),
+        # With every game on Sunday nobody has played.
+        ({WADE: None}, True, False, 0),
+        ({WADE: "DET"}, True, False, 0),
+        # nflverse may know of no game of his: only one with no team is looked up then.
+        ({WADE: None}, False, True, 1),
+        ({WADE: "DET"}, False, True, 0),
+    ],
+)
+def test_start_sit_reads_the_week_s_points_only_for_a_player_who_may_have_played(
+    run: Run, moves: dict[str, str | None], logged: bool, thursday: bool, count: int
 ) -> None:
     """They are one more request to Sleeper, so a lineup that does not need them makes none."""
-    data = with_backup(rival_dataset(thursday_game()))
-    only_a_bench_player, before_the_games = team(BACKUP), team(BACKUP)
-    let_go(only_a_bench_player, BACKUP)
-    let_go(before_the_games, WADE)
-    needed, _ = let_go_after_thursday(0.0)
-    for fake in (only_a_bench_player, before_the_games, needed):
-        # In the playoffs they are read for every team, to see whether it has a game.
-        league_settings(fake, playoff_week_start=16)
+    fake = team(BACKUP)
+    # In the playoffs they are read for every team, to see whether it has a game.
+    league_settings(fake, playoff_week_start=16)
+    for player_id, signed in moves.items():
+        fake.routes["/players/nfl"][player_id]["team"] = signed
+    data = with_backup(rival_dataset(thursday_game() if thursday else None))
+    if not logged:
+        data = replace(data, logs={key: logs for key, logs in data.logs.items() if key != WADE})
 
-    run(only_a_bench_player, "start-sit", data=data)
-    # Every game of the usual schedule is on Sunday.
-    run(before_the_games, "start-sit")
-    run(needed, "start-sit", data=data)
+    found = reads(run, fake, data, "start-sit")
 
-    week = f"{MATCHUPS}/15"
-    assert week not in only_a_bench_player.requests
-    assert week not in before_the_games.requests
-    assert needed.requests.count(week) == 1
+    assert found == count
 
 
 def test_start_sit_goes_on_without_the_week_s_points_when_sleeper_does_not_give_them(
@@ -266,7 +396,7 @@ def regular_season(
     """As `let_go_after_thursday`, for the player `gone`, in a league that plays on to week 17
     and has yet to reach its playoffs, with these players on your bench and the rival's."""
     fake = team(*mine)
-    # Each has a game on Sunday, so neither is one who may have played before he was let go.
+    # Each plays on Sunday, for the team of his last game, so neither may have played already.
     for player_id in (BACKUP, HURT):
         fake.routes["/players/nfl"][player_id]["team"] = "GB"
     let_go(fake, gone)
@@ -283,7 +413,12 @@ def regular_season(
         for game in data.schedule.games
         if game.week == 15 and game.kickoff is not None
     ]
-    return fake, replace(data, schedule=Schedule([*data.schedule.games, *later]))
+    at_home = {
+        player_id: [*data.logs[player_id][:-1], replace(data.logs[player_id][-1], team="GB")]
+        for player_id in (BACKUP, HURT)
+    }
+    schedule = Schedule([*data.schedule.games, *later])
+    return fake, replace(data, logs={**data.logs, **at_home}, schedule=schedule)
 
 
 def test_a_pickup_does_not_fill_the_slot_of_a_starter_let_go_after_his_game(run: Run) -> None:
@@ -296,6 +431,39 @@ def test_a_pickup_does_not_fill_the_slot_of_a_starter_let_go_after_his_game(run:
     assert "- Week 15: " not in locked
     for out in (locked, left_open):
         assert "- Week 16: starts at WR for a projected" in out
+
+
+def test_moves_leave_the_slot_of_a_starter_another_team_signed_after_his_game(run: Run) -> None:
+    """His new team lists him as Out, so only the lock keeps somebody else out of his slot this
+    week (#561). He plays again from the next one."""
+    (played, data), (idle, _) = (regular_season(WADE, p, [HURT], [BACKUP]) for p in (12.5, 0.0))
+    for fake in (played, idle):
+        sign(fake, WADE, status="Out")
+    offer = ("trade", "--give", HURT, "--get", BACKUP)
+
+    locked, left_open = (run(fake, "waivers", data=data) for fake in (played, idle))
+    kept, filled = (side_of(run(fake, *offer, data=data), "you") for fake in (played, idle))
+
+    assert "- Week 15: starts at WR for a projected" in left_open
+    assert "- Week 15: " not in locked
+    assert "- Week 15: +8.5. In: Backup Wideout (WR, GB).\n" in filled
+    assert "- Week 15: no change to your lineup.\n" in kept
+
+
+def test_a_trade_gives_a_player_another_team_signed_after_his_game_the_value_values_does(
+    run: Run,
+) -> None:
+    """The values count this week for those who have played in it too."""
+    fake, data = regular_season(WADE, 12.5, theirs=[BACKUP])
+    sign(fake, WADE)
+
+    values = run(fake, "values", data=data)
+    trade = run(fake, "trade", "--give", WADE, "--get", BACKUP, data=data)
+
+    assert "counted over weeks 16 to 17, because a player in it has played in week 15" in trade
+    value = row_of(values, "Wade Receiver")[1]
+    assert float(value) > 0
+    assert row_of(trade, "Wade Receiver") == [value]
 
 
 def side_of(out: str, name: str) -> str:
@@ -374,11 +542,7 @@ def test_moves_read_the_week_s_points_only_for_a_starter_who_may_have_played(
     )
     fakes = [(needed, data), (everyone_plays, data), (needed, before_the_games)]
 
-    counts = []
-    for fake, dataset in fakes:
-        fake.requests.clear()
-        run(fake, *argv, data=dataset)
-        counts.append(fake.requests.count(f"{MATCHUPS}/15"))
+    counts = [reads(run, fake, dataset, *argv) for fake, dataset in fakes]
 
     assert counts == [1, 0, 0]
 
