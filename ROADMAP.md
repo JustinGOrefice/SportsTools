@@ -8575,8 +8575,9 @@ backup that cannot be deleted; #441 (#535), a note or a reason too long for the 
 a game gone from the odds provider that stopped the promotions; #431 (#539), a hedge on a moneyline
 where a draw is priced; #540 (#547), a bet logged as its form left the page with no word of it; #543
 (#548), a boosted price whose game is in play; #541 (#551), a starter let go by his NFL team after
-his game; #544 (#549), an accent in a player's name on the exposure page; #542 (#550), a starter to
-be taken out once every game has kicked off.
+his game; #544 (#549), an accent in a player's name on the exposure page; #545 (#553), a player two
+books spell differently left out of `check-estimate`; #546 (#552), a bet on a son taken for one on
+his father; #542 (#550), a starter to be taken out once every game has kicked off.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.

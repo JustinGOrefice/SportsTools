@@ -19,7 +19,7 @@ from sportstools.api.engine import (
 from sportstools.api.login import NOT_LOGGED_IN
 from sportstools.api.reports import PlayLogIn
 from sportstools.bets.closing import capturable, complete
-from sportstools.bets.log import BetLogError, read_log
+from sportstools.bets.log import BetLogError, read_log, write_log
 from sportstools.bets.models import Bet
 from sportstools.config import Settings
 from sportstools.projections.nflverse import NflverseError
@@ -35,6 +35,7 @@ from tests.api.builders import (
     make_settings,
     network_client,
 )
+from tests.bets.builders import bet as logged_bet
 from tests.markets import BOOKS, MARKETS, SPORTS, write_markets
 from tests.markets import entry as entry_listed
 from tests.odds.fakes import (
@@ -489,6 +490,82 @@ def test_a_player_prop_is_logged_with_its_player_and_can_get_a_close(
         251.5,
     )
     assert capturable(bet)
+
+
+def passing(player: str, over: float = 1.91, under: float = 1.91) -> dict[str, Any]:
+    on_him = {"description": player, "point": 251.5}
+    sides = [{"name": "Over", "price": over} | on_him, {"name": "Under", "price": under} | on_him]
+    return market_json("player_pass_yds", sides)
+
+
+def both(*markets: dict[str, Any]) -> dict[str, Any]:
+    """One market of a book with the players of each of these."""
+    return market_json("player_pass_yds", [side for each in markets for side in each["outcomes"]])
+
+
+@pytest.mark.parametrize(
+    ("books", "two"),
+    [
+        # Each book lists both, so the father's bet is not the son's.
+        ((("Quinn Backer",), ("Quinn Backer",)), True),
+        # One book that does is enough, and the other writes the son's name without a stop.
+        ((("Quinn Backer",), ()), True),
+        # No book lists two, so the name in the log was only typed without its "Jr.".
+        (((), ()), False),
+    ],
+    ids=["at both books", "at one book", "no father"],
+)
+def test_a_bet_on_a_son_is_not_the_one_in_the_log_on_his_father(
+    client: TestClient,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    books: tuple[tuple[str, ...], tuple[str, ...]],
+    two: bool,
+) -> None:
+    settings.promos_file.write_text(
+        entry("profit_boost", "boost = 50", "max_stake = 10", 'markets = ["player_pass_yds"]'),
+        encoding="utf-8",
+    )
+    fanduel, draftkings = ([passing(name) for name in names] for names in books)
+    odds_api.routes[EVENTS_PATH] = listed(first_game())
+    odds_api.routes[EVENT_ODDS_PATH] = event_json(
+        bookmakers=[
+            book_json(
+                "fanduel", "FanDuel", [both(passing("Quinn Backer Jr.", 2.3, 1.62), *fanduel)]
+            ),
+            book_json("draftkings", "DraftKings", [both(passing("Quinn Backer Jr"), *draftkings)]),
+        ]
+    )
+    father = logged_bet(
+        market="player_pass_yds",
+        selection="Over",
+        player="Quinn Backer",
+        point=251.5,
+        boost=50,
+        notes="Made-up promotion",
+    )
+    write_log(settings.bets_file, [father])
+
+    play = only_play(read_page(client))
+    response = press(client, play)
+    again = press(client, play)
+
+    assert play["bet"] == "Quinn Backer Jr. passing yards: Over 251.5 at FanDuel"
+    numbered = "This bet is in your log{}, as bet #{}"
+    if two:
+        assert play["logged"] is None
+        assert response.status_code == 200, response.text
+        assert [bet.player for bet in read_log(settings.bets_file)] == [
+            "Quinn Backer",
+            "Quinn Backer Jr.",
+        ]
+        assert numbered.format(" already", 2) in again.json()["detail"]
+        known = only_play(client.get("/api/promos").json())
+        assert known["logged"] == f"{numbered.format('', 2)}."
+    else:
+        assert play["logged"] == f"{numbered.format('', 1)}."
+        assert numbered.format(" already", 1) in response.json()["detail"]
+    assert again.status_code == 409
 
 
 def test_a_play_that_loses_money_on_average_can_be_logged_and_the_page_still_says_so(

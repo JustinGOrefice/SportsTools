@@ -777,6 +777,11 @@ export interface CheckedBet {
   pick: string;
   player: string | null;
   point: number | null;
+  /**
+   * His name and that of another player whom only a suffix tells from him, where a book lists
+   * both, so that a bet on a son is not taken for one in the log on his father.
+   */
+  namesakes: string[];
   checked: string;
 }
 

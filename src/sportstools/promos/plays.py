@@ -22,6 +22,7 @@ from sportstools.bets.models import PARLAY, TEAM_MARKETS
 from sportstools.odds.consensus import family
 from sportstools.odds.maths import american_from_decimal, decimal_from_american
 from sportstools.odds.models import BOOK_NAMES, OUTRIGHTS, Event
+from sportstools.odds.names import name_key
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
     AnyPromotion,
@@ -147,6 +148,38 @@ class Play:
         marks = [self.book, self.note, self.boost, self.boost_cap, self.bonus_bet]
         text = repr([marks, sides])
         return hashlib.sha256(text.encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
+
+    @property
+    def namesakes(self) -> dict[tuple[str, str], list[str]]:
+        """The names of two players that only a suffix tells apart, as a father and a son, where
+        the bet is on one of them, by the game's id and the market's `family`. The bet log goes by
+        them to tell a bet on one from a bet on the other.
+
+        They are two where one book lists both in the bet's own market, main or alternate. One
+        book can write one player both ways in two markets, and a name logged for a bet in a
+        market that has only the other is more likely his, with the suffix left out.
+        """
+        found: dict[tuple[str, str], set[str]] = {}
+        for leg in self.legs:
+            player = _player(leg)
+            if not player:
+                continue
+            key, its_market = name_key(player), family(leg.market)
+            by_book = [
+                {
+                    outcome.description
+                    for market in book.markets
+                    if family(market.key) == its_market
+                    for outcome in market.outcomes
+                    if outcome.description
+                }
+                for book in leg.event.books
+            ]
+            alike = {name for name in set[str]().union(*by_book) if name_key(name) == key}
+            for listed in by_book:
+                if len(both := listed & alike) > 1:
+                    found.setdefault((leg.event.event_id, its_market), set()).update(both)
+        return {market: sorted(names) for market, names in found.items()}
 
     def _market(self, leg: Leg) -> str:
         """The market the bet's own book shows it in, which its closing price is read from.

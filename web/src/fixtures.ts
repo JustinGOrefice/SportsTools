@@ -1291,6 +1291,7 @@ export const priceChecked: PriceCheck = {
       pick: "Kansas City Chiefs",
       player: null,
       point: -3,
+      namesakes: [],
       checked: "2026-12-10T16:00:00-05:00",
     },
   },

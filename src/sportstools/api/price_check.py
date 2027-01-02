@@ -25,9 +25,10 @@ from sportstools.api.reports import (
     sports_out,
 )
 from sportstools.api.schemas import Schema
+from sportstools.bets.commands import Namesakes
 from sportstools.bets.games import game_text
 from sportstools.bets.models import Bet
-from sportstools.odds.consensus import CONSENSUS_BOOKS, alternates
+from sportstools.odds.consensus import CONSENSUS_BOOKS, alternates, family
 from sportstools.odds.models import (
     MONEYLINE,
     OWNER_BOOKS,
@@ -47,6 +48,7 @@ from sportstools.odds.the_odds_api import (
     ODDS_MAX_AGE,
     credit_cost,
 )
+from sportstools.promos.plays import smart_play
 from sportstools.promos.report import PROP_NAMES, usage_note, when
 from sportstools.smart_bets.report import BY_HAND_NOTE, HELPLINE
 from sportstools.smart_bets.typed_price import Asks, Typed
@@ -195,6 +197,10 @@ class CheckedBet(Schema):
     pick: Words
     player: Words | None
     point: Figure | None
+    # His name and that of another player whom only a suffix tells from him, where a book lists
+    # both, as `Play.namesakes` gives them: the prices may not be kept by the time the bet is
+    # logged. Empty for any other bet, and from a page opened before the check gave them.
+    namesakes: tuple[Words, ...] = ()
     # When its price was checked.
     checked: AwareDatetime
 
@@ -217,6 +223,11 @@ class CheckedBet(Schema):
             "bonus_bet": False,
             "notes": "",
         }
+
+    @property
+    def told_apart(self) -> Namesakes:
+        """`namesakes` as the log takes them."""
+        return {(self.event_id, family(self.market)): self.namesakes}
 
     def placed(self, game: Event, now: datetime) -> datetime:
         """When to log it as placed: now, or once the game has started, when it was checked,
@@ -342,6 +353,7 @@ def _to_log(check: TypedCheck, log: Sequence[Bet]) -> CheckedOut | None:
                 "pick": bet.leg.outcome.name,
                 "player": bet.leg.outcome.description,
                 "point": bet.leg.outcome.point,
+                "namesakes": next(iter(smart_play(bet).namesakes.values()), []),
                 "checked": check.generated,
             }
         ),

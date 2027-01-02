@@ -22,6 +22,7 @@ from sportstools.api.price_check import COST, FORM, NO_STAKE, STEPS, WHAT
 from sportstools.api.reports import NO_KEY
 from sportstools.bets.history import history_path
 from sportstools.bets.log import read_log, write_log
+from sportstools.bets.models import Bet
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.odds.maths import decimal_from_american
@@ -98,12 +99,13 @@ def spread(point: float, home: float = -110) -> dict[str, Any]:
     )
 
 
-def yards(line: float) -> dict[str, Any]:
+def yards(line: float, *players: str) -> dict[str, Any]:
     price = decimal_from_american(-110)
     return market_json(
         "player_pass_yds",
         [
-            {"name": side, "description": "Quinn Backer", "price": price, "point": line}
+            {"name": side, "description": player, "price": price, "point": line}
+            for player in players or ("Quinn Backer",)
             for side in ("Over", "Under")
         ],
     )
@@ -545,6 +547,87 @@ def test_a_bet_in_the_log_already_is_not_logged_again(
     later = check(client)
     assert later["answer"]["text"].startswith("In your log already: ")
     assert form_of(later)["logged"] == "This bet is in your log, as bet #1."
+
+
+@pytest.fixture
+def father(odds_api: FakeOddsApi, settings: Settings) -> Bet:
+    """A bet in the log on a father, in a game where one of the books lists his son as well."""
+    books = [
+        *books_with(yards(250.5, "Quinn Backer", "Quinn Backer Jr."), keys=OTHERS[:1]),
+        *books_with(yards(250.5, "Quinn Backer Jr."), keys=OTHERS[1:]),
+    ]
+    odds_api.routes[EVENT_ODDS_PATH] = event_json(bookmakers=books)
+    there = logged_bet(
+        id=1,
+        book="fanatics",
+        market="player_pass_yds",
+        selection="Over",
+        player="Quinn Backer",
+        point=250.5,
+        stake=1,
+    )
+    write_log(settings.bets_file, [there])
+    return there
+
+
+SON = YARDS | {"player": "Quinn Backer Jr"}
+
+
+def test_a_bet_checked_on_a_son_is_not_the_one_in_the_log_on_his_father(
+    client: TestClient,
+    settings: Settings,
+    recorder: Recorder,
+    odds_api: FakeOddsApi,
+    father: Bet,
+) -> None:
+    checked = check(client, **SON)
+
+    form = form_of(checked)
+    assert (form["logged"], form["stake"] != "") == (None, True)
+    # Nor is the father's named as one that may be the same.
+    assert not any("in your log" in line for line in form["says"])
+    # It can be logged once the prices that told the two apart are no longer kept.
+    advance(recorder, odds_api, timedelta(days=2))
+    assert log(client, checked).status_code == 200
+    again = log(client, checked)
+    assert again.status_code == 409
+    assert "in your log already, as bet #2" in again.json()["detail"]
+    assert [bet.player for bet in read_log(settings.bets_file)] == [
+        father.player,
+        "Quinn Backer Jr.",
+    ]
+
+
+def test_a_bet_on_a_son_whose_game_is_gone_is_not_said_to_be_his_father_s(
+    client: TestClient,
+    recorder: Recorder,
+    odds_api: FakeOddsApi,
+    father: Bet,
+) -> None:
+    checked = check(client, **SON)
+    on_father = check(client, **(YARDS | {"player": father.player}))
+    odds_api.routes[EVENTS_PATH] = []
+    advance(recorder, odds_api, timedelta(days=4))
+
+    response = log(client, checked)
+    his_father_s = log(client, on_father)
+
+    assert response.json() == {"detail": CHECKED_GAME_GONE}
+    assert "in your log already, as bet #1" in his_father_s.json()["detail"]
+
+
+def test_a_form_opened_before_it_told_two_names_apart_still_logs_no_bet_twice(
+    client: TestClient, settings: Settings, father: Bet
+) -> None:
+    """A page left open sends the bet as its own version of the service gave it."""
+    checked = check(client, **SON)
+    del form_of(checked)["takes"]["namesakes"]
+
+    response = log(client, checked)
+
+    assert response.status_code == 409
+    assert "in your log already, as bet #1" in response.json()["detail"]
+    assert read_log(settings.bets_file) == [father]
 
 
 def test_a_price_to_leave_opens_the_form_with_no_stake(client: TestClient) -> None:

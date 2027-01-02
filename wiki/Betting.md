@@ -626,7 +626,14 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   line, and a prop by its player too, so one logged in your own words is known once
   `bets link` has matched it to its game. Adding a note later changes nothing, as long as the
   log's history can be read (below), but a bet logged with a note, as one for a promotion is,
-  counts as another bet.
+  counts as another bet. A player's name counts without its suffix, so one you typed without
+  its "Jr." is still his. Only when one book lists two players that a suffix tells apart in the
+  bet's market, such as a father and a son, are they two bets: "Pat Shooter" in your log is then
+  the father, and a bet on "Pat Shooter Jr." gets a stake and can be logged. If the son's bet is
+  in your log without the "Jr.", put his name right with `bets edit`, or **Correct bet** on the
+  Bets page, and it is known as his again. When the two are a Jr. and a Sr., a name logged with
+  neither counts as a bet on both until you put it right. The web app goes by this on every page
+  that logs a bet it lists.
 - **A log that cannot be read** does not stop the command when you have no bankroll rules. The
   list says that it could not be read and why, with the first problem and how many more there
   are. No bet is then looked for in it, so one you have logged already can be listed with a new
@@ -1582,7 +1589,8 @@ turn. Wherever one book shows a line with one side and another book prices the s
 in full, it sets the estimate against the other books' fair chance, and prints the miss
 by how far the line's price is from the book's line in full, inside the limit in use and
 outside it, beside what taking nothing out of the price would miss and how far books that
-price a line in full differ from each other.
+price a line in full differ from each other. A player two books spell differently is one
+player here, as in the reports.
 
 ```bash
 uv run sportstools check-estimate                       # 20 NFL games, two markets, 40 credits at most
