@@ -508,7 +508,8 @@ def recommend(  # noqa: PLR0913 - what follows the method is optional, by name
                 if isinstance(promotion, BoostedPrice)
                 else _king(promotion, games, its_events, missing, now, method, offered)
             )
-            # With no game left, a boosted price says already to check its team, sport and days.
+            # With no game left, a boosted price says already to check its team, sport and days,
+            # and a King of the Court, which names no team, that its night has no line.
             found = _with_unknown_pushes(found)
             recommendations.append(found if none_left else _saying(found, not_listed))
             continue

@@ -119,6 +119,8 @@ class SmartBetReport:
     # game has. None when no game was listed.
     teams: Sequence[str] = ()
     unknown_teams: Sequence[str] = ()
+    # Whether a game of theirs is still to kick off, or any game when no team is named.
+    coming: bool = True
     # Whether no price was read at all though games are listed, as none was one to read props in.
     unread: bool = False
     # Why nflverse's results could not be read for the chance of a push, when they could
@@ -238,8 +240,7 @@ def _props(report: SmartBetReport) -> str | None:
         listed = {bet.leg.event.event_id for bet in report.bets}
         if on_them := [game for game in report.gone if game.event_id in listed]:
             gone += f" {still_to_be_played(on_them)}"
-    coming = bool(report.prop_games or report.gone)
-    teams = teams_said(report.teams, report.unknown_teams, "--sport", coming=coming)
+    teams = teams_said(report.teams, report.unknown_teams, "--sport", coming=report.coming)
     more = "".join([gone, *(f" {said}" for said in teams)])
     if not report.prop_games:
         return f"No game that has not kicked off was read for player props ({markets}).{more}"

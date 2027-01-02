@@ -676,8 +676,10 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
         bets = size_stakes(bets, limits, choices.kelly)
     games = sum(1 for event in events if event.books and not event.started(now))
     uncounted, part_counted = _not_counted(plan, choices.sport, now)
-    # With no game listed there is none to look for a team in.
+    # With no game listed there is none to look for a team in. The list can be older than the
+    # prices, so a team is looked for in both.
     teams = tuple(choices.teams) if listed else ()
+    every = (*events, *listed)
     return SmartBetReport(
         now,
         bets,
@@ -699,8 +701,9 @@ def smart_bet_report(  # noqa: PLR0913 - what is looked up beside the prices is 
         gone=tuple(gone),
         teams=teams,
         unknown_teams=tuple(
-            team for team in teams if not any(plays_in(event, [team]) for event in listed)
+            team for team in teams if not any(plays_in(event, [team]) for event in every)
         ),
+        coming=any(not event.started(now) and plays_in(event, teams) for event in every),
         unread=bool(listed) and not markets and not prop_reads,
         push_error=None if pushes is None else pushes.error,
         part_counted=tuple(bet.id for bet in part_counted),

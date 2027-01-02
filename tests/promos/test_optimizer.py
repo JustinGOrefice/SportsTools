@@ -483,7 +483,8 @@ def test_a_boosted_price_names_a_team_in_no_listed_game_beside_its_bet() -> None
 @pytest.mark.parametrize(
     "events",
     [
-        pytest.param({NFL: slate()}, id="a sport that was not read"),
+        pytest.param({NFL: slate()}, id="its second sport was not read"),
+        pytest.param({NBA: slate()}, id="its first sport was not read"),
         pytest.param({NFL: [], NBA: []}, id="no game listed at all"),
     ],
 )

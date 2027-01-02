@@ -1037,6 +1037,24 @@ def test_the_smart_bets_name_a_team_that_is_in_no_listed_game() -> None:
         assert summary(smart_props(*teams))[1].endswith("one game at a time.")
 
 
+@pytest.mark.parametrize("begun", [True, False])
+def test_the_smart_bets_look_for_a_team_in_the_prices_read_too(begun: bool) -> None:
+    new = event(
+        book("fanduel", moneyline(-150, 130)),
+        event_id="game-9",
+        home_team="Madeup Falls",
+        kickoff=NOW + timedelta(hours=-1 if begun else 1),
+    )
+    # The list of games can be up to an hour old, and this game is not in it yet.
+    source = SomeGone(*SCHEDULE.games, sport_wide=[new])
+    choices = SmartBetChoices(markets=["h2h"], props=("player_pass_yds",), teams=("Madeup",))
+
+    said = summary(smart_bet_report(choices, StakePlan(), source, NOW, EVERYTHING))
+
+    gone = " No listed game with a team called Madeup is still to kick off." if begun else ""
+    assert f"{READ_NONE}{gone}" in said
+
+
 def test_the_smart_bets_still_say_when_the_provider_shows_no_game() -> None:
     choices = SmartBetChoices(markets=(), props=("player_pass_yds",), teams=("Nobody",))
 

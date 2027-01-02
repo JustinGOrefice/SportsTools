@@ -410,7 +410,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   `games` is still used. When the teams are listed and no game of theirs is still to kick off in
   the promotion's days, the report says that. "No current market fits this promotion's limits." is
   what it says when the odds or the markets keep every bet out, or when no game of the sport is
-  left at all. A futures promotion names an outcome that no book read prices in the same way.
+  left at all. A boosted price with no other team says to check the team's name, the sport and the
+  days. A futures promotion names an outcome that no book read prices in the same way.
 - **A moneyline with a draw.** One book could price the draw in a moneyline, as in boxing or
   mixed martial arts, where another leaves it out. Those are two bets: a draw loses the first
   and returns the stake of the second. So a bet's fair chance comes only from the books that

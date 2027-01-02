@@ -23,7 +23,8 @@ class Spent:
     # Whether a read is known to have reached the provider, or to have found no such game there,
     # so that not every price was reused. One that finds nothing is free.
     asked: bool = False
-    # Whether any price was asked for. None is when the one team named is in no listed game.
+    # Whether any price was asked for. None is when no listed game is one to read, as when none
+    # has the team named.
     read: bool = True
 
 
