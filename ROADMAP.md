@@ -26,7 +26,7 @@ yet.
 | Where others draft players, on the draft board ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Written permission from Fantasy Football Calculator or MyFantasyLeague, whose terms bar reading their figures by a program or keeping them without it. The owner has a draft of an email to each. Then a column of its own first, and part of the ranking only if a check on past seasons says that it helps |
 | The daily fantasy lineup optimizer ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether the reading of Pennsylvania's and the sites' rules on 2026-12-26 is accepted. It is a comment on [#11](https://github.com/JustinGOrefice/SportsTools/issues/11), and leaves DraftKings' rule on third-party tools open |
 | Yahoo leagues ([#10](https://github.com/JustinGOrefice/SportsTools/issues/10)) | Whether to apply for access. The reading of Yahoo's terms on 2026-12-26, a comment on that issue, found that they bar use in connection with gambling and ask for Yahoo's logo |
-| BetMGM ([#519](https://github.com/JustinGOrefice/SportsTools/issues/519)) | Its markets confirmed in the app, and a few prices compared with the tool's, since The Odds API does not promise Pennsylvania's |
+| More sportsbooks ([#519](https://github.com/JustinGOrefice/SportsTools/issues/519)) | Which book comes after Fanatics, if any, and which take the three places in the fair chance that the free plan probably leaves empty |
 | A league's own page and the start/sit page on a phone, and the app on an iPhone ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A look by the owner, on the devices |
 
 **Waiting for a date or an event**
@@ -5782,9 +5782,11 @@ every online book in Pennsylvania). Built that day, in two steps:
   neither changes. Two BetMGM promotions can still have their plays on both sides of one game,
   since each is valued by itself. Each play then says so, and not to place both.
 - **Markets.** `pa-markets.toml` lists for BetMGM every market that it has for either of the
-  others, 60 in all, which adds no read. None is confirmed in the app yet, and each note says so.
-- **What was not checked.** No price was read for this, so that no credit was spent. The Odds
-  API links BetMGM to its New Jersey site, so its prices may not be Pennsylvania's.
+  others, 60 in all, which adds no read. The owner found all 60 in the app on 2027-01-01, and each
+  note says so.
+- **Its prices are Pennsylvania's, as far as was checked.** The Odds API links BetMGM to its New
+  Jersey site and does not promise Pennsylvania's prices. So the owner compared a few with the
+  app on 2027-01-01, and they were the same.
 
 #### Fanatics
 
@@ -5972,9 +5974,9 @@ bets' own. The owner settled four things that day:
 
 The bet is logged in the market its own book shows the number in, or as an alternate line when that
 book's main line was read at another number: as the main line it would close against that other
-number. Futures, parlays, a draw, boosts and bonus bets are not checked. It is tested with made-up
-prices and has not been run against real ones, so how often four other books price a player prop on
-the free plan is not known yet.
+number. Futures, parlays, a draw, boosts and bonus bets are not checked. Its tests use
+made-up prices. The owner checked real ones on 2027-01-01, and each player prop among them had at
+least four other books on the free plan.
 
 The web app's Check a price page does the same with a form (#531). `api/price_check.py` says which
 boxes each market needs and names them in a refusal, and the answer is the command's own lines. The
@@ -8572,7 +8574,7 @@ review's issue, #33, is closed.
 | [#392](https://github.com/JustinGOrefice/SportsTools/issues/392) | A player whose game has started named as the drop for a pickup who has played himself, the move said to be a claim for the league's clear day and counted from next week on (#422) | Nothing | Whether a player whose game has started can be the drop for a pickup yet to play where the league's `bench_lock` is off, which the issue leaves to settle first and which is not built: that rule is kept as it was |
 | [#403](https://github.com/JustinGOrefice/SportsTools/issues/403) | The measurement on held-out seasons, in both sizes of league, with where the gap comes from, what each correction would do and how much of the draft board's miss the other way is its count, with `scripts/quarterback_later.py` (#413; "Player values"). No value in use changed | The steps by the games played, tried with the fit after week 18, about 2027-01-12, and taken only if they bring the league with two quarterback slots closer and miss by more, beyond chance, in neither size of league | Nothing until that fit: the owner chose on 2026-12-31 to change no value before it |
 | [#425](https://github.com/JustinGOrefice/SportsTools/issues/425) | Nothing yet | For a dynasty team with no week left that counts, a player who has played named as the drop for a stash who has played, as #392 does in `targets.py`; `stashes.py` never names one | Whether to build it, as it was filed on 2026-12-31 and not picked up |
-| [#519](https://github.com/JustinGOrefice/SportsTools/issues/519) | The research on Pennsylvania's other online books; one list of the owner's books (#521); BetMGM, for its prices and its promotions, with no hedge (#522); Fanatics in the bet log, where no prices are read (#525); the check of a price typed in by the owner, as a command (#530) and as a page (#531) | Three of the ten books read for a fair chance, which the free plan probably leaves out | BetMGM's markets in the app and a few of its prices; which books come after Fanatics, and which take the three places |
+| [#519](https://github.com/JustinGOrefice/SportsTools/issues/519) | The research on Pennsylvania's other online books; one list of the owner's books (#521); BetMGM, for its prices and its promotions, with no hedge (#522); Fanatics in the bet log, where no prices are read (#525); the check of a price typed in by the owner, as a command (#530) and as a page (#531) | Three of the ten books read for a fair chance, which the free plan probably leaves out | Which books come after Fanatics, and which take the three places |
 
 ## Other features worth building
 
