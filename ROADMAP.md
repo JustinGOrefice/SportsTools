@@ -8694,7 +8694,8 @@ player who is ruled out, whose missed weeks still cost him a replacement player'
 the lineup alerts, start/sit, exposure and the digest, which one league's missing matchups ended for
 every league; #601 (#620), a player's name typed in, which was found inside another player's name;
 #600 (#618), a player on injured reserve, whose chance to be back did not count for the replacement
-player he is set against.
+player he is set against; #610 (#623), three rare spellings of a player's name, by which a bet
+already in the log was taken for a new one.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
