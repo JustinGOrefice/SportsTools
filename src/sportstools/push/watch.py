@@ -19,7 +19,9 @@ later, and every 5 minutes after while the round has yet to kick off, as the own
 2026-12-22: any try that reads the lineups and the devices sends the round's alerts, as the
 first would have. Of a round's two notifications, the second waits for the next try when
 the first could not be sent, unless no try of the round is left, when it is sent anyway.
-Alerts with no game that no try could send are due again before the next round.
+Alerts with no game that no try could send are due again before the next round. A league whose
+matchups alone Sleeper does not give puts no check off: its alerts are found without them, and
+in its playoffs the notification says that it is not known whether your team has a game.
 
 A device whose push service cannot take a notification is owed it, whether or not the push
 services of the others took it, as the owner chose on 2026-12-22. At the next try, 5

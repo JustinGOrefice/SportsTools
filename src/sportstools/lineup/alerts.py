@@ -58,6 +58,11 @@ NO_GAME = (
     "Sleeper lists no game for this team this week, which is in the league's playoffs, "
     "so its lineup decides nothing."
 )
+# What is said of a team in a week of its league's playoffs where Sleeper did not give the week's
+# matchups, which say whether it has a game: beside its alerts and its start/sit calls, and in a
+# notification, after its league's name.
+GAME_UNREAD = "Sleeper did not say whether this team has a game this week."
+GAME_UNREAD_BRIEF = "Sleeper did not say if you have a game."
 LOCKED = "Every game this week has kicked off, so the lineup is locked."
 NOTHING_TO_FIX = (
     "Nothing to fix: every starter whose game is still to come has a game and no injury listed."
@@ -209,6 +214,9 @@ class TeamAlerts:
     alerts: tuple[Alert, ...] = ()
     # Why the lineup was not checked. None when it was.
     skipped: str | None = None
+    # Whether the team may have no game this week, in its league's playoffs, as Sleeper did not
+    # say (`GAME_UNREAD`).
+    game_unread: bool = False
 
 
 @dataclass(frozen=True)
@@ -402,7 +410,7 @@ def no_game(  # noqa: PLR0913 - a team's side of the week, and how its league co
     league: League,
     week: int,
     matchup: Matchup | None,
-    paired: bool,
+    paired: bool | None,
     rosters: Sequence[Roster] | None = None,
     *,
     earliest: int | None = None,
@@ -414,11 +422,11 @@ def no_game(  # noqa: PLR0913 - a team's side of the week, and how its league co
     week 18 never counts there. It is over too once Sleeper lists the league as complete,
     which can come before that week (`why_over`). In a week of its playoffs, a team Sleeper
     pairs with nobody has a bye or is out. `matchup` is the team's side of the week, if
-    Sleeper lists one, and `paired` whether Sleeper pairs any team in the week. A round it has
-    not paired yet, such as next week's, pairs nobody, so it is not read as a week without a
-    game. The league's `rosters`, where they are given, say how many teams are left in a
-    league that cuts a team each week, and so when its season ends there (`why_over`, with
-    `earliest`).
+    Sleeper lists one, and `paired` whether Sleeper pairs any team in the week, or None where
+    it did not give the week's matchups, so that the team may have a game. A round it has not
+    paired yet, such as next week's, pairs nobody, so it is not read as a week without a game.
+    The league's `rosters`, where they are given, say how many teams are left in a league that
+    cuts a team each week, and so when its season ends there (`why_over`, with `earliest`).
 
     The start/sit calls skip such a team too, with the same words.
     """
@@ -456,13 +464,17 @@ def team_alerts(
     matchup: Matchup | None,
     context: GameWeek,
     *,
-    paired: bool = True,
+    paired: bool | None = True,
     rosters: Sequence[Roster] | None = None,
 ) -> TeamAlerts:
     """The alerts for one team. `matchup` is its side of the week, if Sleeper lists one,
     `paired` whether Sleeper pairs any team in the week, and `rosters` the league's rosters,
     as `no_game` reads them. A team with nobody to start is told that it has no players, or
-    why it has none (`why_empty`)."""
+    why it has none (`why_empty`).
+
+    Where Sleeper did not give the week's matchups, `paired` is None and the alerts are found all
+    the same: a lineup left as it is costs more than an alert not needed. They may then be on a
+    starter who has played for an NFL team that let him go since."""
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return TeamAlerts(entry, skipped=NO_TEAM)
@@ -478,7 +490,8 @@ def team_alerts(
     if not context.games_to_come():
         return TeamAlerts(entry, skipped=LOCKED)
     scored = matchup.players_points if matchup is not None else {}
-    return TeamAlerts(entry, find_alerts(lineup, context, scored))
+    unread = paired is None and in_playoffs(league, context.week)
+    return TeamAlerts(entry, find_alerts(lineup, context, scored), game_unread=unread)
 
 
 def brief(alert: Alert) -> str:
@@ -504,13 +517,15 @@ def remedy(alert: Alert, places: Places) -> str:
 
 
 def remark(team: TeamAlerts) -> str | None:
-    """What to say in place of a team's alerts. None when it has alerts.
-
-    That is why the lineup was not checked, or that nothing in it needs fixing.
-    """
+    """What to say of a team before its alerts: why the lineup was not checked, that nothing in
+    it needs fixing, or that Sleeper did not say whether the team has a game. None when its
+    alerts say it all."""
     if team.skipped is not None:
         return team.skipped
-    return None if team.alerts else NOTHING_TO_FIX
+    said = [] if team.alerts else [NOTHING_TO_FIX]
+    if team.game_unread:
+        said.append(GAME_UNREAD)
+    return " ".join(said) or None
 
 
 def _text_alert(alert: Alert) -> list[str]:
@@ -523,10 +538,10 @@ def _text_team(team: TeamAlerts) -> str:
     title = f"{league.name} ({league.season})"
     if lineup is not None:
         title += f": {lineup.team_name}"
-    instead = remark(team)
-    if instead is not None:
-        return f"{title}\n  {instead}"
     lines = [title]
+    said = remark(team)
+    if said is not None:
+        lines.append(f"  {said}")
     for alert in team.alerts:
         lines += _text_alert(alert)
     return "\n".join(lines)

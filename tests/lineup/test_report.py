@@ -6,6 +6,7 @@ import pytest
 
 from sportstools.lineup import freshness
 from sportstools.lineup.advice import Change, Move
+from sportstools.lineup.alerts import GAME_UNREAD
 from sportstools.lineup.freshness import DataAge
 from sportstools.lineup.report import (
     MODEL_NOTE,
@@ -237,6 +238,15 @@ def test_teams_with_nothing_to_recommend() -> None:
     assert "<p>You have no team in this league.</p>" in render_html(no_team)
     assert [remark(page.teams[0]) for page in (nobody, no_team)] == [NO_PLAYERS, NO_TEAM]
     assert remark(report([("QB", player("Passer", "QB", 20.0))]).teams[0]) is None
+
+
+def test_a_team_that_may_have_no_game_says_so_beside_its_points() -> None:
+    week = report([("QB", player("Passer", "QB", 20.0))])
+    page = replace(week, teams=[replace(week.teams[0], game_unread=True)])
+    said = f"Projected points: 20.0. No changes to make. {GAME_UNREAD}"
+
+    assert render_text(page).splitlines()[1] == f"  {said}"
+    assert f"<p><strong>{said}</strong></p>" in render_html(page)
 
 
 def test_a_team_whose_lineup_decides_nothing_shows_only_why() -> None:

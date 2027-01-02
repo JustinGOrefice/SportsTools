@@ -146,16 +146,27 @@ def closest(typed: str, names: Collection[str]) -> list[str]:
     return [] if best is None else [name for name, each in near.items() if each == best]
 
 
+def begins_a_word(typed: str, name: str) -> bool:
+    """Whether what was typed of a player's name begins where a word of it does: at its start, or
+    after a space, a dash, a quotation mark or a bracket, as a nickname does.
+
+    "Hall" is no part of "Marshall", nor "Andre" of "De'Andre", nor "J. Sample" of "A.J. Sample",
+    as each can be another man. So a stop or an apostrophe begins no word, and a book that leaves
+    it out changes nothing.
+    """
+    return any(f"{before}{typed}" in f" {name}" for before in ' -"(')
+
+
 def fitting(given: str, names: Collection[str]) -> list[str]:
-    """Those of `names` that a name typed in can mean: the `same_player`, or else each whose
-    name holds what was typed, as a surname alone is."""
+    """Those of `names` that a name typed in can mean: the `same_player`, or else each in which
+    what was typed `begins_a_word`, as a surname alone does."""
     if same := same_player(given, names):
         return same
     plain, key = plain_name(given), name_key(given)
     if not plain:
         return [name for name in names if given.casefold() in name.casefold()]
-    return [name for name in names if plain in plain_name(name)] or [
-        name for name in names if key in name_key(name)
+    return [name for name in names if begins_a_word(plain, plain_name(name))] or [
+        name for name in names if begins_a_word(key, name_key(name))
     ]
 
 

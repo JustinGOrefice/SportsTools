@@ -422,6 +422,58 @@ def test_a_part_of_a_name_fits_each_player_whose_name_holds_it(
     assert same_player(given, FAMILY) == []
 
 
+@pytest.mark.parametrize(
+    ("given", "name"),
+    [
+        ("Sample", "Ann Sample"),
+        ("Ann", "Ann Sample"),
+        # The first letters of a word, or of the last of several.
+        ("Sam", "Ann Sample"),
+        ("Ann Sam", "Ann Sample"),
+        ("Town Sample", "Ann Example Town Sample"),
+        # A dash parts two words, as a space does.
+        ("Example", "Ann Sample-Example"),
+        ("Sample Ex", "Ann Sample-Example"),
+        ("Sample-Ex", "Ann Sample-Example"),
+        ("Soren", "Sam Søren"),
+        ("DK", "D.K. Madeup"),
+        ("D.K. M", "DK Madeup"),
+        ("OBr", "Pat O'Brien"),
+        ("O'Brien", "Pat OBrien"),
+        ("St Sample", "Ann St. Sample"),
+        ("Madeup Jr", "D.K. Madeup Jr."),
+        ("Madeup III", "D.K. Madeup Jr."),
+    ],
+)
+def test_a_part_of_a_player_s_name_begins_where_a_word_of_it_does(given: str, name: str) -> None:
+    assert fitting(given, [name]) == [name]
+
+
+@pytest.mark.parametrize(
+    ("given", "name"),
+    [
+        ("Ann Sample", "Joann Sample"),
+        ("Hall", "Marshall Sample"),
+        ("Hall III", "Marshall Sample"),
+        # Unlike a team, which is found by the last part of a joined-up name.
+        ("Birds", "Ann Seabirds"),
+        # A mark inside a word begins no other, or these would be taken for another man.
+        ("J. Sample", "A.J. Sample"),
+        ("Andre Sample", "De'Andre Sample"),
+        ("Brien", "Pat O'Brien"),
+    ],
+)
+def test_a_player_is_not_found_by_what_begins_inside_a_word_of_his_name(
+    given: str, name: str
+) -> None:
+    assert fitting(given, [name]) == []
+
+
+@pytest.mark.parametrize("given", ["Hall", "Hall III"])
+def test_a_surname_inside_another_players_name_does_not_fit_them_both(given: str) -> None:
+    assert fitting(given, ["Kim Hall", "Marshall Sample"]) == ["Kim Hall"]
+
+
 def test_a_name_with_no_plain_letter_is_found_as_it_is_written() -> None:
     names = ("李明", "王芳")
 

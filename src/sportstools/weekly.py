@@ -18,6 +18,7 @@ from sportstools.lineup.advice import Status, advise, classify
 from sportstools.lineup.alerts import (
     AlertReport,
     GameWeek,
+    TeamAlerts,
     has_lineup_players,
     in_playoffs,
     league_over,
@@ -1745,9 +1746,24 @@ def data_age(context: Week) -> DataAge:
     )
 
 
-def _side_of(sides: Sequence[Matchup], roster: Roster | None) -> tuple[Matchup | None, bool]:
+def _week_sides(client: SleeperClient, league: League, week: int) -> list[Matchup] | None:
+    """Every team's side of a week's matchups, for a report that goes on without them. None when
+    Sleeper does not give them, which is logged."""
+    try:
+        return client.matchups(league.league_id, week)
+    except SleeperError as error:
+        logger.warning("Could not read the week's matchups from Sleeper: %s", error)
+        return None
+
+
+def _side_of(
+    sides: Sequence[Matchup] | None, roster: Roster | None
+) -> tuple[Matchup | None, bool | None]:
     """A roster's side of a week's matchups, if Sleeper lists one, and whether Sleeper pairs
-    any team in the week, as `no_game` reads them."""
+    any team in the week, as `no_game` reads them: None for both where Sleeper did not give
+    them."""
+    if sides is None:
+        return None, None
     mine = roster.roster_id if roster else None
     found = next((side for side in sides if side.roster_id == mine), None)
     return found, any(side.matchup_id is not None for side in sides)
@@ -1755,11 +1771,11 @@ def _side_of(sides: Sequence[Matchup], roster: Roster | None) -> tuple[Matchup |
 
 def _my_side(
     client: SleeperClient, user: User, league: League, week: int
-) -> tuple[Matchup | None, bool]:
+) -> tuple[Matchup | None, bool | None]:
     """The user's side of a week's matchups, if Sleeper lists one, and whether Sleeper pairs
-    any team in the week."""
+    any team in the week, as `_side_of` gives them."""
     roster = find_roster(client.rosters(league.league_id), user.user_id)
-    return _side_of(client.matchups(league.league_id, week), roster)
+    return _side_of(_week_sides(client, league, week), roster)
 
 
 def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> TeamAdvice:
@@ -1767,6 +1783,8 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
 
     A team whose lineup decides nothing this week gets the lineup alerts' reason in place
     of calls: the league's season is over, or Sleeper lists no game for it in a playoff week.
+    Where Sleeper does not give the matchups of a playoff week, the calls are made as if the team
+    has a game, and say that it is not known.
     A team with nobody to start, as the alerts count players, gets their reason for that
     (`why_empty`). Without one it is given no changes, and the report says it has no players.
 
@@ -1779,7 +1797,8 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
         return TeamAdvice(entry, None)
     rosters = _guillotine_rosters(context, league)
     earliest = _earliest_cut(context, league)
-    matchup, paired = None, False
+    matchup: Matchup | None = None
+    paired: bool | None = False
     if has_lineup_players(lineup):
         # The matchups only count in the playoffs, so before them they are not read here.
         matchup, paired = (
@@ -1795,6 +1814,9 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
     found = roster_outlooks(context, entry)
     if matchup is not None:
         scored = matchup.players_points
+    elif paired is None:
+        # Sleeper has just not given them.
+        scored = {}
     else:
         scored = _points_if_needed(context, league, _in_play(lineup), found)
     outlooks = context.projector.for_lineups(found, context.season, context.week)
@@ -1805,7 +1827,7 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
         stale_statuses=stale_statuses,
         locked=_all_kicked_off(context),
     )
-    return TeamAdvice(entry, advice)
+    return TeamAdvice(entry, advice, game_unread=paired is None)
 
 
 def _in_play(lineup: TeamLineup) -> frozenset[str]:
@@ -1836,14 +1858,9 @@ def _points_if_needed(
     )
     if not wanted or not context.game_week().begun():
         return {}
-    try:
-        sides = context.client.matchups(league.league_id, context.week)
-    except SleeperError as error:
-        logger.warning("Could not read the week's points from Sleeper: %s", error)
-        return {}
     return {
         player_id: points
-        for side_of in sides
+        for side_of in _week_sides(context.client, league, context.week) or ()
         for player_id, points in side_of.players_points.items()
     }
 
@@ -1881,17 +1898,28 @@ def start_sit(context: Week, lineups: Sequence[LeagueLineup], places: Places) ->
 def lineup_alerts(
     client: SleeperClient, user: User, context: GameWeek, lineups: Sequence[LeagueLineup]
 ) -> AlertReport:
-    """What needs fixing in each lineup as it is set now. It needs no projections."""
+    """What needs fixing in each lineup as it is set now. It needs no projections, and goes on
+    without a league's matchups where Sleeper does not give them."""
     teams = []
     for entry in lineups:
-        league = entry.league
-        matchup, paired, rosters = None, False, None
-        if entry.lineup is not None:
-            rosters = client.rosters(league.league_id)
-            sides = client.matchups(league.league_id, context.week)
-            matchup, paired = _side_of(sides, find_roster(rosters, user.user_id))
-        teams.append(team_alerts(entry, matchup, context, paired=paired, rosters=rosters))
+        wanted = entry.lineup is not None
+        sides = _week_sides(client, entry.league, context.week) if wanted else None
+        teams.append(league_alerts(client, user, context, entry, sides))
     return AlertReport(context, teams, client.players_as_of)
+
+
+def league_alerts(
+    client: SleeperClient,
+    user: User,
+    context: GameWeek,
+    entry: LeagueLineup,
+    sides: Sequence[Matchup] | None,
+) -> TeamAlerts:
+    """What needs fixing in one league's lineup. `sides` is every team's side of the week, or
+    None where Sleeper did not give the matchups."""
+    rosters = client.rosters(entry.league.league_id)
+    matchup, paired = _side_of(sides, find_roster(rosters, user.user_id))
+    return team_alerts(entry, matchup, context, paired=paired, rosters=rosters)
 
 
 def team_name(
@@ -2002,7 +2030,7 @@ def _other_week(
     )
 
 
-def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chance to win
+def team_matchup(  # noqa: C901, PLR0911 - one return for each reason there is no chance to win
     context: Week,
     entry: LeagueLineup,
     *,
@@ -2024,7 +2052,8 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     In the regular season of a league that also plays each team against its median score,
     the chance to win that game is worked out too, and a best-ball league is judged by each
     team's best lineup of the week. `starters_only` leaves both out, for a caller that needs
-    only the starters set for the week: a best-ball league is then skipped.
+    only the starters set for the week: a best-ball league is then skipped, and so is one whose
+    matchups Sleeper does not give, where the error is raised otherwise.
 
     A league that cuts the lowest score each week has no game to win against one team, so
     while its season is on, the chance to survive the week's cut takes the place of the chance
@@ -2043,15 +2072,21 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     # from the teams left.
     cutting = _guillotine_rosters(context, league)
     earliest = _earliest_cut(context, league)
-    over = why_over(league, context.week, cutting, earliest=earliest) is not None
-    if to_skip and not in_playoffs(league, context.week) and not over:
+    over = why_over(league, context.week, cutting, earliest=earliest)
+    if to_skip and not in_playoffs(league, context.week) and over is None:
         # Before the playoffs no lineup is idle by start/sit's rule and no round lasts two
         # weeks, so nothing more is read.
         locked_out = _cut_reason(context, league, cutting) or matchup_report.LOCKED
         return TeamMatchup(entry, skipped=locked_out)
     rosters = _rosters(context, league, cutting)
     roster = find_roster(rosters, context.user.user_id)
-    sides = context.client.matchups(league.league_id, context.week)
+    sides = (
+        _week_sides(context.client, league, context.week)
+        if starters_only
+        else context.client.matchups(league.league_id, context.week)
+    )
+    if sides is None:
+        return TeamMatchup(entry, skipped=over or matchup_report.UNREAD)
     mine, _ = _side_of(sides, roster)
     if (no_game_to_win := _no_game_to_win(context, entry, rosters, sides, kicked_off)) is not None:
         return no_game_to_win
@@ -3383,7 +3418,9 @@ def exposure(
     """What rides on each game this week. `bets` is the bet log, or None to leave it out.
 
     A game on Monday night still rides on its starters once it has kicked off, so the
-    matchups are read after every kickoff too.
+    matchups are read after every kickoff too. A league whose matchups Sleeper does not give is
+    left out whole: without your opponent's lineup nothing says how far a starter of yours moves
+    the chance to win.
     """
     # It needs each team's starters this week alone, so neither the game against the median
     # nor a best-ball league, which has no starters set, is worked out.
