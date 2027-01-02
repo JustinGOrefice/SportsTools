@@ -391,8 +391,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   at the other book. The report gives the name as the promotion's own book writes it, and a
   boosted price finds its player whichever way you wrote the name. When one book lists two
   players that only a suffix tells apart, such as a father and a son, a suffix counts in their
-  names at every book. The [smart bets](#smart-bets) and the [closing prices](#bet-log) match
-  names the same way.
+  names at every book. A book that lists one player both ways at one number counts once when its
+  prices for him there are the same. The [smart bets](#smart-bets) and the
+  [closing prices](#bet-log) match names the same way.
 - **A moneyline with a draw.** One book could price the draw in a moneyline, as in boxing or
   mixed martial arts, where another leaves it out. Those are two bets: a draw loses the first
   and returns the stake of the second. So a bet's fair chance comes only from the books that

@@ -1,8 +1,11 @@
 """Matching two ways of writing a player's name. Every player here is made up."""
 
+from dataclasses import replace
+
 import pytest
 
-from sportstools.odds.models import Event
+from sportstools.odds.consensus import fair_chances
+from sportstools.odds.models import Event, Market
 from sportstools.odds.names import fitting, name_key, one_spelling, same_player
 from tests.promos.builders import book, event, moneyline, points
 
@@ -125,6 +128,78 @@ def test_a_book_that_writes_one_player_two_ways_has_one_player(first: str) -> No
 
     one = "Sam Sample" if first == "betmgm" else "Sam Sample Jr"
     assert names_in(one_spelling(game, first)) == [one] * 3
+
+
+def one_market(*entries: Market) -> Market:
+    """One market with each entry in turn, as of a book that has a player in it more than once."""
+    return replace(entries[0], outcomes=tuple(each for entry in entries for each in entry.outcomes))
+
+
+JR = points("Pat Shooter Jr", 24.5, -105, -115)
+JR_STOP = points("Pat Shooter Jr.", 24.5, -105, -115)
+
+
+def among_three(*markets: Market) -> Event:
+    """A game with a book that has these markets, and two others that price the same line."""
+    line = points("Pat Shooter Jr", 24.5, -110, -110)
+    return event(book("fanduel", *markets), book("betmgm", line), book("pinnacle", line))
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        (JR, JR_STOP),
+        (JR_STOP, JR, points("PAT SHOOTER JR", 24.5, -105, -115)),
+        (JR, points("Pat Shooter Jr.", 24.5, -105)),
+        (points("Pat Shooter Jr.", 24.5, -105), JR),
+        # Each over before each under.
+        (replace(JR, outcomes=JR.outcomes[:1]), JR_STOP, replace(JR, outcomes=JR.outcomes[1:])),
+    ],
+)
+def test_a_book_with_a_player_twice_at_the_same_prices_counts_once(
+    entries: tuple[Market, ...],
+) -> None:
+    game = among_three(one_market(*entries))
+
+    chances = fair_chances([one_spelling(game, "betmgm")])
+
+    assert [each.books for each in chances.values()] == [3, 3]
+    assert chances == fair_chances([among_three(JR)])
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        (JR, points("Pat Shooter Jr.", 24.5, -110, -110)),
+        # The overs agree, and nothing says which of the unders is right.
+        (JR, points("Pat Shooter Jr.", 24.5, -105, -120)),
+        (JR, JR_STOP, points("PAT SHOOTER JR", 24.5, 100)),
+        # Twice under one spelling, which is how the book has it.
+        (JR, JR_STOP, JR_STOP),
+    ],
+)
+def test_a_line_with_two_prices_or_twice_under_one_spelling_is_left_as_it_is(
+    entries: tuple[Market, ...],
+) -> None:
+    both = one_market(*entries)
+
+    spelled = one_spelling(among_three(both))
+
+    assert [each.price for each in spelled.books[0].markets[0].outcomes] == [
+        each.price for each in both.outcomes
+    ]
+    assert [each.books for each in fair_chances([spelled]).values()] == [2, 2]
+
+
+def test_only_a_player_under_two_spellings_in_one_market_is_put_together() -> None:
+    twice = one_market(*[points("Sam Sample", 24.5, -110, -110)] * 2, JR, JR_STOP)
+    # The same line in another market, and another line there at the same prices.
+    other = points("Pat Shooter Jr", 29.5, -105, -115)
+    alternate = replace(one_market(JR_STOP, other), key="player_points_alternate")
+
+    spelled = one_spelling(event(book("fanduel", twice, alternate)))
+
+    assert names_in(spelled) == [*["Sam Sample"] * 4, *["Pat Shooter Jr"] * 6]
 
 
 FAMILY = ("Sam Sample", "Sam Sample Jr.", "Tim Sample")
