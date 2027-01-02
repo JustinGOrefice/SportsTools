@@ -472,6 +472,18 @@ def still_in_line(weights: Mapping[int, float] | None, weeks: Sequence[int]) -> 
     )
 
 
+def unread_line(week: int | None) -> str | None:
+    """Why every week counts in full in a league that cuts a team each week, when Sleeper did not
+    give the matchups of `week`. None without a `week`."""
+    if week is None:
+        return None
+    return (
+        f"This league cuts the lowest score each week, but Sleeper did not give week {week}'s "
+        "lineups and points, so the chance that a team is still in after it is not known, and "
+        "every week counts in full."
+    )
+
+
 def _ordinal(number: int) -> str:
     if 10 <= number % 100 <= 20:  # noqa: PLR2004 - the teens all take "th"
         return f"{number}th"
@@ -607,7 +619,8 @@ def no_move(advice: WaiverAdvice) -> str:
         found = NO_DROP if advice.held else NO_STASH
     else:
         found = NO_MOVE if advice.lock is None else NO_MOVE_LOCKED
-    lines = (advice.over, idle_line(advice.idle), advice.lock, found)
+    unread = unread_line(advice.unread_week)
+    lines = (advice.over, idle_line(advice.idle), unread, advice.lock, found)
     return " ".join(line for line in lines if line is not None)
 
 
@@ -639,6 +652,8 @@ def league_note(league: League, advice: WaiverAdvice) -> str | None:
         return _stashes_note(advice)
     if advice.counts_later:
         return dynasty_note(advice.later_cap)
+    if (unread := unread_line(advice.unread_week)) is not None:
+        return unread
     if (line := still_in_line(advice.weights, advice.weeks)) is not None:
         later = bool(league.settings.best_ball) and rests_on_later_cuts(
             advice.weights, advice.weeks

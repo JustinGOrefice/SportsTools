@@ -37,6 +37,7 @@ from sportstools.review.layout import draft_layout
 from sportstools.review.today import DraftWorths, PickWorth
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import Draft, League
+from sportstools.waivers.report import unread_line
 from tests.fakes import league_json
 
 
@@ -412,6 +413,9 @@ def test_how_draft_day_and_today_are_measured() -> None:
     assert today_basis(DraftWorths({}, counts_later=True, ended=True)).startswith(
         "Today is what the player is worth over a replacement player in the seasons after this "
         "one, by the tool's values."
+    )
+    assert today_basis(DraftWorths({}, unread_week=15)) == (
+        f"{today_basis(DraftWorths({}))} {unread_line(15)}"
     )
 
 

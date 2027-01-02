@@ -270,13 +270,16 @@ def test_a_bench_that_fits_the_slot_but_cannot_play_is_told_from_one_with_nobody
         bench=[
             player("Ruled", "RB", 5.0, injury_status="Out"),
             player("Resting", "RB", 5.0, team="SEA"),
+            player("Gone", "RB", 5.0, team=None),
+            player("Signed", "RB", 5.0),
             player("Started", "TE", 5.0, team="GB"),
         ],
     )
     after_early = GameWeek(SCHEDULE, 2026, 15, EARLY)
 
-    back, end, kicker = find_alerts(lineup, after_early)
-    assert (back.options, back.fitting) == ((), 2)
+    # Signed has played for a team that let him go, and his new team's game is still to come.
+    back, end, kicker = find_alerts(lineup, after_early, {"Signed": 18.4})
+    assert (back.options, back.fitting) == ((), 4)
     assert (end.options, end.fitting) == ((), 1)
     assert (kicker.options, kicker.fitting) == ((), 0)
     report = render_text(
@@ -284,8 +287,8 @@ def test_a_bench_that_fits_the_slot_but_cannot_play_is_told_from_one_with_nobody
     )
     assert (
         "  RB          Nobody starts here.\n"
-        "              Nobody on your bench who fits this slot can play: each is on a bye, in "
-        "a game that has kicked off, or ruled out by injury. `sportstools waivers` ranks the "
+        "              Nobody on your bench who fits this slot can play: each has no game still "
+        "to come this week, has already played, or is ruled out. `sportstools waivers` ranks the "
         "free agents.\n"
         "  K           Nobody starts here.\n"
         "              Nobody on your bench fits this slot. `sportstools waivers` ranks the "

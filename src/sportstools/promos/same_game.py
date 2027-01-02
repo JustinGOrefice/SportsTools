@@ -37,12 +37,11 @@ from itertools import combinations, product
 
 from sportstools.odds.consensus import family
 from sportstools.odds.models import FEATURED_MARKETS, MONEYLINE, SPREADS, TOTALS, Event
-from sportstools.odds.names import name_key
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
 from sportstools.promos import copula, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import ParlayBoost
-from sportstools.promos.players import Players
+from sportstools.promos.players import Players, told_apart
 
 
 @dataclass(frozen=True)
@@ -1009,6 +1008,8 @@ def _pieces(
     if players is None:
         return {}
     floor = promotion.min_leg_price
+    # Worked out once for a game, as it goes through every price.
+    apart: dict[str, frozenset[str]] = {}
     placed: dict[str, list[_Piece]] = {}
     for prop in legs:
         if (
@@ -1017,9 +1018,12 @@ def _pieces(
             or (floor is not None and prop.price < floor)
         ):
             continue
-        piece = _placed(prop, players)
+        event_id = prop.event.event_id
+        if event_id not in apart:
+            apart[event_id] = told_apart(prop.event)
+        piece = _placed(prop, players, apart[event_id])
         if piece is not None:
-            placed.setdefault(prop.event.event_id, []).append(piece)
+            placed.setdefault(event_id, []).append(piece)
     found: dict[str, list[_Piece]] = {}
     for event_id, props in placed.items():
         markets = games.get(event_id, {})
@@ -1042,11 +1046,11 @@ def link_key(market: str, position: str) -> str:
     return QUARTERBACK + base if position in _PASSER and base in QB_RUSHING else base
 
 
-def _placed(prop: Leg, players: Players) -> _Piece | None:
+def _placed(prop: Leg, players: Players, apart: Collection[str]) -> _Piece | None:
     """The prop with its player's team and link key, where their position's links were
     measured."""
     name = prop.outcome.description
-    found = players.find(name, prop.event) if name else None
+    found = players.find(name, prop.event, apart) if name else None
     if found is None:
         return None
     key = link_key(prop.market, found.position)
@@ -1273,9 +1277,7 @@ def _props_link(first: _Piece, second: _Piece) -> float | None:
     side and team. None where the pair was not measured."""
     if first.team != second.team:
         relation = OPPONENTS
-    elif name_key(first.leg.outcome.description or "") == name_key(
-        second.leg.outcome.description or ""
-    ):
+    elif first.leg.outcome.description == second.leg.outcome.description:
         relation = SAME_PLAYER
     else:
         relation = TEAMMATES
