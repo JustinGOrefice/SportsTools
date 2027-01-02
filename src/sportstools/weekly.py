@@ -1879,7 +1879,12 @@ def start_sit(context: Week, lineups: Sequence[LeagueLineup], places: Places) ->
 
 
 def lineup_alerts(
-    client: SleeperClient, user: User, context: GameWeek, lineups: Sequence[LeagueLineup]
+    client: SleeperClient,
+    user: User,
+    context: GameWeek,
+    lineups: Sequence[LeagueLineup],
+    *,
+    missing_matchups: frozenset[str] = frozenset(),
 ) -> AlertReport:
     """What needs fixing in each lineup as it is set now. It needs no projections."""
     teams = []
@@ -1888,8 +1893,9 @@ def lineup_alerts(
         matchup, paired, rosters = None, False, None
         if entry.lineup is not None:
             rosters = client.rosters(league.league_id)
-            sides = client.matchups(league.league_id, context.week)
-            matchup, paired = _side_of(sides, find_roster(rosters, user.user_id))
+            if league.league_id not in missing_matchups:
+                sides = client.matchups(league.league_id, context.week)
+                matchup, paired = _side_of(sides, find_roster(rosters, user.user_id))
         teams.append(team_alerts(entry, matchup, context, paired=paired, rosters=rosters))
     return AlertReport(context, teams, client.players_as_of)
 

@@ -120,6 +120,9 @@ chances, from each team's best lineup of the week.
   next cut, as [The last team left](#the-last-team-left-in-a-guillotine-league) describes,
   and the digest gives the first in `playoffs`' words. `lineup` and the web app show no
   record for such a league, since wins and losses count for nothing there.
+  If Sleeper cannot supply this week’s matchups for a guillotine league, the digest and its
+  notification mark the chances unavailable and keep the lineup changes and alerts. Other
+  leagues still get their own forecasts.
 - **Best ball.** In a best-ball guillotine league nobody sets a lineup: Sleeper starts each
   team's highest-scoring lineup once the week is over. `matchups` gives the chance to survive
   this week's cut with every team left scoring its best lineup of the week, from 5,000 draws

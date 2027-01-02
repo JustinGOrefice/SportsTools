@@ -28,6 +28,7 @@ from tests.fakes import (
     USER_ID,
     FakeSleeper,
     cut_roster_json,
+    guillotine_json,
     kicking_off,
     league_json,
     set_week,
@@ -681,3 +682,29 @@ def test_the_watch_notifies_each_device_when_the_alerts_watch_has_stopped(
     assert messages[0]["body"].startswith("The lineup alerts' watch seems to have stopped: ")
     # Its own record went with Ctrl+C.
     assert left is False
+
+
+def test_digest_keeps_changes_when_matchups_are_missing(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store(settings).save_device(PHONE, FRIDAY)
+    other = "800000000000000077"
+    league = guillotine_json(league_id=other, name="Cut League")
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"].append(league)
+    sleeper.routes[f"/league/{other}"] = league
+    for resource in ("users", "rosters"):
+        sleeper.routes[f"/league/{other}/{resource}"] = [
+            item | {"league_id": other}
+            for item in sleeper.routes[f"/league/{LEAGUE_ID}/{resource}"]
+        ]
+    assert run(sleeper, settings, "--send") == 0
+    output = capsys.readouterr().out
+    assert LINE in output
+    assert SHORT in output
+    assert "Cut League: 1 change to make (+9.9 points)" in output
+    assert "1 lineup alert" in output
+    assert "Chances unavailable" in output
+    assert "1 change (+9.9), 1 alert, chances unavailable" in output

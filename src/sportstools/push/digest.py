@@ -49,9 +49,10 @@ from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import NO_STATISTICS_BRIEF
 from sportstools.promos.report import when
 from sportstools.push.notify import Notification
+from sportstools.sleeper import SleeperError
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
-from sportstools.weekly import Week, lineup_alerts, matchup_chances, start_sit, title_chances
+from sportstools.weekly import Week, lineup_alerts, start_sit, team_matchup, team_playoffs
 
 # The app's page with the whole digest, which a tap on the notification opens.
 DIGEST_PAGE = "/#/digest"
@@ -242,7 +243,12 @@ class Digest:
 
 
 def digest(
-    report: Report, matchups: MatchupReport, titles: PlayoffsReport, alerts: AlertReport
+    report: Report,
+    matchups: MatchupReport,
+    titles: PlayoffsReport,
+    alerts: AlertReport,
+    *,
+    unavailable: frozenset[str] = frozenset(),
 ) -> Digest | None:
     """The week's digest: a line for each league with a team of yours, the leagues in the
     order of the start/sit report. None when no lineup of yours decides anything this week,
@@ -274,13 +280,13 @@ def digest(
         count = counts.get(league.league_id, 0)
         matchup, title = by_matchup.get(league.league_id), by_title.get(league.league_id)
         begins = _first_brief(advice, why, title)
-        leagues.append(
-            LeagueWeek(
-                league,
-                league_text(first, matchup, title, count),
-                None if begins is None else league_brief(begins, name, matchup, title, count),
-            )
-        )
+        text = league_text(first, matchup, title, count)
+        short = None if begins is None else league_brief(begins, name, matchup, title, count)
+        if league.league_id in unavailable:
+            text += " Chances unavailable."
+            if short is not None:
+                short += ", chances unavailable"
+        leagues.append(LeagueWeek(league, text, short))
         flagged += count
     if not deciding:
         return None
@@ -299,11 +305,31 @@ def digest(
 def week_digest(context: Week, lineups: Sequence[LeagueLineup]) -> Digest | None:
     """The digest of the week the context looks at, from the start/sit calls, the chances
     to win the matchup and the title, and the lineup alerts."""
+    report = start_sit(context, lineups, COMMANDS)
+    matchups = []
+    titles = []
+    unavailable = set()
+    for entry in lineups:
+        try:
+            matchup = team_matchup(context, entry)
+            title = team_playoffs(context, entry)
+        except SleeperError:
+            unavailable.add(entry.league.league_id)
+        else:
+            matchups.append(matchup)
+            titles.append(title)
     return digest(
-        start_sit(context, lineups, COMMANDS),
-        matchup_chances(context, lineups),
-        title_chances(context, lineups),
-        lineup_alerts(context.client, context.user, context.game_week(), lineups),
+        report,
+        MatchupReport(context.season, context.week, context.now, matchups),
+        PlayoffsReport(context.season, context.week, context.now, titles),
+        lineup_alerts(
+            context.client,
+            context.user,
+            context.game_week(),
+            lineups,
+            missing_matchups=frozenset(unavailable),
+        ),
+        unavailable=frozenset(unavailable),
     )
 
 
