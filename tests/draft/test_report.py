@@ -2,19 +2,26 @@
 player and league here is made up."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 
 import pytest
 
 from sportstools.draft.board import Available
 from sportstools.draft.follow import Board, DraftReport, LeagueDrafts
-from sportstools.draft.preseason import Preseason
+from sportstools.draft.preseason import Preseason, Unplayed
 from sportstools.draft.report import (
+    FORECAST_LINE,
     INJURIES_NOTE,
     NO_FORECAST_NOTE,
+    NO_GAME_NOTE,
     OTHERS_LATER_NOTE,
+    UNKNOWN_PICKS_NOTE,
+    UNPLAYED_NOTE,
     UNSIGNED_NOTE,
+    best_table,
     forecast_later_note,
     lead,
+    left_out_lines,
     notes,
 )
 from sportstools.projections.outlook import PlayerOutlook
@@ -120,6 +127,49 @@ def test_the_notes_say_what_a_hurt_player_loses() -> None:
         "on a reserve list who would be forecast under 10 points a game if he were fit, at half a "
         "point a catch, counts for less, and under 6 for nothing."
     ) in forecast_later_note(5)
+
+
+@pytest.mark.parametrize(
+    ("unplayed", "mark"),
+    [
+        (Unplayed(), ""),
+        (Unplayed({"1": 9.0}), " [forecast]"),
+        (Unplayed({"1": 9.0}, {"1": 7}), " [rookie, NFL pick 7]"),
+        (Unplayed({"1": 9.0}, {"1": None}), " [rookie, undrafted]"),
+        (Unplayed({"1": 9.0}, {"1": None}, frozenset("1")), " [rookie, NFL pick not known]"),
+    ],
+)
+def test_once_the_season_has_begun_a_player_with_no_game_is_marked(
+    unplayed: Unplayed, mark: str
+) -> None:
+    league = replace(drafts(valued("RB"), preseason=None), unplayed=unplayed)
+    (board,) = league.boards
+
+    _, ((_, name, *_),) = best_table(board, league)
+    assert name == f"Wire Wonder (RB, GB){mark}"
+    said = notes_of(league)
+    assert (UNPLAYED_NOTE in said, UNKNOWN_PICKS_NOTE in said) == (bool(mark), "known" in mark)
+    assert (FORECAST_LINE in lead(league)) is bool(mark)
+
+    # A draft that is over lists nobody.
+    over = replace(board, draft=Draft.model_validate({"draft_id": "9", "status": "complete"}))
+    assert FORECAST_LINE not in lead(replace(league, boards=(over,)))
+
+
+@pytest.mark.parametrize(
+    ("veterans", "said"),
+    [
+        (1, ["Not ranked: 1 veteran with no game in this season's statistics or last season's, "]),
+        (2, ["Not ranked: 2 veterans with no game in this season's statistics or last season's, "]),
+        (0, []),
+    ],
+)
+def test_veterans_with_no_value_are_counted(veterans: int, said: list[str]) -> None:
+    league = drafts(valued("RB"), preseason=None)
+    board = replace(league.boards[0], unvalued_veterans=veterans)
+
+    assert left_out_lines(board) == [f"{line}so with no value." for line in said]
+    assert (NO_GAME_NOTE in notes_of(replace(league, boards=(board,)))) is bool(veterans)
 
 
 def test_a_league_that_cuts_a_team_each_week_says_how_its_weeks_count() -> None:

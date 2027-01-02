@@ -18,9 +18,9 @@ from sportstools.draft.report import (
     INJURIES_NOTE,
     LIMITED,
     NO_FORECAST_NOTE,
+    NO_GAME_NOTE,
     NO_GUESS_NOTE,
     RANK_NOTE,
-    ROOKIES_NOTE,
     SURE_NOTE,
     UNKNOWN_PICKS_NOTE,
     UNORDERED_NOTE,
@@ -114,7 +114,7 @@ def test_a_draft_under_way_shows_the_clock_and_who_is_left(
         "      Not ranked: 1 rookie who has yet to play, with no value.",
     ]
     assert "Commissioner Only (2026)\n  You have no team in this league." in out
-    for note in (RANK_NOTE, ADDS_NOTE, NO_GUESS_NOTE, ROOKIES_NOTE):
+    for note in (RANK_NOTE, ADDS_NOTE, NO_GUESS_NOTE, NO_GAME_NOTE):
         assert note in out
     assert UNORDERED_NOTE not in out
 
@@ -295,7 +295,7 @@ def test_a_dynasty_rookie_draft_between_seasons_ranks_rookies_and_veterans_toget
     ):
         assert note in out
     # Notes for what the board does not show, and for boards ranked by the league's values.
-    for note in (UNKNOWN_PICKS_NOTE, UNSIGNED_NOTE, NO_FORECAST_NOTE, ROOKIES_NOTE, RANK_NOTE):
+    for note in (UNKNOWN_PICKS_NOTE, UNSIGNED_NOTE, NO_FORECAST_NOTE, NO_GAME_NOTE, RANK_NOTE):
         assert note not in out
 
 

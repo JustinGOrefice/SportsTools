@@ -17,9 +17,15 @@ from sportstools.draft.forecast import (
     Candidate,
     PlayedSeason,
 )
-from sportstools.draft.preseason import Preseason, draft_season, preseason_values
+from sportstools.draft.preseason import (
+    Preseason,
+    Unplayed,
+    draft_season,
+    preseason_values,
+    unplayed,
+)
 from sportstools.projections.history import Drafted, PastSeasons, SeasonTotal
-from sportstools.projections.models import Dataset, Game, Schedule
+from sportstools.projections.models import Dataset, Game, GameLog, Schedule
 from sportstools.projections.outlook import PlayerOutlook, Projector
 from sportstools.sleeper.models import League, Player, User
 from sportstools.values.curves import fitted_curves
@@ -32,7 +38,7 @@ from sportstools.values.worth import (
     later_value,
 )
 from sportstools.weekly import Week
-from tests.fakes import FakeSleeper, game, league_json, user_json
+from tests.fakes import FakeSleeper, game, league_json, log, user_json
 
 SEASON = 2027
 KICKOFF = datetime(2027, 9, 12, 17, tzinfo=UTC)
@@ -820,3 +826,87 @@ def test_a_dynasty_league_s_defenders_go_by_the_age_curves(cap: int | None, coun
     assert values["young"].later == pytest.approx(worth.points)
     # With no age there is nothing to say how long he has left.
     assert values["ageless"].later is None
+
+
+def opened(
+    players: Sequence[Player],
+    totals: Mapping[str, Sequence[SeasonTotal]] | None = None,
+    drafted: Mapping[str, Drafted] | None = None,
+    logs: Mapping[str, Sequence[GameLog]] | None = None,
+) -> Week:
+    """Just after the season's first kickoff, with the games in `logs` in the statistics."""
+    week = context(players, totals, drafted, now=KICKOFF + timedelta(hours=1))
+    data = Dataset(logs or {}, dict.fromkeys(logs or {}, "RB"), schedule())
+    return replace(week, season=SEASON, week=1, projector=Projector(data))
+
+
+def playing(candidate: Candidate) -> float:
+    """What a player forecast so scores in a game he plays."""
+    *_, availability = fitted_curves()[candidate.position].step(int(candidate.age) - 1)
+    return forecast(candidate) / availability
+
+
+def test_a_player_with_no_game_goes_by_the_forecast_until_his_team_s_first_is_in() -> None:
+    missed = {"missed": [rushing(1500, 2025), rushing(1500, 2024)]}
+    drafted = DRAFTED | {"stopped": Drafted(2019, 1)}
+    players = [
+        ROOKIE,
+        player("unlisted", "RB", years_exp=0, team="KC"),
+        # He played last season, and his projection goes by it.
+        STAR,
+        player("missed", "RB"),
+        # The statistics have a game of DET's, and nothing of his.
+        player("benched", "RB", years_exp=0, team="DET"),
+        # Nobody has signed him, so he has no game to come.
+        player("unsigned", "RB", years_exp=0, team=None),
+        player("kicker", "K", years_exp=0),
+        # The league starts no receiver.
+        player("receiver", "WR", years_exp=0),
+        player("stopped", "RB"),
+    ]
+    logs = {
+        "star": [log(17, "GB", "DET", rush_yd=90.0)],
+        "other": [log(1, "DET", "GB", season=SEASON, rush_yd=90.0)],
+    }
+
+    found = unplayed(opened(players, missed, drafted, logs), league("RB", "K"))
+
+    assert set(found.rates) == {"rookie", "unlisted", "missed"}
+    assert found.rookies == {"rookie": 40, "unlisted": None}
+    assert found.unknown == {"unlisted"}
+    # What he is forecast a team game has the games he will miss in it, and the values have not.
+    rookie = Candidate("RB", nfl_pick=40, age=22.0, team="GB")
+    assert found.rates["rookie"] == pytest.approx(playing(rookie))
+    assert found.rates["rookie"] > forecast(rookie) * 1.15
+
+
+@pytest.mark.parametrize("position", ["RB", "WR", "TE"])
+def test_the_forecast_of_a_steady_player_comes_to_what_he_scores_in_a_game(position: str) -> None:
+    """He scored 15 a game in 14 of the 17 games of each season, which is how many such players
+    play. His forecast a team game is well under that, for the games he missed, and the values'
+    projection of him is about it."""
+    steady = [season_of(season, games=14, rec_yd=15 * 140.0) for season in (2026, 2025, 2024)]
+    one = player("steady", position)
+
+    found = unplayed(opened([one], {"steady": steady}), league(position))
+
+    before, _ = board(context([one], {"steady": steady}), league(position))
+    assert before["steady"].rate < 15 * 0.85
+    assert found.rates["steady"] == pytest.approx(15, rel=0.12)
+
+
+@pytest.mark.parametrize("status", ["Out", "IR"])
+def test_a_hurt_player_with_no_game_goes_by_what_he_scores_when_fit(status: str) -> None:
+    """The values take off the weeks he misses."""
+    hurt = ROOKIE.model_copy(update={"injury_status": status})
+
+    found = unplayed(opened([hurt], {}, DRAFTED), league())
+
+    assert found.rates == unplayed(opened([ROOKIE], {}, DRAFTED), league()).rates
+
+
+def test_nobody_goes_by_it_among_the_league_s_values_before_the_season() -> None:
+    week = opened([ROOKIE], {}, DRAFTED)
+
+    assert unplayed(replace(week, now=KICKOFF - timedelta(minutes=1)), league()) == Unplayed()
+    assert unplayed(week, league()) != Unplayed()

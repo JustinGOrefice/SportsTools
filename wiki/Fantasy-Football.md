@@ -2518,7 +2518,8 @@ been made, who is on the clock, your next pick and how many picks away it is, yo
 far, the latest picks, and the best players still there. Before the season begins they are
 ranked by [a forecast of it](#the-forecast-before-a-season), rookies included, and after that by
 the league's values as `sportstools values` gives them, but with every week up to the league's last
-counted.
+counted, and with the forecast for
+[a player who has no game to go by yet](#a-draft-on-the-first-weekend).
 
 ```bash
 uv run sportstools draft                 # each draft as it stands now
@@ -2540,9 +2541,11 @@ uv run sportstools draft --watch         # read each draft again every 30 second
   or more seasons ago, has not played in the last three and is on no depth chart.
 - **The values, once the season has begun.** The same figures as `sportstools values`, but with
   every week up to the league's last counted, whether or not it can still bring your team a
-  place that counts. A rookie who has yet to play has none until he does, so he is counted and
-  not ranked. A player who cannot play again this season, and is worth nothing after it, is listed
-  last, though his value is +0.0 and those of many others are below zero.
+  place that counts. A player with no game this season or last, such as a rookie, has none there.
+  He is [ranked by the forecast](#a-draft-on-the-first-weekend) until his NFL team's first game is
+  in the statistics, and after that he is counted and not ranked until he plays. A player who
+  cannot play again this season, and is worth nothing after it, is listed last, though his value
+  is +0.0 and those of many others are below zero.
 - **Adds.** What your best lineup gains with a player over the weeks the values count, from the
   players you have already: your roster and your picks in this draft. A slot nobody of yours
   can fill counts as one a replacement player fills, so the first player at a position adds his
@@ -2557,7 +2560,7 @@ uv run sportstools draft --watch         # read each draft again every 30 second
     then, the watch says so, goes on showing the picks with the values it has, and tries again at
     each look.
   - Before the season the forecast holds until the first game kicks off, and the league's own
-    values take its place then.
+    values take its place then, but for the players who have no game to go by yet.
   - The rosters are read again with the values, so a trade of players during a draft shows from
     the next kickoff on, or when you start the watch again.
   - It counts from the week it was started in. Start it again once Sleeper has moved on to the
@@ -2568,6 +2571,8 @@ uv run sportstools draft --watch         # read each draft again every 30 second
 Left out so far:
 
 - Rookie kickers and defenders, whom the forecast does not cover: they are only counted.
+- Once the season has begun and his NFL team has played, a rookie, or a veteran who missed the
+  season before, until he plays himself. How many there are is said under the list.
 - Auction drafts, and any other whose picks go in no set order, which are named and not
   followed.
 - A guess at who will still be there at your next pick: the tool has no figures on where
@@ -2656,6 +2661,46 @@ worse.
 The forecast has not been compared with where others draft players. ROADMAP.md's "Player values"
 has the rest. The script takes less than a minute once the statistics are cached, and prints only
 totals.
+
+### A draft on the first weekend
+
+Some leagues draft between the season's first game, on a Thursday, and the Sunday. By then the
+board goes by the league's values, which rest on games, and a rookie or a player who missed the
+season before has none. So the forecast goes on ranking such a player, among the others, until the
+statistics have his NFL team's first game. With made-up players, in a league of two teams that
+drafts on the Friday:
+
+```
+  A player marked as a rookie or [forecast] has no game to go by yet, so his figures come from the preseason forecast.
+
+      Best still there                                   Points   Value  Plays    Adds
+   1. Sore Catcher (WR, BUF)                              294.5  +294.5  15 wk  +294.5
+   2. Ann Sample (RB, SEA) [rookie, NFL pick 1]           275.1  +275.1  16 wk  +275.1
+```
+
+- **Who.** A quarterback, running back, receiver or tight end with an NFL team and no game in the
+  statistics of this season or last. A rookie is marked with his NFL pick, and anyone else with
+  `[forecast]`. Everybody else's figures are those `sportstools values` gives with every week
+  counted.
+- **Until when.** From the Friday on, the rookies of the two teams that played on Thursday go by
+  their own game, as soon as it is in the statistics. One who did not play in it is no longer
+  ranked, and is counted under the list. Once the statistics have week 1 this goes for everyone,
+  but for the players of a team whose first game was put off.
+- **His points.** The values count a player as if he played every game he is not ruled out of,
+  and the forecast is in points a game his team plays, the ones he misses among them. So it is
+  divided by the share of their team's games that players at his position and age play, 77% to
+  86%. Ann Sample is forecast 14.4 points for each game of the team's. Running backs of that age
+  play 84% of them, so it is 17.2 in each of the 16 weeks. The share was measured on players who
+  had played the season before. If rookies, or players back from a season out, miss more games
+  than they do, their points here are a little low.
+- **Hurt.** One who is ruled out loses the weeks he misses, as anyone else there does, and not the
+  54% or 29% the forecast goes by before the season.
+- **The replacement level** is found without these players, so that nobody else's figures change.
+  It is a little low for that in a league that would start some of them.
+- **`Later`** in a dynasty league is worked out as it is for everyone else there, from the age
+  curves, over every season he is expected to play. Before the season it covers five.
+- The forecast reads the statistics of the last three seasons and the table of NFL picks. They are
+  kept for six hours, and are read after the first kickoff only while there is such a player.
 
 ## Review
 

@@ -531,6 +531,39 @@ def test_once_this_week_is_over_the_statuses_cover_the_week_after_it() -> None:
     assert projector.absent(players, 2026, WEEK) == {"107", "108"}
 
 
+@pytest.mark.parametrize(("week", "share"), [(WEEK, QUESTIONABLE_SCORE), (WEEK + 1, 1.0)])
+def test_a_rate_given_for_a_player_stands_for_his_projection(week: int, share: float) -> None:
+    """Cut for the next week only while he is questionable, as a projection is."""
+    players = {key: Player.model_validate(row) for key, row in players_json().items()}
+    players["301"] = Player.model_validate(
+        {"player_id": "301", "position": "WR", "team": "KC", "injury_status": "Questionable"}
+    )
+    data = standard_dataset()
+    games = [*data.schedule.games, game(WEEK + 1, "KC", "GB")]
+    projector = Projector(replace(data, schedule=Schedule(games)))
+    found = {
+        one.player_id: one
+        for one in projector.outlooks(
+            League.model_validate(league_json()), ["103", "107", "301"], players, 2026, week
+        )
+    }
+    assert found["301"].points is None
+
+    rated = projector.at_rates(found, {"301": 8.0}, 2026, week)
+
+    points, cut = pytest.approx(8.0 * share), pytest.approx(8.0 * (1 - share))
+    assert rated == found | {"301": replace(found["301"], points=points, questionable_cut=cut)}
+
+
+def test_a_rate_given_for_a_player_counts_nothing_on_his_bye() -> None:
+    (resting,) = outlooks(["107"])
+    assert resting.bye
+
+    rated = Projector(standard_dataset()).at_rates({"107": resting}, {"107": 8.0}, 2026, WEEK)
+
+    assert rated == {"107": resting}
+
+
 def test_the_questionable_reason_says_how_much_was_cut() -> None:
     receiver = PlayerOutlook("103", "Wade Receiver", points=8.9, questionable_cut=1.1)
 

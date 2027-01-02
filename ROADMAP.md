@@ -8386,7 +8386,8 @@ regular season since 1999 had ended by January 9, and week 18's Sunday is the 10
 What a player will score in a season yet to begin was fitted on 2026-12-27, in
 `draft/forecast.py`, with `scripts/draft_forecast.py` to fit and check it
 ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)). The draft board alone uses it,
-until the first game of the season drafted for kicks off.
+until the first game of the season drafted for kicks off, and after that for a player with no game
+to go by yet, as the end of this part has it.
 
 - The values rest on a player's last games, so before a season a rookie had none, and a player
   back from a season out had little to go by. The forecast covers quarterbacks, running backs,
@@ -8562,6 +8563,49 @@ until the first game of the season drafted for kicks off.
   would have been 2.8 with both. The share is loosely measured: on 2020 to 2026 alone it is
   0.56 ± 0.50. Margins count each season as one unit.
 - The NFL picks come from DynastyProcess's id table and nflverse's rosters.
+
+Since 2027-01-02 the board keeps the forecast after the first kickoff for a player with no game to go
+by, as the owner chose that day
+([#612](https://github.com/JustinGOrefice/SportsTools/issues/612)). The values that take its place
+then rest on games, so in a league that drafts on the first weekend every rookie and everyone who
+had missed the season before dropped off the board at Thursday's kickoff. In a made-up league of two
+teams a running back taken first in the NFL draft was the best player there an hour before it, and
+on Friday was one of "2 rookies who have yet to play".
+
+- It is for quarterbacks, running backs, receivers and tight ends who have an NFL team and no game
+  in the statistics of this season or last (`preseason.unplayed`). It holds until the statistics
+  have a game of the player's NFL team in this season. From then on he has a value once he has
+  played, and until he does he is counted under the board and not ranked, a veteran as well as a
+  rookie. So on Friday it still holds for 30 of the 32 teams, and after week 1 for none but one
+  whose first game was put off. A rookie who is hurt in week 1, and does not play in it, drops off
+  then too.
+- The values count a player's points a game in every game he is not ruled out of, and the forecast
+  is in points a team game. So it is divided by the availability of `values/curves.py`, the share of
+  their team's games that players of his position and age play, 77% to 86%. No figure was measured
+  anew. A made-up receiver who scores 16 a game in 14 of the 17 games of each of three seasons is
+  forecast 12.9, which comes to 15.2, where the values have him at about 16. The running back above
+  is forecast 14.4 and counts 17.2 in each of 16 weeks: 275.1 points, second on Friday's board.
+- From there such a player is valued as everyone else is (`Projector.at_rates`): his team's bye,
+  this week once his game has kicked off, the weeks he misses when ruled out or on injured reserve,
+  the chance to still be in a league that cuts a team each week, and in a dynasty league the later
+  seasons by the age curves. One who is ruled out goes by the forecast as if he were fit, and not by
+  the 54% or 29% of it, since the values take off the weeks he misses.
+- Nobody else's figures change. The replacement level is found without these players
+  (`league_values`, `apart`), and the chance to still be in a league that cuts a team each week
+  goes by the projections, which they do not have. On 120 made-up leagues around the first weekend
+  `values`, `waivers`, `trade` and `start-sit` printed the same as before, and so did the board but
+  for these players, and for what others add to a team that has taken one.
+- What it cannot say. The level is a little low in a league that would start some of them. The
+  availability was measured on players who had played the season before, so if rookies, or players
+  back from a season out, miss more games than they do, their points are a little low. On the first
+  weekend the others' projections go by last season's games. The forecast goes by the two seasons
+  before it as well, and by what rookies score, which holds back a player with one great season, so
+  a rookie can stand a little lower on Friday than an hour before the season. None of this was
+  checked on past drafts.
+- The forecast reads the last three seasons' statistics and the table of NFL picks, as before a
+  season, and only while there is such a player. They are kept for six hours, and a draft being
+  followed since before the kickoff has them already. If they cannot be read the board is not shown,
+  and the error says why, as before a season.
 
 ## Suggested order against the calendar
 
@@ -9294,8 +9338,9 @@ rough order of value for the effort:
    Draft page shows the same and follows the draft
    while it is open ([#332](https://github.com/JustinGOrefice/SportsTools/issues/332)). Since
    2026-12-27 the board ranks players by a forecast of its own until the season begins, rookies
-   who have yet to play among them ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)), as
-   "Player values" records.
+   who have yet to play among them ([#331](https://github.com/JustinGOrefice/SportsTools/issues/331)),
+   and since 2027-01-02 it keeps it for a player with no game to go by until his NFL team has played
+   ([#612](https://github.com/JustinGOrefice/SportsTools/issues/612)), as "Player values" records.
 7. **Weekly brief in plain language.** A short written summary of each league's calls,
    generated with the Claude API. The weekly digest
    ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) sends each league's week
@@ -10069,6 +10114,12 @@ Settled by the owner on 2027-01-01:
 |----------|--------|
 | Whether to go on using nflverse's snap counts, which come from Pro Football Reference ([#370](https://github.com/JustinGOrefice/SportsTools/issues/370)) | Yes, on nflverse's licence, and not ask nflverse or Sports Reference first, or stop using them. "Projection sources" has what the terms say and what stays unanswered |
 | Whether a player listed Out or Doubtful this week counts as out in the lineups of later weeks ([#436](https://github.com/JustinGOrefice/SportsTools/issues/436)) | No, he counts from the next week, as in the projections, the values and the waiver targets, and as Claude recommended, knowing that the chances then run a little high when he misses more than one week. One on injured reserve still counts as out |
+
+Settled by the owner on 2027-01-02:
+
+| Decision | Choice |
+|----------|--------|
+| Whether the draft board goes on using its preseason forecast, in a league that drafts after the season's first game, for rookies and for veterans who missed the season before ([#612](https://github.com/JustinGOrefice/SportsTools/issues/612)) | Yes. Until when, and how the forecast is put on the scale of the values, are Claude's choices, and "Player values" has them |
 
 Still open:
 

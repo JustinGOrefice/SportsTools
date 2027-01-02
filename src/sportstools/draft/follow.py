@@ -3,11 +3,12 @@
 A league's values are worked out for a draft held before its season begins by the forecast in
 `preseason.py`, and after that as `sportstools values` works them out at the time, but with every
 week up to the league's last counted, whether or not it can still bring the owner's team a place
-that counts. They hold until the week's next kickoff, after which those who play in it count for
-the weeks after it alone (#589). Each draft is read again as often as it is followed: its picks,
-its traded picks and its status. Snake and linear drafts are followed, full drafts and a dynasty
-league's rookie drafts alike. An auction draft, or any other whose picks go in no set order, is
-named and left out, as the draft review leaves an auction out.
+that counts, and the forecast for a player who has no game to go by yet (#612). They hold until
+the week's next kickoff, after which those who play in it count for the weeks after it alone
+(#589). Each draft is read again as often as it is followed: its picks, its traded picks and its
+status. Snake and linear drafts are followed, full drafts and a dynasty league's rookie drafts
+alike. An auction draft, or any other whose picks go in no set order, is named and left out, as
+the draft review leaves an auction out.
 """
 
 from collections.abc import Mapping, Sequence
@@ -24,10 +25,10 @@ from sportstools.draft.board import (
     picked_by,
     taken,
     turns,
-    unvalued_rookies,
+    unvalued_left,
     valued_left,
 )
-from sportstools.draft.preseason import Preseason, preseason_values
+from sportstools.draft.preseason import Preseason, Unplayed, preseason_values, unplayed
 from sportstools.review.draft_review import is_rookie_draft
 from sportstools.sleeper.client import LIVE_DRAFT_MAX_AGE, SleeperClient
 from sportstools.sleeper.lineup import LeagueLineup, fetch_lineups, find_roster
@@ -67,6 +68,8 @@ class Board:
     # there with no value: they have yet to play, so they have no projection. Before a season
     # they are kickers and defenders alone, since the forecast has the others.
     unvalued: int
+    # How many of `LeagueDrafts.veterans` are still there with no value.
+    unvalued_veterans: int = 0
 
     @property
     def over(self) -> bool:
@@ -89,6 +92,8 @@ class LeagueDrafts:
     # What `values` rest on when the season drafted for has yet to begin. None once it has,
     # when they are the league's own.
     preseason: Preseason | None = None
+    # The players among the league's own values who go by the forecast.
+    unplayed: Unplayed = field(default_factory=Unplayed)
     # Each roster's team name, by roster id.
     names: Mapping[int, str] = field(default_factory=dict)
     # The owner's roster in the league. None when Sleeper does not say which it is.
@@ -98,6 +103,9 @@ class LeagueDrafts:
     mine: frozenset[str] = frozenset()
     # The players in their first season at a position the league starts, with an NFL team.
     rookies: frozenset[str] = frozenset()
+    # Those past it with no game in the statistics, which hold this season and the last. Nobody
+    # before the season begins.
+    veterans: frozenset[str] = frozenset()
     # When `values` go out of date: the next kickoff of the week they were worked out in, or for a
     # forecast the first of its season. None when none is to come.
     due: datetime | None = None
@@ -130,11 +138,18 @@ ALL_OVER = "Every draft followed is over."
 NO_DRAFT = "No draft to follow: the league has no draft that is not over."
 
 
-def _rookies(players: Mapping[str, Player], positions: Sequence[str]) -> frozenset[str]:
+def _signed(
+    players: Mapping[str, Player], positions: Sequence[str], *, rookies: bool
+) -> frozenset[str]:
+    """The players with an NFL team in their first season, or past it. One of whom Sleeper does
+    not say which it is counts as neither."""
     return frozenset(
         player_id
         for player_id, player in players.items()
-        if player.years_exp == 0 and player.team is not None and player.position in positions
+        if player.years_exp is not None
+        and (player.years_exp == 0) is rookies
+        and player.team is not None
+        and player.position in positions
     )
 
 
@@ -162,7 +177,8 @@ def read_board(client: SleeperClient, league: LeagueDrafts, draft_id: str, top: 
         tuple(yours),
         tuple(available(values, slots, gone, held, top)),
         valued_left(values, gone),
-        unvalued_rookies(league.rookies, values, gone),
+        unvalued_left(league.rookies, values, gone),
+        unvalued_left(league.veterans, values, gone),
     )
 
 
@@ -189,10 +205,12 @@ def league_drafts(context: Week, entry: LeagueLineup, top: int) -> LeagueDrafts:
 def _valued(context: Week, entry: LeagueLineup) -> LeagueDrafts:
     """What a league's drafts are read against, before any is read, or why there is nothing."""
     league: League = entry.league
-    worth = team_values(context, entry)
+    without_games = unplayed(context, league)
+    worth = team_values(context, entry, rates=without_games.rates)
     if worth.values is None:
         return LeagueDrafts(entry, reason=worth.over or NO_TEAM)
     values, preseason = preseason_values(context, league, worth.values)
+    positions = tuple(values.replacements)
     rosters = context.client.rosters(league.league_id)
     roster = find_roster(rosters, context.user.user_id)
     games = context.game_week()
@@ -203,11 +221,17 @@ def _valued(context: Week, entry: LeagueLineup) -> LeagueDrafts:
         entry,
         values=values,
         preseason=preseason,
+        unplayed=without_games,
         names=team_names(context.client, league, rosters),
         roster_id=None if roster is None else roster.roster_id,
         rostered=rostered(rosters),
         mine=worth.mine,
-        rookies=_rookies(context.players, tuple(values.replacements)),
+        rookies=_signed(context.players, positions, rookies=True),
+        veterans=frozenset()
+        if preseason is not None
+        else _signed(context.players, positions, rookies=False).difference(
+            context.projector.dataset.logs
+        ),
         due=games.next_kickoff(),
     )
 

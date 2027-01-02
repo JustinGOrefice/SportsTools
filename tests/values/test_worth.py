@@ -1,6 +1,6 @@
 import math
 import random
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 
 import pytest
@@ -14,6 +14,7 @@ from sportstools.values.worth import (
     Ended,
     Later,
     LaterWorth,
+    LeagueValues,
     Replacement,
     added_over,
     healed,
@@ -605,6 +606,41 @@ def test_a_kickoff_changes_what_nobody_else_is_worth(seed: int) -> None:
         assert changed == {player_id} - out
         assert after.replacements == before.replacements
         before = after
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_a_player_kept_apart_changes_what_nobody_else_is_worth(seed: int) -> None:
+    """As the draft board's players with no game to go by are (#612). Each is worth what anyone
+    else with his points is."""
+    rng = random.Random(seed)  # noqa: S311 - made-up players, not a secret
+    listed = [
+        outlook(
+            f"{n}",
+            rng.choice(["QB", "RB", "WR"]),
+            rng.uniform(5, 25),
+            injury="Out" if rng.random() < 0.25 else None,
+        )
+        for n in range(12)
+    ]
+    played = {one.player_id for one in listed if rng.random() < 0.25}
+    alike = {f"{one.player_id} again": one for one in rng.sample(listed, 4)}
+    played |= {player_id for player_id, one in alike.items() if one.player_id in played}
+    more = [replace(one, player_id=player_id) for player_id, one in alike.items()]
+    ages = {one.player_id: 25 for one in [*listed, *more]}
+    later = Later(2026, ages, {position: flat(0.9) for position in ("QB", "RB", "WR")})
+
+    def valued(*found: PlayerOutlook, apart: Collection[str] = ()) -> LeagueValues:
+        weeks = [week(*found)] * 3
+        slots = ["QB", "RB", "FLEX"]
+        return league_values(slots, 2, (15, 16, 17), weeks, later, played=played, apart=apart)
+
+    without, values = valued(*listed), valued(*listed, *more, apart=alike)
+
+    assert (values.replacements, values.rates) == (without.replacements, without.rates)
+    found = {value.player_id: value for value in values.values}
+    for player_id, one in alike.items():
+        assert replace(found.pop(player_id), outlook=one) == found[one.player_id]
+    assert found == {value.player_id: value for value in without.values}
 
 
 def test_a_player_who_has_played_in_the_last_week_is_worth_nothing_more() -> None:

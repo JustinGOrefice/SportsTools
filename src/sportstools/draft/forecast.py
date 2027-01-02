@@ -3,8 +3,9 @@ after it, for the draft board (#331).
 
 The projections go by a player's last games, which says nothing of a rookie and little of a
 player who missed the season. Before a season this forecast is used in their place, for
-quarterbacks, running backs, receivers and tight ends. It is in points a team game, at half a
-point a catch, so games missed are counted in it.
+quarterbacks, running backs, receivers and tight ends, and for such a player until his team's
+first game of the season too (`preseason.unplayed`). It is in points a team game, at half a point
+a catch, so games missed are counted in it.
 
 - **A player who has played** in any of the last three seasons goes by his points a game over
   them, the latest counting most (`SEASON_WEIGHTS`), with four games at what a rookie taken with

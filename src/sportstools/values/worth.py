@@ -434,6 +434,7 @@ def league_values(  # noqa: PLR0913 - the weights are named
     returns: Mapping[str, Return] | None = None,
     idle: Collection[int] = (),
     played: Collection[str] = (),
+    apart: Collection[str] = (),
 ) -> LeagueValues:
     """Each player's value for the rest of the season in a league, and after it if
     `later` is given.
@@ -454,6 +455,8 @@ def league_values(  # noqa: PLR0913 - the weights are named
     against the replacement player over the weeks he has left: with this week in, a starter who
     played on Thursday would be worth less than a free agent until the week is over. One who is
     ruled out is set against him from the first week he may play in, for the same reason.
+    `apart` names the players the replacement level is found without, who are set against it all
+    the same.
     """
     left = tuple(week for week in weeks if week not in idle)
     counted = [(weights or {}).get(week, 1.0) if week in left else None for week in weeks]
@@ -478,11 +481,11 @@ def league_values(  # noqa: PLR0913 - the weights are named
     # As before the week's first kickoff, for those yet to play: from what is left of the week
     # alone, each of them would be worth more as the others' games go by.
     levels = {
-        first: _point_levels(slots, teams, points_from(first).values())
+        first: _point_levels(slots, teams, _without(apart, points_from(first).values()))
         for first in {0, *(item.first for item in totals)}
     }
     replacements = levels[0]
-    rates = _rate_levels(slots, teams, totals)
+    rates = _rate_levels(slots, teams, _without(apart, totals))
     values = []
     for item in totals:
         position = item.outlook.position
@@ -612,6 +615,10 @@ def _comeback(found: Return | None, weeks: Sequence[int]) -> Comeback | None:
 
 def _startable(slots: Iterable[str]) -> set[str]:
     return {position for slot in slots for position in _valued_positions(slot)}
+
+
+def _without(apart: Collection[str], found: Iterable[SeasonPoints]) -> list[SeasonPoints]:
+    return [item for item in found if item.outlook.player_id not in apart]
 
 
 def _point_levels(

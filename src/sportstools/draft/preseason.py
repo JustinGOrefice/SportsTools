@@ -1,4 +1,5 @@
-"""What each player is worth in a draft held before its season begins (#331).
+"""What each player is worth in a draft held before its season begins (#331), and what one with
+no game to go by is expected to score in a draft held just after (#612).
 
 The league's own values go by the projections, which before a season rest on a player's last
 games: a rookie has none, and a player who missed the season has little to go by. So until the
@@ -27,6 +28,13 @@ depth chart. He is forecast as if he were fit: moved up the chart past the team-
 forecast to outscore, as far as the first he is not. In the last weeks before the season he keeps
 the share of that which such players went on to score, and his team-mates go by the chart as it
 stands. The seasons after this one count him as fit, but for a lesser player on reserve.
+
+Once the season has begun the board goes by the league's values, which need games. Until his NFL
+team's first game of the season is in the statistics, a player with none in them, this season or
+last, is set among the others there by the forecast (`unplayed`). The values count a player as if
+he played every game he is not ruled out of, and the forecast is in points a game his team plays.
+So it is divided by the share of their team's games that players at his position and age go on to
+play, the availability of `values/curves.py`.
 
 The league's values, and the trade analyzer that goes by them, are as they were: only the board
 uses these.
@@ -66,6 +74,7 @@ from sportstools.values.worth import (
     later_value,
     replacement_levels,
 )
+from sportstools.waivers.pool import startable_positions
 from sportstools.weekly import Week, is_dynasty, season_ages, season_begun
 
 # The positions a second player at which goes after every other player.
@@ -115,6 +124,18 @@ class Preseason:
     # Whether the season's schedule has been read, so that each team's bye is known. It has not
     # been before it is out, or for a league still read with the season that is over.
     scheduled: bool = True
+
+
+@dataclass(frozen=True)
+class Unplayed:
+    """The players a draft board ranks by the forecast once its season has begun: see
+    `unplayed`."""
+
+    # What each is forecast to score in a game he plays, by Sleeper id.
+    rates: Mapping[str, float] = field(default_factory=dict)
+    # As in `Preseason`.
+    rookies: Mapping[str, int | None] = field(default_factory=dict)
+    unknown: frozenset[str] = frozenset()
 
 
 def draft_season(context: Week, league: League, values: LeagueValues) -> int:
@@ -379,6 +400,51 @@ def _forecast(
     return _Forecast(found, usual, now, if_fit, later_counts)
 
 
+def _rookies(
+    candidates: Mapping[str, Candidate], past: PastSeasons
+) -> tuple[dict[str, int | None], frozenset[str]]:
+    """The rookies among them, each with his NFL pick, and those whose NFL draft is not known."""
+    picks = {
+        player_id: None if (drafted := past.drafted.get(player_id)) is None else drafted.pick
+        for player_id, candidate in candidates.items()
+        if candidate.is_rookie
+    }
+    return picks, frozenset(player_id for player_id in picks if player_id not in past.drafted)
+
+
+def unplayed(context: Week, league: League) -> Unplayed:
+    """The players the league's values have no game to go by for, in a season that has begun,
+    each at what the forecast says he scores in a game he plays. Nobody before it has.
+
+    The forecast holds for a player until the statistics have a game of his NFL team's this
+    season. From then on he has a value once he has played himself. The seasons before are read
+    only while there is such a player.
+    """
+    season, logs = context.season, context.projector.dataset.logs
+    if not season_begun(context, season):
+        return Unplayed()
+    opened = {log.team for found in logs.values() for log in found if log.season == season}
+    waiting = [
+        player_id
+        for player_id, player in context.players.items()
+        if player.team is not None and player.team not in opened and player_id not in logs
+    ]
+    if not waiting:
+        return Unplayed()
+    past = context.history(season)
+    forecast = _forecast(context, league, past, startable_positions(league), season)
+    curves = fitted_curves()
+    found = {key: forecast.candidates[key] for key in waiting if key in forecast.candidates}
+    rates = {}
+    for player_id, candidate in found.items():
+        # The values leave out the weeks a player who is ruled out misses.
+        hurt = _is_ruled_out(context.players[player_id])
+        points = (forecast.if_fit if hurt else forecast.points)[player_id]
+        *_, availability = curves[candidate.position].step(int(candidate.age) - 1)
+        rates[player_id] = points / availability
+    return Unplayed(rates, *_rookies(found, past))
+
+
 def _outlook(player: Player) -> PlayerOutlook:
     return PlayerOutlook(
         player.player_id,
@@ -447,7 +513,7 @@ def preseason_values(
     """The values a league's draft board ranks players by: until the first game of the season
     drafted for kicks off, the board's own, with what they rest on. They keep the weeks, the
     teams, the kickers and the defences of the league's own `values`, which are used as they
-    are from then on."""
+    are from then on, with the players of `unplayed` among them."""
     season = draft_season(context, league, values)
     if season_begun(context, season):
         return values, None
@@ -482,13 +548,7 @@ def preseason_values(
         weights=values.weights,
         unread_week=values.unread_week,
     )
-    rookies = {
-        player_id: None if (drafted := past.drafted.get(player_id)) is None else drafted.pick
-        for player_id, candidate in forecast.candidates.items()
-        if candidate.is_rookie
-    }
-    unknown = frozenset(player_id for player_id in rookies if player_id not in past.drafted)
-    return board, Preseason(season, rookies, unknown, calendar.scheduled)
+    return board, Preseason(season, *_rookies(forecast.candidates, past), calendar.scheduled)
 
 
 def _with_later(  # noqa: PLR0913, PLR0917 - what `preseason_values` has worked out, passed on

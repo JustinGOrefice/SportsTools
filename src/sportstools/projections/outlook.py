@@ -322,6 +322,29 @@ class Projector:
             for outlook in outlooks
         }
 
+    def at_rates(
+        self,
+        outlooks: Mapping[str, PlayerOutlook],
+        rates: Mapping[str, float],
+        season: int,
+        week: int,
+    ) -> dict[str, PlayerOutlook]:
+        """The outlooks for `week`, by player id, with each player in `rates`, who has no
+        projection, at his points a game there if his NFL team plays, cut as a projection is
+        while he is listed questionable."""
+        next_week = self._next_week(season, week)
+        found = dict(outlooks)
+        for player_id, rate in rates.items():
+            outlook = outlooks[player_id]
+            if outlook.opponent is None:
+                continue
+            listed = (outlook.injury_status or "").casefold() == QUESTIONABLE
+            share = QUESTIONABLE_SCORE if listed and week == next_week else 1.0
+            found[player_id] = replace(
+                outlook, points=rate * share, questionable_cut=rate * (1 - share)
+            )
+        return found
+
     def averages(
         self,
         league: League,

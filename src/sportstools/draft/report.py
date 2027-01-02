@@ -26,6 +26,7 @@ from sportstools.draft.preseason import (
     RESERVE_KEEPS,
     RESERVE_LATER,
     Preseason,
+    Unplayed,
 )
 from sportstools.lineup.report import describe
 from sportstools.places import COMMANDS, Places, capital
@@ -98,9 +99,33 @@ ADDS_NOTE = (
 
 NO_GUESS_NOTE = "Nothing here guesses who will still be there at your next pick."
 
-ROOKIES_NOTE = (
-    "A rookie who has yet to play an NFL game has no projection, so once the season has begun "
-    "he has no value and is not ranked until he plays."
+# The mark after a player who goes by the forecast once the season has begun and is no rookie,
+# whom his NFL pick marks.
+FORECAST_MARK = "forecast"
+
+# What goes over a board that lists any of the two.
+FORECAST_LINE = (
+    f"A player marked as a rookie or [{FORECAST_MARK}] has no game to go by yet, so his figures "
+    "come from the preseason forecast."
+)
+
+UNPLAYED_NOTE = (
+    "The values go by a player's games this season and last. One marked as a rookie or "
+    f"[{FORECAST_MARK}] has none in the statistics, and nor has his NFL team this season, so he "
+    "goes by the preseason forecast. The forecast takes in the games such players miss, and the "
+    "values do not, so it is raised to what he is expected to score in a game he plays. He is "
+    "left out of the replacement level, so nobody else's figures change for him. For rookies "
+    "taken in the first 12 picks the forecast was out by 4.2 points a game on average, so read "
+    "close values as even."
+)
+
+# For those who go by neither.
+NO_GAME_NOTE = (
+    "A player with no game in the statistics of this season or last, such as a rookie who has yet "
+    "to play, has no value of his own. A quarterback, running back, receiver or tight end is "
+    "ranked by the preseason forecast until his NFL team's first game of the season is in the "
+    "statistics, and after that not until he plays. A kicker or a defender is not ranked until "
+    "he plays."
 )
 
 # The same before the season, when only kickers and defenders are without one.
@@ -298,25 +323,55 @@ def _figure_line(row: Sequence[str], name_width: int, widths: Sequence[int]) -> 
     return f"{name:<{name_width}}{aligned}"
 
 
-def _widths(values: LeagueValues, *, forecast: bool) -> tuple[int, list[int]]:
+def _widths(league: LeagueDrafts, values: LeagueValues) -> tuple[int, list[int]]:
     """The width of the name, and of each figure after it."""
-    if forecast:
+    if league.preseason is not None:
         shown = 4 if values.counts_later else 2
         return FORECAST_NAME_WIDTH, [*FORECAST_WIDTHS[:shown], ADDS_WIDTH]
     shown = 6 if values.counts_later else 3
-    return NAME_WIDTH, [*FIGURE_WIDTHS[:shown], ADDS_WIDTH]
+    name_width = FORECAST_NAME_WIDTH if _unplayed_listed(league) else NAME_WIDTH
+    return name_width, [*FIGURE_WIDTHS[:shown], ADDS_WIDTH]
+
+
+def _unplayed_listed(league: LeagueDrafts) -> set[str]:
+    """The players a league's boards list who go by the forecast though the season has begun."""
+    return {
+        found.value.player_id
+        for board in league.boards
+        if not board.over
+        for found in board.available
+        if found.value.player_id in league.unplayed.rates
+    }
+
+
+def _rookie_mark(player_id: str, known: Preseason | Unplayed) -> str | None:
+    """The NFL pick a rookie was taken with, which his forecast rests on. None for anyone else."""
+    if player_id in known.unknown:
+        return "rookie, NFL pick not known"
+    if player_id in known.rookies:
+        pick = known.rookies[player_id]
+        return "rookie, undrafted" if pick is None else f"rookie, NFL pick {pick}"
+    return None
 
 
 def _forecast_name(found: PlayerValue, preseason: Preseason) -> str:
-    """A player on a board ranked by the forecast: a rookie is marked with his NFL pick, which
-    his value rests on, and a player with no NFL team as that."""
+    """A player on a board ranked by the forecast: a rookie is marked with his NFL pick, and a
+    player with no NFL team as that."""
+    mark = _rookie_mark(found.player_id, preseason)
+    if mark is None and found.outlook.unsigned:
+        mark = UNSIGNED
     name = describe(found.outlook)
-    if found.player_id in preseason.unknown:
-        return f"{name} [rookie, NFL pick not known]"
-    if found.player_id in preseason.rookies:
-        pick = preseason.rookies[found.player_id]
-        return f"{name} [rookie, {'undrafted' if pick is None else f'NFL pick {pick}'}]"
-    return f"{name} [{UNSIGNED}]" if found.outlook.unsigned else name
+    return name if mark is None else f"{name} [{mark}]"
+
+
+def _own_cells(found: Available, values: LeagueValues, unplayed: Unplayed) -> list[str]:
+    """A player on a board ranked by the league's own values, marked where he goes by the
+    forecast."""
+    player_id = found.value.player_id
+    name, *figures = cells(found.value, values)
+    if player_id in unplayed.rates:
+        name += f" [{_rookie_mark(player_id, unplayed) or FORECAST_MARK}]"
+    return [name, *figures]
 
 
 def _forecast_cells(found: Available, values: LeagueValues, preseason: Preseason) -> list[str]:
@@ -343,7 +398,7 @@ def best_table(
         [
             str(rank),
             *(
-                cells(found.value, values)
+                _own_cells(found, values, league.unplayed)
                 if preseason is None
                 else _forecast_cells(found, values, preseason)
             ),
@@ -355,8 +410,8 @@ def best_table(
 
 
 def left_out_lines(board: Board) -> list[str]:
-    """What goes under the best players still there: that there are none, how many rookies have
-    no value, and that some of the players listed cannot be drafted here."""
+    """What goes under the best players still there: that there are none, how many rookies and
+    veterans have no value, and that some of the players listed cannot be drafted here."""
     lines = [] if board.available else [NOBODY_LEFT]
     if board.unvalued:
         count = board.unvalued
@@ -364,13 +419,19 @@ def left_out_lines(board: Board) -> list[str]:
             f"Not ranked: {count} rookie{'' if count == 1 else 's'} who "
             f"{'has' if count == 1 else 'have'} yet to play, with no value."
         )
+    if board.unvalued_veterans:
+        count = board.unvalued_veterans
+        lines.append(
+            f"Not ranked: {count} veteran{'' if count == 1 else 's'} with no game in this "
+            "season's statistics or last season's, so with no value."
+        )
     if board.draft.settings.player_type not in (None, EVERYONE):
         lines.append(LIMITED)
     return lines
 
 
 def _best_lines(board: Board, league: LeagueDrafts, values: LeagueValues) -> list[str]:
-    name_width, widths = _widths(values, forecast=league.preseason is not None)
+    name_width, widths = _widths(league, values)
     (_, *titles), rows = best_table(board, league, BEST_TITLE)
     lines = [f"{'':6}{_figure_line(titles, name_width, widths)}"]
     lines += [f"  {rank:>2}. {_figure_line(row, name_width, widths)}" for rank, *row in rows]
@@ -435,7 +496,7 @@ def lead(league: LeagueDrafts) -> list[str]:
     if values is None:
         return []
     if preseason is None:
-        return lead_lines(values)
+        return [*lead_lines(values), *([FORECAST_LINE] if _unplayed_listed(league) else [])]
     covers = f"Forecast for {preseason.season}, {weeks_label(values.weeks)}"
     if values.later_cap:
         seasons = values.later_cap
@@ -534,8 +595,13 @@ def _value_notes(leagues: Sequence[LeagueDrafts], places: Places) -> list[str]:
     found = [rank_note(places), *VALUES_NOTES[:2]]
     caps = {values.later_cap for values in shown if values.counts_later}
     found += [later_note(cap) for cap in sorted(caps, key=lambda cap: (cap is not None, cap))]
-    if any(board.unvalued for league in leagues for board in league.boards):
-        found.append(ROOKIES_NOTE)
+    if any(_unplayed_listed(league) for league in leagues):
+        found.append(UNPLAYED_NOTE)
+    if any(_unplayed_listed(league) & league.unplayed.unknown for league in leagues):
+        found.append(UNKNOWN_PICKS_NOTE)
+    boards = [board for league in leagues for board in league.boards]
+    if any(board.unvalued or board.unvalued_veterans for board in boards):
+        found.append(NO_GAME_NOTE)
     return found
 
 

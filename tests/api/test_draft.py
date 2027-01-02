@@ -15,11 +15,13 @@ from sportstools.cli import main
 from sportstools.draft.follow import ALL_OVER, NO_DRAFT, NO_TEAM, NOTHING_TO_FOLLOW
 from sportstools.draft.report import (
     ADDS_NOTE,
+    FORECAST_LINE,
+    NO_GAME_NOTE,
     NO_GUESS_NOTE,
     NOBODY_LEFT,
-    ROOKIES_NOTE,
     SURE_NOTE,
     UNORDERED_NOTE,
+    UNPLAYED_NOTE,
     forecast_rank_note,
     rank_note,
 )
@@ -35,8 +37,11 @@ from tests.api.builders import (
 )
 from tests.draft.builders import (
     DRAFT_ID,
+    THURSDAY,
     a_rookie,
     draft_json,
+    first_weekend,
+    past_first_weekend,
     past_seasons,
     pick_json,
     with_draft,
@@ -126,7 +131,7 @@ def test_a_draft_under_way_shows_the_clock_and_who_is_left(
     ]
     assert (second["reason"], second["drafts"], second["lead"]) == (NO_TEAM, [], [])
     # The notes name the web app's own pages where the command line names its commands.
-    for note in (rank_note(WEB_APP), ADDS_NOTE, NO_GUESS_NOTE, ROOKIES_NOTE, ATTRIBUTION):
+    for note in (rank_note(WEB_APP), ADDS_NOTE, NO_GUESS_NOTE, NO_GAME_NOTE, ATTRIBUTION):
         assert note in body["notes"]
     assert "the league's Values tab" in body["notes"][0]
     assert "sportstools" not in " ".join(body["notes"])
@@ -369,6 +374,23 @@ def test_a_draft_before_the_season_counts_from_week_1(tmp_path: Path) -> None:
     # The schedule is out, so the bye of each player's team is known.
     assert not [line for line in league["lead"] if "byes" in line]
     assert body["again"] == 30
+
+
+def test_a_rookie_stays_on_the_board_past_the_season_s_first_kickoff(tmp_path: Path) -> None:
+    fake, data = first_weekend()
+    recorder = ReviewRecorder(fake, data)
+    recorder.now = THURSDAY + timedelta(hours=20)
+    engine = make_engine(recorder, make_settings(tmp_path), past=past_first_weekend)
+
+    body = read(make_client(engine), top=50)
+
+    draft = the_draft(body)
+    names = [row[1] for row in draft["best"]["rows"]]
+    assert names[1] == "Ann Sample (RB, SEA) [rookie, NFL pick 1]"
+    assert "Cal Sample (WR, GB) [forecast]" in names
+    assert body["leagues"][0]["lead"][-1] == FORECAST_LINE
+    assert UNPLAYED_NOTE in body["notes"]
+    assert draft["left_out"] == []
 
 
 def test_a_redraft_league_before_its_season_has_no_later_seasons(tmp_path: Path) -> None:

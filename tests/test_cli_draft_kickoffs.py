@@ -15,6 +15,7 @@ from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.draft.follow import ALL_OVER, NOTHING_TO_FOLLOW
+from sportstools.draft.report import FORECAST_LINE
 from sportstools.lineup.playoffs import Out
 from sportstools.projections.history import PastSeasons
 from sportstools.projections.models import Dataset, Game, Schedule
@@ -25,7 +26,10 @@ from sportstools.values.report import nothing_left
 from tests.draft.builders import (
     DRAFT_ID,
     RENEWED_DRAFT_ID,
+    THURSDAY,
     draft_json,
+    first_weekend,
+    past_first_weekend,
     past_seasons,
     pick_json,
     with_draft,
@@ -382,6 +386,39 @@ def test_the_first_game_of_a_season_puts_the_league_s_values_in_the_forecast_s_p
     fresh = watched.fresh(fake, data)
     assert at.printed.strip() in fresh
     assert after == Look("", each_read(RENEWED_DRAFT_ID))
+
+
+def test_the_first_kickoff_takes_no_rookie_off_a_draft_under_way(
+    watched: Watched, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The best player of a draft begun an hour before the season's first game is a rookie, and
+    his NFL team plays on the Sunday (#612)."""
+    fake, data = first_weekend()
+    picks, read = fake.routes[f"/draft/{DRAFT_ID}/picks"], list[int]()
+
+    def load(season: int, *_: object) -> PastSeasons:
+        read.append(season)
+        return past_first_weekend(season)
+
+    monkeypatch.setattr(cli, "load_past_seasons", load)
+
+    start, at, after, picked, _ = watched(
+        fake,
+        data,
+        *(THURSDAY - timedelta(hours=1), THURSDAY, THURSDAY + LOOK, THURSDAY + 2 * LOOK),
+        doing={3: lambda: picks.append(pick_json(1, "901", 1))},
+    )
+
+    ann = "Ann Sample (RB, SEA) [rookie, NFL pick 1]"
+    assert f"\n   1. {ann} " in start.printed
+    assert f"\n   2. {ann} " in at.printed
+    assert f"\n  {FORECAST_LINE}\n" in at.printed
+    assert after == Look("", each_read())
+    assert f"  Your picks: 1.01 {ann.partition(' [')[0]}.\n" in picked.printed
+    assert ann not in picked.printed
+    # The kickoff goes by the seasons read for the board before it.
+    assert read == [2027]
+    assert picked.printed.strip() in watched.fresh(fake, data)
 
 
 def test_the_leagues_of_both_seasons_are_told_apart(watched: Watched) -> None:

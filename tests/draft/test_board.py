@@ -11,7 +11,7 @@ from sportstools.draft.board import (
     players_by_id,
     taken,
     turns,
-    unvalued_rookies,
+    unvalued_left,
     valued_left,
 )
 from sportstools.projections.outlook import PlayerOutlook
@@ -190,7 +190,7 @@ def test_one_who_cannot_play_again_goes_last() -> None:
 def test_rookies_with_no_value_still_there() -> None:
     values = league(value("a", "WR", 9.0))
 
-    assert unvalued_rookies({"a", "r1", "r2", "r3"}, values, {"r3"}) == 2
+    assert unvalued_left({"a", "r1", "r2", "r3"}, values, {"r3"}) == 2
 
 
 def test_how_many_valued_players_are_still_there() -> None:

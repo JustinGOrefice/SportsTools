@@ -999,6 +999,7 @@ def _league_values(  # noqa: PLR0913 - the weights are named
     *,
     weights: Mapping[int, float] | None = None,
     counted: TeamWeeks = EVERY_WEEK,
+    rates: Mapping[str, float] | None = None,
 ) -> LeagueValues:
     """Each player's value over the weeks `ahead`, each week at its weight in `weights`, by
     week, where it is given. The replacement level is set for a lineup for each of the
@@ -1008,7 +1009,12 @@ def _league_values(  # noqa: PLR0913 - the weights are named
     for the team the values are for: with none of them left, as only a dynasty league's values
     may be, they are those of the seasons after this one alone. What a player is worth in those
     is the same whichever weeks count. This week counts for a player until his game kicks off, and
-    for nobody once every game has."""
+    for nobody once every game has. `rates` are as in `team_values`."""
+    if rates:
+        outlooks = [
+            context.projector.at_rates(found, rates, context.season, week)
+            for week, found in zip(ahead, outlooks, strict=True)
+        ]
     found = guillotine.cuts(league, rosters)
     left = found.left if found is not None and found.members is not None else None
     teams = left or league.total_rosters or len(rosters)
@@ -1026,6 +1032,7 @@ def _league_values(  # noqa: PLR0913 - the weights are named
         returns=back,
         idle=(*counted.idle, *over),
         played=_have_played(context, league, rosters, outlooks[0]),
+        apart=rates or (),
     )
     begun = context.game_week().begun() and context.week not in counted.idle
     values = replace(
@@ -1161,7 +1168,13 @@ def _later_values(
     return _with_drafted(context, league, values, averages)
 
 
-def team_values(context: Week, entry: LeagueLineup, *, by_place: bool = False) -> TeamValues:
+def team_values(
+    context: Week,
+    entry: LeagueLineup,
+    *,
+    by_place: bool = False,
+    rates: Mapping[str, float] | None = None,
+) -> TeamValues:
     """Each player's value in a league for the rest of the season, and in a dynasty league
     the seasons after it, the owner's marked.
 
@@ -1174,6 +1187,9 @@ def team_values(context: Week, entry: LeagueLineup, *, by_place: bool = False) -
     gives once the season is over. Without it every week left counts, as for the draft board,
     the reviews' worth today and the waiver targets, which take the later values alone from
     here. Those are the same either way.
+
+    `rates` gives the points a game of players with no projection, by id, for the draft board:
+    each is valued by them as the others are by theirs, and changes nobody else's figures.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
@@ -1205,7 +1221,7 @@ def team_values(context: Week, entry: LeagueLineup, *, by_place: bool = False) -
     )
     weights = _weights(survival, roster, ahead)
     values = _league_values(
-        context, league, rosters, ahead, outlooks, weights=weights, counted=counted
+        context, league, rosters, ahead, outlooks, weights=weights, counted=counted, rates=rates
     )
     values = replace(values, unread_week=unread_week)
     return TeamValues(entry, values, mine, taken, outlooks=outlooks[0])
