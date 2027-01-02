@@ -99,6 +99,45 @@ def test_a_line_with_a_repeated_side_is_not_used() -> None:
     assert line(twice, AWAY) is None
 
 
+@pytest.mark.parametrize(
+    "sides",
+    [
+        (Outcome("Over", 1.8, 44.5), Outcome("Over", 2.1, 44.5), Outcome("Under", 1.9, 44.5)),
+        (
+            Outcome("Under", 1.9, 24.5, "Scorer"),
+            Outcome("Over", 1.9, 24.5, "Scorer"),
+            Outcome("Under", 2.1, 24.5, "Scorer"),
+        ),
+        (
+            Outcome("Home Team", 1.8, -3.5),
+            Outcome("Away Team", 1.9, 3.5),
+            Outcome("Home Team", 2.1, -3.5),
+        ),
+        # A pick'em, where each team has the same number.
+        (
+            Outcome("Home Team", 1.9, 0.0),
+            Outcome("Away Team", 1.8, -0.0),
+            Outcome("Away Team", 2.1, 0.0),
+        ),
+    ],
+)
+def test_a_line_with_a_side_at_two_prices_is_read_for_neither_side(
+    sides: tuple[Outcome, ...],
+) -> None:
+    beside = (Outcome("Over", 1.9, 45.5), Outcome("Under", 1.9, 45.5))
+    shown = market("lines", *sides, *beside)
+
+    assert [line(shown, side) for side in sides] == [None] * 3
+    assert [opposite(shown, side) for side in sides] == [None] * 3
+    assert line(shown, beside[0]) == beside
+
+
+def test_a_pick_em_pairs_the_two_teams_at_no_points() -> None:
+    sides = (Outcome("Home Team", 1.8, 0.0), Outcome("Away Team", 2.0, 0.0))
+
+    assert line(market("spreads", *sides), sides[1]) == sides
+
+
 def test_a_three_way_line_has_no_single_opposite() -> None:
     draw = Outcome("Draw", 3.5)
     three_way = market("h2h", HOME, AWAY, draw)
@@ -270,6 +309,55 @@ def over(player: str, point: float, price: float) -> Outcome:
 
 def under(player: str, point: float, price: float) -> Outcome:
     return Outcome("Under", price, point, player)
+
+
+def test_a_book_with_a_side_at_two_prices_counts_for_neither_side() -> None:
+    clear = market("player_points", over("Scorer", 24.5, 1.9), under("Scorer", 24.5, 1.9))
+    two_overs = market(
+        "player_points",
+        over("Scorer", 24.5, 1.8),
+        over("Scorer", 24.5, 2.1),
+        under("Scorer", 24.5, 1.9),
+    )
+    # A line in full near it, which an estimate could take its margin from.
+    near = market("player_points_alternate", over("Scorer", 25.5, 2.0), under("Scorer", 25.5, 1.8))
+    fanduel = BookOdds("fanduel", "FanDuel", (clear,))
+    draftkings = BookOdds("draftkings", "DraftKings", (two_overs, near))
+    game = event(fanduel, draftkings)
+
+    for chances in (fair_chances([game]), family_chances([game], ["player_points"])):
+        for side in ("Over", "Under"):
+            at_line = Selection("game-1", "player_points", side, 24.5, "Scorer")
+            assert chances[at_line] == FairChance(pytest.approx(0.5), 1)
+    for outcome in two_overs.outcomes:
+        assert book_chance(draftkings, two_overs, outcome) is None
+
+
+def test_no_estimate_is_taken_from_a_line_with_a_side_at_two_prices() -> None:
+    nearest = (over("Scorer", 25.5, 1.8), over("Scorer", 25.5, 2.1), under("Scorer", 25.5, 1.9))
+    further = (over("Scorer", 27.5, 2.0), under("Scorer", 27.5, 1.8))
+    alone = over("Scorer", 24.5, 1.7)
+    shown = market("player_points", alone, *nearest, *further)
+    without = market("player_points", alone, *further)
+
+    assert book_chance(BookOdds("fanduel", "FanDuel", (shown,)), shown, alone) == book_chance(
+        BookOdds("fanduel", "FanDuel", (without,)), without, alone
+    )
+
+
+def test_a_line_a_book_has_twice_at_the_same_prices_counts_by_an_estimate() -> None:
+    sides = (over("Scorer", 24.5, 1.9), under("Scorer", 24.5, 1.9))
+    main = market("player_points", over("Scorer", 25.5, 2.0), under("Scorer", 25.5, 1.8))
+    twice = market("player_points_alternate", *sides, *sides)
+    fanduel = BookOdds("fanduel", "FanDuel", (main, twice))
+
+    assert line(twice, sides[0]) is None
+    found = book_chance(fanduel, twice, sides[0])
+    assert found is not None
+    assert found.estimated
+    at_line = Selection("game-1", "player_points", "Over", 24.5, "Scorer")
+    chances = family_chances([event(fanduel)], ["player_points"])
+    assert chances[at_line] == FairChance(pytest.approx(found.probability), 1, 1)
 
 
 def test_an_alternate_market_belongs_to_the_market_it_is_named_after() -> None:

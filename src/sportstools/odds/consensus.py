@@ -171,23 +171,35 @@ def _prices_draw(market: Market) -> bool | None:
     return False if len(names) == MIN_OUTCOMES else None
 
 
+def _on_line(market: Market, outcome: Outcome) -> list[Outcome]:
+    """Every price a book has on the line `outcome` belongs to, its own included, in the book's
+    order."""
+    same = [other for other in market.outcomes if other.description == outcome.description]
+    if outcome.point is None:
+        return [other for other in same if other.point is None]
+    partner_point = outcome.point if outcome.name in _TOTAL_SIDES else -outcome.point
+    return [
+        other
+        for other in same
+        if other.point == (outcome.point if other.name == outcome.name else partner_point)
+    ]
+
+
+def _two_prices(market: Market, outcome: Outcome) -> bool:
+    """Whether a side of the line `outcome` belongs to is at two prices in the book's market.
+    Nothing says which of them is right, so the book counts for no side of the line."""
+    prices = set(_on_line(market, outcome))
+    return len({side.name for side in prices}) != len(prices)
+
+
 def line(market: Market, outcome: Outcome) -> tuple[Outcome, ...] | None:
     """Every side of the line `outcome` belongs to, itself included, in the book's order.
 
     Between them the sides cover every result, so their implied chances hold the book's
-    whole margin. None means the book does not show the line in full, and no fair price
-    can be worked out from it.
+    whole margin. None means the book does not show the line in full, or has a side of it
+    more than once, and no fair price can be worked out from it.
     """
-    same = [other for other in market.outcomes if other.description == outcome.description]
-    if outcome.point is None:
-        sides = [other for other in same if other.point is None]
-    else:
-        partner_point = outcome.point if outcome.name in _TOTAL_SIDES else -outcome.point
-        sides = [
-            other
-            for other in same
-            if other == outcome or (other.name != outcome.name and other.point == partner_point)
-        ]
+    sides = _on_line(market, outcome)
     names = {side.name for side in sides}
     if len(sides) < MIN_OUTCOMES or len(names) != len(sides):
         return None
@@ -290,9 +302,9 @@ def one_sided_estimate(
 
     However far the line is from that one, an estimate is made: `one_sided_chance` is the
     one that keeps to `MAX_ESTIMATE_GAP`. None when the book shows no such line in full,
-    or the outcome has no line at all.
+    the outcome has no line at all, or a side of its line is at two prices.
     """
-    if outcome.point is None:
+    if outcome.point is None or _two_prices(market, outcome):
         return None
     full = _full_lines(book, family(market.key), method)
     sides = full.get((outcome.name, outcome.description), ())
@@ -327,7 +339,8 @@ def book_chance(
     """One book's fair chance for an outcome: from the full line, or else an estimate.
 
     None when the book shows neither both sides of the line nor a full line to take its
-    margin from, no more than `max_gap` points of chance away.
+    margin from, no more than `max_gap` points of chance away, or has a side of the line at
+    two prices.
     """
     sides = line(market, outcome)
     if sides is not None:
@@ -510,7 +523,7 @@ def _book_chance(  # noqa: PLR0913, PLR0917 - the index of full lines is kept be
     if sides is not None:
         fair = fair_probabilities([side.price for side in sides], method)
         return BookChance(fair[sides.index(outcome)])
-    if outcome.point is None:
+    if outcome.point is None or _two_prices(market, outcome):
         return None
     key_family = family(market.key)
     if key_family not in full:
