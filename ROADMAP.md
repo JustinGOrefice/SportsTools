@@ -4760,7 +4760,9 @@ Player props were added to the two-leg list the same day too
   measured link that makes a pair less likely is not counted on to lengthen a book's
   price, since it is an estimate. The report names any prop market that was
   not measured, and says when Sleeper's player list could not be read; a player who is not
-  found, or is at a position that was not measured, is left out quietly.
+  found, or is at a position that was not measured, is left out quietly. Since 2027-01-02 a
+  father and a son in one game are each found by the suffix in their names, and where one book
+  prices both, the one Sleeper does not list is not found.
 - **Left out.** Two props from one game, whose links with each other were not measured
   (added below); a quarterback's rushing props and other positions' props; and props in
   parlays of three legs or more (both added below, the parlays up to five legs).
@@ -8606,7 +8608,8 @@ slot `waivers` and `trade` took as open; #561 (#569), a starter who has played a
 team that plays later in the week; #575 (#577), two wrong words for a player with no NFL team, in
 `matchups` and `alerts`; #574 (#578), an error in place of `waivers`, `values` and `trade` when
 Sleeper leaves out the matchups in a league that cuts a team each week; #572 (#579), a book with two
-prices on one side of a line, counted twice for it and never for the other side.
+prices on one side of a line, counted twice for it and never for the other side; #573 (#580), a
+father and a son in one game who were not told apart in same-game parlays.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
