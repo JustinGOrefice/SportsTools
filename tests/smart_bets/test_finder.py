@@ -30,6 +30,7 @@ from tests.promos.builders import (
     price,
     spread,
     total,
+    with_draw,
 )
 from tests.smart_bets.builders import OTHER_BOOKS, bet, game_with, market_books
 
@@ -133,6 +134,38 @@ def test_a_bet_at_both_books_is_listed_once_at_the_better_price() -> None:
     assert found.leg.price == pytest.approx(2.10)
     assert [leg.book for leg in found.others] == ["fanduel"]
     assert found.others[0].price == pytest.approx(2.06)
+
+
+def test_one_fight_priced_with_a_draw_and_without_is_two_bets() -> None:
+    drawn = with_draw(-104, -104, 1600)
+    two_way = [*market_books(), book("fanduel", moneyline(+112, -132))]
+    three_way = [book(key, drawn) for key in ("williamhill_us", "circasports", "fanatics")]
+    fight = event(*two_way, *three_way, book("draftkings", with_draw(+125, -135, 1600)))
+
+    at_fanduel, at_draftkings = sorted(
+        find_bets([fight], NOW, min_edge=0.0), key=lambda found: found.leg.price
+    )
+
+    assert (at_fanduel.leg.book, at_fanduel.leg.chance.books) == ("fanduel", 5)
+    assert at_fanduel.leg.probability == pytest.approx(fanduel_home_chance(+112, -132))
+    lines = [(-104, -104, 1600)] * 3 + [(+125, -135, 1600)]
+    homes = [fair_probabilities([price(each) for each in line], "power")[0] for line in lines]
+    assert (at_draftkings.leg.book, at_draftkings.leg.chance.books) == ("draftkings", 4)
+    assert at_draftkings.leg.probability == pytest.approx(sum(homes) / 4)
+    # A draw loses one and not the other, so neither is named as the same bet as the other.
+    assert at_fanduel.others == at_draftkings.others == ()
+
+
+def test_a_moneyline_with_one_side_is_left_out_when_the_books_differ_on_the_draw() -> None:
+    home_alone = replace(moneyline(+150, -180), outcomes=moneyline(+150, -180).outcomes[:1])
+    shown = book("fanduel", home_alone)
+    drawn = book("circasports", with_draw(-104, -104, 1600))
+
+    (agreed,) = find_bets([event(*market_books(), shown)], NOW)
+    unsure = find_bets([event(*market_books(), shown, drawn)], NOW)
+
+    assert agreed.leg.probability == pytest.approx(0.5)
+    assert unsure == []
 
 
 def test_the_same_price_at_both_books_lists_fanduel_first() -> None:

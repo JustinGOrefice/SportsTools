@@ -17,6 +17,7 @@ from sportstools.odds.consensus import (
     family,
     family_chances,
     futures_field,
+    has_draw,
     line,
     one_sided_chance,
     one_sided_estimate,
@@ -165,6 +166,96 @@ def test_books_on_different_lines_are_not_averaged_together() -> None:
 
     assert chances[Selection("game-1", "spreads", "Home Team", -6.5)] == FairChance(0.5, 1)
     assert chances[Selection("game-1", "spreads", "Home Team", -7.0)] == FairChance(0.5, 1)
+
+
+DRAW = Outcome("Draw", 17.0)
+WITH_DRAW = market("h2h", Outcome("Home Team", 1.59), Outcome("Away Team", 2.6), DRAW)
+
+
+def test_a_moneyline_with_a_draw_is_not_averaged_with_one_without() -> None:
+    game = event(
+        BookOdds("fanduel", "FanDuel", (MONEYLINE,)),
+        BookOdds("draftkings", "DraftKings", (WITH_DRAW,)),
+        BookOdds("pinnacle", "Pinnacle", (MONEYLINE,)),
+    )
+
+    chances = fair_chances([game])
+
+    two_way = fair_probabilities([1.5, 2.7], "power")
+    three_way = fair_probabilities([1.59, 2.6, 17.0], "power")
+    assert chances == {
+        Selection("game-1", "h2h", "Home Team"): FairChance(two_way[0], 2),
+        Selection("game-1", "h2h", "Away Team"): FairChance(two_way[1], 2),
+        Selection("game-1", "h2h", "Home Team", draw=True): FairChance(three_way[0], 1),
+        Selection("game-1", "h2h", "Away Team", draw=True): FairChance(three_way[1], 1),
+        Selection("game-1", "h2h", "Draw", draw=True): FairChance(three_way[2], 1),
+    }
+    # Each of the two adds up to 1, where the three averaged together came to more.
+    assert family_chances([game], ["h2h"]) == chances
+
+
+@pytest.mark.parametrize("team", WITH_DRAW.outcomes[:2])
+def test_one_team_and_the_draw_are_not_a_line_in_full(team: Outcome) -> None:
+    part = market("h2h", team, DRAW)
+    game = event(
+        BookOdds("fanduel", "FanDuel", (WITH_DRAW,)),
+        BookOdds("draftkings", "DraftKings", (part,)),
+    )
+
+    # Nobody knows its margin without the other team, and the draw is not the bet that hedges one.
+    assert line(part, team) is None
+    assert opposite(part, team) is None
+    assert fair_chances([game]) == fair_chances([event(game.books[0])])
+
+
+@pytest.mark.parametrize(
+    ("others", "draw"),
+    [
+        ((MONEYLINE, MONEYLINE), False),
+        ((WITH_DRAW, WITH_DRAW), True),
+        ((MONEYLINE, WITH_DRAW), None),
+        # No book shows the line in full, so there is no chance to look for.
+        ((market("h2h", AWAY),), False),
+    ],
+)
+def test_a_moneyline_with_one_side_is_taken_as_the_books_that_show_it_in_full(
+    others: tuple[Market, ...], draw: bool | None
+) -> None:
+    alone = market("h2h", Outcome("Home Team", 1.55))
+    books = [BookOdds(str(index), "", (each,)) for index, each in enumerate((alone, *others))]
+    game = event(*books)
+
+    assert has_draw(game, alone, alone.outcomes[0]) is draw
+    found = fair_chances([game]).get(selection(game, alone, alone.outcomes[0]))
+    full = [each for each in others if len(each.outcomes) > 1]
+    if draw is None or not full:
+        assert found is None
+    else:
+        assert found is not None
+        assert found.books == len(full)
+
+
+@pytest.mark.parametrize("sides", [(HOME, DRAW), (DRAW,), (HOME, AWAY, Outcome("Tie", 17.0))])
+def test_a_draw_or_any_third_side_makes_a_line_one_with_a_draw(sides: tuple[Outcome, ...]) -> None:
+    assert has_draw(event(), market("h2h", *sides), sides[0]) is True
+
+
+@pytest.mark.parametrize(
+    ("key", "outcome"),
+    [
+        ("spreads", Outcome("Home Team", 1.91, -3.5)),
+        ("player_points", Outcome("Over", 1.91, 20.5, "Quinn Backer")),
+        ("player_anytime_td", Outcome("Yes", 1.91, None, "Quinn Backer")),
+        ("outrights", Outcome("Home Team", 1.91)),
+    ],
+)
+def test_only_a_line_with_no_number_and_no_player_can_have_a_draw(
+    key: str, outcome: Outcome
+) -> None:
+    others = tuple(Outcome(name, 3.0, outcome.point, outcome.description) for name in "ABC")
+    crowded = market(key, outcome, *others)
+
+    assert has_draw(event(), crowded, outcome) is False
 
 
 def test_a_line_a_book_shows_in_part_has_no_fair_chance() -> None:

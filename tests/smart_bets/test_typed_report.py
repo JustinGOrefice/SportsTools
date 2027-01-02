@@ -40,8 +40,10 @@ from tests.promos.builders import (
     alternate_spreads,
     book,
     event,
+    moneyline,
     points,
     spread,
+    with_draw,
 )
 from tests.smart_bets.builders import OTHER_BOOKS
 
@@ -353,6 +355,15 @@ TOUCHDOWN: dict[str, object] = {
             "The other books show only one side of this line, and no line near it with both sides "
             "to take their margin from. At this price the bet breaks even at a chance of 43.5%. "
             "Their prices for it imply 50.0%, with each book's margin still in them.",
+        ),
+        (
+            typed(+110, "h2h", point=None),
+            [
+                book("betrivers", moneyline(-110, -110)),
+                book("fanduel", with_draw(-104, -104, 1600)),
+            ],
+            "Some books price this moneyline with a draw and some without, which are different "
+            "bets, and no other book is known to have the same one as Fanatics.",
         ),
     ],
 )

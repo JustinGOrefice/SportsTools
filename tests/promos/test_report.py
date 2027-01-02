@@ -41,6 +41,7 @@ from tests.promos.builders import (
     points,
     promotion,
     total,
+    with_draw,
 )
 
 EASTERN = ZoneInfo("America/New_York")
@@ -406,6 +407,21 @@ def test_no_hedge_and_one_book() -> None:
         "is the value worked out from it."
     ) in text
     assert "  No hedge: DraftKings does not price the other side of a bet that fits." in text
+
+
+def test_a_draw_at_one_book_says_why_there_is_no_hedge() -> None:
+    fight = event(
+        book("fanduel", moneyline(-180, 150)), book("draftkings", with_draw(-170, 160, 1600))
+    )
+
+    text = report(promotion("bonus_bet", amount=100), slate=[fight])
+
+    assert "    Away Team moneyline +150 at FanDuel" in text
+    assert (
+        "  No hedge: a draw is priced on the moneyline, and a bet on the other side would not "
+        "cover it."
+    ) in text.splitlines()
+    assert "Locks in" not in text
 
 
 def test_a_promotion_at_betmgm_says_why_it_has_no_hedge() -> None:
