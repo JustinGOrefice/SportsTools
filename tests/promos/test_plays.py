@@ -348,6 +348,27 @@ def test_a_boosted_price_is_logged_in_the_market_its_own_book_shows_it_in() -> N
     assert logged(hedge).market == "player_points"
 
 
+def test_a_boosted_price_s_hedge_is_logged_in_the_market_its_price_is_from() -> None:
+    alternate = "player_points_alternate"
+    clear = points("Made-up Scorer", 29.5, -110, -110)
+    longer = replace(
+        points("Made-up Scorer", 29.5, -140, 115, alternate), updated=NOW - timedelta(minutes=47)
+    )
+    game = event(book("fanduel", clear), book("draftkings", clear, longer))
+    recommendation = found(boosted(market=["player_points", alternate]), [game])
+
+    play, hedge = plays(recommendation)
+
+    assert (play.book, logged(play).market) == ("fanduel", "player_points")
+    bet = logged(hedge)
+    assert (bet.book, bet.market, bet.selection) == ("draftkings", alternate, "Under")
+    assert (bet.player, bet.point, bet.odds) == ("Made-up Scorer", 29.5, 115)
+    # The price's age is that market's too.
+    text = render_text(PromoReport(NOW, [recommendation]))
+    (line,) = (each for each in text.splitlines() if "Hedge:" in each)
+    assert line.endswith("+115 at DraftKings. Price seen 47 min ago.")
+
+
 def test_a_boosted_price_its_own_book_does_not_show_is_logged_where_it_was_valued() -> None:
     game = event(book("draftkings", points("Made-up Scorer", 29.5, -120, -106)))
 

@@ -222,15 +222,16 @@ def line(market: Market, outcome: Outcome) -> tuple[Outcome, ...] | None:
     return tuple(sides)
 
 
-def opposite(market: Market, outcome: Outcome) -> Outcome | None:
-    """The other side of a two-sided line, which is the bet that hedges `outcome`.
+def opposite(market: Market, outcome: Outcome) -> list[Outcome]:
+    """Every price a book's market has for the other side of a two-sided line, which is the bet
+    that hedges `outcome`. There is none where the line has a draw or any third side.
 
-    The bet's own side may be at two prices, as that leaves no doubt about the other one.
+    The market need not have `outcome` itself. Its other side can be at two prices, which
+    `at_two_prices` tells.
     """
     others = [other for other in on_line(market, outcome) if other.name != outcome.name]
-    if len(others) != 1 or _DRAW in {outcome.name, others[0].name}:
-        return None
-    return others[0]
+    names = {other.name for other in others}
+    return others if len(names) == 1 and _DRAW not in names | {outcome.name} else []
 
 
 def family(market_key: str) -> str:

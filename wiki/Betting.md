@@ -319,7 +319,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   promotion form asks for it too. When the game has kicked off, the report says so. Part of
   a name that fits two players, or both teams, is not guessed at: the report names the bets
   it fits. It also shows what the books pay for the same bet without the boost, and the
-  hedge when the book it goes to prices the other side.
+  hedge when the book it goes to prices the other side, at the longest price it has there.
+  That book need not show your side as well. Only the markets read are searched, so name a
+  player's points and their alternate lines both to have a hedge looked for in both.
 - **Early Win**, which FanDuel and DraftKings both run, pays a moneyline as a win once its
   team leads by a margin at any point in the game, overtime included, or wins at the end.
   FanDuel's "10 up to win" is `kind = "early_win"` with `margin = 10`; DraftKings' margin
@@ -914,8 +916,8 @@ repository.
   recommends no bet past it, as the owner chose on 2026-12-25. How is Claude's: a parlay is
   held to +100,000 as to a promotion's own `max_odds`, no leg, hedge or boosted price past
   either limit is offered, and a parlay promotion whose every parlay of the legs it asks for
-  pays more, as eleven legs at -110 each do, says so, as a boosted price past it does. The
-  owner chose a limit on 2026-12-24
+  pays more, as eleven legs at -110 each do, says so, as a boosted price past it does, and a
+  play whose other side is only there past it. The owner chose a limit on 2026-12-24
   ("A"), told that a bet at such odds now shows like any other, where one at -1e18 had
   stopped `bets list`, that a long parlay can pay more than +100,000, so a limit can refuse
   a real bet, and that a limit misses the likelier typo of a wrong digit, such as -1100 for
