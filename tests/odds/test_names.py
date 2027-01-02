@@ -163,6 +163,9 @@ def test_one_word_is_found_at_the_end_of_a_longer_one(name: str, typed: str) -> 
         ("West Example", "St."),
         # Letters with a mark between them are a whole word, and begin no longer one.
         ("American Example", "A&M"),
+        ("A Michigan Sample", "A&M"),
+        ("D Cooper Example", "D.C."),
+        ("1 FCX Example", "1.FC"),
         ("Example Academy", "Example A.C."),
         # A mark typed alone is in no name without it, nor is one that stands for letters.
         ("Sam Example", "."),

@@ -124,9 +124,10 @@ def closeness(name: str, typed: str) -> int | None:
     ways = _ways(name)
     if not {*given}.isdisjoint(ways):
         return 2
-    # Letters with a mark between them are a whole word, so "A&M" does not begin "American".
+    # Letters with a mark between them are a whole word, so "A&M" begins neither "American" nor
+    # "A Michigan".
     ending = "" if joined.split()[-1] == apart.split()[-1] else " "
-    if any(f" {joined}{ending}" in f" {way} " or f" {apart}" in f" {way}" for way in ways):
+    if any(f" {each}{ending}" in f" {way} " for each in given for way in ways):
         return 3
     return 4 if wanted.isalnum() and any(f"{joined} " in f"{way} " for way in ways) else None
 
