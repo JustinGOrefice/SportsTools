@@ -589,6 +589,9 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   empty slot. One with statistics for this week's game was let go after it, so he stays locked where
   he is. The review of a past week does not know which team a player had then, so it takes nobody
   to have had none.
+- Once every game of the week has kicked off no change is listed, as nobody can come in any more
+  (#542, 2027-01-01). Until then a starter with no game is taken out even when nobody on the bench
+  fits, since a free agent may still be picked up.
 - Out and doubtful cover only the next week to be played (#436, 2027-01-01), as the projections
   and the values already had it. In the lineup of a later week a player listed as either counts
   at his full projection, with a warning to check his status: in the later weeks of `playoffs`,
