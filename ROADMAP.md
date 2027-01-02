@@ -3884,7 +3884,8 @@ for one at Fanatics: once it is logged, a version from before #525 refuses the w
 
 The six fixes of that evening (#534 to #539) went up at about 10:14 PM, the same way. They brought
 no new setting, secret, volume or dependency and no change to the store's schema. The seven after
-them (#547 to #553) went up on 2027-01-02 at about 12:08 AM, the same way, and brought none either.
+them (#547 to #553) went up on 2027-01-02 at about 12:08 AM, and the eight after those (#562 to
+#569) at about 2:38 AM, the same way. They brought none either.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
@@ -8597,7 +8598,8 @@ a bye to be checked before kickoff; #556 (#565), an opponent who may still chang
 the last kickoff; #560 (#566), a book that lists one player under two spellings; #554 (#567), a bet
 on a son tied to his father on the exposure page; #558 (#568), a starter let go after his game whose
 slot `waivers` and `trade` took as open; #561 (#569), a starter who has played and is signed by a
-team that plays later in the week.
+team that plays later in the week; #575 (#577), two wrong words for a player with no NFL team, in
+`matchups` and `alerts`.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
