@@ -442,6 +442,11 @@ committed or posted anywhere.
   or the slot is left empty when nobody fits. One let go after his game this week is locked
   where he is once nflverse has his statistics for it. Until then the report says to replace
   him, as the [lineup alerts](#lineup-alerts) do all week, since they read no statistics.
+- Once every game of the week has kicked off nobody can come in any more, so no change is
+  listed, here, in `matchups` or in the [digest](#weekly-digest). A starter on a bye or with
+  no NFL team is then left in his slot, and the report says why. While a game is still to
+  come it says to take him out even when nobody on your bench can come in for him, since you
+  could still pick up a free agent who plays in it.
 - A starter with no projection, such as a player with no past games, is left where you have him.
   Players on your reserve and taxi lists are not considered.
 - A team whose lineup decides nothing this week gets no calls, only the reason, in the

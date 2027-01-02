@@ -4,7 +4,7 @@ The lineup that maximizes expected points is chosen from the players who can sti
 moved: the current starters and the bench. Players on the reserve and taxi lists are left
 out, because starting one takes a roster move first.
 
-Four things limit the choice:
+Five things limit the choice:
 
 - A player whose game has kicked off is locked where he is, in the lineup or on the bench.
 - A player ruled out by his injury status, on a bye or with no NFL team is not started. Out
@@ -14,6 +14,9 @@ Four things limit the choice:
   to compare him with. A bench player without one only fills a slot that would be empty.
 - A player listed as questionable stays eligible, at his projection cut for that status for
   the next week to be played, with a warning.
+- Once every game of the week has kicked off nobody can come in any more, so every starter is
+  left where he is, one on a bye or with no NFL team among them. Until then such a starter is
+  taken out even when nobody on the bench fits, since a free agent may still be picked up.
 
 When the injury statuses are out of date, the same rules apply, because an old status is
 still the best guess there is, but every reason that rests on a status says it is out of
@@ -219,12 +222,16 @@ def advise(
     now: datetime,
     *,
     stale_statuses: bool = False,
+    locked: bool = False,
 ) -> Advice:
     """The recommended lineup for a team, given each player's outlook for the week.
 
-    `stale_statuses` says that the injury statuses in the outlooks are out of date.
+    `stale_statuses` says that the injury statuses in the outlooks are out of date, and
+    `locked` that every game of the week has kicked off. The lineup is then recommended as it
+    is set, with no changes. The outlooks cannot say so, since they hold only the team's own
+    players' games.
     """
-    plan = _Plan(lineup, outlooks, now, stale_statuses=stale_statuses)
+    plan = _Plan(lineup, outlooks, now, stale_statuses=stale_statuses, locked=locked)
     return Advice(
         calls=plan.calls(),
         bench=plan.bench_calls(),
@@ -593,8 +600,10 @@ class _Plan:
         now: datetime,
         *,
         stale_statuses: bool = False,
+        locked: bool = False,
     ) -> None:
         self.stale = stale_statuses
+        self.locked = locked
         self.slots = tuple(item.slot for item in lineup.starters)
         starting, benched = _listed_once(lineup)
         # The current starters by slot index. An empty slot has no entry.
@@ -612,10 +621,11 @@ class _Plan:
             candidate.player_id: candidate for candidate in (*self.current.values(), *self.bench)
         }
         # Starters who stay where they are: their game has started, or they cannot be judged.
+        # Once the week is locked that is every starter.
         self.fixed = {
             index: candidate.player_id
             for index, candidate in self.current.items()
-            if candidate.status in (Status.STARTED, Status.UNPROJECTED)
+            if locked or candidate.status in (Status.STARTED, Status.UNPROJECTED)
         }
         keep = {index: candidate.player_id for index, candidate in self.current.items()}
         self.chosen = self._solve(self._options(fillers=True), keep)
@@ -650,7 +660,10 @@ class _Plan:
         )
 
     def _options(self, *, fillers: bool) -> list[Option]:
-        """The players who may be started. `fillers` adds bench players with no projection."""
+        """The players who may be started, which is nobody once the week is locked. `fillers`
+        adds bench players with no projection."""
+        if self.locked:
+            return []
         fixed = set(self.fixed.values())
         return [
             Option(candidate.player_id, candidate.expected, self._eligible(candidate))
@@ -775,6 +788,12 @@ class _Plan:
         """The reasons for a starter the optimizer did not choose between."""
         if starter.status is Status.STARTED:
             return ("His game has started, so this slot is locked.",)
+        if starter.status is not Status.UNPROJECTED:
+            # He cannot play, so he is only kept because the week is locked.
+            return (
+                f"He {_unavailable(starter, stale=self.stale)}.",
+                "Every game this week has kicked off, so nobody can come in for him.",
+            )
         if starter.slot is not None:
             return ("There is no projection for him, so he is left where you have him.",)
         return ("There is no projection for him, but the slot would otherwise be empty.",)

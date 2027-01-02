@@ -495,6 +495,77 @@ def test_once_every_game_has_started_nothing_changes() -> None:
     assert advice.gain == 0.0
 
 
+RESTING = {"bye": True, "kickoff": None}
+NO_TEAM = {"team": None, "kickoff": None}
+NOBODY_COMES_IN = "Every game this week has kicked off, so nobody can come in for him."
+
+
+@pytest.mark.parametrize(
+    ("idle", "status", "why"),
+    [
+        (RESTING, Status.BYE, "He is on a bye."),
+        (RESTING | {"injury_status": "Out"}, Status.OUT, "He is listed Out."),
+        (NO_TEAM, Status.NO_TEAM, "He has no NFL team."),
+    ],
+)
+def test_a_starter_with_no_game_is_taken_out_only_while_a_game_is_to_come(
+    idle: dict[str, Any], status: Status, why: str
+) -> None:
+    """His slot is never locked by a game of his own, and everyone on the bench has played."""
+    rest = player("Rest", "WR", None, **idle)
+    starters: Starters = [("QB", player("Passer", "QB", 20.0)), ("WR", rest)]
+    bench = [player("Backup", "WR", 9.0)]
+
+    to_come = recommend(starters, bench, now=AFTER)
+    locked = recommend(starters, bench, now=AFTER, locked=True)
+
+    # A free agent whose game is to come may still be picked up for the slot.
+    assert started(to_come) == [("QB", "Passer"), ("WR", None)]
+    (change,) = to_come.changes
+    assert (change.slot, change.start, change.sit) == ("WR", None, rest)
+    # Once none is, he is left where he is, and the lineup recommended is the one set.
+    assert started(locked) == [("QB", "Passer"), ("WR", "Rest")]
+    assert locked.changes == ()
+    call = locked.calls[1]
+    assert (call.player, call.was, call.status) == (rest, rest, status)
+    assert (call.changed, call.alternative, call.confidence) == (False, None, None)
+    assert call.reasons == (why, NOBODY_COMES_IN)
+    assert locked.current_points == locked.recommended_points == 20.0
+    assert [(each.player.name, each.reasons) for each in locked.bench] == [
+        ("Backup", ("He is locked, because his game has started.",))
+    ]
+
+
+def test_an_old_player_list_is_still_called_out_of_date_once_the_week_is_locked() -> None:
+    rest = player("Rest", "WR", None, **NO_TEAM)
+
+    advice = recommend([("WR", rest)], now=AFTER, stale_statuses=True, locked=True)
+
+    assert advice.calls[0].reasons == (
+        "He has no NFL team, by a player list that is out of date.",
+        NOBODY_COMES_IN,
+    )
+
+
+def test_nobody_comes_in_from_the_bench_once_the_week_is_locked() -> None:
+    """Not even one no game of his own locks, as none is known for him."""
+    mystery = player("Mystery", "WR", None, kickoff=None)
+    unsigned = player("Unsigned", "WR", 9.0, unsigned=True, **NO_TEAM)
+    unknown = player("Unknown", "WR", None, kickoff=None)
+    starters: Starters = [("WR", unknown), ("FLEX", None)]
+
+    advice = recommend(starters, [mystery, unsigned], now=AFTER, locked=True)
+
+    assert started(advice) == [("WR", "Unknown"), ("FLEX", None)]
+    assert advice.changes == ()
+    assert advice.recommended_points == 0.0
+    assert [call.reasons for call in advice.calls] == [
+        ("There is no projection for him, so he is left where you have him.",),
+        ("Nobody available can fill this slot.",),
+    ]
+    assert all(call.instead_of is None for call in advice.bench)
+
+
 def test_a_game_without_a_kickoff_time_has_not_started() -> None:
     assert classify(player("Unscheduled", "RB", 5.0, kickoff=None), AFTER) is Status.AVAILABLE
     assert classify(player("Scheduled", "RB", 5.0), KICKOFF) is Status.STARTED
