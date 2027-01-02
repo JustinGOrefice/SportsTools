@@ -278,7 +278,10 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   from Sleeper's player list, free and cached for a day. A player it cannot place on one
   of the game's two teams, or at a position the link was measured for, such as a
   receiver's rushing yards, is left unpaired; the report names any prop market that was
-  not measured at all, and says so when the player list could not be read. A
+  not measured at all, and says so when the player list could not be read. A father and a
+  son in one game are told apart by the suffix in their names. A suffix that only Sleeper or
+  only the books write does not matter, unless one book prices both of them: then the one
+  Sleeper does not list is left unpaired, and not taken for the other. A
   quarterback's rushing yards, rushing attempts and anytime touchdown were measured apart
   from a running back's, since a book posts them for quarterbacks who run and they go
   with the game differently. Two props

@@ -4754,7 +4754,9 @@ Player props were added to the two-leg list the same day too
   measured link that makes a pair less likely is not counted on to lengthen a book's
   price, since it is an estimate. The report names any prop market that was
   not measured, and says when Sleeper's player list could not be read; a player who is not
-  found, or is at a position that was not measured, is left out quietly.
+  found, or is at a position that was not measured, is left out quietly. Since 2027-01-02 a
+  father and a son in one game are each found by the suffix in their names, and where one book
+  prices both, the one Sleeper does not list is not found.
 - **Left out.** Two props from one game, whose links with each other were not measured
   (added below); a quarterback's rushing props and other positions' props; and props in
   parlays of three legs or more (both added below, the parlays up to five legs).

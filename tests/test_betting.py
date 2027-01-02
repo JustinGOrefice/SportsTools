@@ -291,7 +291,7 @@ def test_each_players_team_comes_from_sleepers_player_list() -> None:
 
     assert players is not None
     game = event(home_team=NFL_TEAMS["KC"], away_team=NFL_TEAMS["DAL"])
-    found = players.find("Quinn Backer", game)
+    found = players.find("Quinn Backer", game, frozenset())
     assert found is not None
     assert (found.team, found.position) == (NFL_TEAMS["KC"], "QB")
 
