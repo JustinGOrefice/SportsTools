@@ -10,7 +10,12 @@ from sportstools.odds.models import Event, Market, Outcome
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NBA, NFL
 from sportstools.promos import optimizer
-from sportstools.promos.models import KingOfTheCourt, PromoFileError, parse_promotions
+from sportstools.promos.models import (
+    AnyPromotion,
+    KingOfTheCourt,
+    PromoFileError,
+    parse_promotions,
+)
 from sportstools.promos.night_leader import (
     ENTRANTS,
     LOWEST_CHANCE,
@@ -352,6 +357,63 @@ def test_a_night_under_way_with_no_lines_left_says_so() -> None:
     assert found(king(), [under_way, EARLY]).remarks == (
         optimizer.KING_NO_LINES,
         "1 of that night's games has already started, so its players are not counted.",
+    )
+
+
+NO_LONGER = "which may have been postponed or moved, so"
+LOOK_AGAIN = (
+    "The list of games is kept for an hour: to look again, read the prices after that, or with "
+    "--refresh on the command line."
+)
+
+
+def gone(*event_ids: str) -> dict[str, list[AnyPromotion]]:
+    """Games read for the King of the Court that the odds provider no longer had."""
+    return {event_id: [king()] for event_id in event_ids}
+
+
+def test_a_game_the_odds_provider_no_longer_has_is_named_and_its_players_left_out() -> None:
+    another = game(number=4, away_team="Tall Trees", home_team="Low Hills")
+    under_way = game(CENTER, number=5, kickoff=NOW - timedelta(hours=1))
+
+    one = found(king(), [*SLATE, EARLY], gone=gone("game-3"))
+    more = found(king(), [*SLATE, EARLY, another, under_way], gone=gone("game-3", "game-4"))
+
+    # It has no line for another reason than that no book has one yet, and if it was put off to
+    # another night the chances are not too high.
+    assert one.remarks[1:3] == (
+        f"The odds provider no longer has Early Birds at Night Owls, {NO_LONGER} its players are "
+        f"not counted. {LOOK_AGAIN}",
+        optimizer.KING_STILL_ON,
+    )
+    assert one.remarks[3].startswith("Players counted, by game: 2 in Away Team at Home Team, 2 in")
+    assert "Early Birds" not in one.remarks[3]
+    assert more.remarks[1:5] == (
+        "1 of that night's games has already started, so its players are not counted.",
+        TOO_HIGH,
+        "The odds provider no longer has Early Birds at Night Owls and Tall Trees at Low Hills, "
+        f"{NO_LONGER} their players are not counted. {LOOK_AGAIN}",
+        optimizer.KING_STILL_ON,
+    )
+    assert one.contenders == more.contenders == found(king(), SLATE).contenders
+
+
+def test_a_night_with_no_line_says_which_games_the_odds_provider_no_longer_has() -> None:
+    under_way = game(CENTER, number=5, kickoff=NOW - timedelta(hours=1))
+    started = "1 of that night's games has already started, so its players are not counted."
+    none_left = (
+        f"The odds provider no longer has Early Birds at Night Owls, {NO_LONGER} no player's "
+        f"chance of leading that night can be worked out. {LOOK_AGAIN}"
+    )
+
+    assert found(king(), [EARLY], gone=gone("game-3")).remarks == (none_left,)
+    # They have not all started, so it is not said that they have.
+    assert found(king(), [EARLY, under_way], gone=gone("game-3")).remarks == (none_left, started)
+    assert found(king(), [game(), EARLY, under_way], gone=gone("game-3")).remarks == (
+        optimizer.KING_NO_LINES,
+        started,
+        f"The odds provider no longer has Early Birds at Night Owls, {NO_LONGER} its players are "
+        f"not counted. {LOOK_AGAIN}",
     )
 
 

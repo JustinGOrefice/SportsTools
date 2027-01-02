@@ -522,6 +522,76 @@ def test_a_boosted_price_is_read_for_its_one_game_and_the_page_says_what_that_co
     assert later["prices"]["lines"][0].startswith("Prices read 30 min ago")
 
 
+def test_the_page_names_a_game_the_provider_no_longer_has_and_shows_the_rest(
+    client: TestClient,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    recorder: Recorder,
+    command_line: Any,
+) -> None:
+    write_promos(settings, PROMOS + BOOSTED)
+    del odds_api.routes[EVENT_ODDS_PATH]
+
+    response = client.post("/api/promos/prices", headers=FROM_APP)
+
+    assert response.status_code == 200
+    page = response.json()
+    lines = [page["heading"], *flat(page["promotions"]), *page["remarks"], *page["notes"]]
+    gone = (
+        "The odds provider no longer has Dallas Cowboys at Kansas City Chiefs, which may have been "
+        "postponed or moved, so there is nothing to set the boosted price against. The list of "
+        "games is kept for an hour: to look again, read the prices after that, or with --refresh "
+        "on the command line."
+    )
+    assert gone in lines
+    assert "Best play:" in lines
+    assert "This read used 3 credits of The Odds API." in lines
+    # Nothing is asked again within ten minutes, so a new read costs nothing.
+    assert (page["prices"]["read"], page["prices"]["credits"]) == (True, 0)
+    # The read took the expired promotion out of the file. Put back, both name it.
+    write_promos(settings, PROMOS + BOOSTED)
+    assert without_spent(lines) == without_spent(command_line("promos"))
+
+    # A bet for another promotion is still worked out from the same prices, and logged.
+    (play,) = [each for each in page["plays"] if each["kind"] == "play"]
+    body = {key: play[key] for key in ("promotion", "version", "odds", "stake")}
+    assert client.post("/api/promos/log", json=body, headers=FROM_APP).status_code == 200
+
+    # The page says it again later, without asking, and counts asking again in a new read.
+    requests = len(odds_api.requests)
+    advance(recorder, odds_api, timedelta(minutes=30))
+    later = client.get("/api/promos").json()
+    assert gone in flat(later["promotions"])
+    assert later["prices"]["credits"] == 3 + 2
+    assert len(odds_api.requests) == requests
+
+
+def test_the_page_with_no_price_but_of_a_game_that_is_gone_says_it_was_read(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    write_promos(settings, BOOSTED)
+    del odds_api.routes[EVENT_ODDS_PATH]
+
+    page = client.post("/api/promos/prices", headers=FROM_APP).json()
+
+    assert page["prices"]["lines"][0].startswith("Prices read under a minute ago")
+    assert any("no longer has" in line for line in flat(page["promotions"]))
+    # It does not say that every price was reused, as there was none.
+    assert "This read used no credits of The Odds API." in page["notes"]
+
+
+def test_any_other_error_from_one_game_still_stops_the_read(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    write_promos(settings, PROMOS + BOOSTED)
+    odds_api.failing[EVENT_ODDS_PATH] = [httpx.Response(422, json=error_json("INVALID_MARKET"))]
+
+    response = client.post("/api/promos/prices", headers=FROM_APP)
+
+    assert response.status_code == 502
+    assert "INVALID_MARKET" in response.json()["detail"]
+
+
 def test_a_boosted_price_without_the_day_of_its_game_costs_nothing_and_asks_for_it(
     client: TestClient, settings: Settings, odds_api: FakeOddsApi
 ) -> None:

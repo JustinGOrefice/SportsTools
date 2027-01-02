@@ -78,6 +78,23 @@ expires = 2026-12-20
 """
 
 
+# Its game is on the list, and the stand-in has no prices for it by itself.
+GONE = """
+[[promotion]]
+name = "Passing boost"
+book = "draftkings"
+kind = "boosted_price"
+odds = 120
+max_stake = 20
+games = ["Chiefs"]
+market = "player_pass_yds"
+player = "backer"
+pick = "over"
+point = 251.5
+kickoff_to = 2026-12-13
+"""
+
+
 def spreads(home: float, away: float) -> dict[str, Any]:
     return market_json(
         "spreads",
@@ -296,6 +313,24 @@ def test_a_price_worth_taking_says_what_the_command_line_says_and_how_to_log_it(
         ),
     ]
     assert found["logged"] is None
+
+
+def test_a_price_is_checked_though_another_promotion_s_game_is_gone(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi, command_line: Any
+) -> None:
+    settings.promos_file.write_text(BOOST + GONE, encoding="utf-8")
+    page = read_prices(client)
+    assert any("no longer has" in line for line in flat(page["promotions"]))
+    requests = len(odds_api.requests)
+
+    found = check(client, pair=PAIR).json()
+
+    # The command reuses what the page read as well, the answer that the game is gone included.
+    printed = command_line(
+        "promos", "--promotion", "Two-leg boost", "--same-game", "1", "--price", "+300"
+    )
+    assert flat(found["lines"]) == printed[:-2]
+    assert len(odds_api.requests) == requests
 
 
 def test_a_stake_over_the_bankroll_rules_is_marked_as_the_command_line_marks_it(

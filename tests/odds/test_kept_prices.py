@@ -2,10 +2,16 @@
 
 import pytest
 
-from sportstools.odds import KeptPrices, OddsNotKeptError
+from sportstools.odds import KeptPrices, OddsNotFoundError, OddsNotKeptError
 from sportstools.odds.the_odds_api import KEPT_MAX_AGE, ODDS_MAX_AGE
 from sportstools.sleeper.cache import MemoryCache
-from tests.odds.fakes import EVENT_ID, SPORT, FakeOddsApi, standard_odds_api
+from tests.odds.fakes import (
+    EVENT_ID,
+    EVENT_ODDS_PATH,
+    SPORT,
+    FakeOddsApi,
+    standard_odds_api,
+)
 
 MARKETS = ["h2h", "spreads"]
 BOOKS = ["fanduel", "draftkings"]
@@ -131,3 +137,41 @@ def test_a_list_of_games_is_not_counted_among_the_prices_given_out(
     read_at = kept.event_odds(SPORT, EVENT_ID, ["player_pass_yds"], BOOKS).fetched_at
     # The list of games is five minutes older than the prices, and is not their age.
     assert kept.fetched == [read_at]
+
+
+def test_that_the_provider_has_no_such_game_is_kept_as_its_prices_would_be(
+    odds_api: FakeOddsApi, cache: MemoryCache
+) -> None:
+    props = ["player_pass_yds"]
+    answer = odds_api.routes.pop(EVENT_ODDS_PATH)
+    kept = KeptPrices(cache)
+
+    with odds_api.client(cache=cache) as client:
+        for _ in range(2):
+            with pytest.raises(OddsNotFoundError):
+                client.event_odds(SPORT, EVENT_ID, props, BOOKS)
+        # It is asked once in ten minutes, and so a second read would cost nothing.
+        assert len(odds_api.requests) == 1
+        assert kept.holds_event(SPORT, EVENT_ID, props, BOOKS, ODDS_MAX_AGE)
+        with pytest.raises(OddsNotFoundError):
+            kept.event_odds(SPORT, EVENT_ID, props, BOOKS)
+        assert [moment.timestamp() for moment in kept.fetched] == [odds_api.now]
+        # There are no prices to say the age of.
+        assert kept.event_odds_read(SPORT, EVENT_ID, props, BOOKS, ODDS_MAX_AGE) is None
+
+        odds_api.now += ODDS_MAX_AGE
+        assert not kept.holds_event(SPORT, EVENT_ID, props, BOOKS, ODDS_MAX_AGE)
+        odds_api.routes[EVENT_ODDS_PATH] = answer
+        game = client.event_odds(SPORT, EVENT_ID, props, BOOKS)
+
+    assert kept.event_odds(SPORT, EVENT_ID, props, BOOKS) == game
+
+
+def test_a_sport_the_provider_does_not_have_is_not_kept(
+    odds_api: FakeOddsApi, cache: MemoryCache
+) -> None:
+    with odds_api.client(cache=cache) as client, pytest.raises(OddsNotFoundError):
+        client.odds("made_up_sport", MARKETS, BOOKS)
+
+    with pytest.raises(OddsNotKeptError):
+        KeptPrices(cache).odds("made_up_sport", MARKETS, BOOKS)

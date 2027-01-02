@@ -88,6 +88,9 @@ NOT_FOUND_ERRORS = frozenset({"UNKNOWN_SPORT", "EVENT_NOT_FOUND"})
 # Errors that the same request will meet again, whatever status they arrive with.
 FINAL_ERRORS = KEY_ERRORS | NOT_FOUND_ERRORS | {QUOTA_ERROR}
 
+# What is kept in place of one game's prices when the provider had no such game.
+NO_SUCH_GAME = "no such game"
+
 CACHE_PREFIX = "the-odds-api"
 USAGE_KEY = f"{CACHE_PREFIX}/usage"
 
@@ -270,11 +273,18 @@ class TheOddsApiClient(OddsSource):
         """One game with any `markets`, player props included, at each of the `books`.
 
         It costs up to `credit_cost(markets, books)` credits unless an answer no older
-        than `max_age` seconds is cached.
+        than `max_age` seconds is cached. That the provider has no such game is cached as
+        well, so that `KeptPrices` can say so of a game on a list of games read earlier.
         """
         path = f"{_sport_path(sport)}/events/{quote(event_id, safe='')}/odds"
-        data, fetched_at = self._get(path, _price_params(markets, books), max_age)
-        return _to_event(_parse(_EVENT, data, "event odds"), fetched_at)
+        params = _price_params(markets, books)
+        try:
+            data, fetched_at = self._get(path, params, max_age)
+        except OddsNotFoundError:
+            entry = {"fetched_at": self._clock(), "body": NO_SUCH_GAME}
+            self._cache.set(_cache_key(path, params), entry)
+            raise
+        return _one_game(data, fetched_at, path)
 
     def usage(self) -> Usage | None:
         """The credits left this month, as The Odds API last reported them.
@@ -365,7 +375,7 @@ class KeptPrices(OddsSource):
     ) -> Event:
         path = f"{_sport_path(sport)}/events/{quote(event_id, safe='')}/odds"
         data, fetched_at = self._get(path, _price_params(markets, books))
-        return _to_event(_parse(_EVENT, data, "event odds"), fetched_at)
+        return _one_game(data, fetched_at, path)
 
     def usage(self) -> Usage | None:
         return _usage_from_cache(self._cache.get(USAGE_KEY, USAGE_MAX_AGE))
@@ -396,8 +406,9 @@ class KeptPrices(OddsSource):
         books: Sequence[str],
         max_age: float,
     ) -> bool:
-        """Whether one game's prices are kept from the last `max_age` seconds."""
-        return self.event_odds_read(sport, event_id, markets, books, max_age) is not None
+        """Whether one game's prices are kept from the last `max_age` seconds, or that the
+        provider had no such game, which a client would not ask again either."""
+        return self._event_kept(sport, event_id, markets, books, max_age) is not None
 
     def event_odds_read(
         self,
@@ -409,9 +420,19 @@ class KeptPrices(OddsSource):
     ) -> datetime | None:
         """When one game's prices were read, if they are kept from the last `max_age`
         seconds."""
+        kept = self._event_kept(sport, event_id, markets, books, max_age)
+        return None if kept is None or kept[0] == NO_SUCH_GAME else kept[1]
+
+    def _event_kept(
+        self,
+        sport: str,
+        event_id: str,
+        markets: Sequence[str],
+        books: Sequence[str],
+        max_age: float,
+    ) -> tuple[object, datetime] | None:
         path = f"{_sport_path(sport)}/events/{quote(event_id, safe='')}/odds"
-        kept = _kept(self._cache, _cache_key(path, _price_params(markets, books)), max_age)
-        return None if kept is None else kept[1]
+        return _kept(self._cache, _cache_key(path, _price_params(markets, books)), max_age)
 
     def _get(
         self, path: str, params: Mapping[str, str], *, prices: bool = True
@@ -540,6 +561,13 @@ def _parse[T](adapter: TypeAdapter[T], data: object, what: str) -> T:
             f"The Odds API's {what} response was not in the expected format (fields: "
             f"{', '.join(fields[:5])})"
         ) from None
+
+
+def _one_game(data: object, fetched_at: datetime, path: str) -> Event:
+    """The game in an answer for one, read now or kept. It raises when the provider had none."""
+    if data == NO_SUCH_GAME:
+        raise OddsNotFoundError(f"The Odds API has nothing at {path}")
+    return _to_event(_parse(_EVENT, data, "event odds"), fetched_at)
 
 
 def _to_event(raw: _Event, fetched_at: datetime) -> Event:

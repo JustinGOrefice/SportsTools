@@ -8565,7 +8565,8 @@ app says of a bet logged once its form is gone; #468 (#514), open bets on a game
 no bankroll rules; #491 (#510), what the server's containers may do; #486, #490 and #504 (#512),
 the versions of what CI and the hooks fetch, and Dependabot's auto-merge; #443 (#534), an old
 backup that cannot be deleted; #441 (#535), a note or a reason too long for the bet log; #470
-(#536), a starter with no NFL team; #445 (#538), a player two books spell differently.
+(#536), a starter with no NFL team; #445 (#538), a player two books spell differently; #474 (#537),
+a game gone from the odds provider that stopped the promotions.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
