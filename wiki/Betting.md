@@ -866,6 +866,10 @@ shows the columns with made-up bets, and a file to import needs only `placed`, `
 `event`, `market`, `selection`, `odds` and `stake`. `--file` reads another log, and `SPORTSTOOLS_BETS_FILE`
 changes the default. A bet imported twice is added once, and a bet corrected in the log,
 matched to its game or removed is not added again by importing a file that has it as it was.
+A prop is the same bet whatever case, accents, stops or dashes its player's name has in the file.
+A suffix counts, as it can be all that tells a father from a son: with "Pat Passer Jr." in your
+log, the same bet on "Pat Passer" is added. If they are one bet, take the second out with
+`bets remove`, and importing the file again does not bring it back.
 Git ignores only `bets.csv`, its history `bets.history.csv`, names that start with either
 followed by a dot, and `bankroll.toml`, so keep any other file of real bets outside the
 repository.
