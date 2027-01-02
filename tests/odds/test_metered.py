@@ -82,6 +82,14 @@ def test_a_read_that_cost_nothing_is_told_from_a_kept_answer() -> None:
     assert spent == [Spent(0, asked=True), Spent(0)]
 
 
+def test_a_run_that_asked_for_no_price_is_told_from_one_that_reused_them() -> None:
+    metered = MeteredSource(Reported([]))
+
+    metered.events(NFL)
+
+    assert metered.spent == Spent(0, read=False)
+
+
 class NoSuchGame(Reported):
     """A made-up source that no longer has any one game."""
 

@@ -1118,6 +1118,25 @@ def test_smart_bets_do_not_take_a_son_for_his_father_in_the_log(
     assert [name for name, stake in given if stake != IN_LOG] == [staked]
 
 
+def test_smart_bets_name_a_team_that_is_in_no_listed_game(
+    props_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    arguments = ["smart-bets", "--markets", "--props", "player_pass_yds", "--games", "Nobody"]
+
+    assert main(arguments, settings=settings, odds=props_api.client()) == 0
+
+    assert [request.partition("?")[0] for request in props_api.requests] == [EVENTS_PATH]
+    out = capsys.readouterr().out.splitlines()
+    assert out[1:3] == [
+        "No prices were read for the NFL.",
+        (
+            "No game that has not kicked off was read for player props (player_pass_yds). No "
+            "listed game has a team called Nobody. Check the name and --sport."
+        ),
+    ]
+    assert "This read used no credits of The Odds API." in out
+
+
 def test_smart_bets_say_what_reading_props_would_cost_and_read_no_prices(
     props_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1167,6 +1186,22 @@ def test_smart_bets_reuse_kept_props_at_no_cost(
 
     out = capsys.readouterr().out
     assert "This read used no credits: every price was reused from the last ten minutes." in out
+
+
+@pytest.mark.parametrize("blank", ["", " "])
+def test_smart_bets_refuse_a_blank_team(
+    props_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str], blank: str
+) -> None:
+    arguments = ["smart-bets", "--props", "player_pass_yds", "--games", "chiefs", blank]
+
+    with pytest.raises(SystemExit) as stopped:
+        main(arguments, settings=settings, odds=props_api.client())
+
+    # A blank is in every team's name, so it would have read every game's props.
+    assert stopped.value.code == 2
+    assert props_api.requests == []
+    error = "error: argument --games: name a team, or a part of its name"
+    assert capsys.readouterr().err.splitlines()[-1].endswith(error)
 
 
 def test_smart_bets_need_a_market_or_a_prop(

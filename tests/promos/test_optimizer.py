@@ -10,7 +10,7 @@ from sportstools.odds.consensus import FairChance, fair_chances, selection
 from sportstools.odds.maths import fair_probabilities
 from sportstools.odds.models import OWNER_BOOKS, Event, Market, Outcome
 from sportstools.odds.pa_markets import PaMarkets
-from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
+from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL, NHL
 from sportstools.promos import early_win, optimizer, same_game, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import AnyPromotion
@@ -353,6 +353,166 @@ def test_games_are_kept() -> None:
 
     assert leg.event.event_id == "game-2"
     assert leg.outcome.name == "Home Team"
+
+
+NOBODY = "No listed game has a team called Nobody. Check the name and the sport."
+HOME_LATER = "No listed game with a team called Home is still to kick off in the days it is for."
+# Days that are not over yet, with none of the games in them.
+TOO_EARLY = {"kickoff_to": KICKOFF - timedelta(days=1)}
+
+
+@pytest.mark.parametrize(
+    ("kind", "settings"),
+    [
+        ("bonus_bet", {"amount": 25}),
+        ("no_sweat", {"max_stake": 25}),
+        ("deposit_match", {"amount": 50, "playthrough": 5}),
+        ("bet_and_get", {"stake": 5, "bonus": 50}),
+        ("profit_boost", {"boost": 50, "max_stake": 25}),
+        ("profit_boost", {"boost": 50, "max_stake": 25, "parlays": True}),
+        ("parlay_boost", {"boost": 50, "legs": 2, "max_stake": 25}),
+        ("parlay_boost", {"boost": 50, "legs": 2, "max_stake": 25, "parlay_type": "same_game"}),
+        ("parlay_boost", {"boost": 50, "legs": 2, "max_stake": 25, "sport": [NFL, NHL]}),
+        ("parlay_insurance", {"legs": 4, "max_stake": 25}),
+        ("early_win", {"margin": 17, "max_stake": 25, "sport": NBA}),
+    ],
+)
+def test_a_team_in_no_listed_game_is_named_whatever_the_kind(
+    kind: str, settings: dict[str, Any]
+) -> None:
+    events = {NFL: slate(), NHL: slate(), NBA: slate()}
+
+    (found,) = recommend([promotion(kind, **settings, games=["Nobody"])], events, NOW)
+
+    # It is not told that no market fits its limits, as it is when the odds keep every bet out.
+    assert found.remarks == (NOBODY,)
+    assert (found.unhedged, found.hedged, found.same_game) == (None, None, ())
+
+
+@pytest.mark.parametrize(
+    ("settings", "later", "remarks"),
+    [
+        pytest.param(
+            {"games": ["Nobody", "Nowhere"]},
+            timedelta(0),
+            ("No listed game has a team called Nobody or Nowhere. Check the names and the sport.",),
+            id="two teams not listed",
+        ),
+        pytest.param(
+            {"games": ["Nobody"], "kickoff_from": NOW},
+            timedelta(0),
+            (NOBODY,),
+            id="a team not listed, and days with other teams' games",
+        ),
+        pytest.param(
+            {"games": ["Home"]} | TOO_EARLY,
+            timedelta(0),
+            (HOME_LATER,),
+            id="a team with no game in the days",
+        ),
+        pytest.param(
+            {"games": ["Home"]},
+            timedelta(days=4),
+            ("No listed game with a team called Home is still to kick off.",),
+            id="a team whose games have begun",
+        ),
+        pytest.param(
+            {"games": ["Nobody", "Home"]} | TOO_EARLY,
+            timedelta(0),
+            (NOBODY, HOME_LATER),
+            id="one of each",
+        ),
+        pytest.param(
+            {"kickoff_from": KICKOFF + timedelta(days=1)},
+            timedelta(0),
+            ("No listed game is still to kick off in the days it is for.",),
+            id="days with no game",
+        ),
+        # What the report says "No current market fits this promotion's limits." for.
+        pytest.param({"games": ["Home"], "min_odds": 5000}, timedelta(0), (), id="the odds"),
+        pytest.param({}, timedelta(days=4), (), id="neither a team nor a day"),
+    ],
+)
+def test_a_promotion_with_no_game_says_whether_the_team_or_the_days_are_why(
+    settings: dict[str, Any], later: timedelta, remarks: tuple[str, ...]
+) -> None:
+    entry = promotion("bonus_bet", amount=25, **settings)
+
+    (found,) = recommend([entry], {NFL: slate()}, NOW + later)
+
+    assert found.unhedged is None
+    assert found.remarks == remarks
+
+
+def test_a_promotion_that_names_no_team_and_no_days_keeps_its_own_words() -> None:
+    boost = {"boost": 50, "legs": 2, "max_stake": 25, "parlay_type": "same_game"}
+
+    # Every game has begun.
+    (found,) = recommend(
+        [promotion("parlay_boost", **boost)], {NFL: slate()}, NOW + timedelta(days=4)
+    )
+
+    assert found.remarks == (optimizer.NO_SAME_GAME,)
+
+
+def test_a_team_in_no_listed_game_is_named_beside_the_play_on_another() -> None:
+    bonus, both = (
+        one(promotion("bonus_bet", amount=25, games=games))
+        for games in (["Home"], ["Nobody", "Home"])
+    )
+
+    assert both.unhedged == bonus.unhedged
+    assert both.unhedged is not None
+    assert (*bonus.remarks, NOBODY) == both.remarks
+    # With no play, the odds are still the reason.
+    unfit = one(promotion("bonus_bet", amount=25, games=["Nobody", "Home"], min_odds=5000))
+    assert unfit.remarks == (optimizer.NO_FIT, NOBODY)
+
+
+def test_a_boosted_price_names_a_team_in_no_listed_game_beside_its_bet() -> None:
+    game = event(book("draftkings", points("Star Scorer", 29.5, -120, -106)))
+
+    alone = one(boosted(), [game])
+    both = one(boosted(games=["Home", "Nobody"]), [game])
+
+    assert alone.unhedged is not None
+    assert both.unhedged == alone.unhedged
+    assert both.remarks == (*alone.remarks, NOBODY)
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        pytest.param({NFL: slate()}, id="a sport that was not read"),
+        pytest.param({NFL: [], NBA: []}, id="no game listed at all"),
+    ],
+)
+def test_no_team_is_called_unknown_unless_its_games_were_listed(
+    events: dict[str, list[Event]],
+) -> None:
+    entry = promotion("early_win", margin=17, max_stake=25, sport=[NFL, NBA], games=["Nobody"])
+
+    (found,) = recommend([entry], events, NOW)
+
+    assert not any("listed game" in remark for remark in found.remarks)
+
+
+def test_a_listed_game_still_to_come_is_not_denied_for_want_of_a_price() -> None:
+    entry = promotion("bonus_bet", amount=25, games=["Home"])
+
+    # The game is on the free list of games alone: the read of every game at once did not have it.
+    (found,) = recommend([entry], {NFL: []}, NOW, listed={NFL: slate()})
+
+    assert found.remarks == ()
+
+
+def test_a_market_off_the_list_is_the_reason_before_the_team() -> None:
+    entry = promotion("bonus_bet", amount=25, games=["Nobody"])
+
+    found = checked(entry, listed(("draftkings", NFL, "h2h")))
+
+    (remark,) = found.remarks
+    assert remark.startswith("None of its markets is on your Pennsylvania markets list")
 
 
 def test_a_game_that_has_kicked_off_is_left_out() -> None:
