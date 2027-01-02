@@ -609,6 +609,8 @@ def test_who_is_taken_to_have_no_nfl_team() -> None:
     assert classify(past, BEFORE) is Status.UNPROJECTED
     # He was let go after his game this week, so he is locked where he is.
     assert classify(replace(cut, kickoff=KICKOFF), AFTER) is Status.STARTED
+    # So he is when only Sleeper's points say that he has played.
+    assert classify(replace(cut, played=True), AFTER) is Status.STARTED
 
 
 @pytest.mark.parametrize(

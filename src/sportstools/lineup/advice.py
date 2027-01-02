@@ -7,6 +7,7 @@ out, because starting one takes a roster move first.
 Four things limit the choice:
 
 - A player whose game has kicked off is locked where he is, in the lineup or on the bench.
+  So is one whose NFL team let him go after his game this week.
 - A player ruled out by his injury status, on a bye or with no NFL team is not started. Out
   and doubtful cover only the next week to be played, so in a later week he counts at his
   projection, with a warning.
@@ -198,7 +199,7 @@ def is_ruled_out(outlook: PlayerOutlook) -> bool:
 
 def classify(outlook: PlayerOutlook, now: datetime) -> Status:
     """Whether a player can be moved and started. `now` must carry a time zone."""
-    if outlook.kickoff is not None and outlook.kickoff <= now:
+    if outlook.played or (outlook.kickoff is not None and outlook.kickoff <= now):
         return Status.STARTED
     # Ahead of his injury: with no team he will not play, whatever his status becomes. Between
     # seasons one with no team may keep his rate, and then he counts.

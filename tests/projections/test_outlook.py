@@ -2,6 +2,7 @@ import math
 from collections.abc import Collection, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 
@@ -363,6 +364,33 @@ def test_a_lineup_for_a_later_week_counts_a_player_listed_out_or_doubtful(
     assert found.ruled_out is ruled_out
     # The status itself is kept, for the reports to show.
     assert (found.injury_status, found.points) == (status, 9.0)
+
+
+@pytest.mark.parametrize(
+    ("fields", "points", "played"),
+    [
+        ({}, 18.4, True),
+        ({}, -0.6, True),
+        # A player let go before the week has 0 too, so it does not say that he played.
+        ({}, 0.0, False),
+        ({"team": "SEA", "bye": True}, 18.4, True),
+        # With a game to find, its kickoff says whether he has played.
+        ({"kickoff": datetime(2026, 12, 20, 18, tzinfo=UTC)}, 18.4, False),
+        ({"team": "MIA"}, 18.4, False),
+    ],
+)
+def test_sleeper_s_points_say_that_a_player_without_a_game_has_played(
+    fields: dict[str, Any], points: float, played: bool
+) -> None:
+    projector = Projector(standard_dataset())
+    receiver = PlayerOutlook("103", "Wade Receiver", position="WR", **fields)
+    scored = {"103": points, "999": 5.0}
+
+    found = projector.for_lineups([receiver], 2026, WEEK, scored)
+    without = projector.for_lineups([receiver], 2026, WEEK)
+
+    assert found == {"103": replace(receiver, played=played)}
+    assert without == {"103": receiver}
 
 
 def test_today_s_statuses_are_not_applied_to_a_week_already_played() -> None:

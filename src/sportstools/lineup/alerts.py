@@ -11,8 +11,12 @@ team defences and kickers included:
   one listed as out or doubtful when a later week than the next to be played is checked,
   because those two cover only that one.
 
-A starter whose game has kicked off is locked, so nothing about him is reported. For
-each problem the bench players who could take the slot are named: those whose position
+A starter whose game has kicked off is locked, so nothing about him is reported. Nor is
+anything about one whose NFL team let him go after his game: Sleeper's points for the week
+say that he played, where they are other than 0. A player let go before the week has 0 too,
+so a starter with no team and no points is still reported, and once a game of the week has
+kicked off, in words that leave room for his having played and scored nothing. For each
+problem the bench players who could take the slot are named: those whose position
 fits it, whose game is still to come and who are not ruled out. Which of them to start is
 the start/sit report's call, because that needs the projections.
 
@@ -20,7 +24,7 @@ The injury statuses come from Sleeper's player list, which is fetched at most on
 so the report says how old they are.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -255,6 +259,16 @@ class GameWeek:
             if game.season == self.season and game.week == week
         )
 
+    def begun(self) -> bool:
+        """Whether any game this week has kicked off."""
+        return any(
+            game.season == self.season
+            and game.week == self.week
+            and game.kickoff is not None
+            and game.kickoff <= self.now
+            for game in self.schedule.games
+        )
+
     def games_to_come(self) -> bool:
         """Whether any game this week has yet to kick off. A game without a time counts."""
         return any(
@@ -285,11 +299,14 @@ class GameWeek:
         return f"{sentence} His game kicks off {when(kickoff, self.now.tzinfo)}."
 
 
-def find_alerts(lineup: TeamLineup, context: GameWeek) -> tuple[Alert, ...]:
-    """The problems with a lineup, slot by slot."""
+def find_alerts(
+    lineup: TeamLineup, context: GameWeek, scored: Mapping[str, float] | None = None
+) -> tuple[Alert, ...]:
+    """The problems with a lineup, slot by slot. `scored` holds Sleeper's points so far in the
+    week by player id, which say of a starter without a game that he has played."""
     alerts = []
     for item in lineup.starters:
-        found = _problem(item.player, context)
+        found = _problem(item.player, context, scored or {})
         if found is None:
             continue
         problem, message = found
@@ -300,19 +317,27 @@ def find_alerts(lineup: TeamLineup, context: GameWeek) -> tuple[Alert, ...]:
     return tuple(alerts)
 
 
-def _problem(player: LineupPlayer | None, context: GameWeek) -> tuple[Problem, str] | None:
+def _problem(
+    player: LineupPlayer | None, context: GameWeek, scored: Mapping[str, float]
+) -> tuple[Problem, str] | None:
     """What is wrong with a slot's starter, and the sentence that says so."""
     if player is None:
         return Problem.EMPTY, "Nobody starts here."
+    if scored.get(player.player_id) and not context.has_game(player):
+        # His NFL team let him go after his game, so his slot is locked and his points count.
+        return None
     if player.team is None:
-        return _without_team(player)
+        return _without_team(player, context)
     return _this_week(player, context)
 
 
-def _without_team(player: LineupPlayer) -> tuple[Problem, str]:
+def _without_team(player: LineupPlayer, context: GameWeek) -> tuple[Problem, str]:
     if player.position is None:
         return Problem.UNKNOWN, f"Sleeper's player list has no player {player.player_id}."
-    return Problem.NO_TEAM, f"{player.name} has no NFL team, so he will not score."
+    sentence = f"{player.name} has no NFL team, so he will not score"
+    # He may have played, scored nothing and been let go since, which nothing read here says.
+    unless = " unless he has already played this week" if context.begun() else ""
+    return Problem.NO_TEAM, f"{sentence}{unless}."
 
 
 def _this_week(player: LineupPlayer, context: GameWeek) -> tuple[Problem, str] | None:
@@ -425,7 +450,8 @@ def team_alerts(
         return TeamAlerts(entry, skipped=idle)
     if not context.games_to_come():
         return TeamAlerts(entry, skipped=LOCKED)
-    return TeamAlerts(entry, find_alerts(lineup, context))
+    scored = matchup.players_points if matchup is not None else {}
+    return TeamAlerts(entry, find_alerts(lineup, context, scored))
 
 
 def brief(alert: Alert) -> str:

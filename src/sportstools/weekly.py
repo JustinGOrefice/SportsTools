@@ -1710,12 +1710,17 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
     of calls: the league's season is over, or Sleeper lists no game for it in a playoff week.
     A team with nobody to start, as the alerts count players, gets their reason for that
     (`why_empty`). Without one it is given no changes, and the report says it has no players.
+
+    A starter without a game may have been let go by his NFL team after he played, which
+    Sleeper's points for the week say. Before the playoffs they are read for him alone, once a
+    game of the week has kicked off.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return TeamAdvice(entry, None)
     rosters = _guillotine_rosters(context, league)
     earliest = _earliest_cut(context, league)
+    matchup, paired = None, False
     if has_lineup_players(lineup):
         # The matchups only count in the playoffs, so they are not read before them.
         matchup, paired = (
@@ -1728,10 +1733,20 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
         skipped = why_empty(league, lineup, context.week, rosters, earliest=earliest)
     if skipped is not None:
         return TeamAdvice(entry, None, skipped=skipped)
-    outlooks = context.projector.for_lineups(
-        roster_outlooks(context, entry), context.season, context.week
-    )
+    found = roster_outlooks(context, entry)
+    if matchup is None and _may_have_played(context, lineup, found):
+        matchup, _ = _my_side(context.client, context.user, league, context.week)
+    scored = matchup.players_points if matchup is not None else {}
+    outlooks = context.projector.for_lineups(found, context.season, context.week, scored)
     return TeamAdvice(entry, advise(lineup, outlooks, context.now, stale_statuses=stale_statuses))
+
+
+def _may_have_played(context: Week, lineup: TeamLineup, outlooks: Iterable[PlayerOutlook]) -> bool:
+    """Whether a starter without a game now may have played this week, before his NFL team let
+    him go."""
+    starters = {item.player.player_id for item in lineup.starters if item.player}
+    idle = any(found.without_game and found.player_id in starters for found in outlooks)
+    return idle and context.game_week().begun()
 
 
 def start_sit(context: Week, lineups: Sequence[LeagueLineup], places: Places) -> Report:
@@ -1952,8 +1967,8 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     found = projector.outlooks(
         league, [*places(entry), *their_ids], context.players, context.season, context.week
     )
-    outlooks = projector.for_lineups(found, context.season, context.week)
     scored = {**theirs.players_points, **mine.players_points}
+    outlooks = projector.for_lineups(found, context.season, context.week, scored)
     now = context.now
     ours = side(
         lineup.team_name,
@@ -2444,13 +2459,11 @@ class _LeagueWeeks:
         if week not in self._outlooks:
             ids = {player_id for roster in self.rosters.values() for player_id in roster.players}
             ids |= self.also
+            scored: dict[str, float] = {}
             if week <= self.context.week:
-                ids |= {
-                    player_id
-                    for item in self._matchups_in(week).values()
-                    for player_id in item.starters
-                    if player_id != EMPTY_SLOT
-                }
+                for item in self._matchups_in(week).values():
+                    ids |= {player_id for player_id in item.starters if player_id != EMPTY_SLOT}
+                    scored |= item.players_points
             given = self.prefilled.get(week, {})
             outlooks = {player_id: given[player_id] for player_id in ids if player_id in given}
             if missing := sorted(ids - outlooks.keys()):
@@ -2459,7 +2472,7 @@ class _LeagueWeeks:
                 )
                 outlooks |= {outlook.player_id: outlook for outlook in found}
             self._outlooks[week] = self.context.projector.for_lineups(
-                outlooks.values(), self.context.season, week
+                outlooks.values(), self.context.season, week, scored
             )
         return self._outlooks[week]
 

@@ -35,6 +35,7 @@ from sportstools.lineup.alerts import (
 )
 from sportstools.lineup.guillotine import CUT
 from sportstools.projections.models import Game, Schedule
+from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup, LineupSlot, TeamLineup
 from sportstools.sleeper.models import TWO_WEEK_FINAL, League, Matchup
 from tests.fakes import guillotine_json, league_json
@@ -154,6 +155,77 @@ def test_a_starter_whose_game_has_kicked_off_is_not_checked() -> None:
     after_early = GameWeek(SCHEDULE, 2026, 15, EARLY)
 
     assert [slot for slot, _, _ in problems(lineup, after_early)] == ["RB"]
+
+
+@pytest.mark.parametrize("points", [18.4, -0.6])
+@pytest.mark.parametrize(
+    "starter",
+    [
+        player("Cut", "WR", 9.0, team=None),
+        # Another NFL team has signed him since, and it has no game this week.
+        player("Cut", "WR", 9.0, team="SEA"),
+        player("Cut", None, None, team=None),
+    ],
+)
+def test_a_starter_let_go_after_his_game_is_not_checked(
+    starter: PlayerOutlook, points: float
+) -> None:
+    """Sleeper has points for him, so he has played: his slot is locked and they count."""
+    lineup = team_lineup([("WR", starter), ("RB", None)], bench=[player("Spare", "WR", 5.0)])
+    five_hours_on = GameWeek(SCHEDULE, 2026, 15, EARLY + timedelta(hours=5))
+    side = Matchup(roster_id=1, matchup_id=3, players_points={"Cut": points, "Spare": 0.0})
+
+    team = team_alerts(entry(lineup), side, five_hours_on)
+
+    assert [(alert.slot, alert.problem) for alert in team.alerts] == [("RB", Problem.EMPTY)]
+
+
+def test_points_say_nothing_of_a_starter_whose_game_is_still_to_come() -> None:
+    hurt = team_lineup([("RB", player("Hurt", "RB", 9.0, injury_status="Out"))])
+
+    [alert] = find_alerts(hurt, WEEK, {"Hurt": 18.4})
+
+    assert alert.problem is Problem.OUT
+
+
+@pytest.mark.parametrize("scored", [{}, {"Cut": 0.0}])
+@pytest.mark.parametrize(
+    ("now", "message"),
+    [
+        (EARLY - timedelta(minutes=1), "Cut has no NFL team, so he will not score."),
+        (
+            EARLY,
+            "Cut has no NFL team, so he will not score unless he has already played this week.",
+        ),
+    ],
+)
+def test_a_starter_with_no_nfl_team_and_no_points_is_flagged_all_week(
+    now: datetime, message: str, scored: dict[str, float]
+) -> None:
+    """Sleeper gives 0 to a player let go before the week and to one who played and scored
+    nothing, so once a game has kicked off the words leave room for the second."""
+    lineup = team_lineup(
+        [("WR", player("Cut", "WR", 9.0, team=None))], bench=[player("Spare", "WR", 5.0)]
+    )
+
+    [alert] = find_alerts(lineup, GameWeek(SCHEDULE, 2026, 15, now), scored)
+
+    assert (alert.problem, alert.message, alert.certain) == (Problem.NO_TEAM, message, True)
+    assert [option.name for option in alert.options] == ["Spare"]
+
+
+def test_a_game_of_another_week_does_not_soften_the_words_on_a_starter_with_no_team() -> None:
+    lineup = team_lineup([("WR", player("Cut", "WR", 9.0, team=None))])
+    last_week = EARLY - timedelta(weeks=1)
+    others = [
+        Game(2026, 14, "KC", "DAL", kickoff=last_week),
+        Game(2025, 15, "GB", "DET", kickoff=last_week),
+    ]
+    week = GameWeek(Schedule([*SCHEDULE.games, *others]), 2026, 15, EARLY - timedelta(minutes=1))
+
+    assert problems(lineup, week) == [
+        ("WR", Problem.NO_TEAM, "Cut has no NFL team, so he will not score.")
+    ]
 
 
 def test_the_options_are_bench_players_who_fit_and_can_still_play() -> None:
