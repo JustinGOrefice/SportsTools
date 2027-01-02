@@ -342,12 +342,18 @@ def _league_reports(
     week's matchups first. Where Sleeper does not give them they are found without: before a
     league's playoffs the matchups only say who has played already for an NFL team that let him
     go since. In its playoffs start/sit has read them by then, or ended the digest.
+
+    A team without players, or whose season is over, has no chance to miss, so what Sleeper does
+    not give of its league is neither said nor raised.
     """
     entry, client, week = team.entry, context.client, context.game_week()
     # A lineup that decides nothing by start/sit's rule has no matchup nor alerts by it either.
     idle = team.skipped
-    matchup = TeamMatchup(entry, skipped=idle or UNREAD)
-    title = TeamPlayoffs(entry, skipped=UNREAD)
+    empty = team.advice is not None and not has_players(team.advice)
+    # Without a game this week a team may be on a bye, and still win the title.
+    unread = UNREAD if idle in {None, NO_GAME} and not empty else idle or NO_PLAYERS
+    matchup = TeamMatchup(entry, skipped=idle or unread)
+    title = TeamPlayoffs(entry, skipped=unread)
     alerts = None if idle is None else TeamAlerts(entry, skipped=idle)
     try:
         if alerts is None:
@@ -355,7 +361,7 @@ def _league_reports(
             matchup = team_matchup(context, entry)
         title = team_playoffs(context, entry)
     except SleeperError as error:
-        if every_chance:
+        if every_chance and unread == UNREAD:
             raise
         logger.warning("Could not read a league's chances from Sleeper: %s", error)
     if alerts is None:

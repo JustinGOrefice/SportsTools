@@ -15,7 +15,7 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
-from sportstools.lineup.alerts import LISTED_COMPLETE, NO_GAME, NO_PLAYERS
+from sportstools.lineup.alerts import CUT, LISTED_COMPLETE, NO_GAME, NO_PLAYERS
 from sportstools.projections.models import Dataset
 from sportstools.projections.sources import BASELINE
 from sportstools.promos.models import PENNSYLVANIA
@@ -484,6 +484,73 @@ def test_a_league_that_is_over_needs_no_matchups(
     lines = capsys.readouterr().out.splitlines()
     assert lines[1].startswith("Synthetic League: This league's season is over: ")
     assert "could not be read" not in lines[1]
+
+
+def plain(sleeper: FakeSleeper, status: str) -> None:
+    """Make the league one of the ordinary kind, whose bracket Sleeper does not give."""
+    league = league_json(status=status)
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0] = league
+    sleeper.routes[f"/league/{LEAGUE_ID}"] = league
+    del sleeper.routes[BRACKET]
+
+
+def cut(sleeper: FakeSleeper) -> str:
+    sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0].update(starters=[], players=[], reserve=[])
+    del sleeper.routes[WEEK_15]
+    return CUT
+
+
+def complete(sleeper: FakeSleeper) -> str:
+    plain(sleeper, "complete")
+    return LISTED_COMPLETE
+
+
+def undrafted(sleeper: FakeSleeper) -> str:
+    plain(sleeper, "pre_draft")
+    cut(sleeper)
+    return NO_PLAYERS
+
+
+# Your team has no chance left to win anything, or none yet, and Sleeper does not give what one
+# would rest on. Each gives the league's line, which says nothing of a chance.
+NO_CHANCE = pytest.mark.parametrize("state", [cut, complete, undrafted])
+
+
+@NO_CHANCE
+def test_a_team_without_a_chance_is_not_told_that_one_is_missing(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    state: Callable[[FakeSleeper], str],
+) -> None:
+    beside_a_cutting_league(sleeper)
+    why = state(sleeper)
+
+    code = run(sleeper, settings, dataset=last_team_dataset())
+
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[1] == f"Synthetic League: {why}"
+
+
+@NO_CHANCE
+def test_the_watch_waits_for_no_chance_of_a_team_without_one(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    state: Callable[[FakeSleeper], str],
+) -> None:
+    beside_a_cutting_league(sleeper)
+    state(sleeper)
+
+    code = watch_while(sleeper, settings, monkeypatch, lambda: None, DUE)
+
+    assert code == 0
+    (request,) = push_service.requests
+    body = json.loads(decrypt(request.content))["body"]
+    assert PLAIN_SHORT in body
+    assert "not read" not in body
+    assert store(settings).sent_at("digest-2026-15") == DUE
 
 
 def test_before_its_playoffs_any_league_goes_on_without_its_matchups(

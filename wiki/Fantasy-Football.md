@@ -871,7 +871,8 @@ Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your li
   points, the league's line says so in their place and keeps its changes and alerts: "Your
   chances could not be read from Sleeper." Where only the chance at the title is missing, as
   without the playoff bracket, it says "Your chance at the title could not be read from
-  Sleeper." The other leagues' lines are whole. `matchups` and `playoffs`, which are nothing
+  Sleeper." A team without players, such as one its league has cut, and one whose season is over
+  have no such chance, so their lines say nothing of it. The other leagues' lines are whole. `matchups` and `playoffs`, which are nothing
   but those chances, end with the error. So does the digest when the lineups and points are
   missing of a league in or past its playoffs, since `start-sit` needs them there to know
   whether your team has a game.

@@ -41,7 +41,7 @@ push service asked to wait past the first kickoff. One whose wait ends in the la
 before the first kickoff is sent it as the wait ends, so it still gets it.
 
 When Sleeper does not give what a league's chances rest on, such as the week's matchups, the
-digest waits for them in the same way, for the first half hour of its lead. They are often back
+digest waits for them in the same way, for the first half hour of its lead. They may be back
 at the next try, and the digest goes once a week. After that it goes without them, and says so,
 as Claude chose (#590): what it has to change is to be read well before the first game, and the
 last try would leave none for a push service that cannot take it. A tap on it works the digest
