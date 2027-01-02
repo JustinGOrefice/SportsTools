@@ -42,6 +42,7 @@ from sportstools.odds.models import (
     Event,
     OwnerBook,
 )
+from sportstools.odds.names import name_holds
 from sportstools.odds.the_odds_api import NBA, NFL
 from sportstools.promos.early_win import (
     FEWEST_POINTS,
@@ -286,12 +287,12 @@ class Promotion(BaseModel):
         # A futures event has no teams. Its `games` pick from its outcomes: see `picks`.
         if not self.games or self.futures:
             return True
-        teams = f"{event.away_team or ''} {event.home_team or ''}".casefold()
-        return any(game.casefold() in teams for game in self.games)
+        teams = f"{event.away_team or ''} {event.home_team or ''}"
+        return any(name_holds(teams, game) for game in self.games)
 
     def picks(self, name: str) -> bool:
         """Whether an outcome of a futures market is one the promotion is for, by its name."""
-        return not self.games or any(game.casefold() in name.casefold() for game in self.games)
+        return not self.games or any(name_holds(name, game) for game in self.games)
 
     @property
     def min_price(self) -> float | None:

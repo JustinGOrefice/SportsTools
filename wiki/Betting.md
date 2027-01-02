@@ -394,7 +394,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   players that only a suffix tells apart, such as a father and a son, a suffix counts in their
   names at every book. A book that lists one player twice at one number, as "Jr." and "Jr" or with
   an accent and without, counts once when its prices for him there are the same. The
-  [smart bets](#smart-bets) and the [closing prices](#bet-log) match names the same way.
+  [smart bets](#smart-bets) and the [closing prices](#bet-log) match names the same way. A team
+  named in `games` or as a side is found without its accents too, but its punctuation and dashes
+  count.
 - **A moneyline with a draw.** One book could price the draw in a moneyline, as in boxing or
   mixed martial arts, where another leaves it out. Those are two bets: a draw loses the first
   and returns the stake of the second. So a bet's fair chance comes only from the books that
@@ -840,7 +842,8 @@ repository.
 
 - **Adding a bet.** `--game` takes part of a team's name and looks the game up at The Odds
   API, which is free, so the bet can be given a closing price later. It finds the team's
-  first listed game. When you log a bet later than you placed it, pass `--placed` and the
+  first listed game. Accents can be left out, in `--pick` too, so "Sao Example" finds "São
+  Example". When you log a bet later than you placed it, pass `--placed` and the
   day of the game, as in `--kickoff 2026-12-13`: a game that has ended is no longer
   listed, so the tool will not guess. When two teams play twice that day, add the time the game starts, as in
   `--kickoff 2026-07-04T19:05`, or the bet is taken to be on the first. A bet placed in play, or on a game that has ended,

@@ -24,7 +24,7 @@ from sportstools.promos.models import (
     parse_promotions,
     validate_promotion,
 )
-from tests.promos.builders import promotion
+from tests.promos.builders import event, promotion
 
 EASTERN = ZoneInfo("America/New_York")
 EXAMPLE = Path(__file__).parents[2] / "promos.example.toml"
@@ -267,6 +267,13 @@ def test_a_promotion_says_which_games_are_its_own() -> None:
     assert not entry.names(game("Other Team"))
     assert not entry.names(game("Home Team", sunday + timedelta(days=1)))
     assert any_game.names(game(None))
+
+
+def test_a_promotion_names_its_teams_without_their_accents() -> None:
+    entry = promotion("bonus_bet", amount=10, games=["Sao"])
+
+    assert entry.names(event(home_team="São Example"))
+    assert not entry.names(event(home_team="Example"))
 
 
 def test_a_promotion_can_cover_more_than_one_sport() -> None:

@@ -4,40 +4,34 @@ A bet typed in names its game by part of a team's name, and its side the same wa
 a bet reads both here, and so does what checks a price before it is bet.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import date, datetime
 
 from sportstools.bets.log import BetLogError
 from sportstools.bets.models import TEAM_MARKETS
 from sportstools.odds.consensus import family
 from sportstools.odds.models import MONEYLINE, SPREADS, TOTALS, Event
+from sportstools.odds.names import name_holds
 from sportstools.promos.models import PENNSYLVANIA
 
 _TOTAL_SIDES = {"over": "Over", "under": "Under"}
 
 
+def _named(typed: str, teams: Collection[str]) -> list[str]:
+    """Those of `teams` whose name holds what was typed, or else that hold it but for accents."""
+    written = [team for team in teams if typed.casefold() in team.casefold()]
+    return written or [team for team in teams if name_holds(team, typed)]
+
+
 def team_games(events: Sequence[Event], team: str, otherwise: str) -> list[Event]:
     """The listed games of the one team whose name holds `team`. `otherwise` closes the
     refusal when no game has one: what to look at again, or to do in its place."""
-    wanted = team.casefold()
-    matches = [
-        event
-        for event in events
-        if any(wanted in (name or "").casefold() for name in (event.home_team, event.away_team))
-    ]
-    if not matches:
+    teams = _named(team, sorted({name for event in events for name in teams_of(event)}))
+    if not teams:
         raise BetLogError(f"no listed game has a team called {team}. {otherwise}")
-    teams = sorted(
-        {
-            name
-            for event in matches
-            for name in (event.home_team, event.away_team)
-            if name and wanted in name.casefold()
-        }
-    )
     if len(teams) > 1:
         raise BetLogError(f"{team} fits more than one team: {', '.join(teams)}. Say which.")
-    return matches
+    return [event for event in events if teams[0] in teams_of(event)]
 
 
 def day_of(moment: datetime) -> date:
@@ -79,7 +73,7 @@ def side_of(market: str, typed: str, teams: Sequence[str]) -> str:
         return _TOTAL_SIDES[typed.casefold()]
     if not teams or not on_a_team or family(market) not in (MONEYLINE, SPREADS):
         return typed
-    matches = [name for name in teams if typed.casefold() in name.casefold()]
+    matches = _named(typed, teams)
     if len(matches) != 1:
         raise BetLogError(
             f"{typed} does not pick one side of {' at '.join(teams)}. Name one of the teams."

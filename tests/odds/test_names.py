@@ -6,7 +6,7 @@ import pytest
 
 from sportstools.odds.consensus import fair_chances
 from sportstools.odds.models import Event, Market
-from sportstools.odds.names import fitting, name_key, one_spelling, same_player
+from sportstools.odds.names import fitting, name_holds, name_key, one_spelling, same_player
 from tests.promos.builders import book, event, moneyline, points
 
 
@@ -77,6 +77,37 @@ def test_names_that_a_letter_of_another_alphabet_tells_apart_are_two(
 
 def test_a_letter_that_is_no_suffix_where_it_stands_is_kept() -> None:
     assert name_key("Sam V. Sample") == "sam v sample"
+
+
+@pytest.mark.parametrize(
+    ("name", "typed"),
+    [
+        ("São Example", "sao ex"),
+        ("Sao Example", "SÃO"),
+        ("Example SØR", "example sor"),
+        ("St. Example", "st. ex"),
+        ("A&B Example-Town", "a&b example-t"),
+    ],
+)
+def test_a_team_s_name_holds_a_part_of_it_whatever_the_case_and_accents(
+    name: str, typed: str
+) -> None:
+    assert name_holds(name, typed)
+
+
+@pytest.mark.parametrize(
+    ("name", "typed"),
+    [
+        # Without its stop, this would be a part of the other team's name.
+        ("West Example", "St. Example"),
+        ("Example Town", "Example-Town"),
+        # An accent typed alone, of which a space or nothing is left.
+        ("Sam Example", "\u00b4"),
+        ("Sam Example", "\u0303"),
+    ],
+)
+def test_a_team_s_name_does_not_hold_what_is_no_part_of_it(name: str, typed: str) -> None:
+    assert not name_holds(name, typed)
 
 
 def names_in(game: Event) -> list[str | None]:
