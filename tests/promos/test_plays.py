@@ -10,7 +10,7 @@ import pytest
 
 from sportstools.bets.closing import Target, capture
 from sportstools.bets.models import PARLAY, Bet
-from sportstools.odds.models import Event, Market
+from sportstools.odds.models import BookOdds, Event, Market
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.early_win import NBA
 from sportstools.promos.models import AnyPromotion
@@ -179,20 +179,52 @@ def test_a_bet_gives_the_names_its_game_has_for_its_player_and_any_namesake() ->
         book("fanduel", points("Pat Shooter Jr.", 24.5, 120, -140)),
         book("draftkings", points("Pat Shooter Jr", 24.5, 110, -130)),
     ]
-    # His father is listed at one book, in another market, and nobody else shares their name.
+    # One book lists his father, among its alternate lines. Nobody else shares their name.
     beside = book(
         "pinnacle",
-        points("Pat Shooter", 8.5, -110, -110, key="player_assists"),
+        points("Pat Shooter", 8.5, -110, -110, key="player_points_alternate"),
         points("Pat Shooter Jr", 24.5, 105, -125),
         points("Sam Passer", 24.5, -110, -110),
     )
 
     play, hedge = plays(found(boost, [event(*son, beside)]))
-    alone = plays(found(boost, [event(*son)]))
 
     assert play.namesakes == hedge.namesakes == {"game-1": ["Pat Shooter", "Pat Shooter Jr."]}
-    # Two spellings of one player are one name.
-    assert [each.namesakes for each in alone] == [{"game-1": ["Pat Shooter Jr."]}] * 2
+
+
+@pytest.mark.parametrize(
+    "others",
+    [
+        [],
+        # One book writes him both ways, each in a market of its own.
+        [
+            book(
+                "pinnacle",
+                points("Pat Shooter", 8.5, -110, -110, key="player_assists"),
+                points("Pat Shooter Jr", 24.5, 105, -125),
+            )
+        ],
+        # So do two books in the bet's market, beside one that writes him both ways elsewhere.
+        [
+            book("pinnacle", points("Pat Shooter", 24.5, 105, -125)),
+            book(
+                "lowvig",
+                points("Pat Shooter", 8.5, -110, -110, key="player_assists"),
+                points("Pat Shooter Jr", 6.5, -110, -110, key="player_rebounds"),
+            ),
+        ],
+    ],
+    ids=["two spellings", "another market", "two books"],
+)
+def test_one_player_written_two_ways_has_no_namesake(others: list[BookOdds]) -> None:
+    boost = promotion("profit_boost", boost=30, max_stake=25, markets=["player_points"])
+    game = event(
+        book("fanduel", points("Pat Shooter Jr.", 24.5, 120, -140)),
+        book("draftkings", points("Pat Shooter Jr", 24.5, 110, -130)),
+        *others,
+    )
+
+    assert [play.namesakes for play in plays(found(boost, [game]))] == [{}, {}]
 
 
 def test_a_bet_on_a_team_has_no_namesakes() -> None:

@@ -421,6 +421,20 @@ def test_one_bet_is_found_where_two_names_are_not_known_to_be_two_players(
     assert logged_already([logged], fields(logged, player=wanted), namesakes) == logged
 
 
+@pytest.mark.parametrize("open_only", [False, True])
+def test_with_a_bet_on_each_in_the_log_the_one_by_his_own_name_is_found(open_only: bool) -> None:
+    """Once no book lists both, either name could be either's."""
+    father, son = (bet(**(PROP | {"id": n, "player": name})) for n, name in ((1, FATHER), (2, SON)))
+    find = on_same_side if open_only else logged_already
+
+    for log in ([father, son], [son, father]):
+        assert find(log, fields(father)) == father
+        assert find(log, fields(son)) == son
+        assert find(log, fields(son, player="PAT SHOOTER JR")) == son
+    # A third name fits neither better, so the first in the log is given.
+    assert find([father, son], fields(son, player="Pat Shooter Sr.")) == father
+
+
 def listed_both(over: float = +105) -> SmartBet:
     """A smart bet on a son, in a game where a book lists his father too."""
     game = event(

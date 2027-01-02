@@ -778,8 +778,8 @@ export interface CheckedBet {
   player: string | null;
   point: number | null;
   /**
-   * The names the game's prices have for its player and for any other whose name only a suffix
-   * tells from his, so that a bet on a son is not taken for one in the log on his father.
+   * His name and that of another player whom only a suffix tells from him, where a book lists
+   * both, so that a bet on a son is not taken for one in the log on his father.
    */
   namesakes: string[];
   checked: string;

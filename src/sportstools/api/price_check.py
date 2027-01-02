@@ -196,9 +196,9 @@ class CheckedBet(Schema):
     pick: Words
     player: Words | None
     point: Figure | None
-    # The names the game's prices have for its player and for any other whose name only a suffix
-    # tells from his, as `Play.namesakes` gives them: the prices may not be kept by the time the
-    # bet is logged. Empty for a team's bet, and from a page opened before the check gave them.
+    # His name and that of another player whom only a suffix tells from him, where a book lists
+    # both, as `Play.namesakes` gives them: the prices may not be kept by the time the bet is
+    # logged. Empty for any other bet, and from a page opened before the check gave them.
     namesakes: tuple[Words, ...] = ()
     # When its price was checked.
     checked: AwareDatetime

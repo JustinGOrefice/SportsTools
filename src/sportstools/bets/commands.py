@@ -7,7 +7,7 @@ bet, and is run by the command line itself (`cli.run_check_price`): it only read
 """
 
 import argparse
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
@@ -1015,8 +1015,8 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
     )
 
 
-# The names a game's prices have for a bet's player and for any other whose name only a suffix
-# tells from his, by the game's id, as `Play.namesakes` gives them.
+# The names of two players that only a suffix tells apart, where a bet is on one of them, by the
+# game's id, as `Play.namesakes` gives them.
 Namesakes = Mapping[str, Collection[str]]
 
 
@@ -1036,27 +1036,32 @@ def logged_already(
 
     A player's name counts without its suffix, as one typed in may lack it. Only where
     `namesakes`, what the caller knows of the game's prices, has two players of that name is a
-    bet on one not a bet on the other: see `_on_another_player`.
+    bet on one not a bet on the other: see `_on_another_player`. With a bet on each in the log,
+    the one whose name is this one with its suffix is given.
     """
-    return next(_each_logged(bets, values, namesakes or {}), None)
+    return next(iter(_each_logged(bets, values, namesakes or {})), None)
 
 
 def _each_logged(
     bets: Iterable[Bet], values: Mapping[str, object], namesakes: Namesakes
-) -> Iterator[Bet]:
-    """Every bet in the log that `logged_already` knows as the one `values` describe."""
+) -> list[Bet]:
+    """Every bet in the log that `logged_already` knows as the one `values` describe, those whose
+    names are the same with their suffixes first."""
     try:
         wanted = _new_bet({"id": 1, **values})
     except BetLogError:
-        return
+        return []
     side, words = _side_taken(wanted), _in_words(wanted)
     plain = not wanted.notes and not _with_a_promotion(wanted)
+    found = []
     for bet in bets:
         if plain and _with_a_promotion(bet):
             continue
         same = _side_taken(bet) == side and not _on_another_player(bet, wanted, namesakes)
         if same or (_legs_missing(bet) and _in_words(bet) == words):
-            yield bet
+            found.append(bet)
+    names = _names(wanted)
+    return sorted(found, key=lambda bet: _names(bet) != names)
 
 
 def with_blank_notes(bets: Sequence[Bet], changes: Iterable[Change]) -> list[Bet]:
@@ -1077,19 +1082,18 @@ def with_blank_notes(bets: Sequence[Bet], changes: Iterable[Change]) -> list[Bet
 def on_same_side(
     bets: Iterable[Bet], values: Mapping[str, object], namesakes: Namesakes | None = None
 ) -> Bet | None:
-    """The first open bet in the log on the side `values` describe, at the same book, whatever
+    """An open bet in the log on the side `values` describe, at the same book, whatever
     its note and whether or not it is a bonus bet or has a boost: it may be the same bet typed
     in another way, or one placed for a promotion."""
     plain = {"notes": values["notes"], "bonus_bet": False, "boost": None, "boost_cap": None}
-    return next(
-        (
-            bet
-            for bet in bets
-            if bet.is_open
-            and logged_already([bet.model_copy(update=plain)], values, namesakes) is not None
-        ),
-        None,
+    still_open: dict[int, Bet] = {}
+    for bet in bets:
+        if bet.is_open:
+            still_open.setdefault(bet.id, bet)
+    found = logged_already(
+        [bet.model_copy(update=plain) for bet in still_open.values()], values, namesakes
     )
+    return None if found is None else still_open[found.id]
 
 
 def _with_a_promotion(bet: Bet) -> bool:
@@ -1150,7 +1154,7 @@ def _in_one_line(error: BetLogError) -> str:
 def smart_bet_in(log: LoggedBets, bet: SmartBet, now: datetime) -> list[Bet]:
     """A bet the smart bets list, as it is in the owner's `log`: more than once when it was
     placed again. Empty when it is not there."""
-    return list(_each_logged(log.known, smart_bet_values(bet, now), smart_play(bet).namesakes))
+    return _each_logged(log.known, smart_bet_values(bet, now), smart_play(bet).namesakes)
 
 
 def history_missed(log: LoggedBets, listed: Iterable[SmartBet], now: datetime) -> str | None:
@@ -1203,6 +1207,11 @@ def _by_side(bet: Bet) -> list[Bet | Leg]:
     by the whole name."""
     picks: Sequence[Bet | Leg] = bet.legs if bet.is_parlay else (bet,)
     return sorted(picks, key=lambda pick: (repr(_on(pick)), plain_name(pick.player or "")))
+
+
+def _names(bet: Bet) -> list[str]:
+    """The name of the player of a single bet, or of each leg of a parlay, with its suffix."""
+    return [plain_name(pick.player or "") for pick in _by_side(bet)]
 
 
 def _on_another_player(bet: Bet, wanted: Bet, namesakes: Namesakes) -> bool:

@@ -151,29 +151,34 @@ class Play:
 
     @property
     def namesakes(self) -> dict[str, list[str]]:
-        """The names each game's prices have for the players the bet is on, by the game's id, and
-        with them any name that only a suffix tells from one of theirs.
+        """The names of two players that only a suffix tells apart, as a father and a son, where
+        the bet is on one of them, by the game's id. The bet log goes by them to tell a bet on
+        one from a bet on the other.
 
-        A report writes each player's name one way (`one_spelling`). So two such names are two
-        players whom one book lists both of, as a father and a son, and the bet log goes by that
-        to tell a bet on one from a bet on the other.
+        They are two where one book lists both in the bet's own market, main or alternate. One
+        book can write one player both ways in two markets, and a name logged for a bet in a
+        market that has only the other is more likely his, with the suffix left out.
         """
         found: dict[str, set[str]] = {}
         for leg in self.legs:
             player = _player(leg)
             if not player:
                 continue
-            listed = {
-                outcome.description
+            key, its_market = name_key(player), family(leg.market)
+            by_book = [
+                {
+                    outcome.description
+                    for market in book.markets
+                    if family(market.key) == its_market
+                    for outcome in market.outcomes
+                    if outcome.description
+                }
                 for book in leg.event.books
-                for market in book.markets
-                for outcome in market.outcomes
-                if outcome.description
-            }
-            key = name_key(player)
-            found.setdefault(leg.event.event_id, set()).update(
-                name for name in listed if name_key(name) == key
-            )
+            ]
+            alike = {name for name in set[str]().union(*by_book) if name_key(name) == key}
+            for listed in by_book:
+                if len(both := listed & alike) > 1:
+                    found.setdefault(leg.event.event_id, set()).update(both)
         return {game: sorted(names) for game, names in found.items()}
 
     def _market(self, leg: Leg) -> str:
