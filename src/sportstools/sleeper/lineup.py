@@ -3,6 +3,7 @@
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
+from sportstools.odds.names import name_holds
 from sportstools.sleeper.client import SleeperClient, SleeperError
 from sportstools.sleeper.models import EMPTY_SLOT, League, Matchup, Player, Roster, User
 
@@ -89,13 +90,15 @@ def find_opponent(matchups: Sequence[Matchup], mine: Matchup) -> Matchup | None:
 
 
 def select_leagues(leagues: list[League], wanted: str | None) -> list[League]:
-    """The leagues matching an id, or part of a name. Every league when `wanted` is None."""
+    """The leagues matching an id, or part of a name as it is written, or else but for accents.
+    Every league when `wanted` is None."""
     if wanted is None:
         return leagues
     by_id = [league for league in leagues if league.league_id == wanted]
     if by_id:
         return by_id
-    matches = [league for league in leagues if wanted.casefold() in league.name.casefold()]
+    written = [league for league in leagues if wanted.casefold() in league.name.casefold()]
+    matches = written or [league for league in leagues if name_holds(league.name, wanted)]
     if not matches:
         raise SleeperError(f"No league matches {wanted!r}")
     return matches

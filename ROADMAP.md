@@ -3888,9 +3888,9 @@ setting, secret or volume and no change to the store's schema. What holds for a 
 for one at Fanatics: once it is logged, a version from before #525 refuses the whole log.
 
 The six fixes of that evening (#534 to #539) went up at about 10:14 PM, the same way. They brought
-no new setting, secret, volume or dependency and no change to the store's schema. The seven after
-them (#547 to #553) went up on 2027-01-02 at about 12:08 AM, and the eight after those (#562 to
-#569) at about 2:38 AM, the same way. They brought none either.
+no new setting, secret, volume or dependency and no change to the store's schema. Three more
+sets went up on 2027-01-02, the same way, and brought none either: #547 to #553 at about 12:08 AM,
+#562 to #569 at about 2:38 AM and #577 to #583 at about 4:47 AM.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
@@ -8632,8 +8632,9 @@ prices on one side of a line, counted twice for it and never for the other side;
 father and a son in one game who were not told apart in same-game parlays; #570 (#581), a trade that
 found nobody for a player typed without his accents or stops; #571 (#582), a team typed without its
 accent that no bet or promotion found; #576 (#583), this week counted in the values of a player who
-had already played in it; #587 (#595), your own book's price for a side it has at two prices, which
-was still bet, hedged and kept as a close.
+had already played in it; #585 (#592), `--league`, which needed the league name's accents; #584
+(#593), a rookie pick whose first team had to be typed with its accents; #587 (#595), your own
+book's price for a side it has at two prices, which was still bet, hedged and kept as a close.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance
