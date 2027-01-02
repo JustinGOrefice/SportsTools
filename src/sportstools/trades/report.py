@@ -76,8 +76,11 @@ _COVER = (
     "A team defense always plays, so it never counts as cover."
 )
 
-# What of this week a value counts once its games are on.
-_THIS_WEEK = "This week counts in a player's value until his game kicks off, and not after."
+# What of this week a value counts once its games are on, and for a player who misses it.
+_THIS_WEEK = (
+    "This week counts in a player's value until his game kicks off, and not after. One who is "
+    "ruled out is set against the replacement player only from the first week he may play."
+)
 
 _VALUE = (
     "Value is a player's expected points over the weeks shown above a replacement player's, "

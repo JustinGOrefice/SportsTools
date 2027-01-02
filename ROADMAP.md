@@ -8090,6 +8090,32 @@ worked out over what each player has left, a starter in a made-up league of 12 t
 over three weeks came out at 0.0 on Thursday night and 12.0 after the week, and a quarterback who
 played on Monday went from 8.4 before the week to 28.7 on Sunday night and 5.6 after it.
 
+Since 2027-01-02 a player who is ruled out is set against the level from the first week he may
+play on, as the owner approved that day
+([#588](https://github.com/JustinGOrefice/SportsTools/issues/588)), so nothing moves for one who
+sits this week out when his NFL team plays. Until then the weeks he misses were in the level, this
+one until that kickoff, and each cost him a replacement player's points. Of four made-up receivers
+worth 15, 14, 13 and 12 a week, two of whom start, the best was worth -6 over three weeks when
+listed Out for the first, and is worth +4 now. One who is ruled out of every week left is worth
+nothing this season, where he was worth less than nothing. The draft board lists him last all the
+same, unless a later season makes him worth something.
+
+A bye is left as it was. Over 12 made-up seasons with byes in weeks 5 to 14, values were set against
+what each player adds over the replacement player's points a game in the games he plays. The values'
+average error in points, with nobody else hurt:
+
+| | This week in the level | Left out of it |
+|---|---|---|
+| Listed Out, weeks 1 to 17 | -11.6 | 0.0 |
+| On a bye, weeks 5 to 7 | -1.4 | +9.6 |
+| On a bye, weeks 8 to 10 | -4.3 | +6.4 |
+| On a bye, weeks 11 to 13 | -8.0 | +2.4 |
+| On a bye, week 14 | -10.3 | 0.0 |
+
+While the replacement player's own bye is to come the level has lost a week to it already, so
+leaving out a second is too much. Only from about week 11 on would it be nearer. A player listed Out
+during his team's bye counts as a fit one on a bye does.
+
 Later values came to count how far a player may score from his expected rate on 2026-12-27
 ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), in `values/ages.py` and
 `values/worth.py`. Until then a later season counted only what his expected rate adds, so a player
@@ -8635,7 +8661,8 @@ accent that no bet or promotion found; #576 (#583), this week counted in the val
 had already played in it; #585 (#592), `--league`, which needed the league name's accents; #584
 (#593), a rookie pick whose first team had to be typed with its accents; #586 (#594), a team whose
 whole name is part of another's, and "St" found inside "West"; #587 (#595), your own book's price
-for a side it has at two prices, which was still bet, hedged and kept as a close.
+for a side it has at two prices, which was still bet, hedged and kept as a close; #588 (#596), a
+player who is ruled out, whose missed weeks still cost him a replacement player's points.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

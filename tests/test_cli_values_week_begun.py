@@ -112,21 +112,22 @@ def test_this_week_counts_until_a_player_s_own_game_kicks_off() -> None:
     assert teams == THURSDAY_TEAMS
 
 
-def test_a_player_ruled_out_goes_by_his_team_s_game() -> None:
-    """The week counts nothing for him either way. From the kickoff on he is set against the
-    replacement player over the weeks he may play in."""
+def test_a_player_ruled_out_is_worth_the_same_all_week() -> None:
+    """The week counts nothing for him, before his NFL team's kickoff or after it, and he is set
+    against the replacement player over the weeks he may play in."""
     fake = league()
     fake.routes["/players/nfl"][OUT]["team"] = "KC"
 
-    before, after = (counted(fake, now).get(OUT) for now in (WEDNESDAY, THURSDAY_NIGHT))
+    wednesday, thursday, sunday = (
+        counted(fake, now).get(OUT) for now in (WEDNESDAY, THURSDAY_NIGHT, SUNDAY_NIGHT)
+    )
 
-    assert before is not None
-    assert after is not None
-    assert after.outlook.ruled_out
-    assert (after.points, after.weeks) == (before.points, before.weeks)
-    assert after.weeks == 2
-    assert after.replacement == pytest.approx(before.replacement * 2 / 3)
-    assert after.replacement > 0
+    assert wednesday is not None
+    assert wednesday.outlook.ruled_out
+    assert wednesday == thursday == sunday
+    level = counted(fake, SUNDAY_NIGHT).replacements["WR"]
+    assert (wednesday.weeks, wednesday.replacement) == (2, level.points)
+    assert level.points > 0
 
 
 def test_the_report_says_once_that_this_week_counts_for_some_players_alone(

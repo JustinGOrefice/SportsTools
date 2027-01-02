@@ -61,7 +61,7 @@ def test_the_tab_lists_your_players_and_the_league_s_best(client: TestClient) ->
             ["1", "Quinn Backer (QB, KC)", "54.5", "+54.5", "3 wk", "yours"],
             ["2", "Sam Signal (QB, BUF)", "45.0", "+45.0", "3 wk", "yours"],
             ["3", "Wade Receiver (WR, MIA)", "52.4", "+42.0", "3 wk", "yours"],
-            ["4", "Sore Catcher (WR, BUF) [Out]", "45.8", "+35.5", "2 wk", "free agent"],
+            ["4", "Sore Catcher (WR, BUF) [Out]", "45.8", "+38.9", "2 wk", "free agent"],
         ],
     }
     assert values["valued"] > 4
