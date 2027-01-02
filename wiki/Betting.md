@@ -422,7 +422,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   chance. When that leaves a play with no hedge, the report says so, and for a boosted price it
   names the books with two prices for the bet. The line's other side can still be bet or hedged with,
   if it is there at one price. One price in the main market and another among the alternate lines
-  are both real, and the longer one is taken. The [smart bets](#smart-bets), a [longer price at
+  are both real, and the longer one is taken. When both were read, and the main one has your side at
+  two prices and the other at one, the bet is logged as an alternate line, since a main line closes
+  from the main market alone. The [smart bets](#smart-bets), a [longer price at
   another of your books](#check-a-price) and the [closing prices](#bet-log) go by the same rule.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
   book's prices with its margin removed. **Expected value** is what the promotion is worth
@@ -771,6 +773,13 @@ The web app's [Check a price](Web-App) page does the same with a form.
   Without rules, `--bankroll` gives it in dollars. The open bets on the game are listed.
 - **The least to take** is the lowest price that would still get a stake, for when the app's price
   moves as you place the bet. A longer price for the same bet at another of your books is named.
+- **Where it is logged.** The first line names a player prop's market, as in "(player_points)", and
+  says when a spread or a total is an alternate one. The command and the page's form log the bet
+  there. It is the main market, unless your book shows your number only among its alternate lines,
+  or has another as its main line, or has your side at two prices in the main market and at one
+  among the alternate lines. Those lines are read only when they help the fair chance (see the next
+  entry), so that one price is not always seen. When your side is at two prices in the market the
+  bet goes in, the answer says that it gets no closing price there while it is.
 - **Credits.** A check costs 1 credit, or 2 when the books' alternate lines help: for a spread or a
   total, when another book's main line is a different number, and for a player prop, when fewer
   than four other books have your number. Prices read in the last ten minutes cost nothing, such as

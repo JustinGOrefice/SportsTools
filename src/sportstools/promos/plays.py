@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from sportstools.bets.models import PARLAY, TEAM_MARKETS
-from sportstools.odds.consensus import family
+from sportstools.odds.consensus import alternates, at_two_prices, family
 from sportstools.odds.maths import american_from_decimal, decimal_from_american
 from sportstools.odds.models import BOOK_NAMES, OUTRIGHTS, Event
 from sportstools.odds.names import name_key
@@ -186,21 +186,26 @@ class Play:
 
         It is the leg's own, but for a boosted price that names two markets: its leg is in
         the one the books it is valued against show it in, and its own book may show it in
-        the other.
+        the other. Where the main market has it at two prices and the alternate one at one, it
+        is the alternate: a bet in the main market closes from that alone, and no close is taken
+        from two prices.
         """
         if self.kind == "hedge" or not isinstance(self.promotion, BoostedPrice):
             return leg.market
         book = leg.event.book(leg.book)
         bet = (leg.outcome.name, leg.outcome.point, leg.outcome.description)
-        shown = {
-            market.key
+        twice = {
+            market.key: at_two_prices(market, outcome)
             for market in (book.markets if book else ())
             for outcome in market.outcomes
             if (outcome.name, outcome.point, outcome.description) == bet
         }
-        if leg.market in shown:
-            return leg.market
-        return next((key for key in self.promotion.market_keys if key in shown), leg.market)
+        named = self.promotion.market_keys
+        market = next((key for key in (leg.market, *named) if key in twice), leg.market)
+        other = alternates(market)
+        if other in named and twice.get(market) and twice.get(other) is False:
+            return other
+        return market
 
     def logged_as(self) -> dict[str, object]:
         """The bet as the log's fields, on its game, but for its number and when it was

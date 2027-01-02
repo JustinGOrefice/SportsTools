@@ -2,7 +2,7 @@
 
 import shlex
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -147,6 +147,84 @@ def test_a_good_price_gets_a_stake_by_the_rules_and_the_line_that_logs_it(
     again = capsys.readouterr().out
     assert again.startswith("In your log already: ")
     assert "1 open bet on this game in your log: #1 Kansas City Chiefs -3 +104 at Fanatics" in again
+
+
+def priced(key: str, *sides: tuple[str, float, float], player: str | None = None) -> dict[str, Any]:
+    """A market of these sides, each with its American price and its line."""
+    who = {} if player is None else {"description": player}
+    return market_json(
+        key,
+        [
+            {"name": name, "price": decimal_from_american(odds), "point": point} | who
+            for name, odds, point in sides
+        ],
+    )
+
+
+CHIEFS, COWBOYS = "Kansas City Chiefs", "Dallas Cowboys"
+
+
+@pytest.mark.parametrize(
+    ("asked", "named", "own", "elsewhere"),
+    [
+        (
+            PROP[4:],
+            "Quinn Backer Over 250.5 (player_pass_yds_alternate)",
+            [
+                priced(
+                    "player_pass_yds",
+                    *(("Over", -110, 250.5), ("Over", +150, 250.5), ("Under", -110, 250.5)),
+                    player="Quinn Backer",
+                ),
+                priced("player_pass_yds_alternate", ("Over", +115, 250.5), player="Quinn Backer"),
+            ],
+            [yards(252.5), yards(250.5) | {"key": "player_pass_yds_alternate"}],
+        ),
+        (
+            SPREAD[4:],
+            "Kansas City Chiefs -3 (alternate spread)",
+            [
+                priced("spreads", (CHIEFS, -110, -3), (CHIEFS, +150, -3), (COWBOYS, -110, 3)),
+                priced("alternate_spreads", (CHIEFS, +115, -3), (COWBOYS, -140, 3)),
+            ],
+            [spread(-4.0), spread(-3.0) | {"key": "alternate_spreads"}],
+        ),
+    ],
+    ids=["player", "spread"],
+)
+@pytest.mark.usefixtures("rules")
+def test_a_price_clear_among_the_alternate_lines_alone_is_logged_there_and_gets_its_close(  # noqa: PLR0913, PLR0917 - the fixtures and the case
+    odds_api: FakeOddsApi,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    asked: tuple[str, ...],
+    named: str,
+    own: list[dict[str, Any]],
+    elsewhere: list[dict[str, Any]],
+) -> None:
+    books = odds_api.routes[EVENT_ODDS_PATH]["bookmakers"]
+    # One other book has the number among its alternate lines alone, so those are read.
+    books[0]["markets"] = elsewhere
+    books.append(book_json("fanduel", "FanDuel", own))
+    options = ("--book", "fanduel", "--game", "chiefs", *asked, "--odds", "+115")
+    assert check(odds_api, settings, *options) == 0
+    said = capsys.readouterr().out
+    assert said.startswith(f"Check this first: {named} +115 at FanDuel")
+    assert "two prices" not in said
+
+    command = next(line.strip() for line in said.splitlines() if "sportstools bets add" in line)
+    words = shlex.split(command)[3:]
+    assert main(words, settings=settings, odds=odds_api.client()) == 0
+    soon = KICKOFF - timedelta(minutes=30)
+    monkeypatch.setattr(cli, "current_time", lambda: soon)
+    odds_api.now = soon.timestamp()
+    assert main(["bets", "close", "--props"], settings=settings, odds=odds_api.client()) == 0
+
+    (logged,) = read_log(settings.bets_file)
+    assert logged.market == own[1]["key"]
+    assert (logged.odds, logged.closing_odds) == (115, 115)
+    assert logged.closing_fair is not None
 
 
 def test_a_bad_price_is_to_be_left(
