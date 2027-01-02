@@ -253,6 +253,18 @@ def test_a_starter_without_a_projection_is_left_where_he_is() -> None:
     )
 
 
+def test_a_starter_whose_team_that_week_is_not_known_is_not_taken_to_have_had_none() -> None:
+    """Nothing is known of Rush that week: no projection, no statistics, and not why."""
+    projected = {key: player for key, player in PROJECTED.items() if key != "rush"}
+
+    week = review_week(LEAGUE, 5, side(STARTERS, SCORED), PLAYERS, projected)
+
+    # The tool leaves him in, though Spare was projected and fits his slot.
+    (swap,) = week.tool_swaps
+    assert (swap.slot, swap.start, swap.sit) == ("FLEX", scored("tad"), scored("wade"))
+    assert week.tool_points == 36.5
+
+
 def test_a_defence_on_a_bye_gives_way_to_the_one_on_the_bench() -> None:
     defence = league("QB", "DEF", "BN")
     players = people(quinn="QB", lions="DEF", bears="DEF")

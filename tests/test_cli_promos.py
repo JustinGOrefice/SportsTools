@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 
 from sportstools import cli
@@ -20,6 +21,7 @@ from tests.fakes import standard_sleeper
 from tests.markets import entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
+    EVENT_ID,
     EVENT_ODDS_PATH,
     EVENTS_PATH,
     FUTURES,
@@ -27,6 +29,7 @@ from tests.odds.fakes import (
     ODDS_PATH,
     FakeOddsApi,
     book_json,
+    error_json,
     event_json,
     futures_json,
     market_json,
@@ -229,6 +232,61 @@ def test_promos_value_a_boosted_price_from_its_one_game(
         "    Locks in $1.43: $1.44 if the first bet wins, $1.43 if the hedge wins.",
     ]
     assert out[-1].startswith("Prices come from The Odds API, which reported 499 credits left")
+
+
+def test_promos_name_a_game_the_provider_no_longer_has_and_report_the_rest(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(BOOSTED + BONUS_BET, encoding="utf-8")
+    cache = MemoryCache(clock=odds_api.clock)
+    # The game is still on the list, and has no answer of its own.
+    answer = odds_api.routes.pop(EVENT_ODDS_PATH)
+
+    assert main(["promos"], settings=settings, odds=odds_api.client(cache=cache)) == 0
+
+    out = capsys.readouterr().out.splitlines()
+    assert out[2:6] == [
+        (
+            "Passing boost: DraftKings boosted price: backer: over 251.5 (player_pass_yds) at "
+            "+120, stake up to $20.00"
+        ),
+        "  No expiry",
+        "  Limits: games with: Chiefs; games that kick off by Sun Dec 27",
+        (
+            "  The odds provider no longer has Dallas Cowboys at Kansas City Chiefs, which may "
+            "have been postponed or moved, so there is nothing to set the boosted price against. "
+            "The list of games is kept for an hour: to look again, read the prices after that, "
+            "or with --refresh on the command line."
+        ),
+    ]
+    assert "    Dallas Cowboys moneyline +180 at FanDuel" in out
+    assert "This read used 3 credits of The Odds API." in out
+
+    # Within ten minutes nothing is asked again. Once the list of games is an hour old it is read
+    # anew, here with the game under another id.
+    asked = len(odds_api.requests)
+    assert main(["promos"], settings=settings, odds=odds_api.client(cache=cache)) == 0
+    assert len(odds_api.requests) == asked
+    assert "The odds provider no longer has" in capsys.readouterr().out
+    moved = "0000000000000000000000000000000d"
+    odds_api.now += 60 * 60
+    odds_api.routes[EVENTS_PATH] = odds_api.routes[ODDS_PATH] = [event_json(moved)]
+    odds_api.routes[EVENT_ODDS_PATH.replace(EVENT_ID, moved)] = answer | {"id": moved}
+    assert main(["promos"], settings=settings, odds=odds_api.client(cache=cache)) == 0
+    assert "  The bet, at its boosted price:" in capsys.readouterr().out.splitlines()
+
+
+def test_promos_stop_at_any_other_error_from_one_game(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(BOOSTED + BONUS_BET, encoding="utf-8")
+    odds_api.failing[EVENT_ODDS_PATH] = [httpx.Response(422, json=error_json("INVALID_MARKET"))]
+
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "INVALID_MARKET" in captured.err
 
 
 BOOSTED_MONEYLINE = """

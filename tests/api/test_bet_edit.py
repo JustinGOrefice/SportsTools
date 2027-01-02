@@ -447,7 +447,9 @@ KEEPS = (
     " Correcting the line keeps it, since the book lists one closing line for each side of a "
     "main spread or total."
 )
-PROP_CHANGES = "Changing the book, pick, line or player clears its closing price, which "
+PROP_CHANGES = (
+    "Changing the book, pick or line, or naming another player, clears its closing price, which "
+)
 # Said while a price could be read again, of the book where none is.
 UNREAD = " A bet moved to Fanatics gets none: no prices are read there."
 

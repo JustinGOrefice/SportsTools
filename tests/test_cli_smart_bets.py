@@ -1025,6 +1025,23 @@ def test_smart_bets_read_player_props_one_game_at_a_time(
     assert "This read used 1 credit of The Odds API." in out
 
 
+def test_smart_bets_name_a_game_the_provider_no_longer_has_and_list_the_rest(
+    props_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    del props_api.routes[EVENT_ODDS_PATH.replace(EVENT_ID, OTHER_EVENT_ID)]
+    arguments = ["smart-bets", "--markets", "--props", "player_pass_yds"]
+
+    assert main(arguments, settings=settings, odds=props_api.client()) == 0
+
+    out = capsys.readouterr().out
+    assert (
+        "Player props (player_pass_yds) were read in 1 game, one game at a time. The odds provider "
+        "no longer has Green Bay Packers at Detroit Lions, which may have been postponed or moved, "
+        "so its player props are not counted." in out
+    )
+    assert "1. Quinn Backer: Over 250.5 +115 at FanDuel (player_pass_yds)" in out
+
+
 @pytest.mark.parametrize(
     ("typed", "known"),
     [

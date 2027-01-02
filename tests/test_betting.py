@@ -24,15 +24,25 @@ from sportstools.betting import (
     with_game,
 )
 from sportstools.odds.consensus import CONSENSUS_BOOKS, fair_chances
-from sportstools.odds.models import Event, Market, OddsSource, Outcome, Usage
+from sportstools.odds.models import (
+    Event,
+    Market,
+    OddsError,
+    OddsNotFoundError,
+    OddsQuotaError,
+    OddsSource,
+    Outcome,
+    Usage,
+)
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.teams import NFL_TEAMS
 from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL, credit_cost
 from sportstools.projections.nflverse import NflverseError
 from sportstools.promos.models import AnyPromotion
+from sportstools.promos.optimizer import NO_FIT, NOT_FOUND, Recommendation
 from sportstools.smart_bets.finder import SmartBet, StakeLimits
 from sportstools.smart_bets.pushes import LazyPushes, PastGame, PushChances
-from sportstools.smart_bets.report import SmartBetReport
+from sportstools.smart_bets.report import SmartBetReport, summary
 from sportstools.smart_bets.rules import StakePlan, plan_for_budget
 from tests.bets.builders import bet as logged_bet
 from tests.bets.builders import settled
@@ -136,6 +146,12 @@ SCHEDULE = Games(
 PROPS = ["player_pass_yds", "player_pass_yds_alternate"]
 
 
+def read_of(event_id: str, markets: tuple[str, ...]) -> GameRead:
+    """The read of one game of the made-up schedule."""
+    game = next(game for game in SCHEDULE.games if game.event_id == event_id)
+    return GameRead(NFL, game, markets)
+
+
 def prop_boost(**settings: object) -> AnyPromotion:
     return promotion("profit_boost", boost=50, max_stake=25, **settings)
 
@@ -146,8 +162,8 @@ def test_a_boost_on_props_reads_each_game_it_covers_that_has_not_kicked_off() ->
     reads = game_reads([boost], SCHEDULE, NOW, EVERYTHING)
 
     assert reads == [
-        GameRead(NFL, "game-1", tuple(PROPS)),
-        GameRead(NFL, "game-2", tuple(PROPS)),
+        read_of("game-1", tuple(PROPS)),
+        read_of("game-2", tuple(PROPS)),
     ]
     # Two markets at nine books, read at a credit a market for each ten books, in two games.
     cost = read_cost([boost], SCHEDULE, NOW, EVERYTHING)
@@ -159,7 +175,7 @@ def test_a_boost_on_props_reads_each_game_it_covers_that_has_not_kicked_off() ->
 def test_a_boost_on_props_reads_only_the_games_it_names() -> None:
     boost = prop_boost(markets=PROPS, games=["Other Home"])
 
-    assert game_reads([boost], SCHEDULE, NOW, EVERYTHING) == [GameRead(NFL, "game-2", tuple(PROPS))]
+    assert game_reads([boost], SCHEDULE, NOW, EVERYTHING) == [read_of("game-2", tuple(PROPS))]
     # Nothing is read for every game at once, as it names no main market.
     assert read_cost([boost], SCHEDULE, NOW, EVERYTHING).sport_wide == 0
 
@@ -174,10 +190,10 @@ def test_a_boost_on_alternate_lines_reads_every_game_it_covers_unless_it_names_t
     # The main lines are read for every game at once, and the alternates a game at a time:
     # in every game still to kick off, or in the games a promotion names.
     assert game_reads([every], SCHEDULE, NOW, EVERYTHING) == [
-        GameRead(NFL, "game-1", ALTERNATES),
-        GameRead(NFL, "game-2", ALTERNATES),
+        read_of("game-1", ALTERNATES),
+        read_of("game-2", ALTERNATES),
     ]
-    assert game_reads([named], SCHEDULE, NOW, EVERYTHING) == [GameRead(NFL, "game-2", ALTERNATES)]
+    assert game_reads([named], SCHEDULE, NOW, EVERYTHING) == [read_of("game-2", ALTERNATES)]
     assert read_cost([every], SCHEDULE, NOW, EVERYTHING).one_game == 2 * credit_cost(
         ALTERNATES, CONSENSUS_BOOKS
     )
@@ -207,10 +223,10 @@ def test_a_bonus_bet_or_a_no_sweat_bet_reads_alternate_lines_as_a_boost_does(
 
     assert promo_markets([every], EVERYTHING) == {NFL: ["h2h"]}
     assert game_reads([every], SCHEDULE, NOW, EVERYTHING) == [
-        GameRead(NFL, "game-1", ALTERNATES),
-        GameRead(NFL, "game-2", ALTERNATES),
+        read_of("game-1", ALTERNATES),
+        read_of("game-2", ALTERNATES),
     ]
-    assert game_reads([named], SCHEDULE, NOW, EVERYTHING) == [GameRead(NFL, "game-2", ALTERNATES)]
+    assert game_reads([named], SCHEDULE, NOW, EVERYTHING) == [read_of("game-2", ALTERNATES)]
     # One that does not name them costs what it always did.
     assert read_cost([plain], SCHEDULE, NOW, EVERYTHING).one_game == 0
 
@@ -219,8 +235,8 @@ def test_a_prop_market_off_the_pennsylvania_list_is_not_read() -> None:
     boost = prop_boost(markets=["player_receptions", "player_pass_yds"])
 
     assert game_reads([boost], SCHEDULE, NOW, EVERYTHING) == [
-        GameRead(NFL, "game-1", ("player_pass_yds",)),
-        GameRead(NFL, "game-2", ("player_pass_yds",)),
+        read_of("game-1", ("player_pass_yds",)),
+        read_of("game-2", ("player_pass_yds",)),
     ]
     # With none of its markets on the list, it reads nothing and costs nothing.
     unlisted = PaMarkets(frozenset())
@@ -244,7 +260,7 @@ def test_a_game_two_promotions_need_is_read_once_for_both() -> None:
 
     reads = game_reads([boost, boosted], SCHEDULE, NOW, EVERYTHING)
 
-    assert reads == [GameRead(NFL, "game-1", ("player_pass_yds", "player_rush_yds"))]
+    assert reads == [read_of("game-1", ("player_pass_yds", "player_rush_yds"))]
     assert read_cost([boost, boosted], SCHEDULE, NOW, EVERYTHING).one_game == credit_cost(
         ["player_pass_yds", "player_rush_yds"], CONSENSUS_BOOKS
     )
@@ -254,8 +270,8 @@ def test_a_parlay_boost_on_props_reads_each_game_it_covers() -> None:
     boost = promotion("parlay_boost", boost=50, legs=2, max_stake=25, markets=["totals", *PROPS])
 
     assert game_reads([boost], SCHEDULE, NOW, EVERYTHING) == [
-        GameRead(NFL, "game-1", tuple(PROPS)),
-        GameRead(NFL, "game-2", tuple(PROPS)),
+        read_of("game-1", tuple(PROPS)),
+        read_of("game-2", tuple(PROPS)),
     ]
     assert pairs_props([boost], EVERYTHING)
 
@@ -294,7 +310,7 @@ SMART_PROPS = SmartBetChoices(markets=("h2h",), props=tuple(PROPS))
 def test_smart_bets_read_props_in_every_game_that_has_not_kicked_off() -> None:
     reads = smart_prop_reads(SMART_PROPS, SCHEDULE, NOW, EVERYTHING)
 
-    assert reads == [GameRead(NFL, "game-1", tuple(PROPS)), GameRead(NFL, "game-2", tuple(PROPS))]
+    assert reads == [read_of("game-1", tuple(PROPS)), read_of("game-2", tuple(PROPS))]
     cost = smart_read_cost(SMART_PROPS, SCHEDULE, NOW, EVERYTHING)
     assert cost.sport_wide == credit_cost(["h2h"], CONSENSUS_BOOKS)
     assert cost.one_game == 2 * credit_cost(PROPS, CONSENSUS_BOOKS)
@@ -303,9 +319,7 @@ def test_smart_bets_read_props_in_every_game_that_has_not_kicked_off() -> None:
 def test_smart_bets_read_props_only_in_the_games_the_teams_named_play() -> None:
     choices = replace(SMART_PROPS, markets=(), teams=("other HOME", "Nobody"))
 
-    assert smart_prop_reads(choices, SCHEDULE, NOW, EVERYTHING) == [
-        GameRead(NFL, "game-2", tuple(PROPS))
-    ]
+    assert smart_prop_reads(choices, SCHEDULE, NOW, EVERYTHING) == [read_of("game-2", tuple(PROPS))]
     assert smart_read_cost(choices, SCHEDULE, NOW, EVERYTHING).sport_wide == 0
 
 
@@ -314,8 +328,8 @@ def test_smart_bets_read_no_prop_off_the_pennsylvania_list() -> None:
     unlisted = PaMarkets(frozenset())
 
     assert smart_prop_reads(choices, SCHEDULE, NOW, EVERYTHING) == [
-        GameRead(NFL, "game-1", ("player_pass_yds",)),
-        GameRead(NFL, "game-2", ("player_pass_yds",)),
+        read_of("game-1", ("player_pass_yds",)),
+        read_of("game-2", ("player_pass_yds",)),
     ]
     assert smart_prop_reads(choices, SCHEDULE, NOW, unlisted) == []
     assert smart_read_cost(choices, SCHEDULE, NOW, unlisted).total == 0
@@ -571,10 +585,11 @@ def test_a_king_of_the_court_reads_its_night_a_game_at_a_time() -> None:
 
     assert source.reads == [("game-1", (market,))]
     # The game under way is kept, without prices, so that the report can say it is not counted.
-    assert [game.event_id for game in prices[nba]] == ["game-1", "game-2"]
+    assert [game.event_id for game in prices.events[nba]] == ["game-1", "game-2"]
+    assert prices.gone == {}
     # Another promotion on the same games keeps none that it does not read.
     boost = prop_boost(sport=nba, markets=[market])
-    kept = read_promo_prices([boost], source, NOW, offered)[nba]
+    kept = read_promo_prices([boost], source, NOW, offered).events[nba]
     assert "game-2" not in [game.event_id for game in kept]
 
 
@@ -650,3 +665,331 @@ def test_the_smart_bets_page_offers_the_sports_the_list_has_a_main_market_for() 
     # The sport shown is always there, in its own place.
     assert page_sports(offered, "icehockey_nhl") == [NFL, "icehockey_nhl", "basketball_ncaab"]
     assert page_sports(PaMarkets(frozenset()), NFL) == [NFL]
+
+
+# A game on the list that the provider no longer has
+
+
+class SomeGone(Games):
+    """Made-up games with the prices of some read one at a time. The provider has nothing for any
+    other, or answers with `error` when that is given."""
+
+    def __init__(
+        self,
+        *games: Event,
+        priced: Sequence[Event] = (),
+        sport_wide: Sequence[Event] = (),
+        error: OddsError | None = None,
+    ) -> None:
+        super().__init__(*games)
+        self.priced = {game.event_id: game for game in priced}
+        self.sport_wide = list(sport_wide)
+        self.error = error or OddsNotFoundError("The made-up provider has nothing here")
+
+    def odds(self, sport: str, markets: Sequence[str], books: Sequence[str]) -> list[Event]:
+        return self.sport_wide
+
+    def event_odds(
+        self, sport: str, event_id: str, markets: Sequence[str], books: Sequence[str]
+    ) -> Event:
+        if event_id not in self.priced:
+            raise self.error
+        return self.priced[event_id]
+
+
+YARDS_BOOKS = [
+    book("fanduel", passing_yards(250.5, 115, -140)),
+    *(
+        book(key, passing_yards(250.5, -110, -110))
+        for key in ("betonlineag", "betrivers", "pinnacle", "lowvig")
+    ),
+]
+THIS_WEEK = event()
+# The same team a week later.
+NEXT_WEEK = event(
+    event_id="game-2", away_team="Other Away", kickoff=THIS_WEEK.kickoff + timedelta(days=7)
+)
+NEXT_WEEK_PRICED = replace(NEXT_WEEK, books=tuple(YARDS_BOOKS))
+LOOK_AGAIN = (
+    "The list of games is kept for an hour: to look again, read the prices after that, or with "
+    "--refresh on the command line."
+)
+GONE = (
+    "The odds provider no longer has Away Team at Home Team, which may have been postponed or moved"
+)
+
+
+def boosted_yards(**settings: object) -> AnyPromotion:
+    """A boosted price on the home team's passer, whose days take in both of the team's games.
+    A setting given as None is left out."""
+    values: dict[str, object] = {
+        "odds": 150,
+        "max_stake": 25,
+        "games": ["Home Team"],
+        "market": "player_pass_yds",
+        "player": "Backer",
+        "pick": "Over",
+        "point": 250.5,
+        "kickoff_to": NEXT_WEEK.kickoff,
+    }
+    given = {key: value for key, value in (values | settings).items() if value is not None}
+    return promotion("boosted_price", **given)
+
+
+def recommended(
+    source: OddsSource,
+    *active: AnyPromotion,
+    read_for: Sequence[AnyPromotion] | None = None,
+) -> list[Recommendation]:
+    report = promo_report(active, [], source, NOW, EVERYTHING, read_for=read_for)
+    return list(report.recommendations)
+
+
+def test_a_boosted_price_whose_game_is_gone_says_so_beside_a_report_of_the_rest() -> None:
+    source = SomeGone(THIS_WEEK, NEXT_WEEK, priced=[NEXT_WEEK_PRICED])
+    # It reads the team's next game, where the boosted price would find its bet.
+    boost = prop_boost(markets=["player_pass_yds"], games=["Other Away"])
+
+    gone, other = recommended(source, boosted_yards(), boost)
+
+    assert (gone.unhedged, gone.hedged) == (None, None)
+    assert gone.remarks == (
+        f"{GONE}, so there is nothing to set the boosted price against. {LOOK_AGAIN}",
+    )
+    assert other.unhedged is not None
+    assert other.unhedged.legs[0].event.event_id == "game-2"
+    assert other.remarks == (
+        "Its player props (player_pass_yds) were priced in 1 of 1 game it covers.",
+    )
+
+
+def test_a_boost_on_props_goes_on_with_the_games_that_could_be_read() -> None:
+    source = SomeGone(THIS_WEEK, NEXT_WEEK, priced=[NEXT_WEEK_PRICED])
+
+    (found,) = recommended(source, prop_boost(markets=["player_pass_yds"]))
+
+    assert found.unhedged is not None
+    assert found.unhedged.legs[0].event.event_id == "game-2"
+    assert found.remarks == (
+        "Its player props (player_pass_yds) were priced in 1 of 2 games it covers.",
+        f"{GONE}, so its player props are not counted. {LOOK_AGAIN}",
+    )
+
+
+def test_a_boost_none_of_whose_games_could_be_read_says_which_they_are() -> None:
+    source = SomeGone(THIS_WEEK, NEXT_WEEK)
+
+    (found,) = recommended(source, prop_boost(markets=[*ALTERNATES, "player_pass_yds"]))
+
+    assert found.unhedged is None
+    assert found.remarks == (
+        NO_FIT,
+        "No book read prices its player props and alternate lines (alternate_spreads, "
+        "alternate_totals, player_pass_yds) in the games it covers.",
+        "The odds provider no longer has Away Team at Home Team and Other Away at Home Team, "
+        "which may have been postponed or moved, so their player props and alternate lines are "
+        f"not counted. {LOOK_AGAIN}",
+    )
+
+
+def test_a_promotion_is_not_told_of_a_game_read_for_another() -> None:
+    source = SomeGone(THIS_WEEK, NEXT_WEEK, priced=[NEXT_WEEK_PRICED])
+    boost = prop_boost(markets=["player_pass_yds"], games=["Other Away"])
+    # It is on every game, but reads none of them on their own.
+    bonus = promotion("bonus_bet", amount=25)
+
+    found = recommended(source, boost, bonus, read_for=[boosted_yards(), boost, bonus])
+
+    assert not any("no longer has" in remark for each in found for remark in each.remarks)
+
+
+def test_a_boosted_price_not_found_is_told_only_of_a_game_gone_from_its_own_read() -> None:
+    """Its own game was read, or its bet is in the prices of every game at once. Either way its
+    words should be checked, whichever other games are gone."""
+    same_time = event(event_id="game-3", home_team="Home Giants")
+    source = SomeGone(
+        THIS_WEEK,
+        NEXT_WEEK,
+        same_time,
+        priced=[replace(THIS_WEEK, books=tuple(YARDS_BOOKS))],
+        sport_wide=[event(book("fanduel", spread(-110, -110, -6.5)))],
+    )
+    # The team's game a week later, and another team's at the same kickoff with "Home" in its name.
+    boost = prop_boost(markets=["player_pass_yds"], games=["Other Away", "Giants"])
+    misspelt = boosted_yards(games=["Home"], player="Baker")
+
+    found, _ = recommended(source, misspelt, boost)
+
+    assert found.remarks == (NOT_FOUND,)
+
+    # The game of a boosted spread is gone for a player's yards, and the spreads were read.
+    off = SomeGone(THIS_WEEK, sport_wide=source.sport_wide)
+    wrong_line = boosted_yards(market="spreads", pick="Home Team", player=None, point=-7.5)
+    bonus = promotion("bonus_bet", amount=25, markets=["spreads"])
+
+    assert recommended(off, wrong_line, bonus, boosted_yards())[0].remarks == (NOT_FOUND,)
+
+
+def test_a_bet_on_a_game_that_is_gone_says_to_make_sure_of_it() -> None:
+    main = event(
+        book("fanduel", moneyline(-150, 130), total(-110, -110)),
+        book("draftkings", moneyline(-145, 125), total(-110, -110)),
+    )
+    source = SomeGone(THIS_WEEK, NEXT_WEEK, priced=[NEXT_WEEK_PRICED], sport_wide=[main])
+    boost = prop_boost(markets=["h2h", "player_pass_yds"], min_odds=120, max_odds=140)
+    elsewhere = prop_boost(markets=["player_pass_yds"], games=["Other Away"])
+    # Its same-game parlays are built from the prices of every game at once.
+    parlays = promotion(
+        "parlay_boost",
+        boost=50,
+        max_stake=10,
+        min_legs=2,
+        parlay_type="same_game",
+        markets=["h2h", "totals"],
+    )
+
+    found, other, same_game = recommended(source, boost, elsewhere, parlays)
+
+    assert found.unhedged is not None
+    assert found.unhedged.legs[0].event.event_id == "game-1"
+    assert found.remarks[-2:] == (
+        f"{GONE}, so its player props are not counted. {LOOK_AGAIN}",
+        "Make sure that Away Team at Home Team is still to be played before you bet.",
+    )
+    assert other.unhedged is not None
+    assert not any("Away Team at Home Team" in remark for remark in other.remarks)
+    assert same_game.same_game
+    assert same_game.remarks[-1] == (
+        f"{GONE}, so make sure it is still to be played before you bet. {LOOK_AGAIN}"
+    )
+
+
+def test_a_promotion_in_two_sports_is_not_told_of_a_game_in_the_one_it_has_no_props_in() -> None:
+    nba = "basketball_nba"
+    both = prop_boost(markets=["h2h", "player_pass_yds"], sport=[NFL, nba])
+    offered = PaMarkets(
+        frozenset({("fanduel", NFL, "player_pass_yds"), ("fanduel", nba, "player_points")})
+    )
+    other = prop_boost(markets=["player_points"], sport=nba)
+    source = SomeGone(NEXT_WEEK, event(event_id="nba-1", sport=nba), priced=[NEXT_WEEK_PRICED])
+
+    report = promo_report([both, other], [], source, NOW, offered)
+
+    told = [
+        any("no longer has" in remark for remark in each.remarks) for each in report.recommendations
+    ]
+    assert told == [False, True]
+
+
+def test_the_prices_of_every_game_at_once_stay_when_one_game_s_own_read_finds_it_gone() -> None:
+    priced = event(
+        book("fanduel", moneyline(-150, 130)),
+        book("draftkings", moneyline(-145, 125)),
+    )
+    source = SomeGone(THIS_WEEK, sport_wide=[priced])
+    bonus = promotion("bonus_bet", amount=25, markets=["h2h"])
+    on_the_moneyline = boosted_yards(market="h2h", pick="Away Team", player=None, point=None)
+
+    plain, valued, unpriced = recommended(source, bonus, on_the_moneyline, boosted_yards())
+
+    # Neither reads the game itself. Each bet is still valued, with a word that it may be off.
+    assert plain.unhedged is not None
+    assert plain.remarks == (
+        f"{GONE}, so make sure it is still to be played before you bet. {LOOK_AGAIN}",
+    )
+    assert valued.unhedged is not None
+    assert valued.remarks[1:] == (
+        f"{GONE}, so make sure it is still to be played before you bet. {LOOK_AGAIN}",
+    )
+    # The moneyline says nothing of a player's yards.
+    assert unpriced.unhedged is None
+    assert unpriced.remarks == (
+        f"{GONE}, so there is nothing to set the boosted price against. {LOOK_AGAIN}",
+    )
+
+
+@pytest.mark.parametrize("moved", [timedelta(0), -timedelta(minutes=30)])
+def test_a_game_given_another_id_is_not_said_to_lack_the_bet(moved: timedelta) -> None:
+    again = event(
+        book("fanduel", moneyline(-150, 130)),
+        book("draftkings", moneyline(-145, 125)),
+        event_id="game-9",
+        kickoff=THIS_WEEK.kickoff + moved,
+    )
+    source = SomeGone(THIS_WEEK, sport_wide=[again])
+    bonus = promotion("bonus_bet", amount=25, markets=["h2h"])
+    on_the_moneyline = boosted_yards(market="h2h", pick="Away Team", player=None, point=None)
+
+    _, yards, team = recommended(source, bonus, boosted_yards(), on_the_moneyline)
+
+    # The player's yards were asked for under the old id, and the moneyline came with the new one.
+    assert yards.remarks == (
+        f"{GONE}, so there is nothing to set the boosted price against. {LOOK_AGAIN}",
+    )
+    assert team.unhedged is not None
+    assert not any("no longer has" in remark for remark in team.remarks)
+
+
+def test_a_game_given_another_id_and_a_later_kickoff_leaves_the_bet_on_the_one_gone() -> None:
+    later = event(
+        book("fanduel", moneyline(-150, 130)),
+        event_id="game-9",
+        kickoff=THIS_WEEK.kickoff + timedelta(hours=3),
+    )
+    source = SomeGone(THIS_WEEK, sport_wide=[later])
+    bonus = promotion("bonus_bet", amount=25, markets=["h2h"])
+    on_the_moneyline = boosted_yards(market="h2h", pick="Away Team", player=None, point=None)
+
+    found = recommended(source, bonus, boosted_yards(), on_the_moneyline)
+
+    # The later one could be another game of the team's. Nothing was mistyped in either.
+    for boosted in found[1:]:
+        assert boosted.remarks == (
+            f"{GONE}, so there is nothing to set the boosted price against. {LOOK_AGAIN}",
+        )
+
+
+@pytest.mark.parametrize("error", [OddsError("no answer"), OddsQuotaError("all used up")])
+def test_any_other_error_still_stops_the_reports(error: OddsError) -> None:
+    source = SomeGone(THIS_WEEK, NEXT_WEEK, priced=[NEXT_WEEK_PRICED], error=error)
+
+    with pytest.raises(type(error), match=str(error)):
+        recommended(source, boosted_yards(), prop_boost(markets=["player_pass_yds"]))
+    with pytest.raises(type(error), match=str(error)):
+        smart_bet_report(SMART_PROPS, StakePlan(), source, NOW, EVERYTHING)
+
+
+def test_a_smart_bet_on_a_game_that_is_gone_says_to_make_sure_of_it() -> None:
+    main = event(
+        book("fanduel", moneyline(-150, 160)),
+        *(book(key, moneyline(-145, 125)) for key in ("betonlineag", "betrivers", "pinnacle")),
+    )
+    choices = SmartBetChoices(markets=("h2h",), props=("player_pass_yds",))
+
+    source = SomeGone(THIS_WEEK, sport_wide=[main])
+    report = smart_bet_report(choices, StakePlan(), source, NOW, EVERYTHING)
+
+    assert [bet.leg.event.event_id for bet in report.bets] == ["game-1"]
+    assert any(
+        line.endswith("Make sure that Away Team at Home Team is still to be played before you bet.")
+        for line in summary(report)
+    )
+
+
+def test_the_smart_bets_go_on_without_the_props_of_a_game_that_is_gone() -> None:
+    choices = SmartBetChoices(markets=(), props=("player_pass_yds",))
+    some = SomeGone(THIS_WEEK, NEXT_WEEK, priced=[NEXT_WEEK_PRICED])
+
+    report = smart_bet_report(choices, StakePlan(), some, NOW, EVERYTHING)
+    nothing = smart_bet_report(choices, StakePlan(), SomeGone(THIS_WEEK), NOW, EVERYTHING)
+
+    assert [bet.leg.event.event_id for bet in report.bets] == ["game-2"]
+    assert summary(report)[1] == (
+        "Player props (player_pass_yds) were read in 1 game, one game at a time. "
+        f"{GONE}, so its player props are not counted. {LOOK_AGAIN}"
+    )
+    assert summary(nothing) == [
+        "The odds provider shows no upcoming games with prices for the NFL.",
+        "No game that has not kicked off was read for player props (player_pass_yds). "
+        f"{GONE}, so its player props are not counted. {LOOK_AGAIN}",
+    ]

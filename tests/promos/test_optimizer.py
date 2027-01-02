@@ -485,6 +485,34 @@ def test_a_draw_is_the_reason_given_before_the_list_and_never_at_betmgm() -> Non
         assert (found.hedged, found.no_hedge) == (None, why)
 
 
+def test_a_draw_is_no_reason_for_a_play_it_has_nothing_to_do_with() -> None:
+    boost = promotion("profit_boost", boost=50, max_stake=25, max_odds=130)
+    # The draw is priced at both books, and the play is a total they have at other numbers.
+    match = event(
+        book("fanduel", with_draw(150, 180, 240), total(115, -145, 2.5)),
+        book("draftkings", with_draw(145, 185, 240), total(-110, -110, 3.0)),
+    )
+    # The play is a spread in one game, and the draw is on another.
+    game = event(
+        book("fanduel", spread(110, -130)), book("draftkings", spread(105, -125)), event_id="game-2"
+    )
+    fight = event(book("fanduel", DRAW), book("draftkings", DRAW))
+    offered = listed(
+        ("fanduel", NFL, "spreads"), ("fanduel", NFL, "h2h"), ("draftkings", NFL, "h2h")
+    )
+
+    on_a_total = one(boost, [match])
+    (on_a_spread,) = recommend([boost], {NFL: [game, fight]}, NOW, offered=offered)
+
+    assert only_leg(on_a_total).market == "totals"
+    # The report then says that the other book does not price the other side.
+    assert (on_a_total.hedged, on_a_total.no_hedge) == (None, None)
+    assert only_leg(on_a_spread).market == "spreads"
+    assert on_a_spread.hedged is None
+    assert on_a_spread.no_hedge is not None
+    assert "Pennsylvania markets list" in on_a_spread.no_hedge
+
+
 def test_a_draw_s_reason_gives_way_to_a_hedge_on_another_bet() -> None:
     drawn = event(book("fanduel", NO_DRAW), book("draftkings", DRAW))
     other = event(
@@ -531,7 +559,11 @@ def test_a_moneyline_with_one_side_is_hedged_unless_some_book_prices_the_draw() 
 
     assert agreed.hedged is not None
     assert agreed.hedged.legs[0].outcome.name == "Away Team"
-    assert (unsure.hedged, unsure.no_hedge) == (None, optimizer.DRAW_NO_HEDGE)
+    assert unsure.hedged is None
+    assert unsure.no_hedge == (
+        "No hedge: some books price a draw on this moneyline, and DraftKings does not show whether "
+        "its line does, so a bet on the other side there may not cover it."
+    )
 
 
 @pytest.mark.parametrize("sides", [("Home Team", "Draw"), ("Away Team", "Draw")])
@@ -1140,11 +1172,14 @@ def on_the_home_team(**settings: object) -> AnyPromotion:
 
 
 @pytest.mark.parametrize(
-    ("own", "other", "pays"),
-    [(NO_DRAW, DRAW, "Draftkings -180, Betrivers -180"), (DRAW, NO_DRAW, "Draftkings -170")],
+    ("own", "other", "pays", "left_out"),
+    [
+        (NO_DRAW, DRAW, "Draftkings -180, Betrivers -180", "Fanduel"),
+        (DRAW, NO_DRAW, "Draftkings -170", "Fanduel, Betrivers"),
+    ],
 )
 def test_a_boosted_price_counts_the_books_that_price_the_draw_as_its_own_does(
-    own: Market, other: Market, pays: str
+    own: Market, other: Market, pays: str, left_out: str
 ) -> None:
     fight = event(book("draftkings", own), book("fanduel", other), book("betrivers", NO_DRAW))
 
@@ -1156,7 +1191,10 @@ def test_a_boosted_price_counts_the_books_that_price_the_draw_as_its_own_does(
     assert leg.chance.books == (2 if own is NO_DRAW else 1)
     assert (found.hedged, found.no_hedge) == (None, optimizer.DRAW_NO_HEDGE)
     # What the others pay is for another bet: one that a draw settles another way.
-    assert found.remarks == (f"Without the boost, the books read pay: {pays}.",)
+    assert found.remarks == (
+        f"Without the boost, the books read pay: {pays}. Left out, as a draw settles a bet on this "
+        f"moneyline another way there, or may: {left_out}.",
+    )
 
 
 def test_a_boosted_price_is_not_valued_when_its_own_book_s_line_may_have_a_draw() -> None:
@@ -1447,6 +1485,38 @@ def test_a_boosted_price_tells_a_father_from_his_son(typed: str, books: list[str
             "More than one bet fits what was entered: Pat Shooter Jr.: Over, Pat Shooter: Over. "
             "Give enough of the name to tell them apart.",
         )
+
+
+@pytest.mark.parametrize("typed", ["Pat Shooter Jr.", "Pat Shooter Jr", "Shooter Jr"])
+def test_a_son_with_no_price_at_the_line_is_not_taken_for_his_father(typed: str) -> None:
+    both = [points("Pat Shooter", 24.5, -115, -105), points("Pat Shooter Jr.", 9.5, -110, -110)]
+    game = event(book("fanduel", *both), book("draftkings", *both))
+
+    assert one(boosted(player=typed, point=24.5), [game]).remarks == (optimizer.NOT_FOUND,)
+    # The line tells which of the two a surname is.
+    father = only_leg(one(boosted(player="Shooter", point=24.5), [game]))
+    assert father.outcome.description == "Pat Shooter"
+
+
+def test_a_book_that_writes_a_player_two_ways_changes_nothing_for_him() -> None:
+    """Its alternate line has a stop after the "Jr", and its main one has none."""
+    alternate = points("Pat Shooter Jr.", 29.5, 220, key="player_points_alternate")
+    shown = two_spellings()
+    both_ways = replace(
+        shown,
+        books=tuple(
+            replace(each, markets=(*each.markets, alternate)) if each.book == "pinnacle" else each
+            for each in shown.books
+        ),
+    )
+    boost = promotion("profit_boost", boost=30, max_stake=25, markets=["player_points"])
+
+    boosted_price = one(boosted(book="draftkings", player="Pat Shooter", point=24.5), [both_ways])
+    profit_boost = one(boost, [both_ways])
+
+    for found in (boosted_price, profit_boost):
+        assert only_leg(found).chance.books == 4
+        assert found.hedged is not None
 
 
 def test_a_boosted_price_on_a_name_without_plain_letters_is_on_nobody_else() -> None:

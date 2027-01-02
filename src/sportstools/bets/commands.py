@@ -1534,7 +1534,7 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
         game = "a leg's game"
         gone = any(leg.kickoff <= now for leg in bet.legs)
     else:
-        text = "Changing the book, pick, line or player clears its closing price"
+        text = "Changing the book, pick or line, or naming another player, clears its closing price"
         if one_line(bet.market):
             text = "Changing the book or pick clears its closing price"
             line_kept = f" Correcting the line keeps it, {ONE_LINE}."

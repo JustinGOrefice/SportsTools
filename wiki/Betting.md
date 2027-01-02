@@ -390,16 +390,16 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   that is one player: every book's price counts toward the fair chance, and a hedge is found
   at the other book. The report gives the name as the promotion's own book writes it, and a
   boosted price finds its player whichever way you wrote the name. When one book lists two
-  players that only a suffix tells apart, such as a father and a son, their names count just
-  as each book writes them. The [smart bets](#smart-bets) and the
-  [closing prices](#bet-log) match names the same way.
+  players that only a suffix tells apart, such as a father and a son, a suffix counts in their
+  names at every book. The [smart bets](#smart-bets) and the [closing prices](#bet-log) match
+  names the same way.
 - **A moneyline with a draw.** One book could price the draw in a moneyline, as in boxing or
   mixed martial arts, where another leaves it out. Those are two bets: a draw loses the first
   and returns the stake of the second. So a bet's fair chance comes only from the books that
   price the draw as its own book does. Where the draw is priced at either of the two books there
   is no hedge, since a bet on the other side would not cover it, and the report says so. A book
-  that shows one side alone does not say which bet it has, so its price gets a fair chance only
-  when the books that show both sides agree. The [smart bets](#smart-bets), a
+  that shows one side alone does not say which bet it has, so its price gets a fair chance, and
+  is used as a hedge, only when the books that show both sides agree. The [smart bets](#smart-bets), a
   [price typed in](#check-a-price) and the [closing prices](#bet-log) go by the same rule.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
   book's prices with its margin removed. **Expected value** is what the promotion is worth
@@ -542,6 +542,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   the web app's Promotions page say what credits a read used. The page reads nothing until
   you press its button, so until the list of games has been read it gives the cost of each
   game whose props are read beside the rest.
+- **A game the odds provider no longer has.** The list of games is kept for an hour, so a game
+  on it can have been postponed or moved when its own prices are read. The promotion it was
+  read for names the game, and the rest of the report is shown. A boosted price on it has
+  nothing to be set against, unless the read of every game at once brought its bet. A promotion
+  over several games goes on without that game's player props and alternate lines. A bet can
+  still be on the game's moneyline, main spread or total, when the read of every game at once
+  brought those, and the report then says to make sure the game is still to be played. To look
+  again, read the prices once the hour is over, or with `--refresh` on the command line.
 - Player props are for a profit boost or a parlay boost, and alternate lines for those, a bonus
   bet and a no-sweat bet. The other kinds look for their best play among moneylines, spreads
   and totals alone. Each market a promotion needs costs one credit, and a promotion's own
@@ -659,7 +667,7 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   price in full, as for [profit boosts](#promotions), and the list says how rough that
   is. A prop is listed only where your Pennsylvania markets list has it. A whole-number
   prop line can push too, and that chance is not counted, so its edge says it is a
-  little high.
+  little high. A game the odds provider no longer has is named, and the others are read.
 - `--min-edge 2` lists only edges of 2% or more. `--markets h2h` reads only moneylines:
   each market read costs one credit, and prices are reused for ten minutes unless you
   pass `--refresh`. `--sport` reads another sport by its key at The Odds API. The web app's
@@ -737,7 +745,8 @@ The web app's [Check a price](Web-App) page does the same with a form.
   those of a smart bets list for the same sport. `--cost` says the most that a check can cost now
   and stops, and `--refresh` reads the prices again. A team, a day, a side, a line or a sign that is
   missing or wrong is said before a credit is spent, as is a game that has started. A player's name
-  or a line that no book has is found only once the prices are read.
+  or a line that no book has is found only once the prices are read, as is a game the odds
+  provider no longer has.
 - **Your Pennsylvania markets list** does not stop a check, since you are reading the price in the
   app. When a market is not on the list at a book it covers, the answer says so, and to make sure
   that the app is showing Pennsylvania's markets.
@@ -893,6 +902,8 @@ repository.
   with a row of the file on one of them is refused, as it looks the same, and the app does not
   log one. A quote mark closed on the line it opens on can take in only other cells of its own
   bet. That is refused when the bet no longer reads, and is not noticed otherwise.
+- **A note or a reason too long to read back.** The log and its history take up to 131,072
+  characters in one cell. A longer one is refused as it is entered, and nothing is changed.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
   cash-out needs. The bet counts from now, or from the time `--on` gives, and the answer says
@@ -1035,7 +1046,8 @@ repository.
   the props it left and what they could cost, and `--props` says the cost as it reads them.
   A game read in the last ten minutes costs nothing again, unless `--refresh` is given.
   The player is found whichever way your log and the book write the name, unless it could be
-  a father's or a son's and the game has both.
+  a father's or a son's and the game has both. Once no book prices one of the two any more, his
+  name is taken for the other's.
   When your line has gone, the nearest one is taken and the report says how far it moved,
   except for a player's alternate line (below).
   Its `--market` must be The Odds API's key, such as `player_pass_yds`. A game whose props
@@ -1149,7 +1161,9 @@ a bet with `--payout` counts what the book really paid.
 
 `sportstools backup` puts the bet log and its history, the promotions and the bankroll rules
 in one archive, `sportstools-YYYYMMDD-HHMM.tar.gz`, named for the time in UTC it was made,
-and deletes the archives older than 7 days (`--keep DAYS`), except the newest. A file you
+and deletes the archives older than 7 days (`--keep DAYS`), except the newest. One that cannot
+be deleted, as when another program has it open on Windows, is named in a warning, and the
+backup is made all the same. A file you
 haven't made yet, such as the history before a bet is first matched to its game, given its
 player, corrected, given another result or removed, is left out. The archives go in
 `backups` in the data folder, or where `--to DIR` says, and on Linux and macOS only you can

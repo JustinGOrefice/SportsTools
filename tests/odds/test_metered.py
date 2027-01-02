@@ -1,8 +1,10 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
+import pytest
+
 from sportstools.odds.metered import MeteredSource, Spent
-from sportstools.odds.models import Event, OddsSource, Usage
+from sportstools.odds.models import Event, OddsNotFoundError, OddsSource, Usage
 from sportstools.odds.the_odds_api import NFL, credit_cost
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
@@ -78,3 +80,28 @@ def test_a_read_that_cost_nothing_is_told_from_a_kept_answer() -> None:
         spent.append(metered.spent)
 
     assert spent == [Spent(0, asked=True), Spent(0)]
+
+
+class NoSuchGame(Reported):
+    """A made-up source that no longer has any one game."""
+
+    def event_odds(
+        self, sport: str, event_id: str, markets: Sequence[str], books: Sequence[str]
+    ) -> Event:
+        self._read()
+        raise OddsNotFoundError("The made-up provider has nothing here")
+
+
+@pytest.mark.parametrize(("cost", "credits"), [(0, 0), (1, 1), ("kept", 0)])
+def test_a_game_the_provider_no_longer_has_is_counted_at_what_it_says_it_cost(
+    cost: int | str, credits: int
+) -> None:
+    source = NoSuchGame([cost])
+    source.last = Usage(400, 100, 1, NOW)
+    metered = MeteredSource(source)
+
+    with pytest.raises(OddsNotFoundError):
+        metered.event_odds(NFL, "game-1", ["player_pass_yds"], BOOKS)
+
+    # No price was reused, so the report does not say that every one was.
+    assert metered.spent == Spent(credits, asked=True)

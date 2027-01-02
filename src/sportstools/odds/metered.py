@@ -8,7 +8,7 @@ it was. A call whose cost is not reported is counted at the most it could have c
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sportstools.odds.models import Event, OddsSource, Usage
+from sportstools.odds.models import Event, OddsNotFoundError, OddsSource, Usage
 from sportstools.odds.the_odds_api import NFL, credit_cost
 
 
@@ -20,7 +20,8 @@ class Spent:
     # True when every read's cost was reported by the provider, or reused at no cost.
     # Otherwise a cost is counted at the most it could have been.
     exact: bool = True
-    # Whether a read is known to have reached the provider. One that finds nothing is free.
+    # Whether a read is known to have reached the provider, or to have found no such game there,
+    # so that not every price was reused. One that finds nothing is free.
     asked: bool = False
 
 
@@ -51,7 +52,12 @@ class MeteredSource(OddsSource):
         self, sport: str, event_id: str, markets: Sequence[str], books: Sequence[str]
     ) -> Event:
         before = self._source.usage()
-        found = self._source.event_odds(sport, event_id, markets, books)
+        try:
+            found = self._source.event_odds(sport, event_id, markets, books)
+        except OddsNotFoundError:
+            self._asked = True
+            self._count(before, credit_cost(markets, books))
+            raise
         self._count(before, credit_cost(markets, books))
         return found
 

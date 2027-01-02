@@ -194,6 +194,20 @@ def test_a_moneyline_with_a_draw_is_not_averaged_with_one_without() -> None:
     assert family_chances([game], ["h2h"]) == chances
 
 
+@pytest.mark.parametrize("team", WITH_DRAW.outcomes[:2])
+def test_one_team_and_the_draw_are_not_a_line_in_full(team: Outcome) -> None:
+    part = market("h2h", team, DRAW)
+    game = event(
+        BookOdds("fanduel", "FanDuel", (WITH_DRAW,)),
+        BookOdds("draftkings", "DraftKings", (part,)),
+    )
+
+    # Nobody knows its margin without the other team, and the draw is not the bet that hedges one.
+    assert line(part, team) is None
+    assert opposite(part, team) is None
+    assert fair_chances([game]) == fair_chances([event(game.books[0])])
+
+
 @pytest.mark.parametrize(
     ("others", "draw"),
     [

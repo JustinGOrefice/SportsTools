@@ -191,6 +191,9 @@ def line(market: Market, outcome: Outcome) -> tuple[Outcome, ...] | None:
     names = {side.name for side in sides}
     if len(sides) < MIN_OUTCOMES or len(names) != len(sides):
         return None
+    if _DRAW in names and len(sides) == MIN_OUTCOMES:
+        # One team and the draw, without the other team.
+        return None
     return tuple(sides)
 
 

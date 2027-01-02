@@ -327,6 +327,25 @@ def test_a_bet_whose_note_has_a_row_of_the_history_in_it_is_not_kept_there(tmp_p
     assert not history_path(log).exists()
 
 
+def test_a_reason_too_long_to_read_back_stops_the_change_to_the_log(tmp_path: Path) -> None:
+    log = tmp_path / "bets.csv"
+    longest = "x" * 131_072
+    with kept(log, removal(bet(), longest, NOW)):
+        pass
+    before = history_path(log).read_bytes()
+    changed: list[str] = []
+
+    with (
+        pytest.raises(BetLogError, match="bet #2: its reason cannot have 131,073 characters"),
+        kept(log, removal(bet(id=2), longest + "x", NOW)),
+    ):
+        changed.append("the log")
+
+    assert changed == []
+    assert history_path(log).read_bytes() == before
+    assert [change.reason for change in read_history(log)] == [longest]
+
+
 def test_a_history_without_its_own_columns_is_refused() -> None:
     text = render_csv([bet()])
 
