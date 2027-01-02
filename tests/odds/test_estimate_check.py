@@ -95,6 +95,66 @@ def test_a_line_with_one_side_is_set_against_the_books_that_price_it_in_full() -
     assert estimate.gap == pytest.approx((1 / 1.9 - 1 / 2.6) * 100)
 
 
+def one_sided(player: str) -> BookOdds:
+    """A book that prices 4.5 receptions in full for a player and shows 5.5 with the over alone."""
+    return BookOdds(
+        "fanduel",
+        "FanDuel",
+        (
+            market("player_receptions", over(4.5, 1.9, player), under(4.5, 1.9, player)),
+            market("player_receptions_alternate", over(5.5, 2.6, player)),
+        ),
+    )
+
+
+def in_full(book: str, player: str, price: float = 2.2) -> BookOdds:
+    """A book that prices 5.5 receptions in full for a player."""
+    prices = market("player_receptions", over(5.5, price, player), under(5.5, 1.68, player))
+    return BookOdds(book, book.title(), (prices,))
+
+
+JUNIOR = "Pat Sample Jr."
+
+
+@pytest.mark.parametrize("spelled", ["Pat Sample Jr", "Pat Sample", "PÁT SAMPLE"])
+def test_a_line_is_checked_whichever_way_the_books_write_the_player(spelled: str) -> None:
+    alike = game(one_sided(JUNIOR), in_full("draftkings", JUNIOR), in_full("betmgm", JUNIOR, 2.3))
+    apart = game(one_sided(JUNIOR), in_full("draftkings", spelled), in_full("betmgm", JUNIOR, 2.3))
+
+    found = compare([(apart, "player_receptions")])
+
+    assert [each.books for each in found] == [2]
+    assert found == compare([(alike, "player_receptions")])
+    # The yardstick is measured on the same lines.
+    spread = book_spread([(apart, "player_receptions")])
+    assert spread is not None
+    assert spread == book_spread([(alike, "player_receptions")])
+
+
+def test_a_book_that_writes_a_player_two_ways_is_checked_on_his_line() -> None:
+    main, other = one_sided("Pat Sample Jr").markets[0], one_sided(JUNIOR).markets[1]
+    two_ways = BookOdds("fanduel", "FanDuel", (main, other))
+
+    found = compare([(game(two_ways, in_full("draftkings", JUNIOR)), "player_receptions")])
+
+    assert len(found) == 1
+
+
+def test_two_players_a_suffix_tells_apart_at_one_book_are_not_checked_as_one() -> None:
+    father = market(
+        "player_receptions", over(4.5, 1.8, "Pat Sample"), under(4.5, 2.0, "Pat Sample")
+    )
+    both = BookOdds("fanduel", "FanDuel", (*one_sided(JUNIOR).markets, father))
+
+    father_s = game(both, in_full("draftkings", "PAT SAMPLE", 2.4))
+    each_s = game(*father_s.books, in_full("betmgm", "Pat Sample Jr"))
+
+    assert compare([(father_s, "player_receptions")]) == []
+    found = compare([(each_s, "player_receptions")])
+    # Against the book that prices the son's line, and not the one that prices his father's.
+    assert [each.answer for each in found] == [fair_probabilities([2.2, 1.68], "power")[0]]
+
+
 def test_a_book_that_prices_the_line_in_full_somewhere_is_not_checked_on_it() -> None:
     both = BookOdds(
         "fanduel",

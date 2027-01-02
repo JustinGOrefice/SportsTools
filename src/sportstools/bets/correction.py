@@ -23,7 +23,7 @@ from datetime import datetime
 from sportstools.bets.models import Bet, Leg
 from sportstools.odds.consensus import family
 from sportstools.odds.models import BOOK_NAMES, SPREADS, TOTALS
-from sportstools.promos.players import plain_name
+from sportstools.odds.names import plain_name
 from sportstools.promos.report import money, when
 
 # What a closing price read for a bet, or for a parlay's leg, is kept in.

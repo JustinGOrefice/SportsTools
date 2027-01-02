@@ -1582,7 +1582,8 @@ turn. Wherever one book shows a line with one side and another book prices the s
 in full, it sets the estimate against the other books' fair chance, and prints the miss
 by how far the line's price is from the book's line in full, inside the limit in use and
 outside it, beside what taking nothing out of the price would miss and how far books that
-price a line in full differ from each other.
+price a line in full differ from each other. A player two books spell differently is one
+player here, as in the reports.
 
 ```bash
 uv run sportstools check-estimate                       # 20 NFL games, two markets, 40 credits at most

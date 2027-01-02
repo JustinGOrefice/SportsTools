@@ -44,8 +44,8 @@ from sportstools.odds.models import (
     Event,
     Outcome,
 )
+from sportstools.odds.names import one_spelling, same_player
 from sportstools.odds.the_odds_api import NFL
-from sportstools.promos.players import one_spelling, same_player
 
 # How long before kickoff a price is still read as the closing price.
 CLOSING_WINDOW = timedelta(minutes=60)
