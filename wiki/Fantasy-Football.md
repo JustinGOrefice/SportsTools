@@ -461,7 +461,8 @@ committed or posted anywhere.
   which holds the injury statuses, was fetched. Past 24 hours the statuses are marked out of
   date, with a warning at the top and under each team: each confidence then assumes that
   every player shown as able to play does play. A player listed as out is still not
-  started, but the call says his status is out of date, so check it before kickoff. The
+  started, but the call says his status is out of date, so check it before kickoff. One on a
+  bye has no game whatever his status, so the call says only that he is on a bye. The
   same warning shows when the list's age is not known, or when an older copy is used
   because a new one could not be had. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
   change the 24-hour limit. When the projections were built from nflverse's data more
@@ -1050,7 +1051,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   faces, at -0.38 ([Team defences](#team-defences)), and an individual defender to his own
   team's defence at about +0.2 ([Individual defenders](#individual-defenders)).
 - Your opponent's lineup counts as it is set now. When it has a slot that will not score as
-  it stands, the report says they may still change it.
+  it stands, the report says they may still change it, until every game of the week has
+  kicked off.
 - A starter whose game is over counts at his points in Sleeper. One whose game is on counts
   at his points so far and the share of his projection for the time left on the clock,
   taking a game to last three and a half hours and to score at an even rate. That is

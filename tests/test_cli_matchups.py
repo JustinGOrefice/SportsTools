@@ -252,8 +252,10 @@ def test_a_game_on_now_counts_the_points_so_far_and_the_share_still_to_come(
 def test_an_opponent_who_will_not_score_in_a_slot_may_still_change_his_lineup(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # The rival starts nobody at FLEX and the hurt runner, whose team has a bye.
+    # The rival starts nobody at FLEX, the hurt runner, whose team has a bye, and a receiver who
+    # is out of his game.
     with_rival(sleeper, starters=["201", "107", "203", "0", "205"])
+    sleeper.routes["/players/nfl"]["203"]["injury_status"] = "Out"
     roster = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0]
     roster["players"].remove("107")
     roster["reserve"] = []
@@ -262,12 +264,15 @@ def test_an_opponent_who_will_not_score_in_a_slot_may_still_change_his_lineup(
 
     out = capsys.readouterr().out
     assert (
-        "    RB          Hurt Runner (RB, SEA) [IR]                  bye      0.0        "
-        "ruled out\n"
+        "    RB          Hurt Runner (RB, SEA) [IR]                  bye      0.0        bye\n"
     ) in out
     assert "    FLEX        (nobody)                                             0.0\n" in out
     assert (
-        "  - Rival Manager starts 2 slots that will not score as it stands, so they may still "
+        "    WR          Rival Wideout (WR, BUF) [Out]               @MIA     0.0        "
+        "ruled out\n"
+    ) in out
+    assert (
+        "  - Rival Manager starts 3 slots that will not score as it stands, so they may still "
         "change their lineup.\n"
     ) in out
 

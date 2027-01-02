@@ -504,6 +504,9 @@ def _unavailable(candidate: Candidate, *, stale: bool = False) -> str | None:
         return (
             "has no NFL team, by a player list that is out of date" if stale else "has no NFL team"
         )
+    if candidate.outlook.bye:
+        # Ahead of his injury: he has no game, whatever his status becomes.
+        return "is on a bye"
     if candidate.status is Status.OUT:
         status = candidate.outlook.injury_status
         return (
@@ -511,8 +514,6 @@ def _unavailable(candidate: Candidate, *, stale: bool = False) -> str | None:
             if stale
             else (f"is listed {status}")
         )
-    if candidate.status is Status.BYE:
-        return "is on a bye"
     if candidate.status is Status.UNPROJECTED:
         return "has no projection"
     return None
@@ -872,7 +873,7 @@ class _Plan:
         why = _unavailable(candidate, stale=self.stale)
         if why is not None:
             reasons = [f"He {why}."]
-            if self.stale and candidate.status is Status.OUT:
+            if self.stale and candidate.status is Status.OUT and not candidate.outlook.bye:
                 reasons.append("Check his status before kickoff: he may be able to play.")
             return BenchCall(candidate.outlook, candidate.status, None, None, None, tuple(reasons))
         starter = self._displaced_by(candidate.player_id)

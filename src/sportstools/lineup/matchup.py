@@ -281,11 +281,12 @@ def _kicked_off(slot: str, player: PlayerOutlook, elapsed: timedelta, so_far: fl
 
 
 def _idle(player: PlayerOutlook) -> Basis | None:
-    """Why a starter whose game is still to come will not score. None when he may."""
-    if is_ruled_out(player):
-        return Basis.OUT
+    """Why a starter whose game is still to come will not score. None when he may. A bye comes
+    ahead of an injury, as in the start/sit calls."""
     if player.bye:
         return Basis.BYE
+    if is_ruled_out(player):
+        return Basis.OUT
     if player.teamless:
         return Basis.NO_TEAM
     return None

@@ -2709,10 +2709,13 @@ def _check_repeated(bet: Bet, new: Leg) -> None:
     """Refuse a leg the parlay has already, as when a form is sent again after its answer was
     lost. No parlay has one twice, and a leg cannot be taken out again.
 
-    It is the same leg on the same side, line and player of a game, as `_on` compares them.
+    It is the same leg on the same side, line and player of a game, as `_on` compares them, and
+    with the same suffix: a form sent again has the very same name, so "Pat Shooter Jr." is not
+    the "Pat Shooter" of an earlier leg but his son.
     """
+    player = plain_name(new.player or "")
     for number, leg in enumerate(bet.legs, 1):
-        if _on(leg) == _on(new):
+        if _on(leg) == _on(new) and plain_name(leg.player or "") == player:
             raise BetLogError(
                 f"bet #{bet.id} has that leg already, as leg {number}: {leg_side(leg)}, "
                 f"{leg.event}. No leg was added."
