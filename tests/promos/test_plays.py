@@ -189,7 +189,8 @@ def test_a_bet_gives_the_names_its_game_has_for_its_player_and_any_namesake() ->
 
     play, hedge = plays(found(boost, [event(*son, beside)]))
 
-    assert play.namesakes == hedge.namesakes == {"game-1": ["Pat Shooter", "Pat Shooter Jr."]}
+    both = {("game-1", "player_points"): ["Pat Shooter", "Pat Shooter Jr."]}
+    assert play.namesakes == hedge.namesakes == both
 
 
 @pytest.mark.parametrize(

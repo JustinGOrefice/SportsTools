@@ -1405,7 +1405,7 @@ class Engine:
             raise self._checked_not_logged(bet)
         when = bet.placed(game, now)
         values = {"placed": when, **bet.on(game), "odds": placed.odds, "stake": placed.stake}
-        text = self._log_once(values, now, {bet.event_id: bet.namesakes})
+        text = self._log_once(values, now, bet.told_apart)
         late = price_check.logged_late(when) if game.started(now) else None
         return reports.play_logged(text, late)
 
@@ -1417,7 +1417,7 @@ class Engine:
         log = self._logged_bets()
         # Any odds and stake will do: the log knows a bet whatever they were.
         wanted = {"placed": bet.checked, **bet.on(None), "odds": 100, "stake": 1.0}
-        known = logged_already(log.known, wanted, {bet.event_id: bet.namesakes})
+        known = logged_already(log.known, wanted, bet.told_apart)
         if known is not None:
             return CannotError(sentence(PLAY_LOGGED.format(id=known.id, bet=pick(known))))
         if log.error is None:

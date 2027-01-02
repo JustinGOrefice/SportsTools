@@ -25,9 +25,10 @@ from sportstools.api.reports import (
     sports_out,
 )
 from sportstools.api.schemas import Schema
+from sportstools.bets.commands import Namesakes
 from sportstools.bets.games import game_text
 from sportstools.bets.models import Bet
-from sportstools.odds.consensus import CONSENSUS_BOOKS, alternates
+from sportstools.odds.consensus import CONSENSUS_BOOKS, alternates, family
 from sportstools.odds.models import (
     MONEYLINE,
     OWNER_BOOKS,
@@ -223,6 +224,11 @@ class CheckedBet(Schema):
             "notes": "",
         }
 
+    @property
+    def told_apart(self) -> Namesakes:
+        """`namesakes` as the log takes them."""
+        return {(self.event_id, family(self.market)): self.namesakes}
+
     def placed(self, game: Event, now: datetime) -> datetime:
         """When to log it as placed: now, or once the game has started, when it was checked,
         which was before that."""
@@ -347,7 +353,7 @@ def _to_log(check: TypedCheck, log: Sequence[Bet]) -> CheckedOut | None:
                 "pick": bet.leg.outcome.name,
                 "player": bet.leg.outcome.description,
                 "point": bet.leg.outcome.point,
-                "namesakes": smart_play(bet).namesakes.get(typed.event.event_id, []),
+                "namesakes": next(iter(smart_play(bet).namesakes.values()), []),
                 "checked": check.generated,
             }
         ),

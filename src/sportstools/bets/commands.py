@@ -1016,8 +1016,8 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
 
 
 # The names of two players that only a suffix tells apart, where a bet is on one of them, by the
-# game's id, as `Play.namesakes` gives them.
-Namesakes = Mapping[str, Collection[str]]
+# game's id and the market's `family`, as `Play.namesakes` gives them.
+Namesakes = Mapping[tuple[str, str], Collection[str]]
 
 
 def logged_already(
@@ -1225,7 +1225,7 @@ def _on_another_player(bet: Bet, wanted: Bet, namesakes: Namesakes) -> bool:
     alike, as "Pat Shooter" does a Jr. and a Sr., is not known to be another's.
     """
     for logged, other in zip(_by_side(bet), _by_side(wanted), strict=True):
-        names = namesakes.get(other.event_id or "", ())
+        names = namesakes.get((other.event_id or "", family(other.market)), ())
         his = same_player(logged.player or "", names)
         if his and set(his).isdisjoint(same_player(other.player or "", names)):
             return True
