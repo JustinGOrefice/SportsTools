@@ -393,6 +393,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   players that only a suffix tells apart, such as a father and a son, their names count just
   as each book writes them. The [smart bets](#smart-bets) and the
   [closing prices](#bet-log) match names the same way.
+- **A moneyline with a draw.** One book could price the draw in a moneyline, as in boxing or
+  mixed martial arts, where another leaves it out. Those are two bets: a draw loses the first
+  and returns the stake of the second. So a bet's fair chance comes only from the books that
+  price the draw as its own book does. Where the draw is priced at either of the two books there
+  is no hedge, since a bet on the other side would not cover it, and the report says so. A book
+  that shows one side alone does not say which bet it has, so its price gets a fair chance only
+  when the books that show both sides agree. The [smart bets](#smart-bets), a
+  [price typed in](#check-a-price) and the [closing prices](#bet-log) go by the same rule.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
   book's prices with its margin removed. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.

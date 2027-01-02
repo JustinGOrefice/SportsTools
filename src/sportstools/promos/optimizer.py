@@ -5,6 +5,7 @@ Each is valued with its fair chance, which is the consensus of the books read. T
 recommendation is the candidate with the highest expected value, and, where the book its
 hedges go to prices the opposite side, the candidate that locks in the most with a hedge
 there. The two can be different bets. A promotion at BetMGM has no hedge: see `HEDGE_BOOKS`.
+Nor has a moneyline that prices a draw at either book, as a draw would lose one bet or both.
 
 A bet on a whole-number line can push, which returns the stake. Where the chance of that is
 known, as `sportstools.smart_bets.pushes` has it for the NFL's spreads and totals, it is
@@ -40,6 +41,7 @@ from sportstools.odds.consensus import (
     fair_chances,
     family,
     family_chances,
+    has_draw,
     line,
     opposite,
     selection,
@@ -122,6 +124,13 @@ TOO_FAR = (
     f"same player in full, this one's price is more than {MAX_ESTIMATE_GAP:g} points of "
     "chance from it, too far out to estimate a fair chance from its margin, so there is no "
     "fair chance to set the boosted price against."
+)
+
+# And when the books differ on whether a draw is priced, and its own book's line does not say.
+DRAW_AT_SOME = (
+    "Some of the books read price this moneyline with a draw and some without, and its own book "
+    "does not show which its line is, so there is no fair chance to set the boosted price "
+    "against."
 )
 
 # What a promotion is told when nothing fits its limits.
@@ -311,6 +320,11 @@ FUTURES_NO_HEDGE = (
     "at another book covers every way it can lose."
 )
 
+# Why a moneyline has no hedge where a draw is priced, at its own book or at the other.
+DRAW_NO_HEDGE = (
+    "No hedge: a draw is priced on the moneyline, and a bet on the other side would not cover it."
+)
+
 # How the reports name each way of taking a book's margin out of its prices.
 METHOD_NAMES: dict[MarginMethod, str] = {
     "power": "more of it from the longer prices",
@@ -364,7 +378,7 @@ class Recommendation:
 
     `unhedged` is None when no current market fits the promotion's limits. `hedged` is
     None as well when the book its hedges go to prices no opposite side, when it has no such
-    book, and for parlays.
+    book, when a draw is priced, and for parlays.
     """
 
     promotion: AnyPromotion
@@ -374,7 +388,7 @@ class Recommendation:
     # pay for the same bet without the boost, and which markets the Pennsylvania markets
     # list left out.
     remarks: tuple[str, ...] = ()
-    # Why there is no hedge, when the Pennsylvania markets list is the reason.
+    # Why there is no hedge, when the Pennsylvania markets list or a draw is the reason.
     no_hedge: str | None = None
     # For a parlay boost that grows with the legs: each number of legs tried, with the
     # expected value of its best parlay, or None when no parlay of that many fits.
@@ -974,8 +988,9 @@ def _best_single(
     no_hedge = None
     if promotion.futures:
         no_hedge = FUTURES_NO_HEDGE
-    elif hedged is None and offered is not None:
-        no_hedge = _hedge_unlisted(promotion, promotion.markets, offered)
+    elif hedged is None:
+        taken = [leg for leg in legs if promotion.accepts(leg.price)]
+        no_hedge = _why_no_hedge(promotion, taken, promotion.markets, offered)
     return Recommendation(promotion, unhedged, hedged, no_hedge=no_hedge)
 
 
@@ -1031,8 +1046,8 @@ def _early_win(
     if len(usable) < len(taken):
         remarks = (EARLY_WIN_OUT_OF_RANGE,) if unhedged else (NO_FIT, EARLY_WIN_OUT_OF_RANGE)
     no_hedge = None
-    if hedged is None and offered is not None:
-        no_hedge = _hedge_unlisted(promotion, promotion.markets, offered)
+    if hedged is None:
+        no_hedge = _why_no_hedge(promotion, usable, promotion.markets, offered)
     return Recommendation(promotion, unhedged, hedged, remarks, no_hedge)
 
 
@@ -1227,6 +1242,19 @@ def _dollars(amount: float) -> str:
     return f"-${-amount:,.2f}" if amount < 0 else f"${amount:,.2f}"
 
 
+def _why_no_hedge(
+    promotion: AnyPromotion,
+    legs: Iterable[Leg],
+    markets: tuple[str, ...],
+    offered: PaMarkets | None,
+) -> str | None:
+    """Why there is no hedge for any of `legs`, when a draw or the list is the reason, in the
+    words of the report. A draw comes first, as no market added to the list would change it."""
+    if any(_draw_open(promotion, leg) for leg in legs):
+        return DRAW_NO_HEDGE
+    return None if offered is None else _hedge_unlisted(promotion, markets, offered)
+
+
 def _hedge_unlisted(
     promotion: AnyPromotion, markets: tuple[str, ...], offered: PaMarkets
 ) -> str | None:
@@ -1281,6 +1309,10 @@ class _Quote:
     title: str
     market: Market
     outcome: Outcome
+
+    @property
+    def draw(self) -> bool | None:
+        return has_draw(self.event, self.market, self.outcome)
 
 
 def _is_the_bet(promotion: BoostedPrice, outcome: Outcome) -> bool:
@@ -1408,6 +1440,13 @@ def _boosted(
             promotion,
             remarks=(f"More than one bet fits what was entered: {', '.join(fits)}. {AMBIGUOUS}",),
         )
+    # Which bet the boosted price is on, as a draw settles a moneyline one way at a book that
+    # prices it and another way at one that does not. Its own book says, where it is read.
+    own = [quote for quote in quotes if quote.book == promotion.book] or quotes
+    draws = {quote.draw for quote in own}
+    if len(draws) > 1 or None in draws:
+        return Recommendation(promotion, remarks=(DRAW_AT_SOME, _elsewhere(promotion, quotes)))
+    quotes = [quote for quote in quotes if quote.draw in draws]
     elsewhere = _elsewhere(promotion, quotes)
     counted = _counted(quotes, method)
     if not counted:
@@ -1441,8 +1480,8 @@ def _boosted(
     unhedged = Option((leg,), played.stake, value)
     hedged = _boosted_hedge(promotion, leg, played, used, offered)
     no_hedge = None
-    if hedged is None and offered is not None:
-        no_hedge = _hedge_unlisted(promotion, promotion.market_keys, offered)
+    if hedged is None:
+        no_hedge = _why_no_hedge(promotion, [leg], promotion.market_keys, offered)
     return Recommendation(promotion, unhedged, hedged, (elsewhere,), no_hedge)
 
 
@@ -1480,6 +1519,8 @@ def _boosted_hedge(
     offered: PaMarkets | None = None,
 ) -> Option | None:
     """The boosted bet with the other side staked at the book the promotion's hedges go to."""
+    if _draw_open(promotion, leg):
+        return None
     for quote in quotes:
         if quote.book != promotion.hedge_book:
             continue
@@ -1511,10 +1552,11 @@ def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = No
 
     The other side is looked for in every market of the leg's family there, so a bet on
     an alternate total can be hedged on that book's main total, and the other way
-    round. Where it is in more than one, the longest price is taken.
+    round. Where it is in more than one, the longest price is taken. There is none where a
+    draw would lose either bet.
     """
     other = promotion.hedge_book
-    if other is None:
+    if other is None or _draw_open(promotion, leg):
         return None
     event = leg.event
     wanted = _opposite_in(event, promotion.book, leg) or _opposite_in(event, other, leg)
@@ -1538,6 +1580,17 @@ def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = No
     # when the bet loses.
     chance = FairChance(1.0 - leg.probability, leg.chance.books, leg.chance.estimated)
     return Leg(event, other, market.key, outcome, market.updated, chance, leg.push)
+
+
+def _draw_open(promotion: AnyPromotion, leg: Leg) -> bool:
+    """Whether a draw would lose the bet or its hedge: the line prices one, or may, at the
+    promotion's own book or at the one its hedges go to. False when they go to none."""
+    other = promotion.hedge_book
+    return other is not None and any(
+        has_draw(leg.event, market, leg.outcome) is not False
+        for book in (promotion.book, other)
+        for market in _family_markets(leg.event, book, leg.market)
+    )
 
 
 def _family_markets(event: Event, book_key: str, market_key: str) -> list[Market]:

@@ -33,6 +33,7 @@ from tests.promos.builders import (
     promotion,
     spread,
     total,
+    with_draw,
 )
 
 
@@ -437,6 +438,136 @@ def test_no_hedge_when_the_other_book_is_missing_or_the_line_has_three_sides() -
     assert alone.hedged is None
     assert only_leg(drawn).outcome.name == "Away Team"
     assert drawn.hedged is None
+
+
+# One fight, priced with a draw at one book and without one at the other.
+NO_DRAW = moneyline(-180, 150)
+DRAW = with_draw(-170, 160, 1600)
+
+
+@pytest.mark.parametrize(
+    ("at_fanduel", "at_draftkings"), [(NO_DRAW, DRAW), (DRAW, NO_DRAW), (DRAW, DRAW)]
+)
+@pytest.mark.parametrize(
+    ("kind", "settings"),
+    [
+        ("bonus_bet", {"amount": 100}),
+        ("profit_boost", {"boost": 50, "max_stake": 25}),
+        ("no_sweat", {"max_stake": 25}),
+        ("deposit_match", {"amount": 100, "playthrough": 5}),
+        ("bet_and_get", {"stake": 10, "bonus": 50}),
+        ("early_win", {"margin": 10, "max_stake": 25}),
+    ],
+)
+def test_no_hedge_when_either_book_prices_the_draw(
+    kind: str, settings: dict[str, Any], at_fanduel: Market, at_draftkings: Market
+) -> None:
+    fight = event(book("fanduel", at_fanduel), book("draftkings", at_draftkings), sport=NBA)
+
+    for at in ("fanduel", "draftkings"):
+        entry = promotion(kind, book=at, sport=NBA, **settings)
+        (found,) = recommend([entry], {NBA: [fight]}, NOW)
+
+        # The bet itself is still a play. On a draw its hedge would lose or come back.
+        assert only_leg(found).book == at
+        assert (found.hedged, found.no_hedge) == (None, optimizer.DRAW_NO_HEDGE)
+
+
+def test_a_draw_is_the_reason_given_before_the_list_and_never_at_betmgm() -> None:
+    fight = event(*(book(key, DRAW) for key in OWNER_BOOKS))
+    # DraftKings has no moneylines on the list. With them on it there would be no hedge either.
+    offered = listed(("fanduel", NFL, "h2h"), ("betmgm", NFL, "h2h"))
+
+    for at, why in (("fanduel", optimizer.DRAW_NO_HEDGE), ("betmgm", None)):
+        entry = promotion("bonus_bet", book=at, amount=100, markets=["h2h"])
+        (found,) = recommend([entry], {NFL: [fight]}, NOW, offered=offered)
+        assert only_leg(found).book == at
+        assert (found.hedged, found.no_hedge) == (None, why)
+
+
+def test_a_draw_s_reason_gives_way_to_a_hedge_on_another_bet() -> None:
+    drawn = event(book("fanduel", NO_DRAW), book("draftkings", DRAW))
+    other = event(
+        book("fanduel", moneyline(-150, 125)),
+        book("draftkings", moneyline(-145, 120)),
+        event_id="game-2",
+    )
+
+    found = one(promotion("bonus_bet", amount=100), [drawn, other])
+
+    assert only_leg(found).event is drawn
+    assert found.hedged is not None
+    assert found.hedged.legs[0].event.event_id == "game-2"
+    assert found.no_hedge is None
+
+
+@pytest.mark.parametrize(
+    ("both", "one_side"),
+    [
+        (spread(-110, -110), replace(spread(-110, -110), outcomes=spread(-110, -110).outcomes[:1])),
+        (total(-110, -110), replace(total(-110, -110), outcomes=total(-110, -110).outcomes[:1])),
+        (points("Star Scorer", 20.5, -110, -110), points("Star Scorer", 20.5, -110)),
+    ],
+)
+def test_a_hedge_at_a_book_that_shows_only_its_side_is_kept(both: Market, one_side: Market) -> None:
+    game = event(book("fanduel", both), book("draftkings", one_side))
+    entry = promotion("profit_boost", boost=50, max_stake=25, markets=[both.key])
+
+    hedged = one(entry, [game]).hedged
+
+    assert hedged is not None
+    assert hedged.hedge_leg is not None
+    assert hedged.hedge_leg.outcome == one_side.outcomes[0]
+
+
+def test_a_moneyline_with_one_side_is_hedged_unless_some_book_prices_the_draw() -> None:
+    home_alone = replace(NO_DRAW, outcomes=NO_DRAW.outcomes[:1])
+    shown = (book("fanduel", NO_DRAW), book("draftkings", home_alone))
+    entry = promotion("bonus_bet", amount=100)
+
+    agreed = one(entry, [event(*shown, book("pinnacle", NO_DRAW))])
+    # DraftKings does not show whether its own line has the draw that Pinnacle's has.
+    unsure = one(entry, [event(*shown, book("pinnacle", DRAW))])
+
+    assert agreed.hedged is not None
+    assert agreed.hedged.legs[0].outcome.name == "Away Team"
+    assert (unsure.hedged, unsure.no_hedge) == (None, optimizer.DRAW_NO_HEDGE)
+
+
+@pytest.mark.parametrize("sides", [("Home Team", "Draw"), ("Away Team", "Draw")])
+def test_a_line_with_a_draw_and_one_team_is_no_hedge(sides: tuple[str, str]) -> None:
+    part = replace(DRAW, outcomes=tuple(each for each in DRAW.outcomes if each.name in sides))
+
+    for first, second in ((NO_DRAW, part), (part, NO_DRAW), (part, part)):
+        game = event(book("fanduel", first), book("draftkings", second))
+        assert one(promotion("bonus_bet", amount=100), [game]).hedged is None
+        assert one(on_the_home_team(book="fanduel"), [game]).hedged is None
+
+
+def test_a_bet_s_chance_is_from_the_books_that_price_the_draw_as_its_own_does() -> None:
+    two_way = [(-180, 150), (-175, 145)]
+    fight = event(
+        book("fanduel", NO_DRAW),
+        book("betmgm", moneyline(-175, 145)),
+        book("draftkings", DRAW),
+        book("pinnacle", with_draw(-165, 155, 1500)),
+    )
+    three_way = [(-170, 160, 1600), (-165, 155, 1500)]
+    drawn = [fair_probabilities([price(each) for each in line], "power")[1] for line in three_way]
+
+    without = only_leg(one(promotion("bonus_bet", amount=100), [fight]))
+    including = only_leg(one(promotion("bonus_bet", amount=100, book="draftkings"), [fight]))
+
+    assert without.chance.books == including.chance.books == 2
+    assert without.outcome.name == "Away Team"
+    assert without.probability == pytest.approx(fair(two_way, 1))
+    # A draw is the longest price where there is one, so the bet there is on the draw.
+    assert including.outcome.name == "Draw"
+    away_only = promotion("bonus_bet", amount=100, book="draftkings", max_odds=200)
+    away = only_leg(one(away_only, [fight]))
+    assert away.outcome.name == "Away Team"
+    assert away.probability == pytest.approx(sum(drawn) / 2)
+    assert away.probability < without.probability
 
 
 def test_the_best_hedged_bet_can_differ_from_the_best_unhedged_one() -> None:
@@ -1000,6 +1131,51 @@ def test_a_boosted_price_is_hedged_neither_from_betmgm_nor_there() -> None:
     assert at_betmgm.hedged is None
     assert only_leg(at_draftkings).book == "draftkings"
     assert at_draftkings.hedged is None
+
+
+def on_the_home_team(**settings: object) -> AnyPromotion:
+    """A boosted price on a fight, at DraftKings."""
+    bet = {"market": "h2h", "pick": "Home", "player": None, "point": None, "odds": -140}
+    return boosted(**(bet | settings))
+
+
+@pytest.mark.parametrize(
+    ("own", "other", "pays"),
+    [(NO_DRAW, DRAW, "Draftkings -180, Betrivers -180"), (DRAW, NO_DRAW, "Draftkings -170")],
+)
+def test_a_boosted_price_counts_the_books_that_price_the_draw_as_its_own_does(
+    own: Market, other: Market, pays: str
+) -> None:
+    fight = event(book("draftkings", own), book("fanduel", other), book("betrivers", NO_DRAW))
+
+    found = one(on_the_home_team(), [fight])
+
+    chance = fair_probabilities([each.price for each in own.outcomes], "power")[0]
+    leg = only_leg(found)
+    assert leg.probability == pytest.approx(chance)
+    assert leg.chance.books == (2 if own is NO_DRAW else 1)
+    assert (found.hedged, found.no_hedge) == (None, optimizer.DRAW_NO_HEDGE)
+    # What the others pay is for another bet: one that a draw settles another way.
+    assert found.remarks == (f"Without the boost, the books read pay: {pays}.",)
+
+
+def test_a_boosted_price_is_not_valued_when_its_own_book_s_line_may_have_a_draw() -> None:
+    others = (book("fanduel", NO_DRAW), book("betrivers", DRAW))
+    home_alone = replace(NO_DRAW, outcomes=NO_DRAW.outcomes[:1])
+
+    unread = one(on_the_home_team(), [event(*others)])
+    one_side = one(on_the_home_team(), [event(book("draftkings", home_alone), *others)])
+    agreed = one(on_the_home_team(), [event(book("draftkings", home_alone), others[0])])
+
+    assert unread.unhedged is None
+    assert unread.remarks == (
+        optimizer.DRAW_AT_SOME,
+        "Without the boost, the books read pay: Betrivers -170, Fanduel -180.",
+    )
+    assert one_side.unhedged is None
+    assert one_side.remarks[0] == optimizer.DRAW_AT_SOME
+    assert only_leg(agreed).chance.books == 1
+    assert agreed.hedged is not None
 
 
 def estimate(alternate: float, main: tuple[float, float]) -> float:

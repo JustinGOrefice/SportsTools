@@ -4,6 +4,9 @@ Each book's margin is removed from its own prices first, which needs every side 
 at that book. The fair chances are then averaged across the books that show exactly the
 same line. The result is an estimate of what the market believes, and no better than the
 prices it is worked out from.
+
+A moneyline that prices the draw and one that does not are two lines: a draw loses a bet on
+either team at the first, and returns its stake at the second. See `has_draw`.
 """
 
 import math
@@ -48,6 +51,9 @@ CONSENSUS_BOOKS = (
 # two sides of a spread carry opposite handicaps.
 _TOTAL_SIDES = frozenset({"Over", "Under"})
 
+# The Odds API's name for a draw, as one of a moneyline's sides.
+_DRAW = "Draw"
+
 
 @dataclass(frozen=True)
 class Selection:
@@ -58,6 +64,8 @@ class Selection:
     name: str
     point: float | None = None
     description: str | None = None
+    # Whether its line prices the draw, as `has_draw` finds it. None finds no fair chance.
+    draw: bool | None = False
 
 
 @dataclass(frozen=True)
@@ -119,7 +127,48 @@ MOST_UNEVEN = 0.1
 
 
 def selection(event: Event, market: Market, outcome: Outcome) -> Selection:
-    return Selection(event.event_id, market.key, outcome.name, outcome.point, outcome.description)
+    return Selection(
+        event.event_id,
+        market.key,
+        outcome.name,
+        outcome.point,
+        outcome.description,
+        has_draw(event, market, outcome),
+    )
+
+
+def has_draw(event: Event, market: Market, outcome: Outcome) -> bool | None:
+    """Whether the line `outcome` belongs to in a book's `market` prices the draw.
+
+    A moneyline is the line that can, and for one fight a book can price it where another does
+    not. A book that shows only one side of it does not say which its line is. It is taken to
+    be as it is at the books that show both teams, and None means that those differ.
+
+    It is never so for a line with a number or a player, nor for a futures market, whose field
+    is `futures_field`'s to say.
+    """
+    if market.key == OUTRIGHTS or outcome.point is not None or outcome.description is not None:
+        return False
+    own = _prices_draw(market)
+    if own is not None:
+        return own
+    found = {
+        shown
+        for book in event.books
+        if (other := book.market(market.key)) is not None
+        and (shown := _prices_draw(other)) is not None
+    }
+    return None if len(found) > 1 else True in found
+
+
+def _prices_draw(market: Market) -> bool | None:
+    """Whether one book's moneyline prices the draw. None when it shows one team alone."""
+    names = {
+        each.name for each in market.outcomes if each.point is None and each.description is None
+    }
+    if _DRAW in names or len(names) > MIN_OUTCOMES:
+        return True
+    return False if len(names) == MIN_OUTCOMES else None
 
 
 def line(market: Market, outcome: Outcome) -> tuple[Outcome, ...] | None:
@@ -430,6 +479,7 @@ def family_chances(
                         outcome.name,
                         outcome.point,
                         outcome.description,
+                        has_draw(event, market, outcome),
                     )
                     held = found.setdefault(key, {}).get(book.book)
                     if held is None or (held.estimated and not chance.estimated):

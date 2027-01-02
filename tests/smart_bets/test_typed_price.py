@@ -8,6 +8,7 @@ import pytest
 
 from sportstools.bets.models import BetsError
 from sportstools.odds.consensus import family_chances, one_sided_chance
+from sportstools.odds.maths import fair_probabilities
 from sportstools.odds.models import BookOdds, Event, Market, Outcome
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
@@ -42,6 +43,7 @@ from tests.promos.builders import (
     price,
     spread,
     total,
+    with_draw,
 )
 from tests.smart_bets.builders import OTHER_BOOKS, market_books
 
@@ -385,6 +387,67 @@ def test_a_line_too_far_out_to_estimate_gives_only_what_its_prices_imply() -> No
     assert (over.unjudged.why, over.unjudged.implied) == (Why.ONE_SIDE, pytest.approx((0.1,)))
     # The books show its over alone, so they imply nothing of the under itself.
     assert under.unjudged == Unjudged(Why.ONE_SIDE)
+
+
+NO_DRAW = moneyline(-110, -110)
+DRAW = with_draw(-104, -104, 1600)
+
+
+def on_the_moneyline(odds: float = +110, book_key: str = "fanatics") -> TypedBet:
+    return replace(bet_on("h2h", odds, point=None), book=book_key)
+
+
+@pytest.mark.parametrize(("own", "books"), [(NO_DRAW, 4), (DRAW, 3)])
+def test_a_moneyline_is_judged_by_the_books_that_price_the_draw_as_its_own_does(
+    own: Market, books: int
+) -> None:
+    game = event(
+        *each_of(OTHER_BOOKS, NO_DRAW),
+        *each_of(("circasports", "williamhill_us", "draftkings"), DRAW),
+        book("fanduel", own),
+    )
+
+    found = judged(game, on_the_moneyline(book_key="fanduel"))
+
+    chance = fair_probabilities([each.price for each in own.outcomes], "power")[0]
+    assert the_bet(found).leg.chance.books == books
+    assert the_bet(found).leg.probability == pytest.approx(chance)
+
+
+def test_a_moneyline_at_a_book_not_read_is_judged_when_the_others_agree_on_the_draw() -> None:
+    drawn = each_of(("circasports", "williamhill_us"), DRAW)
+
+    without = judged(event(*each_of(OTHER_BOOKS, NO_DRAW)), on_the_moneyline())
+    including = judged(event(*drawn), on_the_moneyline())
+    unsure = judged(event(*each_of(OTHER_BOOKS, NO_DRAW), *drawn), on_the_moneyline())
+
+    assert the_bet(without).leg.probability == pytest.approx(0.5)
+    assert the_bet(including).leg.probability < 0.5
+    assert the_bet(including).leg.chance.books == 2
+    assert unsure.bet is None
+    assert unsure.unjudged == Unjudged(Why.DRAW)
+
+
+def test_a_moneyline_no_other_book_prices_as_its_own_does_cannot_be_judged() -> None:
+    game = event(*each_of(OTHER_BOOKS, DRAW), book("fanduel", NO_DRAW))
+
+    found = judged(game, on_the_moneyline(book_key="fanduel"))
+
+    assert found.unjudged == Unjudged(Why.DRAW)
+
+
+def test_a_price_with_a_draw_is_not_the_same_bet_paying_more() -> None:
+    game = event(
+        *each_of(OTHER_BOOKS, NO_DRAW),
+        book("fanduel", NO_DRAW),
+        book("draftkings", with_draw(+130, -150, 1600)),
+        book("betmgm", moneyline(+120, -140)),
+    )
+
+    longer = judged(game, on_the_moneyline(book_key="fanduel")).longer
+
+    assert longer is not None
+    assert (longer.book, longer.price) == ("betmgm", price(120))
 
 
 def test_a_market_no_other_book_has_cannot_be_judged() -> None:

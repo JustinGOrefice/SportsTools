@@ -261,6 +261,10 @@ def _why(typed: TypedBet, unjudged: Unjudged) -> str:
         ),
         Why.NO_LINE: _no_line(typed, unjudged.points),
         Why.ONE_SIDE: _one_side(typed, unjudged.implied),
+        Why.DRAW: (
+            "Some books price this moneyline with a draw and some without, which are different "
+            f"bets, and no other book is known to have the same one as {_book(typed)}."
+        ),
     }[unjudged.why]
 
 

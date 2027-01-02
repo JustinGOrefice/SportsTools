@@ -1,5 +1,6 @@
 """Synthetic games and prices for the promotion tests. Every price here is made up."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -23,6 +24,12 @@ def moneyline(home: float, away: float, updated: datetime = UPDATED) -> Market:
     return Market(
         "h2h", updated, (Outcome("Home Team", price(home)), Outcome("Away Team", price(away)))
     )
+
+
+def with_draw(home: float, away: float, draw: float) -> Market:
+    """A moneyline that prices the draw too, so a draw loses a bet on either team."""
+    teams = moneyline(home, away)
+    return replace(teams, outcomes=(*teams.outcomes, Outcome("Draw", price(draw))))
 
 
 def spread(home: float, away: float, point: float = -3.5) -> Market:

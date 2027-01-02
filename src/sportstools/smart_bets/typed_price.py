@@ -6,7 +6,8 @@ for, such as Fanatics, and judges it against the other books' prices.
 
 The fair chance is the consensus of the other books, with each one's margin removed, at
 exactly the line typed in. The book the price is at is left out, so that its own price does
-not vouch for itself. Too few other books make no stake: see `ENOUGH_BOOKS`.
+not vouch for itself. Too few other books make no stake: see `ENOUGH_BOOKS`. Its own line still
+says whether a moneyline prices the draw, where that book is read.
 
 Nothing here reads a price or a file. `betting.check_typed` reads the prices, and
 `typed_report` words the answer.
@@ -29,6 +30,8 @@ from sportstools.odds.consensus import (
     fair_chances,
     family,
     family_chances,
+    has_draw,
+    line,
 )
 from sportstools.odds.maths import (
     MIN_AMERICAN,
@@ -142,6 +145,9 @@ class TypedBet:
     player: str | None = None
     # When the same teams' other game on the day starts, for a day they play twice.
     other_kickoff: datetime | None = None
+    # Whether its line prices the draw, once the books' prices have been read. None when its own
+    # book does not show that and the others differ.
+    draw: bool | None = False
 
     @property
     def price(self) -> float:
@@ -351,6 +357,8 @@ class Why(Enum):
     NO_LINE = auto()
     # Other books show the line with one side, and no full line to take their margin from.
     ONE_SIDE = auto()
+    # Other books price the moneyline, and none is known to treat a draw as the bet's own does.
+    DRAW = auto()
 
 
 @dataclass(frozen=True)
@@ -454,6 +462,7 @@ def judge(
             why = Why.TWO_PLAYERS if found else Why.NO_PLAYER
             return Judged(typed, unjudged=Unjudged(why, names=names))
         typed = replace(typed, player=found[0])
+    typed = replace(typed, draw=_draw(event, typed))
     chance, side = _consensus(others, typed)
     if chance is None:
         return Judged(typed, unjudged=_unjudged(others, typed))
@@ -504,6 +513,15 @@ def _shown(market: Market, typed: TypedBet) -> Outcome | None:
     )
 
 
+def _draw(event: Event, typed: TypedBet) -> bool | None:
+    """Whether the bet's line prices the draw, by its own book's prices or else the others'."""
+    book = event.book(typed.book)
+    own = None if book is None else book.market(typed.market)
+    if own is None:
+        own = Market(typed.market, event.fetched_at, ())
+    return has_draw(event, own, Outcome(typed.name, typed.price, typed.point, typed.player))
+
+
 def _players(event: Event, typed: TypedBet) -> list[str]:
     """Every player a book prices in the bet's market, by name."""
     return sorted({each.description for each in _outcomes(event, typed) if each.description})
@@ -539,7 +557,7 @@ def _consensus(others: Event, typed: TypedBet) -> tuple[FairChance | None, str]:
 
 
 def _selection(event: Event, typed: TypedBet, side: str) -> Selection:
-    return Selection(event.event_id, typed.market, side, typed.point, typed.player)
+    return Selection(event.event_id, typed.market, side, typed.point, typed.player, typed.draw)
 
 
 def _updated(others: Event, book: BookOdds, typed: TypedBet, side: str) -> datetime | None:
@@ -566,6 +584,13 @@ def _updated(others: Event, book: BookOdds, typed: TypedBet, side: str) -> datet
 
 def _unjudged(others: Event, typed: TypedBet) -> Unjudged:
     """What the other books show, when none gives the bet a fair chance."""
+    if any(
+        (shown := _shown(market, typed)) is not None and line(market, shown) is not None
+        for book in others.books
+        for market in _family(book, typed)
+    ):
+        # A book that shows the line in full gives a fair chance, unless it is another bet's.
+        return Unjudged(Why.DRAW)
     same = [each for each in _outcomes(others, typed) if each.description == typed.player]
     at_line = [each for each in same if each.point == typed.point]
     # The two sides of a total or a prop have one number, and those of a spread opposite ones.
@@ -614,6 +639,7 @@ def _longer(event: Event, typed: TypedBet, chance: FairChance, offered: PaMarket
         for market in _family(book, typed)
         if offered.offers(key, event.sport, market.key)
         and (outcome := _shown(market, typed)) is not None
+        and has_draw(event, market, outcome) == typed.draw
         # By the American odds the apps show, as the provider rounds its decimal ones.
         and decimal_from_american(american_from_decimal(outcome.price)) > typed.price + _HAIR
     ]

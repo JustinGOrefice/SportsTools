@@ -50,6 +50,7 @@ from tests.promos.builders import (
     price,
     spread,
     total,
+    with_draw,
 )
 
 SEEN = NOW - timedelta(minutes=2)
@@ -72,7 +73,7 @@ def wanted(bets: list[Bet]) -> list[Target]:
 
 def chiefs(market: Market) -> Market:
     """A builder's market with the fake game's teams in place of its placeholder names."""
-    names = {"Home Team": "Kansas City Chiefs", "Away Team": "Dallas Cowboys"}
+    names = {"Home Team": "Kansas City Chiefs", "Away Team": "Dallas Cowboys", "Draw": "Draw"}
     outcomes = tuple(replace(outcome, name=names[outcome.name]) for outcome in market.outcomes)
     return replace(market, outcomes=outcomes)
 
@@ -195,6 +196,21 @@ def test_a_moneyline_and_a_total_are_captured_by_their_side() -> None:
 
     assert (first.closing_odds, first.closing_point) == (170, None)
     assert (second.closing_odds, second.closing_point) == (-110, 45.5)
+
+
+def test_a_moneyline_closes_against_the_books_that_price_the_draw_as_its_own_does() -> None:
+    log = [
+        bet(market="h2h", selection="Dallas Cowboys", point=None, odds=180),
+        bet(id=2, market="h2h", selection="Dallas Cowboys", point=None, book="draftkings"),
+    ]
+    without, including = moneyline(-180, 150), with_draw(-170, 160, 1600)
+    events = [game(book("fanduel", chiefs(without)), book("draftkings", chiefs(including)))]
+
+    first, second = (target.bet for target in capture(log, wanted(log), events, NOW).captured)
+
+    for closed, line in ((first, without), (second, including)):
+        fair = fair_probabilities([each.price for each in line.outcomes], "power")
+        assert closed.closing_fair == pytest.approx(fair[1])
 
 
 def test_only_the_wanted_bets_are_captured_and_the_rest_of_the_log_is_kept() -> None:
