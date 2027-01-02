@@ -3,6 +3,7 @@ scoring and starting slots, and what a dynasty league counts after the season. E
 league here is made up."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -244,6 +245,15 @@ def test_the_weeks_count_what_the_league_s_own_values_count_them_for() -> None:
     assert star.points == pytest.approx(star.rate * 1.5)
     # The board says so over its players.
     assert result.weights == values.weights
+
+
+def test_the_board_says_where_the_weeks_count_in_full_for_want_of_the_matchups() -> None:
+    found = league()
+    values = replace(own_values(found, weeks=(1, 2)), unread_week=1)
+
+    result, _ = preseason_values(context([STAR], TOTALS), found, values)
+
+    assert result.unread_week == 1
 
 
 def test_the_league_s_scoring_goes_in_by_what_it_paid_each_player() -> None:

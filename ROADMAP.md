@@ -2573,7 +2573,12 @@ and was tested with made-up leagues only. Each choice in it is Claude's:
   week is over, when `playoffs` says the teams left are not known. So did every week of a
   best-ball league, which `playoffs` gave no chances for, until the fifth part. A week of the
   first part's horizon after the week the runs have the last two play, as after a week with
-  two cuts, where the first part's count runs a week long, counts nothing.
+  two cuts, where the first part's count runs a week long, counts nothing. Since
+  [#574](https://github.com/JustinGOrefice/SportsTools/issues/574), 2027-01-02, every week
+  counts in full too when Sleeper does not give the week's matchups, which the chances rest on,
+  where the error ended the three commands before. Their reports say so in place of the
+  chances, the waiver targets also where they have no move (`unread_week`), and `playoffs`
+  still ends with the error.
 - `waivers` projects every team's players in its own run of each week, and the runs of the
   chances reuse its outlooks and those of `values` and `trade`, so the projections run once a
   week. A player they leave out, such as a starter Sleeper lists for this week who is on no

@@ -480,6 +480,7 @@ def preseason_values(
         later_cap=ahead or None,
         teams_left=values.teams_left,
         weights=values.weights,
+        unread_week=values.unread_week,
     )
     rookies = {
         player_id: None if (drafted := past.drafted.get(player_id)) is None else drafted.pick
