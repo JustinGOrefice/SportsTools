@@ -541,13 +541,15 @@ def cautions(outlook: MatchupOutlook, *, median: bool, unpaired: int | None = No
 
     `median` says the league also plays each team against its median score: the outlook's
     chance to win that game is explained, or, without one, the game is said to be left out.
+    Once every game of the week has kicked off your opponent can change nothing, so a slot that
+    will not score is only listed with theirs.
     """
     if outlook.best_ball is not None:
         return _best_ball_cautions(outlook, outlook.best_ball, median=median)
     lines = []
     theirs = outlook.opponent
     missing = len(theirs.without_scores())
-    if missing:
+    if missing and not outlook.locked:
         lines.append(
             f"{theirs.team_name} starts {_plural(missing, 'slot')} that will not score as it "
             "stands, so they may still change their lineup."
@@ -677,7 +679,8 @@ def survival_cautions(outlook: SurvivalOutlook) -> list[str]:
     """What the chance to survive leaves out or rests on, for this league.
 
     In a best-ball league no team sets a lineup, so no slot is left to change, and every
-    player who can score is counted, on your team and the others'.
+    player who can score is counted, on your team and the others'. Nor is one left in any
+    league once every game of the week has kicked off.
     """
     lines = []
     if outlook.paired_with is not None:
@@ -687,7 +690,7 @@ def survival_cautions(outlook: SurvivalOutlook) -> list[str]:
         )
     others = list(outlook.others.values())
     missing = sum(1 for other in others if other.without_scores())
-    if missing and outlook.best_ball is None:
+    if missing and outlook.best_ball is None and not outlook.locked:
         lines.append(
             f"{_plural(missing, 'other team')} {'starts' if missing == 1 else 'start'} a slot "
             "that will not score as it stands, so they may still change their lineup."

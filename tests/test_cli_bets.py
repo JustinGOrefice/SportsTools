@@ -4361,6 +4361,7 @@ def test_every_leg_of_a_typed_sgp_plus_is_matched(
 CHIEFS_MONEYLINE = ("--market", "h2h", "--pick", "chiefs")
 CHIEFS_SPREAD = ("--market", "spreads", "--pick", "chiefs", "--point", "-6.5")
 PASSER = ("--market", "player_pass_yds", "--player", "Quinn Backer", "--pick", "over")
+PROP_ON = ("--market", "player_pass_yds", "--pick", "over", "--point", "250.5", "--player")
 
 
 @pytest.mark.parametrize(
@@ -4388,8 +4389,13 @@ PASSER = ("--market", "player_pass_yds", "--player", "Quinn Backer", "--pick", "
             ),
             "Quinn Backer over 250.5 (player_pass_yds)",
         ),
+        (
+            (*PROP_ON, "D.J. Sample-Smith Jr."),
+            (*PROP_ON, "dj sámple smith, JR"),
+            "D.J. Sample-Smith Jr. over 250.5 (player_pass_yds)",
+        ),
     ],
-    ids=["the same words", "the whole name", "the alternate market", "another case"],
+    ids=["the same words", "the whole name", "the alternate market", "another case", "stops"],
 )
 def test_a_leg_the_parlay_has_already_is_refused(
     bets: Bets,
@@ -4436,8 +4442,10 @@ def test_a_leg_the_parlay_has_already_is_refused(
                 *("--pick", "over", "--point", "250.5"),
             ),
         ),
+        ((*PROP_ON, "Pat Shooter"), (*PROP_ON, "Pat Shooter Jr.")),
+        ((*PROP_ON, "Pat Shooter Jr."), (*PROP_ON, "Pat Shooter")),
     ],
-    ids=["market", "line", "side", "player", "statistic"],
+    ids=["market", "line", "side", "player", "statistic", "his son", "his father"],
 )
 def test_another_leg_on_the_same_game_is_kept(
     bets: Bets, settings: Settings, first: tuple[str, ...], other: tuple[str, ...]

@@ -345,6 +345,26 @@ def test_a_leg_sent_again_is_refused_and_the_next_one_still_asked_for(
     assert matches(client) == {1: A_LEG | {"leg": 2, "legs": 3}}
 
 
+def test_a_leg_on_a_father_and_one_on_his_son_are_each_matched_once(
+    client: TestClient, settings: Settings
+) -> None:
+    add(client, **PARLAY, legs=3)
+    yards = {"game": "chiefs", "market": "player_pass_yds", "pick": "over", "point": 250.5}
+    on_father, on_son = yards | {"player": "Pat Shooter"}, yards | {"player": "Pat Shooter Jr."}
+
+    assert leg(client, 1, **on_father).status_code == 200
+    assert leg(client, 1, **on_son).status_code == 200
+    again = [leg(client, 1, **each) for each in (on_father, on_son)]
+
+    assert [each.status_code for each in again] == [409, 409]
+    assert [each.json()["detail"].partition(" over")[0] for each in again] == [
+        "Bet #1 has that leg already, as leg 1: Pat Shooter",
+        "Bet #1 has that leg already, as leg 2: Pat Shooter Jr.",
+    ]
+    (parlay,) = read_log(settings.bets_file)
+    assert [each.player for each in parlay.legs] == ["Pat Shooter", "Pat Shooter Jr."]
+
+
 def test_a_leg_in_another_sport_is_matched_from_the_form_as_on_the_command_line(
     client: TestClient,
     settings: Settings,
