@@ -462,6 +462,9 @@ def test_a_father_and_a_son_are_told_apart_by_the_whole_name() -> None:
     )
 
     assert the_bet(judged(game, passer(player="star scorer"))).leg.outcome.point == 24.5
+    # The stop is not all that the son's name can be known by.
+    son = judged(game, passer(player="Star Scorer Jr.", point=9.5))
+    assert the_bet(son).leg.outcome.description == "Star Scorer Jr"
     assert judged(game, passer(player="Scorer")).unjudged is not None
 
 

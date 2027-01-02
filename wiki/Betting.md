@@ -385,6 +385,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   prices any line for the player in full, or every such line is too far away, there is no
   fair chance, and the report says which and gives the chance at which the boosted price
   breaks even beside the chances the ordinary prices imply.
+- **A name written two ways.** Books write a player's name differently, such as "Jr." at one
+  and "Jr" at another. Names are matched without their accents, stops, dashes and suffixes, so
+  that is one player: every book's price counts toward the fair chance, and a hedge is found
+  at the other book. The report gives the name as the promotion's own book writes it, and a
+  boosted price finds its player whichever way you wrote the name. When one book lists two
+  players that only a suffix tells apart, such as a father and a son, a suffix counts in their
+  names at every book. The [smart bets](#smart-bets) and the [closing prices](#bet-log) match
+  names the same way.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
   book's prices with its margin removed. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
@@ -886,6 +894,8 @@ repository.
   with a row of the file on one of them is refused, as it looks the same, and the app does not
   log one. A quote mark closed on the line it opens on can take in only other cells of its own
   bet. That is refused when the bet no longer reads, and is not noticed otherwise.
+- **A note or a reason too long to read back.** The log and its history take up to 131,072
+  characters in one cell. A longer one is refused as it is entered, and nothing is changed.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
   cash-out needs. The bet counts from now, or from the time `--on` gives, and the answer says
@@ -914,7 +924,8 @@ repository.
   `--reason` gives one, which a settled bet needs. What a settled bet won or lost is worked
   out again, but a payout that was given, such as a cash-out's, stays, which the answer
   says: settle the bet again to change it. A closing price is read for one side at one
-  book, so changing the book, the pick or the player clears it, and so does changing the
+  book, so changing the book, the pick or the player clears it (a capital, a stop or an
+  accent put right in the player's name does not), and so does changing the
   line of an alternate line, a player's too, whose price is read at your number, or of
   any other prop, read at the line nearest yours. It can be read again until the game
   kicks off, unless the bet is now at Fanatics, where no prices are read. A main spread's
@@ -1026,6 +1037,9 @@ repository.
   a time, at up to a credit for each prop market on the game, so `bets close` alone lists
   the props it left and what they could cost, and `--props` says the cost as it reads them.
   A game read in the last ten minutes costs nothing again, unless `--refresh` is given.
+  The player is found whichever way your log and the book write the name, unless it could be
+  a father's or a son's and the game has both. Once no book prices one of the two any more, his
+  name is taken for the other's.
   When your line has gone, the nearest one is taken and the report says how far it moved,
   except for a player's alternate line (below).
   Its `--market` must be The Odds API's key, such as `player_pass_yds`. A game whose props
@@ -1139,7 +1153,9 @@ a bet with `--payout` counts what the book really paid.
 
 `sportstools backup` puts the bet log and its history, the promotions and the bankroll rules
 in one archive, `sportstools-YYYYMMDD-HHMM.tar.gz`, named for the time in UTC it was made,
-and deletes the archives older than 7 days (`--keep DAYS`), except the newest. A file you
+and deletes the archives older than 7 days (`--keep DAYS`), except the newest. One that cannot
+be deleted, as when another program has it open on Windows, is named in a warning, and the
+backup is made all the same. A file you
 haven't made yet, such as the history before a bet is first matched to its game, given its
 player, corrected, given another result or removed, is left out. The archives go in
 `backups` in the data folder, or where `--to DIR` says, and on Linux and macOS only you can

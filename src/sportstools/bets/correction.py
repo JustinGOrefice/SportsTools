@@ -23,6 +23,7 @@ from datetime import datetime
 from sportstools.bets.models import Bet, Leg
 from sportstools.odds.consensus import family
 from sportstools.odds.models import BOOK_NAMES, SPREADS, TOTALS
+from sportstools.promos.players import plain_name
 from sportstools.promos.report import money, when
 
 # What a closing price read for a bet, or for a parlay's leg, is kept in.
@@ -84,7 +85,11 @@ def differences(bet: Bet, changed: Bet, now: datetime) -> list[str]:
 
 
 def _side(bet: Bet) -> tuple[str, float | None, str]:
-    return (bet.selection.casefold(), line_read_at(bet), (bet.player or "").casefold())
+    given = bet.player or ""
+    # A suffix counts here, as it can be all that tells a father from a son. A name with no
+    # letter that `plain_name` keeps is known by itself.
+    player = plain_name(given) or given.casefold()
+    return (bet.selection.casefold(), line_read_at(bet), player)
 
 
 def _line(bet: Bet) -> str:

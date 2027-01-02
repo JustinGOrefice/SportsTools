@@ -45,6 +45,7 @@ from sportstools.odds.models import (
     Outcome,
 )
 from sportstools.odds.the_odds_api import NFL
+from sportstools.promos.players import one_spelling, same_player
 
 # How long before kickoff a price is still read as the closing price.
 CLOSING_WINDOW = timedelta(minutes=60)
@@ -499,8 +500,10 @@ def capture(
 
     A game read more than once must come as one event, with every market it was read
     for. A later capture replaces an earlier one, so the last one before kickoff stands.
+
+    A player two books spell differently is one player, whichever way the log has the name.
     """
-    games = {event.event_id: event for event in events}
+    games = {event.event_id: one_spelling(event) for event in events}
     alternates = {target.pick.market for target in wanted if at_its_number(target.pick.market)}
     consensus = _Consensus(
         fair_chances(games.values()),
@@ -550,7 +553,7 @@ def _closing(
     market = book.market(pick.market) if book else None
     if market is None:
         return _NO_MARKET
-    outcome = _outcome(pick, market.outcomes)
+    outcome = _outcome(pick, event, market.outcomes)
     if outcome is None:
         return _no_side(pick)
     fair = consensus.main.get(selection(event, market, outcome))
@@ -581,7 +584,7 @@ def _alternate_closing(
     same = [
         outcome
         for market in markets
-        for outcome in _sides(pick, market.outcomes)
+        for outcome in _sides(pick, event, market.outcomes)
         if outcome.point == pick.point
     ]
     if not same:
@@ -604,9 +607,30 @@ def _fields(outcome: Outcome, fair: FairChance | None, event: Event) -> dict[str
     }
 
 
-def _sides(pick: Pick, outcomes: Iterable[Outcome]) -> list[Outcome]:
+def _player(pick: Pick, event: Event) -> str | None:
+    """The pick's player, by the name `event` has, or the log's when no book has a player of
+    that name.
+
+    Every book of the game is looked at, so that a father whom the pick's own book no longer
+    prices is not taken for his son. Once no book prices him, nothing in the prices tells the two
+    apart. A name that could be either's stays as the log has it, and is found at no price.
+    """
+    if pick.player is None:
+        return None
+    names = {
+        outcome.description
+        for book in event.books
+        for market in book.markets
+        for outcome in market.outcomes
+        if outcome.description
+    }
+    found = same_player(pick.player, names)
+    return found[0] if len(found) == 1 else pick.player
+
+
+def _sides(pick: Pick, event: Event, outcomes: Iterable[Outcome]) -> list[Outcome]:
     """The outcomes on the pick's side, and for a prop on its player, at any line."""
-    player = (pick.player or "").casefold()
+    player = (_player(pick, event) or "").casefold()
     return [
         outcome
         for outcome in outcomes
@@ -615,13 +639,13 @@ def _sides(pick: Pick, outcomes: Iterable[Outcome]) -> list[Outcome]:
     ]
 
 
-def _outcome(pick: Pick, outcomes: Sequence[Outcome]) -> Outcome | None:
+def _outcome(pick: Pick, event: Event, outcomes: Sequence[Outcome]) -> Outcome | None:
     """The book's outcome for the pick's side, and for a prop its player.
 
     A book may show a player on more than one line in a market. The pick's own line is
     taken when it is there, and otherwise the nearest one, as a moved line.
     """
-    sides = _sides(pick, outcomes)
+    sides = _sides(pick, event, outcomes)
     if len(sides) <= 1 or pick.point is None:
         return sides[0] if sides else None
     point = pick.point

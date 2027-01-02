@@ -140,11 +140,24 @@ def test_a_main_line_s_close_goes_with_its_book_or_side_whatever_its_line(
     assert not has_close(without_stale_close(before, after))
 
 
-def test_a_close_stays_when_only_the_capitals_of_the_player_s_name_change() -> None:
-    before = bet(**(PROP | {"player": "quinn backer"}), **CLOSE)
-    after = bet(**PROP, **CLOSE)
+@pytest.mark.parametrize(
+    ("was", "now", "stays"),
+    [
+        ("quinn backer", "Quinn Backer", True),
+        ("Quinn Backer Jr", "Quinn Backer Jr.", True),
+        # It can be another player, such as his father.
+        ("Quinn Backer", "Quinn Backer Jr.", False),
+        # Names with no plain letter in them are still told apart.
+        ("李明", "王芳", False),
+    ],
+)
+def test_a_close_stays_when_only_the_writing_of_the_player_s_name_changes(
+    was: str, now: str, stays: bool
+) -> None:
+    before = bet(**(PROP | {"player": was}), **CLOSE)
+    after = bet(**(PROP | {"player": now}), **CLOSE)
 
-    assert without_stale_close(before, after) == after
+    assert has_close(without_stale_close(before, after)) is stays
 
 
 def test_a_parlay_s_legs_keep_their_closes_unless_its_book_changes() -> None:

@@ -122,6 +122,25 @@ def test_a_player_at_your_weakest_position_adds_the_most() -> None:
     assert (yours.later, yours.total) == (0.0, yours.gain)
 
 
+def test_a_trade_is_counted_against_the_bench_player_who_starts_for_one_with_no_team() -> None:
+    cut = player("Cut", "WR", None, team=None, kickoff=None)
+    mine = team_lineup([("RB", WEAK_RB), ("WR", cut)], (SPARE_WR,))
+    other = team_lineup([("RB", GOOD_RB), ("WR", STAR_WR)], (BACKUP_RB,), team_name="Rival Squad")
+
+    analysis = analyze_trade(
+        mine,
+        other,
+        Trade(("Cut",), ("Star Wide",)),
+        weeks([*EVERYONE, cut]),
+        BEFORE,
+        values=valued(*EVERYONE, cut),
+        limits=ROOMY,
+    )
+
+    # Cut cannot score, so Spare Wide starts now and Star Wide adds 3 points to his 12.
+    assert analysis.yours.gain == pytest.approx(3.0)
+
+
 def test_the_other_team_is_valued_against_its_own_roster() -> None:
     analysis = analyze_trade(
         ours(),

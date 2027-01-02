@@ -586,6 +586,44 @@ def test_a_player_prop_is_found_against_the_books_that_price_it() -> None:
     assert not found.can_push
 
 
+def test_a_player_two_books_spell_differently_is_one_player() -> None:
+    def scorer(key: str, name: str, over: float = -110, under: float = -110) -> BookOdds:
+        return book(key, points(name, 24.5, over, under))
+
+    game = event(
+        # DraftKings is read first, and FanDuel's spelling still leads.
+        scorer("draftkings", "Pat Shooter Jr", +112, -138),
+        *[scorer(key, "Pat Shooter Jr") for key in OTHER_BOOKS[:2]],
+        *[scorer(key, "Pat Shooter") for key in OTHER_BOOKS[2:]],
+        scorer("fanduel", "Pat Shooter Jr.", +110, -135),
+    )
+
+    (found,) = find_bets([game], NOW, props=["player_points"])
+
+    assert (found.leg.book, found.leg.price) == ("draftkings", price(112))
+    assert found.leg.outcome.description == "Pat Shooter Jr."
+    assert found.leg.chance.books == 6
+    # The same bet at the other book is named beside it, and not listed as a bet of its own.
+    assert [(leg.book, leg.price) for leg in found.others] == [("fanduel", price(110))]
+
+
+def test_a_father_and_a_son_at_one_book_are_two_bets() -> None:
+    family = [
+        points("Pat Shooter", 24.5, -110, -110),
+        points("Pat Shooter Jr.", 24.5, -110, -110),
+    ]
+    better = [points("Pat Shooter", 24.5, 110, -135), points("Pat Shooter Jr.", 24.5, 112, -138)]
+    game = event(*[book(key, *family) for key in OTHER_BOOKS], book("fanduel", *better))
+
+    found = find_bets([game], NOW, props=["player_points"])
+
+    assert sorted(each.leg.outcome.description or "" for each in found) == [
+        "Pat Shooter",
+        "Pat Shooter Jr.",
+    ]
+    assert [each.leg.chance.books for each in found] == [5, 5]
+
+
 def test_an_alternate_prop_line_counts_by_the_estimate_from_the_nearest_full_line() -> None:
     # Every book prices 250.5 in full and shows 260.5 with the over alone, FanDuel generously.
     def yards(key: str, alternate: float) -> BookOdds:

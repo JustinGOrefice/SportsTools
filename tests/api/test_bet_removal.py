@@ -273,6 +273,24 @@ def test_a_reason_that_cannot_be_written_is_refused_and_changes_nothing(
     assert not history_path(settings.bets_file).exists()
 
 
+def test_a_reason_too_long_to_read_back_is_refused_and_changes_nothing(
+    client: TestClient, settings: Settings
+) -> None:
+    log = settings.bets_file.read_bytes()
+
+    response = removal(client, 1, version=shown(client)[1], reason="x" * 131_073)
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": (
+            "Bet #1: its reason cannot have 131,073 characters, as the file could not be read "
+            "again. Make that 131,072 or fewer."
+        )
+    }
+    assert settings.bets_file.read_bytes() == log
+    assert not history_path(settings.bets_file).exists()
+
+
 def test_a_removal_with_a_blank_reason_says_to_give_one_and_changes_nothing(
     client: TestClient, settings: Settings
 ) -> None:

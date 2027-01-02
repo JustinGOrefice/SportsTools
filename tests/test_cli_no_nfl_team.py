@@ -1,0 +1,177 @@
+"""A starter with no NFL team, through the reports that read the same lineup (#470).
+
+He cannot score, so each report treats him as it does a starter listed Out.
+"""
+
+from dataclasses import replace
+from pathlib import Path
+from typing import Protocol
+
+import pytest
+
+from sportstools import cli
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.lineup.matchup import Side
+from sportstools.projections.models import Dataset
+from sportstools.projections.outlook import Projector
+from sportstools.projections.sources import BASELINE
+from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
+from sportstools.sleeper.models import TWO_WEEK_FINAL
+from sportstools.weekly import Week, team_matchup
+from tests.fakes import LEAGUE_ID, FakeSleeper, log, standard_sleeper
+from tests.offseason import let_go
+from tests.test_cli_matchups import (
+    FRIDAY,
+    RIVAL_STARTERS,
+    rival_dataset,
+    thursday_game,
+    with_rival,
+)
+from tests.test_cli_playoffs import later_weeks, league_settings
+
+MATCHUPS = f"/league/{LEAGUE_ID}/matchups"
+STARTERS = ["101", "102", "103", "106", "105"]
+# The starting receiver, and the one on the bench.
+WADE, BACKUP = "103", "301"
+CHANGE = "Start Backup Wideout (WR, KC) at WR in place of Wade Receiver (WR) (+9.4)"
+
+
+class Run(Protocol):
+    """Runs a command and gives what it printed."""
+
+    def __call__(self, fake: FakeSleeper, *argv: str, data: Dataset | None = None) -> str:
+        """What the command printed for the made-up league."""
+
+
+@pytest.fixture
+def run(tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> Run:
+    monkeypatch.setattr(cli, "current_time", lambda: FRIDAY)
+    settings = Settings(
+        sleeper_username="test_manager", cache_dir=tmp_path / "cache", projection_source=BASELINE
+    )
+
+    def _run(fake: FakeSleeper, *argv: str, data: Dataset | None = None) -> str:
+        command = [*argv, "--league", LEAGUE_ID]
+        dataset = data or with_backup(rival_dataset())
+        code = main(command, settings=settings, client=fake.client(), dataset=dataset)
+        assert code == 0
+        return capsys.readouterr().out
+
+    return _run
+
+
+def with_backup(data: Dataset) -> Dataset:
+    """The made-up past with a receiver projected for about 9 points a game."""
+    logs = [log(week, "KC", "DAL", rec=3.0, rec_yd=60.0) for week in range(1, 15)]
+    return replace(
+        data, logs={**data.logs, BACKUP: logs}, positions={**data.positions, BACKUP: "WR"}
+    )
+
+
+def team(*bench: str) -> FakeSleeper:
+    """The made-up league with a full lineup, a rival, and these players on the bench."""
+    fake = standard_sleeper()
+    with_rival(fake)
+    players = fake.routes["/players/nfl"]
+    players[BACKUP] = players[WADE] | {
+        "player_id": BACKUP,
+        "first_name": "Backup",
+        "last_name": "Wideout",
+        "full_name": "Backup Wideout",
+        "team": "KC",
+    }
+    mine = {"starters": STARTERS, "players": [*STARTERS, *bench]}
+    rosters = fake.routes[f"/league/{LEAGUE_ID}/rosters"]
+    rosters[0] |= mine | {"reserve": None}
+    rosters[1] |= {"starters": RIVAL_STARTERS, "players": RIVAL_STARTERS}
+    fake.routes[f"{MATCHUPS}/15"][0] |= mine | {"points": 0.0, "players_points": {}}
+    return fake
+
+
+def chances(out: str) -> str:
+    return next(line for line in out.splitlines() if line.startswith("  Chance to win: "))
+
+
+def test_the_reports_agree_that_a_starter_with_no_nfl_team_gives_way(run: Run) -> None:
+    fake, hurt = team(BACKUP), team(BACKUP)
+    let_go(fake, WADE)
+    hurt.routes["/players/nfl"][WADE]["injury_status"] = "Out"
+
+    lineup, matchup, alerts = (run(fake, name) for name in ("start-sit", "matchups", "alerts"))
+    as_out = run(hurt, "matchups")
+
+    assert f"    {CHANGE}\n" in lineup
+    assert "- Replaces Wade Receiver, who has no NFL team.\n" in lineup
+    assert "- He has no NFL team.\n" in lineup
+    assert f"    {CHANGE}\n" in matchup
+    assert "no NFL team" in next(line for line in matchup.splitlines() if "WR  " in line)
+    # The chance to win is the one with the same starter listed Out, as set and with the change.
+    assert chances(matchup) == chances(as_out)
+    assert "with the start/sit changes" in chances(matchup)
+    assert "Wade Receiver has no NFL team, so he will not score.\n" in alerts
+    assert "You could start: Backup Wideout (WR, KC).\n" in alerts
+
+
+def test_a_slot_nobody_on_the_bench_fits_is_left_empty(run: Run) -> None:
+    fake = team()
+    let_go(fake, WADE)
+
+    lineup, matchup, alerts = (run(fake, name) for name in ("start-sit", "matchups", "alerts"))
+
+    taken_out = "Take Wade Receiver (WR) out of WR: nobody available can replace him\n"
+    assert taken_out in lineup
+    assert "- Nobody available can fill this slot.\n" in lineup
+    assert "- Wade Receiver has no NFL team.\n" in lineup
+    assert taken_out in matchup
+    assert "Nobody on your bench fits this slot." in alerts
+
+
+def test_a_player_let_go_after_his_game_this_week_stays_in_his_slot(run: Run) -> None:
+    """He played on Thursday night, so his slot is locked though he has no team by Friday."""
+    fake = team(BACKUP)
+    let_go(fake, WADE)
+    # The receiver on the bench has yet to play, so only the lock keeps him out.
+    fake.routes["/players/nfl"][BACKUP]["team"] = "GB"
+    fake.routes[f"{MATCHUPS}/15"][0]["players_points"] = {WADE: 12.5}
+    data = with_backup(rival_dataset(thursday_game()))
+    # Thursday's game is DAL at KC, and he was with DAL by then.
+    thursday = log(15, "DAL", "KC", rec=4.0, rec_yd=85.0)
+    data = replace(data, logs={**data.logs, WADE: [*data.logs[WADE], thursday]})
+
+    lineup, matchup = run(fake, "start-sit", data=data), run(fake, "matchups", data=data)
+
+    assert "No changes to make." in lineup
+    assert "- His game has started, so this slot is locked.\n" in lineup
+    assert "no NFL team" not in lineup
+    row = next(line for line in matchup.splitlines() if "Wade Receiver" in line)
+    assert row.split()[-2:] == ["12.5", "scored"]
+
+
+def test_a_later_playoff_week_s_lineups_leave_out_a_starter_with_no_nfl_team() -> None:
+    """In a final over two weeks, the second week counts the lineups each team would set."""
+    fake = team(BACKUP)
+    league_settings(fake, playoff_round_type=TWO_WEEK_FINAL)
+    fake.routes[f"/league/{LEAGUE_ID}/winners_bracket"] = [{"r": 1, "m": 1, "t1": 1, "t2": 2}]
+    fake.routes[f"{MATCHUPS}/16"] = fake.routes[f"{MATCHUPS}/15"]
+    # The rival's receiver goes too, and nobody on its bench can take his place.
+    for player_id in (WADE, "203"):
+        let_go(fake, player_id)
+    with fake.client() as client:
+        user, _, leagues = fetch_leagues(client, "test_manager")
+        entry = fetch_lineups(client, user, leagues[:1])[0]
+        projector = Projector(with_backup(later_weeks()))
+        context = Week(client, user, projector, client.players(), 2026, 15, FRIDAY)
+        outlook = team_matchup(context, entry).outlook
+
+    assert outlook is not None
+    assert outlook.other is not None
+
+    def receiver(side: Side) -> str | None:
+        found = next(each.player for each in side.entries if each.slot == "WR")
+        return found.name if found else None
+
+    assert receiver(outlook.mine) == "Wade Receiver"
+    assert receiver(outlook.other.mine) == "Backup Wideout"
+    assert receiver(outlook.opponent) == "Rival Wideout"
+    assert receiver(outlook.other.opponent) is None

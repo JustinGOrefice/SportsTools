@@ -505,6 +505,89 @@ def test_a_prop_whose_player_the_book_does_not_show_says_so() -> None:
     ]
 
 
+def spelled_two_ways() -> Event:
+    """Four books on one made-up passer. Two write a stop after the "Jr"."""
+    return game(
+        book("fanduel", passing((250.5, -120, 100), player="Pat Passer Jr")),
+        book("draftkings", passing((250.5, -115, -105), player="Pat Passer Jr.")),
+        book("betmgm", passing((250.5, -110, -110), player="Pat Passer Jr.")),
+        book("pinnacle", passing((250.5, -108, -108), player="Pat Passer Jr")),
+    )
+
+
+@pytest.mark.parametrize(
+    "logged", ["Pat Passer Jr", "Pat Passer Jr.", "pat passer jr", "Pat Passer"]
+)
+@pytest.mark.parametrize(("its_book", "close"), [("fanduel", -120), ("draftkings", -115)])
+def test_a_prop_closes_on_its_player_however_the_log_and_the_books_spell_them(
+    logged: str, its_book: str, close: int
+) -> None:
+    """A hedge is logged as the promotion's book writes the name, and not as its own does."""
+    pick = prop(player=logged, book=its_book)
+    pairs = [(-120, 100), (-115, -105), (-110, -110), (-108, -108)]
+    fair = [fair_probabilities([price(one), price(two)], "power")[0] for one, two in pairs]
+
+    (target,) = capture([pick], [Target(pick)], [spelled_two_ways()], NOW).captured
+
+    assert (target.bet.closing_odds, target.bet.closing_point) == (close, 250.5)
+    # Every book's price counts toward the fair chance.
+    assert target.bet.closing_fair == pytest.approx(sum(fair) / 4)
+    # The log keeps the name it had.
+    assert target.bet.player == logged
+
+
+def test_a_parlay_leg_closes_on_its_player_however_the_name_is_spelled() -> None:
+    passer = {"market": "player_pass_yds", "selection": "Over", "point": 250.5}
+    two = parlay(leg(**passer, player="Pat Passer Jr."), lions())
+    single = prop(player="Pat Passer Jr")
+
+    (target,) = capture([two], [Target(two, 0)], [spelled_two_ways()], NOW).captured
+    (alone,) = capture([single], [Target(single)], [spelled_two_ways()], NOW).captured
+
+    closed = target.bet.legs[0]
+    assert (closed.closing_odds, closed.closing_fair) == (-120, alone.bet.closing_fair)
+
+
+@pytest.mark.parametrize(
+    ("logged", "close"),
+    [
+        ("Pat Passer", -120),
+        ("Pat Passer Jr.", -105),
+        # Written otherwise than any book has it, and still the son by his "Jr".
+        ("Pat Passer Jr", -105),
+        # It could be either of them, so neither's price is taken.
+        ("Pat Passer Sr", None),
+    ],
+)
+def test_a_father_s_prop_never_closes_at_his_son_s_price(logged: str, close: int | None) -> None:
+    father = passing((250.5, -120, 100), player="Pat Passer")
+    son = passing((250.5, -105, -115), player="Pat Passer Jr.")
+    both = replace(father, outcomes=father.outcomes + son.outcomes)
+    pick = prop(player=logged)
+
+    result = capture([pick], [Target(pick)], [game(book("fanduel", both))], NOW)
+
+    assert [target.bet.closing_odds for target in result.captured] == ([close] if close else [])
+    assert [miss.reason for miss in result.missed] == (
+        [] if close else ["your book's market has no Over for Pat Passer Sr"]
+    )
+
+
+def test_a_father_his_book_has_taken_off_does_not_close_at_his_son_s_price() -> None:
+    father = passing((250.5, -120, 100), player="Pat Passer")
+    son = passing((250.5, -105, -115), player="Pat Passer Jr.")
+    both = replace(father, outcomes=father.outcomes + son.outcomes)
+    pick = prop(player="Pat Passer")
+
+    result = capture(
+        [pick], [Target(pick)], [game(book("fanduel", son), book("betmgm", both))], NOW
+    )
+
+    assert [miss.reason for miss in result.missed] == [
+        "your book's market has no Over for Pat Passer"
+    ]
+
+
 @pytest.mark.parametrize(
     ("side", "closing_point", "gain"),
     [("Over", 260.5, 10.0), ("Under", 260.5, -10.0), ("under", 240.5, 10.0)],
@@ -1122,6 +1205,22 @@ def test_a_prop_on_an_alternate_line_closes_against_the_family_consensus() -> No
     assert value is not None
     assert value.price_gain == pays_more
     assert value.fair_edge is not None
+
+
+def test_a_prop_on_an_alternate_line_closes_however_the_name_is_spelled() -> None:
+    main = passing((250.5, -110, -110), player="Quinn Backer Jr.")
+    (far,) = overs((274.5, 175)).outcomes
+    shown = replace(overs(), outcomes=(replace(far, description="Quinn Backer Jr."),))
+    events = [
+        game(book("fanduel", main, shown), book("draftkings", passing((274.5, 160, -200)))),
+    ]
+
+    (target,) = capture([far_over()], [Target(far_over())], events, NOW).captured
+
+    assert (target.bet.closing_odds, target.bet.closing_point) == (175, 274.5)
+    fanduel = price(175) ** (math.log(0.5) / math.log(price(-110)))
+    draftkings = fair_probabilities([price(160), price(-200)], "power")[0]
+    assert target.bet.closing_fair == pytest.approx((fanduel + draftkings) / 2)
 
 
 def test_a_prop_on_an_alternate_line_closes_at_the_main_line_once_that_is_at_its_number() -> None:
