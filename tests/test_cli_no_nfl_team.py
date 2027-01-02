@@ -174,11 +174,12 @@ def test_the_reports_keep_a_starter_let_go_after_his_game_by_sleeper_s_points(
     )
 
     assert "No changes to make." in lineup
-    assert "- His game has started, so this slot is locked.\n" in lineup
+    assert "- He has already played this week, so this slot is locked.\n" in lineup
     assert "no NFL team" not in lineup
     row = next(line for line in matchup.splitlines() if "Wade Receiver" in line)
     assert row.split()[-2:] == ["12.5", "scored"]
     assert "with the start/sit changes" not in chances(matchup)
+    assert "and so does one his NFL team let go after his game." in " ".join(matchup.split())
     assert "Wade Receiver" not in alerts
     assert NOTHING_TO_FIX in alerts
     assert "no changes to make" in digest
@@ -239,6 +240,20 @@ def test_start_sit_reads_the_week_s_points_only_for_a_starter_who_may_have_playe
     assert week not in only_a_bench_player.requests
     assert week not in before_the_games.requests
     assert needed.requests.count(week) == 1
+
+
+def test_start_sit_goes_on_without_the_week_s_points_when_sleeper_does_not_give_them(
+    run: Run, caplog: pytest.LogCaptureFixture
+) -> None:
+    fake, data = let_go_after_thursday(12.5)
+    league_settings(fake, playoff_week_start=16)
+    del fake.routes[f"{MATCHUPS}/15"]
+
+    lineup = run(fake, "start-sit", data=data)
+
+    # As before they are known, and as for one who has not played.
+    assert "- Replaces Wade Receiver, who has no NFL team.\n" in lineup
+    assert "Could not read the week's points from Sleeper" in caplog.text
 
 
 def test_a_later_playoff_week_s_lineups_leave_out_a_starter_with_no_nfl_team() -> None:

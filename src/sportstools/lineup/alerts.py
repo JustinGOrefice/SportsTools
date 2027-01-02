@@ -197,7 +197,8 @@ class Alert:
 
     @property
     def certain(self) -> bool:
-        """Whether the slot will score nothing as it stands, rather than only perhaps."""
+        """Whether the slot will score nothing as it stands, rather than only perhaps. A starter
+        with no NFL team counts as certain once the week has begun too, as few will have played."""
         return self.problem is not Problem.QUESTIONABLE
 
 

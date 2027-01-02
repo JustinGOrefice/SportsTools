@@ -568,7 +568,7 @@ class DraftPage(Schema):
 class AlertOut(Schema):
     slot: str
     # Whether the slot will score nothing as it stands, rather than only perhaps, as with a
-    # questionable starter.
+    # questionable starter. See `Alert.certain` for one with no NFL team.
     certain: bool
     # What is wrong, in a sentence or two.
     message: str
