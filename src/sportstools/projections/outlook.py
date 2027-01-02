@@ -97,6 +97,9 @@ class PlayerOutlook:
     # Whether it is not known which team he had that week, as in the review of a past one, so
     # that giving none does not say he had none.
     team_unknown: bool = False
+    # Whether he has played this week though he has no game in it now, as Sleeper's points say
+    # of a player let go after his game: see `Projector.for_lineups`.
+    played: bool = False
 
     @property
     def ruled_out(self) -> bool:
@@ -115,6 +118,11 @@ class PlayerOutlook:
         """Whether he has no NFL team. A player Sleeper's list does not have is not said to
         have none: he has no position either, and nothing is known of him."""
         return self.team is None and self.position is not None and not self.team_unknown
+
+    @property
+    def without_game(self) -> bool:
+        """Whether no game of his is known this week: he has no NFL team, or his is on a bye."""
+        return self.kickoff is None and (self.team is None or self.bye)
 
     def covering_reason(self) -> str | None:
         """What absent teammates' chances add to his projection, when it is enough to say."""
@@ -276,20 +284,34 @@ class Projector:
         return outlooks
 
     def for_lineups(
-        self, outlooks: Iterable[PlayerOutlook], season: int, week: int
+        self,
+        outlooks: Iterable[PlayerOutlook],
+        season: int,
+        week: int,
+        scored: Mapping[str, float] | None = None,
     ) -> dict[str, PlayerOutlook]:
         """The outlooks for `week`, by player id, as a lineup set for it reads them: after the
         next week to be played, out and doubtful no longer rule a player out (`status_over`).
 
+        `scored` holds Sleeper's points so far in the week by player id, where they are read. A
+        player without a game who has any was let go by his NFL team after he played, so he is
+        locked in his slot (`played`). Points of 0 do not say so: a player let go before the
+        week has them too.
+
         The values, the waiver targets and the trades leave those statuses out of their later
         weeks themselves."""
         over = week > self._next_week(season, week)
-        return {
+        found = {
             outlook.player_id: replace(outlook, status_over=True)
             if over and (outlook.injury_status or "").casefold() in SHORT_TERM
             else outlook
             for outlook in outlooks
         }
+        for player_id, points in (scored or {}).items():
+            outlook = found.get(player_id)
+            if points and outlook is not None and outlook.without_game:
+                found[player_id] = replace(outlook, played=True)
+        return found
 
     def averages(
         self,

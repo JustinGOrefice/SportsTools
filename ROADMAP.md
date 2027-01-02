@@ -586,9 +586,9 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   start if he sits.
 - A player with no NFL team is not started either (#470, 2027-01-01), as `alerts` and `matchups`
   already had it: until then a starter with no team was left in, and one on the bench could fill an
-  empty slot. One with statistics for this week's game was let go after it, so he stays locked where
-  he is. The review of a past week does not know which team a player had then, so it takes nobody
-  to have had none.
+  empty slot. One with statistics for this week's game, or with points other than 0 in Sleeper for
+  the week (#541, the same day), was let go after it, so he stays locked where he is. The review of
+  a past week does not know which team a player had then, so it takes nobody to have had none.
 - Out and doubtful cover only the next week to be played (#436, 2027-01-01), as the projections
   and the values already had it. In the lineup of a later week a player listed as either counts
   at his full projection, with a warning to check his status: in the later weeks of `playoffs`,
@@ -8571,8 +8571,8 @@ backup that cannot be deleted; #441 (#535), a note or a reason too long for the 
 (#536), a starter with no NFL team; #445 (#538), a player two books spell differently; #474 (#537),
 a game gone from the odds provider that stopped the promotions; #431 (#539), a hedge on a moneyline
 where a draw is priced; #540 (#547), a bet logged as its form left the page with no word of it; #543
-(#548), a boosted price whose game is in play; #546 (#552), a bet on a son taken for one on his
-father.
+(#548), a boosted price whose game is in play; #541 (#551), a starter let go by his NFL team after
+his game; #546 (#552), a bet on a son taken for one on his father.
 Two
 closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188, #190
 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
