@@ -14,6 +14,7 @@ from typing import Protocol
 
 from sportstools.lineup import freshness
 from sportstools.lineup.advice import Advice, BenchCall, Call, Change, Move, Status
+from sportstools.lineup.alerts import GAME_UNREAD
 from sportstools.lineup.freshness import DataAge
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.base import ProjectionSource
@@ -84,6 +85,8 @@ class TeamAdvice:
     # league's season is over, or Sleeper lists no game for it in a playoff week. None when
     # it may decide a game.
     skipped: str | None = None
+    # Whether the team may have no game this week, as `TeamAlerts.game_unread` says.
+    game_unread: bool = False
 
 
 @dataclass(frozen=True)
@@ -196,13 +199,17 @@ def bench_verdict(call: BenchCall) -> str:
     return f"{percent(call.chance)} to outscore {call.instead_of.name}{flip}"
 
 
-def summary(advice: Advice) -> str:
-    if not advice.changes:
-        return f"Projected points: {advice.recommended_points:.1f}. No changes to make."
-    return (
-        f"Projected points: {advice.current_points:.1f} now, "
-        f"{advice.recommended_points:.1f} with these changes ({advice.gain:+.1f})."
-    )
+def summary(advice: Advice, *, game_unread: bool) -> str:
+    """The points of a lineup and what the changes add, and, where `game_unread` says so, that
+    Sleeper did not say whether the team has a game."""
+    if advice.changes:
+        text = (
+            f"Projected points: {advice.current_points:.1f} now, "
+            f"{advice.recommended_points:.1f} with these changes ({advice.gain:+.1f})."
+        )
+    else:
+        text = f"Projected points: {advice.recommended_points:.1f}. No changes to make."
+    return f"{text} {GAME_UNREAD}" if game_unread else text
 
 
 def has_players(advice: Advice) -> bool:
@@ -261,7 +268,7 @@ def _text_team(team: TeamAdvice, week: int) -> str:
     advice, instead = team.advice, remark(team)
     if advice is None or instead is not None:
         return "\n".join([*lines, f"  {instead or NO_TEAM}"])
-    lines.append(f"  {summary(advice)}")
+    lines.append(f"  {summary(advice, game_unread=team.game_unread)}")
     if advice.stale_statuses:
         lines.append(f"  WARNING: {freshness.TEAM_WARNING}")
     if advice.changes:
@@ -416,7 +423,8 @@ def _html_team(team: TeamAdvice, week: int) -> str:
     if advice is None or instead is not None:
         reason = html_prose(instead or NO_TEAM)
         return "\n".join([*parts, f"<p>{reason}</p>", *extra, "</section>"])
-    parts.append(f"<p><strong>{html_prose(summary(advice))}</strong></p>")
+    said = summary(advice, game_unread=team.game_unread)
+    parts.append(f"<p><strong>{html_prose(said)}</strong></p>")
     if advice.stale_statuses:
         parts.append(f'<p class="stale">{html_prose(freshness.TEAM_WARNING)}</p>')
     if advice.changes:

@@ -825,6 +825,39 @@ def test_a_name_without_its_accent_that_fits_a_father_and_his_son_lists_both(wan
     )
 
 
+@pytest.mark.parametrize(
+    ("wanted", "found"),
+    [
+        ("Hall", "1"),
+        ("Example", "3"),
+        # Written just so after a dash, it goes before one that differs by an accent.
+        ("Other", "4"),
+    ],
+)
+def test_a_part_of_a_name_begins_where_a_word_of_it_does(wanted: str, found: str) -> None:
+    roster = named(
+        "Kim Hall", "Marshall Counterexample", "Ann Sample-Example", "Pat Sample-Other", "Sam Óther"
+    )
+
+    assert find_player(wanted, roster, roster, "on your team") == found
+
+
+@pytest.mark.parametrize("nicknamed", ['Sam "Ace" Sample', "Sam (Ace) Sample"])
+def test_a_nickname_in_quotes_or_brackets_begins_a_word(nicknamed: str) -> None:
+    roster = named(nicknamed, "Ace Other")
+
+    with pytest.raises(TradeError, match=r"^'Ace' matches more than one player here: "):
+        find_player("Ace", roster, roster, "here")
+
+
+@pytest.mark.parametrize("wanted", ["Ann Sample", "Ample", "J. Sample", "Brien"])
+def test_what_begins_inside_a_word_of_a_name_matches_nobody(wanted: str) -> None:
+    roster = named("Joann Sample", "A.J. Sample", "Pat O'Brien")
+
+    with pytest.raises(TradeError, match=f"^No player on your team matches '{wanted}'\\.$"):
+        find_player(wanted, roster, roster, "on your team")
+
+
 def test_a_name_that_matches_nobody_is_an_error() -> None:
     with pytest.raises(TradeError, match=r"^No player on your team matches 'Nobody'\.$"):
         find_player("Nobody", ["1", "2"], players(), "on your team")
@@ -849,9 +882,9 @@ def test_players_without_details_are_listed_by_name_or_id() -> None:
     found = {"5": Player(player_id="5", full_name="Same Name"), "6": Player(player_id="6")}
 
     with pytest.raises(TradeError) as error:
-        find_player("e", ["5", "6", "7e"], found, "here")
+        find_player("same", ["5", "6", "same7"], found, "here")
 
-    assert "Same Name; 7e." in str(error.value)
+    assert "Same Name; same7." in str(error.value)
 
 
 def after(

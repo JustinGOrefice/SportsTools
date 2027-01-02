@@ -48,6 +48,8 @@ LOCKED = "Every game this week has kicked off, so nothing is left to choose. Sle
 # Sleeper has not paired yet.
 NO_OPPONENT = "Sleeper lists no opponent for this team this week."
 NO_STARTERS = "Sleeper lists no starters for your opponent this week."
+# For `exposure` alone, which goes on with the other leagues. `matchups` ends with the error.
+UNREAD = "Sleeper did not give this league's matchups for this week, so no lineup in it is counted."
 
 
 def not_started(first: int) -> str:

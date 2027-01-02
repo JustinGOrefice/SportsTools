@@ -393,11 +393,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   and with letters such as "ø", "ł" and "æ" read as "o", "l" and "ae",
   so that is one player: every book's price counts toward the fair chance, and a hedge is found
   at the other book. The report gives the name as the promotion's own book writes it, and a
-  boosted price finds its player whichever way you wrote the name. When one book lists two
-  players that only a suffix tells apart, such as a father and a son, a suffix counts in their
-  names at every book. A book that lists one player twice at one number, as "Jr." and "Jr" or with
-  an accent and without, counts once when its prices for him there are the same. The
-  [smart bets](#smart-bets) and the [closing prices](#bet-log) match names the same way.
+  boosted price finds its player whichever way you wrote the name. A part of the name will do
+  there, if it begins where a word of the name does: at the start, or after a space or a dash. So
+  "Hall" finds Kim Hall and not Marshall Sample, and "O'Br" finds Pat O'Brien where "Brien" does
+  not. When one book lists two players that only a suffix tells apart, such as a father and a son,
+  a suffix counts in their names at every book. A book that lists one player twice at one number,
+  as "Jr." and "Jr" or with an accent and without, counts once when its prices for him there are
+  the same. The [smart bets](#smart-bets) and the [closing prices](#bet-log) match names the same
+  way.
 - **A team named by a part of its name.** A team in `games` or as a side is found without its
   accents, punctuation and dashes too, so "St Sample" finds "St. Sample". What you write has to
   begin where a word of the name does, so it does not find "West Sample". One word alone can also
@@ -749,6 +752,8 @@ The web app's [Check a price](Web-App) page does the same with a form.
   Give a line by its number, main or alternate, in `h2h`, `spreads`,
   `totals` or the player prop's own market. An app's "25+" is over 24.5. The odds and a spread's
   line need their sign, since 105 typed for -105 would look like a better price than it is.
+  A part of a player's name will do, if it begins where a word of the name does: "Hall" finds Kim
+  Hall and not Marshall Sample. When no player listed fits, the answer names those who are.
 - **The first line** is the answer:
 
   | It says | When |

@@ -16,7 +16,7 @@ from sportstools.draft.follow import WATCH_SECONDS, Board, DraftReport, LeagueDr
 from sportstools.lineup import alerts as lineup_alerts
 from sportstools.lineup import freshness, matchup_report, playoffs_report
 from sportstools.lineup import report as lineup_report
-from sportstools.lineup.advice import Advice, BenchCall, Call, Change, Status
+from sportstools.lineup.advice import BenchCall, Call, Change, Status
 from sportstools.lineup.alerts import Alert, AlertReport, TeamAlerts
 from sportstools.lineup.matchup import Entry, MatchupOutlook, Side
 from sportstools.lineup.matchup_report import MatchupReport
@@ -579,8 +579,8 @@ class AlertOut(Schema):
 class TeamAlertsOut(Schema):
     league: LeagueOut
     alerts: list[AlertOut]
-    # What to say in place of alerts: why the lineup was not checked, or that nothing in it
-    # needs fixing. None when there are alerts.
+    # What to say before the alerts: why the lineup was not checked, that nothing in it needs
+    # fixing, or that Sleeper did not say whether the team has a game. None when they say it all.
     remark: str | None
 
 
@@ -768,14 +768,15 @@ def change_out(change: Change) -> ChangeOut:
     )
 
 
-def lineup_out(advice: Advice | None) -> LineupOut | None:
+def lineup_out(team: TeamAdvice) -> LineupOut | None:
+    advice = team.advice
     if advice is None or not lineup_report.has_players(advice):
         return None
     return LineupOut(
         current_points=advice.current_points,
         recommended_points=advice.recommended_points,
         gain=advice.gain,
-        summary=lineup_report.summary(advice),
+        summary=lineup_report.summary(advice, game_unread=team.game_unread),
         changes=[change_out(change) for change in advice.changes],
         calls=[call_out(call) for call in advice.calls],
         bench=[bench_out(call) for call in advice.bench],
@@ -801,7 +802,7 @@ def league_out(entry: LeagueLineup) -> LeagueOut:
 
 
 def team_summary(team: TeamAdvice, alerts: int = 0) -> TeamSummary:
-    lineup = lineup_out(team.advice)
+    lineup = lineup_out(team)
     return TeamSummary(
         league=league_out(team.entry),
         summary=lineup.summary if lineup else None,
@@ -1055,7 +1056,7 @@ def digest_page(season: int, week: int, now: datetime, built: Digest | None) -> 
 def lineup_page(report: Report, weeks: Weeks) -> LineupPage:
     """The page for the one league in the report."""
     team = report.teams[0]
-    lineup = lineup_out(team.advice)
+    lineup = lineup_out(team)
     return LineupPage(
         league=league_out(team.entry),
         season=report.season,
