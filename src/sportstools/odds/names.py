@@ -101,9 +101,8 @@ def _once(outcomes: tuple[Outcome, ...], names: Mapping[str, str]) -> tuple[Outc
     of the player's name, at the same price. `names` has the one spelling for each that is to
     change.
 
-    A line with a side at two prices stays whole, as nothing says which is right: with its other
-    side put together, a fair chance would be read from each of the two. So does one that the
-    book has twice under one spelling.
+    A line with a side at two prices stays whole, as nothing says which is right, and no fair
+    chance is read from it. So does one that the book has twice under one spelling.
     """
     lines: dict[tuple[str, float | None], list[Outcome]] = {}
     for each in outcomes:
