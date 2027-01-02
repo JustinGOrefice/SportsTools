@@ -40,7 +40,6 @@ no one team is your opponent, so only your own starters are counted, each weighe
 the chance to survive the week's cut moves with his score.
 """
 
-import re
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
@@ -54,13 +53,11 @@ from sportstools.odds.the_odds_api import NFL
 from sportstools.projections.models import Game, Schedule
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.promos.models import PENNSYLVANIA
+from sportstools.promos.players import name_key
 
 # The starters who may still score: those projected, those whose game is on, and those with
 # no projection, such as a player with no past games, who play all the same.
 RIDING = (Basis.PROJECTED, Basis.LIVE, Basis.UNPROJECTED)
-
-# The endings a name may carry in one place and not another: "Kenneth Walker III".
-_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
 
 # The starters of the games still to finish by the key of their name, each with his game.
 Named = Mapping[str, Mapping[str, tuple[PlayerOutlook, Game]]]
@@ -345,12 +342,6 @@ def games_spanned(bet: Bet, games: Sequence[Game]) -> tuple[Game, ...]:
 def _kickoff_order(game: Game) -> tuple[bool, float]:
     """The earliest kickoff first, and a game without a time yet last."""
     return (game.kickoff is None, game.kickoff.timestamp() if game.kickoff else 0.0)
-
-
-def name_key(name: str) -> str:
-    """A name as two ways of writing it share it: "D.J. Moore Jr." is "dj moore"."""
-    words = re.sub(r"[^\w\s]", "", name.casefold().replace("-", " ")).split()
-    return " ".join(word for word in words if word not in _SUFFIXES)
 
 
 def _on_day(bet: Bet, game: Game) -> bool:

@@ -386,8 +386,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   fair chance, and the report says which and gives the chance at which the boosted price
   breaks even beside the chances the ordinary prices imply.
 - **A name written two ways.** Books write a player's name differently, such as "Jr." at one
-  and "Jr" at another. Names are matched without their accents, stops, dashes and suffixes, so
-  that is one player: every book's price counts toward the fair chance, and a hedge is found
+  and "Jr" at another. Names are matched without their accents, punctuation, dashes and suffixes,
+  so that is one player: every book's price counts toward the fair chance, and a hedge is found
   at the other book. The report gives the name as the promotion's own book writes it, and a
   boosted price finds its player whichever way you wrote the name. When one book lists two
   players that only a suffix tells apart, such as a father and a son, a suffix counts in their
