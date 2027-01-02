@@ -439,7 +439,9 @@ def league_values(  # noqa: PLR0913 - the weights are named
     # The same with nothing counted of the first week, as for those who have played in it.
     rest = season_points(outlooks, [None, *counted[1:]], backs if back else None)
     totals = [(rest if player_id in played else whole)[player_id] for player_id in whole]
-    replacements = _point_levels(slots, teams, totals)
+    # As before the week's first kickoff, for those yet to play: from what is left of the week
+    # alone, each of them would be worth more as the others' games go by.
+    replacements = _point_levels(slots, teams, whole.values())
     rest_levels = _point_levels(slots, teams, rest.values())
     rates = _rate_levels(slots, teams, totals)
     values = []

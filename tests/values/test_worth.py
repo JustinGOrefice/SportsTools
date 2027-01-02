@@ -545,8 +545,8 @@ def test_the_first_week_counts_nothing_for_a_player_who_has_played_in_it() -> No
     assert after.weeks == before.weeks == (15, 16, 17)
     counted = {value.player_id: (value.points, value.weeks) for value in after.values}
     assert counted == {"1": (40, 2), "2": (45, 3), "3": (36, 3), "4": (22, 2)}
-    # The best two start, so the third of them by the points each has left is the replacement,
-    # and over the two weeks the first and the fourth have left he scores 24.
+    # The best two start, so the third of them is the replacement, as before anybody played, and
+    # over the two weeks the first and the fourth have left he scores 24.
     assert after.replacements["WR"] == Replacement("WR", 2, 36)
     values = {value.player_id: value.value for value in after.values}
     assert values == {"1": 16, "2": 9, "3": 0, "4": -2}
@@ -558,7 +558,7 @@ def test_the_first_week_counts_nothing_for_a_player_who_has_played_in_it() -> No
     assert after.rates == before.rates
 
 
-def test_a_replacement_player_who_has_played_loses_the_week_too() -> None:
+def test_a_player_yet_to_play_is_worth_the_same_once_the_replacement_player_has_played() -> None:
     weeks = [week(outlook("1", "QB", 20), outlook("2", "QB", 15))] * 2
 
     values = league_values(["QB"], 1, (16, 17), weeks, played={"2"})
@@ -566,8 +566,8 @@ def test_a_replacement_player_who_has_played_loses_the_week_too() -> None:
     first, second = values.get("1"), values.get("2")
     assert first is not None
     assert second is not None
-    assert values.replacements["QB"] == Replacement("QB", 1, 15)
-    assert (first.value, second.value) == (25, 0)
+    assert values.replacements["QB"] == Replacement("QB", 1, 30)
+    assert (first.value, second.value) == (10, 0)
 
 
 def test_a_player_who_has_played_in_the_last_week_is_worth_nothing_more() -> None:

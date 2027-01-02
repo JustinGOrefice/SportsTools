@@ -2010,10 +2010,8 @@ Synthetic League (2026): Synthetic Squad
     over the weeks after it."
   - So a starter worth 12.0 over the two weeks after this one shows +12.0 from his kickoff on,
     whether he plays on Thursday or on Sunday.
-  - Everybody else is set against a replacement level of what each player has left. A replacement
-    player who has played loses this week too, so the level mostly falls as the week's games go by,
-    and a player who plays on Monday can look worth more on Sunday night than he did before the
-    week or will after it.
+  - Everybody else is set against the replacement level from before the week's first kickoff, so
+    his value holds until he plays, whoever has played before him.
   - A player his NFL team let go after his game this week, and another signed since, has played it
     too, as his points in Sleeper say. Those are read only where a player on a team in the league
     may be one.
