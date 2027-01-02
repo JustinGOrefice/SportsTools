@@ -98,6 +98,10 @@ class Missed:
 
     target: Target
     reason: str
+    # Whether the book may show the price a few minutes later (`_may_return`).
+    may_return: bool = False
+    # When the watch reads it again, if it does.
+    again: datetime | None = None
 
     @property
     def bet(self) -> Bet:
@@ -515,9 +519,10 @@ def capture(
     missed: list[Missed] = []
     for target in wanted:
         pick = target.pick
-        result = _closing(target.bet.book, pick, games.get(pick.event_id or ""), consensus, now)
+        event = games.get(pick.event_id or "")
+        result = _closing(target.bet.book, pick, event, consensus, now)
         if isinstance(result, str):
-            missed.append(Missed(target, result))
+            missed.append(Missed(target, result, _may_return(pick, event, now)))
             continue
         bet = changed.get(target.bet.id, target.bet)
         if target.leg is None:
@@ -548,7 +553,7 @@ def _closing(
     """The closing fields for the bet or leg, or the reason there are none."""
     if event is None:
         return "the odds provider no longer lists this game"
-    if event.started(now) or event.started(event.fetched_at):
+    if _under_way(event, now):
         return "the game has kicked off"
     book = event.book(book_key)
     if book is not None and at_its_number(pick.market):
@@ -561,6 +566,36 @@ def _closing(
         return _no_side(pick) if outcome is None else _TWO_PRICES
     fair = consensus.main.get(selection(event, market, outcome))
     return _fields(outcome, fair, event)
+
+
+def _under_way(event: Event, now: datetime) -> bool:
+    """Whether the game has kicked off, now or by the time its prices were read."""
+    return event.started(now) or event.started(event.fetched_at)
+
+
+# The sides of a player prop: an over and an under, or a yes and a no.
+_PROP_SIDES = OVER_UNDER | {"yes", "no"}
+
+
+def _may_return(pick: Pick, event: Event | None, now: datetime) -> bool:
+    """Whether the book may show the price a few minutes later, when `event` has none that can
+    be kept.
+
+    A book takes a market, a side or a line down for a while, or has a side at two prices.
+    Nothing in the prices tells a market taken down from one the book never had, so either
+    may. None comes for a game that has kicked off or is no longer listed, for a pick that is
+    no side of its market, or for a name that is two players'.
+    """
+    if event is None or _under_way(event, now):
+        return False
+    side = pick.selection.casefold()
+    if is_prop(pick):
+        return side in _PROP_SIDES and len(_players(pick, event)) <= 1
+    if family(pick.market) == TOTALS:
+        return side in OVER_UNDER
+    # Soccer's moneyline has the draw as a side too.
+    sides = (event.home_team, event.away_team, "Draw")
+    return side in {name.casefold() for name in sides if name}
 
 
 def _no_side(pick: Pick) -> str:
@@ -613,16 +648,15 @@ def _fields(outcome: Outcome, fair: FairChance | None, event: Event) -> dict[str
     }
 
 
-def _player(pick: Pick, event: Event) -> str | None:
-    """The pick's player, by the name `event` has, or the log's when no book has a player of
-    that name.
+def _players(pick: Pick, event: Event) -> list[str]:
+    """The players of `event` whom the pick's may be, by the names it has.
 
     Every book of the game is looked at, so that a father whom the pick's own book no longer
     prices is not taken for his son. Once no book prices him, nothing in the prices tells the two
-    apart. A name that could be either's stays as the log has it, and is found at no price.
+    apart.
     """
     if pick.player is None:
-        return None
+        return []
     names = {
         outcome.description
         for book in event.books
@@ -630,7 +664,14 @@ def _player(pick: Pick, event: Event) -> str | None:
         for outcome in market.outcomes
         if outcome.description
     }
-    found = same_player(pick.player, names)
+    return same_player(pick.player, names)
+
+
+def _player(pick: Pick, event: Event) -> str | None:
+    """The pick's player, by the name `event` has, or the log's when no book has a player of
+    that name. A name that could be either of two players' stays as the log has it, and is found
+    at no price."""
+    found = _players(pick, event)
     return found[0] if len(found) == 1 else pick.player
 
 
@@ -682,6 +723,12 @@ def _moved(leg: Leg) -> bool:
     )
 
 
+def gives_no_close(leg: Leg) -> bool:
+    """Whether a parlay gets no closing price from the leg as the log has it: it has no close,
+    or its line moved."""
+    return leg.closing_odds is None or _moved(leg)
+
+
 def legs_moved(bet: Bet) -> bool:
     """Whether the line moved on a leg of a parlay, so the closes of its legs are prices for
     another parlay."""
@@ -711,7 +758,7 @@ def parlay_waiting(bet: Bet, now: datetime | None = None, *, steps: Steps) -> st
     """Why a parlay has no closing price yet, in words. None when it has one, or for a bet
     that is not a parlay or a parlay logged without its legs.
 
-    With `now`, a leg whose game started before its close was read is named: that close
+    With `now`, a leg whose game has started and that has no close is named: that close
     can no longer be read, so the parlay will not get one. A step still to take is named
     as `steps` names it: a command, or the web app's form. Legs still to be matched are
     counted either way, since they say which games the parlay counts on.
@@ -750,14 +797,13 @@ def _gets_none(bet: Bet, now: datetime | None) -> str | None:
     missed = _missed_legs(bet, now)
     if not missed:
         return _line_moved(bet)
-    games = (
-        f"The game of leg {missed[0]}"
+    # The log does not say whether the game was read, and the book's price could not be kept.
+    legs = (
+        f"Leg {missed[0]} has no closing price and its game has started"
         if len(missed) == 1
-        else f"The games of legs {', '.join(missed)}"
+        else f"Legs {', '.join(missed)} have no closing price and their games have started"
     )
-    return (
-        f"{games} started before its closing price was read, so the parlay gets no closing price."
-    )
+    return f"{legs}, so the parlay gets none."
 
 
 def _line_moved(bet: Bet) -> str | None:
@@ -805,7 +851,7 @@ def _settled_without_close(bet: Bet, now: datetime) -> bool:
     A leg is not read again once its game starts, so either is final, and the parlay
     will not get a closing price.
     """
-    return any(leg.kickoff <= now and (leg.closing_odds is None or _moved(leg)) for leg in bet.legs)
+    return any(leg.kickoff <= now and gives_no_close(leg) for leg in bet.legs)
 
 
 def _boost_gain(bet: Bet) -> float | None:

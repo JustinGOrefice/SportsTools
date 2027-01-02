@@ -7,12 +7,18 @@ next game an open bet is on, reads that game's price and keeps it, and waits for
 next one. The watch runs where the log is: on the hosted copy as the close-watch service
 (deploy/compose.yaml), and on a computer as long as it is left running there.
 
-Each game is read once, at the lead before its kickoff, and every game kicking off then
-is read in the same call, so a week costs a credit or so for each kickoff time with an
-open bet on it. Player props and alternate lines are read one game at a time, and only
-when the watch is told to. A price read with `bets close` an hour out is read again nearer
-kickoff, and the later one stands. When the month's credits are used up, The Odds API
-refuses the read at no cost, and the watch says so and does not try that game again.
+Each game is read at the lead before its kickoff, and every game kicking off then is read
+in the same call, so a week costs a credit or so for each kickoff time with an open bet on
+it. Player props and alternate lines are read one game at a time, and only when the watch is
+told to. A price read with `bets close` an hour out is read again nearer kickoff, and the
+later one stands. When the month's credits are used up, The Odds API refuses the read at no
+cost, and the watch says so and does not try that game again.
+
+A book can have a bet's market, side or line down when its game is read, or its side at two
+prices. Then the game is read again for that bet alone, halfway to its kickoff, and once more
+halfway from there: 5 and 2.5 minutes before it with the usual lead, for the same credits each
+time. The owner chose this on 2027-01-02. It ends once the bet has its price, and a price that
+no read can find is not read for again (`Missed.may_return`).
 
 A kickoff in the log is the one the game had when its bet was matched, and the NFL moves
 games: it sets week 18's times only after week 17, and can move a late-season game to
@@ -29,6 +35,7 @@ up in the same way: the exposure view finds a bet's game by its teams and its da
 """
 
 from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -39,6 +46,7 @@ from sportstools.bets.closing import (
     Move,
     Pick,
     Target,
+    gives_no_close,
     moved,
     on_games,
     prop_reads,
@@ -68,9 +76,12 @@ from sportstools.services import After, Recorder, keep_looking
 # How often the log is read again, so a bet added while the watch runs is seen, and a
 # computer that slept past a read catches up when it wakes.
 RECHECK = timedelta(minutes=5)
-# How long after a failed read it is tried again, and how many tries a game gets.
+# How long after a failed read it is tried again, and how many tries a read gets.
 RETRY = timedelta(minutes=1)
 TRIES = 2
+# How many times more a game is read when the book showed no price that could be kept. Each is
+# at least `RETRY` after the last, as a price is hardly back any sooner.
+MORE_READS = 2
 # How many outages in a row may lose a price, The Odds API answering in between, before that
 # is a problem until a read goes well.
 LOST_IN_A_ROW = 2
@@ -227,6 +238,8 @@ class Watch:
         self._done: set[Key] = set()
         self._tries: dict[Key, int] = {}
         self._retry_at: dict[Key, datetime] = {}
+        # How many times more each was to be read, once its book showed no price to keep.
+        self._more: dict[Key, int] = {}
         # Each bet and leg as the log last had it, by its numbers: when it was placed, its
         # side, and whether it had a closing price.
         self._seen: dict[tuple[int, int | None], tuple[datetime, Side, bool]] = {}
@@ -247,7 +260,8 @@ class Watch:
         )
         self._say(
             f"Watching {self._path}. Each open bet's closing price is read {minutes} minutes "
-            f"before its game kicks off, once a game. {props} Stop with Ctrl+C."
+            "before its game kicks off, and up to twice more if your book shows none that can be "
+            f"kept. {props} Stop with Ctrl+C."
         )
         keep_looking(self, self._sleep, self._after)
 
@@ -282,7 +296,7 @@ class Watch:
     def _reopen_corrected(self, bets: Iterable[Bet]) -> None:
         """Start afresh with each bet or leg that is not on the side the log last had it on,
         or whose price has gone from the log: it was corrected, perhaps to another side and
-        back to one this watch was done with, and is read again with both its tries."""
+        back to one this watch was done with, and is read again with all its tries."""
         before = self._seen.copy()
         for target in self._note(bets):
             number = (target.bet.id, target.leg)
@@ -295,6 +309,7 @@ class Watch:
             self._done.discard(key(target))
             self._tries.pop(key(target), None)
             self._retry_at.pop(key(target), None)
+            self._more.pop(key(target), None)
 
     def _note(self, bets: Iterable[Bet]) -> list[Target]:
         """Remember each open bet and leg as the log has it now, and give them."""
@@ -485,8 +500,47 @@ class Watch:
         # way too, and starts afresh if it is corrected back.
         found = [each.target for each in result.missed if each not in missed]
         self._done.update(key(target) for target in [*answered, *result.captured, *found])
+        result = replace(result, missed=self._read_again(result, now))
         self._note(result.bets)
         self._say(render_capture(result, now, usage, unread, steps=COMMANDS))
+
+    def _read_again(self, result: Capture, now: datetime) -> list[Missed]:
+        """What was missed, with when each bet and leg is read again whose book may show its
+        price by then: halfway to its kickoff, if that is no sooner than a failed read is.
+
+        A parlay's leg is not, once another leg that is not read again leaves the parlay without
+        a closing price."""
+
+        def halfway(target: Target) -> datetime:
+            return now + ((target.pick.kickoff or now) - now) / 2
+
+        chosen = [
+            miss.target
+            for miss in result.missed
+            if miss.may_return
+            and halfway(miss.target) - now >= RETRY
+            and self._more.get(key(miss.target), 0) < MORE_READS
+        ]
+        to_read = {
+            (target.bet.id, target.leg) for target in [*chosen, *self._pending(result.bets, now)]
+        }
+        without = {
+            bet.id
+            for bet in result.bets
+            for number, leg in enumerate(bet.legs)
+            if gives_no_close(leg) and (bet.id, number) not in to_read
+        }
+        times: dict[Key, datetime] = {}
+        for target in chosen:
+            if target.bet.id in without:
+                continue
+            this = key(target)
+            times[this] = self._retry_at[this] = halfway(target)
+            self._more[this] = self._more.get(this, 0) + 1
+            self._done.discard(this)
+            # If that read fails, it has a second try of its own.
+            self._tries.pop(this, None)
+        return [replace(miss, again=times.get(key(miss.target))) for miss in result.missed]
 
     def _failed(self, given_up: Sequence[Target], *, stands: bool) -> None:
         """Know that a read of prices failed, and what it was given up for. That is a problem

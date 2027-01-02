@@ -1027,9 +1027,9 @@ repository.
   beside it. A spread or total with no line gets no closing price.
 - **Closing prices without running anything.** `bets close --watch` keeps running and
   reads each open bet's closing price 10 minutes before its game kicks off, or the minutes
-  `--lead` gives, once a game. It reads the log again every 5 minutes, so a bet you add or
-  correct while it runs is picked up, and every game kicking off at the same time is read
-  in one call. So it costs one credit for each kind of market your open bets are on, for each
+  `--lead` gives. It reads the log again every 5 minutes, so a bet you add or correct while
+  it runs is picked up, and every game kicking off at the same time is read in one call. So
+  it costs one credit for each kind of market your open bets are on, for each
   kickoff time with an open bet: a week with moneylines and spreads in three NFL kickoff
   windows costs 6 credits, and a bet in every window on all three markets about 20,
   against the free plan's 500 a month. Each read is a fresh one, not one kept from the
@@ -1039,6 +1039,27 @@ repository.
   elsewhere, is tried once more a minute later. A game that has started is not read, so a
   computer that was asleep at the time misses it. When the month's credits are used up,
   The Odds API refuses the read at no cost, and the watch says so. Stop it with Ctrl+C.
+
+  Your book can show no price that can be kept at that moment: it has your side at two
+  prices, or has taken down the side, the whole market or an alternate line's number. Then
+  the watch says that there is no closing price yet and when it reads again: halfway to
+  kickoff, and if there is still none, halfway once more. That is 5 and 2½ minutes before
+  kickoff with the usual 10. It reads again no sooner than a minute later, so a first read
+  less than 2 minutes before kickoff is the only one. Only the bets still without a price are
+  read for, and it stops once each has one. After the last read it says that there is none.
+
+  Each read again costs what the first did: one credit for a moneyline, a spread, a total or
+  a player prop, and up to 2 for an alternate line. A moneyline, a spread or a total is read
+  for every game of its sport at once, so bets in one market at one kickoff time share that
+  credit. So one bet costs at most 3 credits, or 6 on an alternate line, and a parlay at most
+  that for each of its legs. A game moved to another time, a bet corrected and a watch
+  started again each begin anew, and a read whose prices can't be written to the log is paid
+  for again when it is tried again.
+
+  The watch does not read again when that could not help: the game has started or is no longer
+  listed, your pick is no side of its market, its player's name fits two players in the game, or
+  another leg already leaves the parlay without a closing price. It can't tell a market your
+  book has taken down from one it never had at The Odds API, so it reads again for both.
 
   The NFL moves games after you may have logged a bet on them: week 18's times are set
   only after week 17, and late-season games can move to another day. So each time the

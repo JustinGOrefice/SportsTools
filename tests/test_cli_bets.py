@@ -401,8 +401,7 @@ def test_a_parlay_moved_from_fanatics_once_a_leg_s_game_started_gets_no_closing_
         "price."
     )
     assert capsys.readouterr().out.splitlines()[2] == (
-        "The game of leg 1 started before its closing price was read, so the parlay gets no "
-        "closing price."
+        "Leg 1 has no closing price and its game has started, so the parlay gets none."
     )
 
 
@@ -4258,8 +4257,7 @@ def test_a_parlay_logged_with_its_count_reads_each_leg_s_close(
     bets.at(SUNDAY.replace(hour=13, minute=5))
     assert bets("list") == 0
     assert capsys.readouterr().out.splitlines()[-1] == (
-        "    The game of leg 2 started before its closing price was read, so the parlay gets "
-        "no closing price."
+        "    Leg 2 has no closing price and its game has started, so the parlay gets none."
     )
 
 
@@ -4336,8 +4334,8 @@ def test_a_same_game_parlay_or_a_leg_already_kicked_off_is_told_it_gets_no_close
     leg = ("--game", "lions", "--kickoff", "2026-12-13", "--market", "h2h", "--pick", "lions")
     assert bets("leg", "2", *leg) == 0
     assert capsys.readouterr().out.splitlines()[-1] == (
-        "The game of leg 1 started before its closing price was read, so the parlay gets no "
-        "closing price. 1 of its 2 legs is still to be matched to a game. Add the rest with "
+        "Leg 1 has no closing price and its game has started, so the parlay gets none. 1 of its "
+        "2 legs is still to be matched to a game. Add the rest with "
         "`sportstools bets leg` so exposure and your stake limits count all its games."
     )
 
@@ -4722,8 +4720,9 @@ def test_the_watch_reads_each_game_once_shortly_before_kickoff(
     assert capsys.readouterr().out.splitlines() == [
         (
             f"Watching {settings.bets_file}. Each open bet's closing price is read 10 minutes "
-            "before its game kicks off, once a game. Player props and alternate lines are left "
-            "out: --props reads them too. Stop with Ctrl+C."
+            "before its game kicks off, and up to twice more if your book shows none that can be "
+            "kept. Player props and alternate lines are left out: --props reads them too. Stop "
+            "with Ctrl+C."
         ),
         (
             "Next read at Sun Dec 13, 12:50 PM EST, for bet #1 and bet #2, Dallas Cowboys at "
@@ -4886,6 +4885,35 @@ def test_a_read_that_fails_twice_or_a_used_up_quota_is_not_tried_again(
     ) in out
     assert out.count("could not be read") == 1
     assert two_bets.odds_api.used == 0
+
+
+def test_a_game_read_again_for_its_price_is_read_afresh(
+    bets: Bets, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    added = bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")
+    bets.at(SUNDAY)
+    bets.odds_api.routes[ODDS_PATH] = [event_json(bookmakers=[])]
+    pauses = Pauses(bets, AFTER_KICKOFF)
+
+    def pause(seconds: float) -> None:
+        pauses(seconds)
+        if bets.now > SUNDAY.replace(minute=50):
+            bets.odds_api.routes[ODDS_PATH] = odds_json()
+
+    def client(key: str, **options: Any) -> OddsSource:
+        assert key == API_KEY
+        return bets.odds_api.client(**options)
+
+    monkeypatch.setattr(cli, "pause", pause)
+    # As the command opens it, with the prices of the last ten minutes on disk.
+    monkeypatch.setattr(cli, "TheOddsApiClient", client)
+
+    code = main(["bets", "close", "--watch"], settings=settings)
+
+    assert (added, code) == (0, 0)
+    (kept,) = read_log(settings.bets_file)
+    assert (kept.closing_odds, kept.closing_seen) == (180, SUNDAY.replace(minute=55))
+    assert bets.odds_api.used == 2
 
 
 def test_a_computer_that_slept_through_kickoff_reads_nothing_late(

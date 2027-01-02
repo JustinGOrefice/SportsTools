@@ -180,7 +180,8 @@ set `strict_sni_host insecure_off`.
   to do then.
 - **Closing prices:** `close-watch` runs `bets close --watch --props` on the server, so
   each open bet's closing price is read near its kickoff, player props and alternate lines
-  included, at the credits that Bet log describes. `docker compose logs close-watch` shows
+  included, at the credits that Bet log describes. A game is read up to twice more before its
+  kickoff when your book shows no price that can be kept. `docker compose logs close-watch` shows
   each read. It names your bets, and only root on the server can read it.
 - **Lineup alerts:** `alerts-watch` runs `alerts --watch` on the server and sends the alerts
   to each device that turned notifications on. `docker compose logs alerts-watch` shows each

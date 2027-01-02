@@ -303,7 +303,8 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--watch",
         action="store_true",
         help="keep running, and read each open bet's closing price shortly before its game "
-        "kicks off, once a game. Stop it with Ctrl+C",
+        "kicks off, and up to twice more if your book shows none that can be kept. Stop it "
+        "with Ctrl+C",
     )
     close.add_argument(
         "--lead",

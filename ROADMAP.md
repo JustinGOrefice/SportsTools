@@ -6171,9 +6171,9 @@ the server since 2026-12-21
 Actions could not read a log that git ignores, and a public repository's scheduled runs would
 show what they printed. It reads the log every five minutes, sleeps until ten minutes before the
 next game an open bet or leg is on, reads every game kicking off then in one call and keeps
-the prices in the log as it stands after the read, so a bet added meanwhile is kept. Each
-game is read once, and a price already read within those ten minutes is not read again. A
-read is a fresh one, never a price kept from the last ten minutes. One that fails, or whose
+the prices in the log as it stands after the read, so a bet added meanwhile is kept. A
+price already read within those ten minutes is not read again. A read is a fresh one, never a
+price kept from the last ten minutes. One that fails, or whose
 prices can't be written to the log, is tried again a minute later, once; a used-up quota or a
 wrong key is not tried again. Props are
 read only with `--props`.
@@ -6183,6 +6183,28 @@ kickoff time that has an open bet. A week with moneylines and spreads in three N
 costs 6 credits; an open bet on all three markets in each of the seven windows of a late
 season week costs 21, against the free plan's 500 a month. Each prop market on a game adds
 up to a credit with `--props`.
+
+Each game was read once, so a bet whose price the book did not show just then got no closing
+price, with minutes left. On 2027-01-02 the owner said yes to reading such a game again, at a
+credit or two each time ([#613](https://github.com/JustinGOrefice/SportsTools/issues/613)). It is
+for four answers: the side at two prices, the side missing, the whole market missing, and no
+alternate line at the bet's number. How is Claude's choice:
+
+- The game is read again halfway to its kickoff, and once more halfway from there: 5 and 2.5
+  minutes before it with the usual lead. So it works for any `--lead` and for a first read that
+  came late. It is at least a minute after the last read, as a failed read's second try is.
+- Only the bets and legs still without a price near kickoff are read for, so one bet costs at
+  most 3 credits, or 6 on an alternate line, and a parlay at most that for each leg, unless the
+  log cannot be written and a read is paid for twice. Each read that fails has its own second
+  try.
+- It is not read again when that could not help: a game that has started or is no longer
+  listed, a pick that is no side of its market, a name that is two players', or a parlay that
+  another leg leaves without a closing price (`_may_return` in `bets/closing.py`, `_read_again`
+  in `bets/watch.py`). A market that the book never had at The Odds API looks like one taken
+  down, so it is read again too.
+- What was read is kept in the watch alone, so one started again reads up to three times more.
+  The log does not say that a game was read and its price could not be kept, so `bets list` says
+  of a parlay only that a leg has no closing price and its game has started.
 
 The ten minutes are a judgment, not a fit: nearer kickoff is nearer the true close, but
 leaves less time to try a failed read again, and games can start a minute or two early.

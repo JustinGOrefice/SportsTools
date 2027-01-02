@@ -810,13 +810,11 @@ def test_a_parlay_whose_leg_kicked_off_unread_will_get_no_close() -> None:
         "game's kickoff."
     )
     assert parlay_waiting(three, LATER, steps=COMMANDS) == (
-        "The games of legs 2, 3 started before its closing price was read, so the parlay "
-        "gets no closing price."
+        "Legs 2, 3 have no closing price and their games have started, so the parlay gets none."
     )
     two = parlay(leg(), lions(**closed), count=2)
     assert parlay_waiting(two, KICKOFF, steps=COMMANDS) == (
-        "The game of leg 1 started before its closing price was read, so the parlay gets "
-        "no closing price."
+        "Leg 1 has no closing price and its game has started, so the parlay gets none."
     )
 
 
@@ -834,8 +832,7 @@ MOVED: dict[str, Any] = {"closing_seen": SEEN, "closing_odds": -110, "closing_po
         ),
         (
             [leg(), lions()],
-            "The game of leg 1 started before its closing price was read, so the parlay gets no "
-            "closing price.",
+            "Leg 1 has no closing price and its game has started, so the parlay gets none.",
         ),
         (
             [leg(**SPREAD_LEG, **MOVED), lions()],

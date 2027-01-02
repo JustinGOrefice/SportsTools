@@ -667,7 +667,13 @@ def render_capture(
             elif waiting := parlay_waiting(bet, now, steps=steps):
                 lines.append(f"    The parlay: {waiting}")
     for miss in result.missed:
-        lines += [_heading(miss.target), f"    No closing price: {miss.reason}."]
+        why = f"No closing price: {miss.reason}."
+        if miss.again is not None:
+            why = (
+                f"No closing price yet: {miss.reason}. It is read again at "
+                f"{when(miss.again, now.tzinfo)}."
+            )
+        lines += [_heading(miss.target), f"    {why}"]
     if unread:
         lines += ["", *unread]
     if usage is not None:
