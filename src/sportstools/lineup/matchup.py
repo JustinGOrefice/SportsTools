@@ -20,6 +20,9 @@ What each starter counts for:
   adding its projection to them would count those twice.
 - A starter on a bye, without an NFL team, or listed as out, doubtful, on injured reserve
   or suspended counts for nothing, as in the start/sit calls.
+- A starter whose NFL team let him go after his game this week counts at the points Sleeper
+  has for him, with no spread. His game cannot be found by his team any more, but points
+  other than 0 say that he played. With 0 he counts for 0 either way.
 - A starter without a projection, such as a player with no past games, counts for nothing,
   and the report says so.
 - A questionable starter counts at his projection less the cut for being listed
@@ -247,8 +250,12 @@ def count(
     if player is None:
         return Entry(slot, None, Basis.EMPTY, 0.0)
     kickoff = player.kickoff
+    so_far = scored.get(player.player_id, 0.0)
     if kickoff is not None and kickoff <= now:
-        return _kicked_off(slot, player, now - kickoff, scored.get(player.player_id, 0.0))
+        return _kicked_off(slot, player, now - kickoff, so_far)
+    if player.without_game and so_far:
+        # His NFL team let him go after his game, so nothing is still to come.
+        return Entry(slot, player, Basis.SCORED, so_far, so_far=so_far)
     projection = player.projection
     idle = _idle(player)
     if idle is not None or projection is None:

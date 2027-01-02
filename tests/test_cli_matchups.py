@@ -32,6 +32,7 @@ from tests.fakes import (
     set_week,
     standard_dataset,
 )
+from tests.offseason import let_go
 
 # Every synthetic game in week 15 kicks off at 18:00 UTC on 20 December 2026, unless a test
 # moves one.
@@ -524,6 +525,23 @@ def test_matchups_give_a_best_ball_league_the_chance_for_each_team_s_best_lineup
     assert "  Players who can score for Rival Manager\n" in out
     assert f"  - {BEST_BALL_HOW}\n" in out
     assert "The start/sit changes" not in out
+
+
+def test_a_best_ball_player_let_go_after_his_game_counts_at_the_points_he_scored(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    best_ball_league(sleeper)
+    for player_id in ("103", "203"):
+        let_go(sleeper, player_id)
+    mine, theirs = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"]
+    mine["players_points"], theirs["players_points"] = {"103": 30.5}, {"203": 21.25}
+
+    code = run(sleeper, settings, "--league", LEAGUE_ID, dataset=rival_dataset(thursday_game()))
+
+    assert code == 0
+    lines = capsys.readouterr().out.splitlines()
+    rows = [next(line for line in lines if name in line) for name in ("Wade Rec", "Rival Wide")]
+    assert [row.split()[-2:] for row in rows] == [["30.5", "scored"], ["21.2", "scored"]]
 
 
 def best_ball_median_league(sleeper: FakeSleeper, *, playoffs: bool = False) -> None:

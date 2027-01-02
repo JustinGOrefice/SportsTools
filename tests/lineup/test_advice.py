@@ -609,6 +609,20 @@ def test_who_is_taken_to_have_no_nfl_team() -> None:
     assert classify(past, BEFORE) is Status.UNPROJECTED
     # He was let go after his game this week, so he is locked where he is.
     assert classify(replace(cut, kickoff=KICKOFF), AFTER) is Status.STARTED
+    # So he is when only Sleeper's points say that he has played.
+    assert classify(replace(cut, played=True), AFTER) is Status.STARTED
+
+
+def test_a_player_let_go_after_his_game_is_locked_for_having_played() -> None:
+    """A team that signed him since may be on a bye, so his game is not said to have started."""
+    fields = {"kickoff": None, "bye": True, "played": True}
+    starting, benched = (player(name, "WR", None, **fields) for name in ("Starting", "Benched"))
+
+    advice = recommend([("WR", starting)], [benched, player("Backup", "WR", 9.0)])
+
+    assert advice.calls[0].reasons == ("He has already played this week, so this slot is locked.",)
+    reasons = {call.player.name: " ".join(call.reasons) for call in advice.bench}
+    assert "locked, because he has already played this week" in reasons["Benched"]
 
 
 @pytest.mark.parametrize(

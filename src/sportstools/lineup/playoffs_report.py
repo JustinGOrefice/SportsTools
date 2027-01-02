@@ -200,7 +200,8 @@ _HOW = (
     "with the injury statuses of today, of which Out and Doubtful cover only the next week to "
     "be played. A week of a round already played counts at Sleeper's points.",
     "A starter on a bye, without an NFL team, ruled out or without a projection, such as a "
-    "player with no past games, counts as 0, for every team.",
+    "player with no past games, counts as 0, for every team. One his NFL team let go after his "
+    "game this week counts at his points in Sleeper.",
 )
 
 

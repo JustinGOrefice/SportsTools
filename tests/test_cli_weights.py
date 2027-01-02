@@ -26,9 +26,17 @@ from sportstools.sleeper.models import League, Player, Roster
 from sportstools.waivers.report import league_note
 from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
 from tests.fakes import LEAGUE_ID, FakeSleeper, log, roster_json, set_week, standard_sleeper
+from tests.offseason import let_go
 from tests.test_cli_last_team import last_team_dataset
-from tests.test_cli_matchups import FRIDAY, RIVAL_STARTERS, SUNDAY_NIGHT, with_rival
-from tests.test_cli_survival import ROSTERS, WEEK_15, cutting_league
+from tests.test_cli_matchups import (
+    FRIDAY,
+    RIVAL_STARTERS,
+    SUNDAY_NIGHT,
+    rival_dataset,
+    thursday_game,
+    with_rival,
+)
+from tests.test_cli_survival import ROSTERS, WEEK_15, cutting_league, survival_dataset
 
 WEIGHTS_LINE = (
     "This league cuts the lowest score each week, so each week after week 15 counts at the "
@@ -161,6 +169,25 @@ def test_values_count_each_week_after_the_next_cut_at_your_team_s_chance(
     assert (
         "      Rush Carrier (RB, DAL)                      5.6    +5.6   3 wk" in out.splitlines()
     )
+
+
+def test_a_starter_let_go_after_his_game_counts_toward_the_chance_to_still_be_in(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Thursday's game is over, and Sleeper alone has the points of a back in it who has no NFL
+    team since. They decide whether the team is still in, and so what a later week counts."""
+    fake = cutting_league(standard_sleeper())
+    let_go(fake, "102")
+    thursday = last_team_dataset(survival_dataset(rival_dataset(thursday_game())))
+
+    def chance(points: float) -> str:
+        fake.routes[WEEK_15][0]["players_points"] = {"102": points}
+        assert run(fake, settings, "values", dataset=thursday) == 0
+        (line,) = (each for each in section(capsys.readouterr().out) if "still in then: " in each)
+        return line.split("still in then: ")[1].split(" in week")[0]
+
+    assert chance(0.0) == "<1%"
+    assert chance(41.0) == ">99%"
 
 
 def test_a_trade_counts_each_team_s_weeks_at_its_own_chance(

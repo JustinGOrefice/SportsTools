@@ -49,9 +49,10 @@ from tests.test_cli_survival import cutting_league, survival_dataset
 LEAGUES = f"/user/{USER_ID}/leagues/nfl/{SEASON}"
 
 
-def last_team_dataset() -> Dataset:
-    """`test_cli_survival`'s dataset, with week 15's games played again in week 17 too."""
-    found = survival_dataset()
+def last_team_dataset(found: Dataset | None = None) -> Dataset:
+    """`test_cli_survival`'s dataset, or the one given, with week 15's games played again in week
+    17 too."""
+    found = found or survival_dataset()
     later = [
         replace(item, week=17, kickoff=item.kickoff + timedelta(weeks=2), played=False)
         for item in found.schedule.games

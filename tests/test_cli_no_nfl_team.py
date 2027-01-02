@@ -12,6 +12,7 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.lineup.alerts import NOTHING_TO_FIX
 from sportstools.lineup.matchup import Side
 from sportstools.projections.models import Dataset
 from sportstools.projections.outlook import Projector
@@ -28,7 +29,7 @@ from tests.test_cli_matchups import (
     thursday_game,
     with_rival,
 )
-from tests.test_cli_playoffs import later_weeks, league_settings
+from tests.test_cli_playoffs import BRACKET, FINAL, later_weeks, league_settings
 
 MATCHUPS = f"/league/{LEAGUE_ID}/matchups"
 STARTERS = ["101", "102", "103", "106", "105"]
@@ -146,6 +147,113 @@ def test_a_player_let_go_after_his_game_this_week_stays_in_his_slot(run: Run) ->
     assert "no NFL team" not in lineup
     row = next(line for line in matchup.splitlines() if "Wade Receiver" in line)
     assert row.split()[-2:] == ["12.5", "scored"]
+
+
+def let_go_after_thursday(points: float) -> tuple[FakeSleeper, Dataset]:
+    """The receiver has no team by Friday, and Sleeper has these points for him. nflverse has no
+    statistics of Thursday's game yet. The receiver on the bench has yet to play."""
+    fake = team(BACKUP)
+    let_go(fake, WADE)
+    fake.routes["/players/nfl"][BACKUP]["team"] = "GB"
+    fake.routes[f"{MATCHUPS}/15"][0]["players_points"] = {WADE: points, BACKUP: 0.0}
+    return fake, with_backup(rival_dataset(thursday_game()))
+
+
+@pytest.mark.parametrize("playoffs", [15, 16])
+def test_the_reports_keep_a_starter_let_go_after_his_game_by_sleeper_s_points(
+    run: Run, playoffs: int
+) -> None:
+    """Before nflverse has his statistics, only his points say that he has played (#541), in
+    the playoffs and before them."""
+    fake, data = let_go_after_thursday(12.5)
+    fake.routes[BRACKET] = FINAL
+    league_settings(fake, playoff_week_start=playoffs)
+
+    lineup, matchup, alerts, digest = (
+        run(fake, name, data=data) for name in ("start-sit", "matchups", "alerts", "digest")
+    )
+
+    assert "No changes to make." in lineup
+    assert "- He has already played this week, so this slot is locked.\n" in lineup
+    assert "no NFL team" not in lineup
+    row = next(line for line in matchup.splitlines() if "Wade Receiver" in line)
+    assert row.split()[-2:] == ["12.5", "scored"]
+    assert "with the start/sit changes" not in chances(matchup)
+    assert "and so does one his NFL team let go after his game." in " ".join(matchup.split())
+    assert "Wade Receiver" not in alerts
+    assert NOTHING_TO_FIX in alerts
+    assert "no changes to make" in digest
+    assert "alert" not in digest
+
+
+def test_a_starter_with_no_nfl_team_and_no_points_is_flagged_after_the_first_game(
+    run: Run,
+) -> None:
+    """He may have played and scored nothing, so the alert does not say that he will not score."""
+    fake, data = let_go_after_thursday(0.0)
+
+    lineup, matchup, alerts = (
+        run(fake, name, data=data) for name in ("start-sit", "matchups", "alerts")
+    )
+
+    assert "- Replaces Wade Receiver, who has no NFL team.\n" in lineup
+    row = next(line for line in matchup.splitlines() if "WR  " in line)
+    assert "Wade Receiver (WR)" in row
+    assert row.split()[-4:] == ["0.0", "no", "NFL", "team"]
+    assert (
+        "Wade Receiver has no NFL team, so he will not score unless he has already played "
+        "this week.\n"
+    ) in alerts
+    assert "You could start: Backup Wideout (WR, GB).\n" in alerts
+
+
+def test_the_points_of_an_opponent_s_starter_let_go_after_his_game_count(run: Run) -> None:
+    fake, data = team(), with_backup(rival_dataset(thursday_game()))
+    let_go(fake, "203")
+    fake.routes[f"{MATCHUPS}/15"][1]["players_points"] = {"203": 21.3}
+
+    matchup = run(fake, "matchups", data=data)
+
+    row = next(line for line in matchup.splitlines() if "Rival Wideout" in line)
+    assert row.split()[-2:] == ["21.3", "scored"]
+
+
+def test_start_sit_reads_the_week_s_points_only_for_a_starter_who_may_have_played(
+    run: Run,
+) -> None:
+    """They are one more request to Sleeper, so a lineup that does not need them makes none."""
+    data = with_backup(rival_dataset(thursday_game()))
+    only_a_bench_player, before_the_games = team(BACKUP), team(BACKUP)
+    let_go(only_a_bench_player, BACKUP)
+    let_go(before_the_games, WADE)
+    needed, _ = let_go_after_thursday(0.0)
+    for fake in (only_a_bench_player, before_the_games, needed):
+        # In the playoffs they are read for every team, to see whether it has a game.
+        league_settings(fake, playoff_week_start=16)
+
+    run(only_a_bench_player, "start-sit", data=data)
+    # Every game of the usual schedule is on Sunday.
+    run(before_the_games, "start-sit")
+    run(needed, "start-sit", data=data)
+
+    week = f"{MATCHUPS}/15"
+    assert week not in only_a_bench_player.requests
+    assert week not in before_the_games.requests
+    assert needed.requests.count(week) == 1
+
+
+def test_start_sit_goes_on_without_the_week_s_points_when_sleeper_does_not_give_them(
+    run: Run, caplog: pytest.LogCaptureFixture
+) -> None:
+    fake, data = let_go_after_thursday(12.5)
+    league_settings(fake, playoff_week_start=16)
+    del fake.routes[f"{MATCHUPS}/15"]
+
+    lineup = run(fake, "start-sit", data=data)
+
+    # As before they are known, and as for one who has not played.
+    assert "- Replaces Wade Receiver, who has no NFL team.\n" in lineup
+    assert "Could not read the week's points from Sleeper" in caplog.text
 
 
 def test_a_later_playoff_week_s_lineups_leave_out_a_starter_with_no_nfl_team() -> None:

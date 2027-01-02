@@ -46,6 +46,7 @@ from tests.fakes import (
     roster_json,
     standard_sleeper,
 )
+from tests.offseason import let_go
 from tests.test_cli_matchups import (
     FRIDAY,
     RIVAL_STARTERS,
@@ -368,6 +369,37 @@ def test_a_game_on_now_counts_the_points_so_far_for_your_team_and_the_others(
         "the time left, which is rough: Quinn Backer (QB, KC), Rush Carrier (RB, DAL) and "
         "starters of 3 other teams. Run this again once they end."
     )
+
+
+@pytest.mark.parametrize("best", [False, True])
+def test_a_player_let_go_after_his_game_counts_at_his_points_for_every_team(
+    settings: Settings, capsys: pytest.CaptureFixture[str], *, best: bool
+) -> None:
+    """Thursday's game is over by Friday, and two players in it have no NFL team since."""
+    fake = cutting_league(standard_sleeper())
+    if best:
+        best_ball(fake)
+    sides = fake.routes[WEEK_15]
+    for side, player_id, points in ((sides[0], "102", 21.0), (sides[2], "532", 33.0)):
+        let_go(fake, player_id)
+        side["players_points"] = {player_id: points}
+
+    code = main(
+        ["matchups", "--league", LEAGUE_ID],
+        settings=settings,
+        client=fake.client(),
+        dataset=survival_dataset(rival_dataset(thursday_game())),
+    )
+
+    assert code == 0
+    lines = section(capsys.readouterr().out)
+    row = next(line for line in lines if line.startswith("    RB  ") and "Rush Carrier" in line)
+    assert row.split()[-2:] == ["21.0", "scored"]
+    # His slot is locked, so he is not taken out of it.
+    assert not any("Take Rush Carrier" in line for line in lines)
+    # Of these 33.0 are the back's. His quarterback, in the same game, has none.
+    third = next(line for line in lines if line.startswith("    Third Manager "))
+    assert third.split()[2] == "68.7"
 
 
 def test_matchups_leave_a_week_to_sleeper_once_every_game_of_it_has_kicked_off(
