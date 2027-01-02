@@ -8,7 +8,7 @@ from typing import Self
 
 from sportstools.projections.base import PointsProjection, ProjectionSource, StatProjection
 from sportstools.projections.baseline import Baseline, BaselineConfig
-from sportstools.projections.models import Dataset
+from sportstools.projections.models import TEAM_DEFENCE, Dataset
 from sportstools.projections.scoring import score
 from sportstools.projections.spread import (
     SpreadModel,
@@ -97,8 +97,8 @@ class PlayerOutlook:
     # Whether it is not known which team he had that week, as in the review of a past one, so
     # that giving none does not say he had none.
     team_unknown: bool = False
-    # Whether he has played this week though he has no game in it now, as Sleeper's points say
-    # of a player let go after his game: see `with_played`.
+    # Whether he has played this week though no game of his has kicked off, as Sleeper's points
+    # say of a player his NFL team let go after its game: see `with_played`.
     played: bool = False
 
     @property
@@ -119,10 +119,15 @@ class PlayerOutlook:
         have none: he has no position either, and nothing is known of him."""
         return self.team is None and self.position is not None and not self.team_unknown
 
-    @property
-    def without_game(self) -> bool:
-        """Whether no game of his is known this week: he has no NFL team, or his is on a bye."""
-        return self.kickoff is None and (self.team is None or self.bye)
+    def moved_if_played(self, now: datetime) -> bool:
+        """Whether, if he has played this week, it was for a team that has let him go since: he
+        has no NFL team, his is on a bye, or its game is still to come. A team defence never
+        changes teams, and may have points before its game, for having allowed nothing so far."""
+        if self.position == TEAM_DEFENCE:
+            return False
+        if self.kickoff is None:
+            return self.team is None or self.bye
+        return self.kickoff > now
 
     def covering_reason(self) -> str | None:
         """What absent teammates' chances add to his projection, when it is enough to say."""
@@ -153,15 +158,16 @@ class PlayerOutlook:
 
 
 def with_played(
-    outlooks: Mapping[str, PlayerOutlook], scored: Mapping[str, float]
+    outlooks: Mapping[str, PlayerOutlook], scored: Mapping[str, float], now: datetime
 ) -> dict[str, PlayerOutlook]:
-    """A week's outlooks by player id, with `played` set for each player without a game whom
-    `scored`, Sleeper's points so far in the week, gives any: his NFL team let him go after he
-    played, so he is locked in his slot. Points of 0 do not say so: a player let go before the
-    week has them too."""
+    """A week's outlooks by player id, with `played` set for each player no game of whose has
+    kicked off whom `scored`, Sleeper's points so far in the week, gives any: his NFL team let
+    him go after he played, so he is locked in his slot. Another team's game still to come adds
+    nothing, so it and his projection for it are left out. Points of 0 do not say that he has
+    played: a player let go before the week has them too."""
     return {
-        player_id: replace(outlook, played=True)
-        if outlook.without_game and scored.get(player_id)
+        player_id: replace(outlook, played=True, points=None, spread=None, opponent=None, home=None)
+        if scored.get(player_id) and outlook.moved_if_played(now)
         else outlook
         for player_id, outlook in outlooks.items()
     }
@@ -240,8 +246,9 @@ class Projector:
         The chance that he sits is left to the reasons, because a manager who checks before
         kickoff can still start someone else.
 
-        A player with no NFL team who has statistics for the week played before he was let go,
-        so he keeps that game's kickoff: he is locked in his slot, and his points count.
+        A player who has statistics for the week with another NFL team than he has now played
+        before that team let him go, so he keeps its game: he is locked in his slot, his points
+        count, and a game his new team has still to play adds nothing.
         """
         teams = {player_id: player.team for player_id, player in players.items()}
         next_week = self._next_week(season, week)
@@ -254,11 +261,9 @@ class Projector:
             if player is None:
                 outlooks.append(PlayerOutlook(player_id, f"Unknown player {player_id}"))
                 continue
-            game = self.dataset.schedule.game_for(season, week, player.team)
-            if player.team is None:
-                kickoff = self._kickoff_played(player_id, season, week)
-            else:
-                kickoff = game.kickoff if game else None
+            # The game he has statistics for, or else his present team's.
+            team = self._team_played_for(player_id, season, week) or player.team
+            game = self.dataset.schedule.game_for(season, week, team)
             stat_projection = projections.get(player_id)
             scored = score(stat_projection, league.scoring, spreads) if stat_projection else None
             covering_points = (
@@ -281,9 +286,9 @@ class Projector:
                     injury_status=player.injury_status,
                     points=scored.mean * share if scored else None,
                     spread=scored.sd if scored else None,
-                    opponent=game.opponent_of(player.team) if game and player.team else None,
-                    home=game.home == player.team if game else None,
-                    kickoff=kickoff,
+                    opponent=game.opponent_of(team) if game and team else None,
+                    home=game.home == team if game else None,
+                    kickoff=game.kickoff if game else None,
                     games=stat_projection.games if stat_projection else 0,
                     bye=player.team is not None and game is None,
                     covering=tuple(
@@ -303,24 +308,19 @@ class Projector:
         outlooks: Iterable[PlayerOutlook],
         season: int,
         week: int,
-        scored: Mapping[str, float] | None = None,
     ) -> dict[str, PlayerOutlook]:
         """The outlooks for `week`, by player id, as a lineup set for it reads them: after the
         next week to be played, out and doubtful no longer rule a player out (`status_over`).
 
-        `scored` holds Sleeper's points so far in the week by player id, where they are read, for
-        `with_played`.
-
         The values, the waiver targets and the trades leave those statuses out of their later
         weeks themselves."""
         over = week > self._next_week(season, week)
-        found = {
+        return {
             outlook.player_id: replace(outlook, status_over=True)
             if over and (outlook.injury_status or "").casefold() in SHORT_TERM
             else outlook
             for outlook in outlooks
         }
-        return with_played(found, scored or {})
 
     def averages(
         self,
@@ -378,12 +378,10 @@ class Projector:
             )
         return found
 
-    def _kickoff_played(self, player_id: str, season: int, week: int) -> datetime | None:
-        """When the game a player has statistics for in the week kicked off. None without one."""
+    def _team_played_for(self, player_id: str, season: int, week: int) -> str | None:
+        """The team a player has statistics with in the week. None without any."""
         logs = self.dataset.logs.get(player_id, ())
-        team = next((log.team for log in logs if log.when == (season, week)), None)
-        game = self.dataset.schedule.game_for(season, week, team)
-        return game.kickoff if game else None
+        return next((log.team for log in logs if log.when == (season, week)), None)
 
     def _played_in(self, player_id: str, season: int) -> bool:
         return any(log.season == season for log in self.dataset.logs.get(player_id, ()))

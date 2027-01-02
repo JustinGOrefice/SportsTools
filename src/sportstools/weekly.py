@@ -544,7 +544,7 @@ def team_waivers(  # noqa: PLR0911 - one return for each reason there are no tar
         )
         for week in ahead
     ]
-    first = _for_moves(context, league, _starting(lineup), weeks[0].outlooks)
+    first = _for_moves(context, league, _in_play(lineup), weeks[0].outlooks)
     weeks[0] = replace(weeks[0], outlooks=first)
     found = {week.week: week.outlooks for week in weeks}
     weights = _weights(_still_in(context, league, rosters, found), mine, ahead)
@@ -638,7 +638,7 @@ def _when_out(
     outlooks = _league_outlooks(context, league, _valued_players(context, league, rosters), ahead)
     values = _league_values(context, league, rosters, ahead, outlooks)
     games, everyone = context.game_week(), _movable(lineup)
-    playing = _for_moves(context, league, _starting(lineup), outlooks[0])
+    playing = _for_moves(context, league, _in_play(lineup), outlooks[0])
     started = [
         player_id
         for player_id, outlook in playing.items()
@@ -1613,9 +1613,6 @@ def team_trade(
     # The free agents a spot the trade frees can go to, whom the values count among others.
     pool = free_agents(league, rosters, context.players)
     outlooks = _league_outlooks(context, league, _valued_players(context, league, rosters), ahead)
-    # Among the players it moves too, since a trade of one who has played counts from next week.
-    concerned = {*_starting(lineup), *_starting(their_lineup), *named.give, *named.get}
-    outlooks[0] = _for_moves(context, league, concerned, outlooks[0])
     # In a league that cuts a team each week, each team's weeks count at its own chance to
     # still be in then, and the values at yours, as `values` gives them.
     survival = _still_in(context, league, rosters, dict(zip(ahead, outlooks, strict=True)))
@@ -1624,6 +1621,10 @@ def team_trade(
     values = _league_values(
         context, league, rosters, ahead, outlooks, weights=yours, counted=counted
     )
+    # After the values, which count this week for those who have played in it too. Among the
+    # players it moves too, since a trade of one who has played counts from next week.
+    concerned = {*_in_play(lineup), *_in_play(their_lineup), *named.give, *named.get}
+    outlooks[0] = _for_moves(context, league, concerned, outlooks[0])
     analysis = analyze_trade(
         lineup,
         their_lineup,
@@ -1724,9 +1725,9 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
     A team with nobody to start, as the alerts count players, gets their reason for that
     (`why_empty`). Without one it is given no changes, and the report says it has no players.
 
-    A starter without a game may have been let go by his NFL team after he played, which
-    Sleeper's points for the week say. Before the playoffs they are read for him alone, once a
-    game of the week has kicked off.
+    A player's NFL team may have let him go after he played, and another signed him since, which
+    Sleeper's points for the week say. Before the playoffs they are read only where one may have
+    (`_points_if_needed`).
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
@@ -1750,11 +1751,11 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
     if matchup is not None:
         scored = matchup.players_points
     else:
-        scored = _points_if_needed(context, league, _starting(lineup), found)
-    outlooks = context.projector.for_lineups(found, context.season, context.week, scored)
+        scored = _points_if_needed(context, league, _in_play(lineup), found)
+    outlooks = context.projector.for_lineups(found, context.season, context.week)
     advice = advise(
         lineup,
-        outlooks,
+        with_played(outlooks, scored, context.now),
         context.now,
         stale_statuses=stale_statuses,
         locked=_all_kicked_off(context),
@@ -1762,21 +1763,33 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
     return TeamAdvice(entry, advice)
 
 
-def _starting(lineup: TeamLineup) -> frozenset[str]:
-    """The ids of a team's starters."""
-    return frozenset(item.player.player_id for item in lineup.starters if item.player)
+def _in_play(lineup: TeamLineup) -> frozenset[str]:
+    """The ids of the players who may be in a team's lineup this week: its starters, and those on
+    its bench with an NFL team."""
+    starters = [item.player for item in lineup.starters if item.player]
+    bench = [player for player in lineup.bench if player.team is not None]
+    return frozenset(player.player_id for player in (*starters, *bench))
+
+
+def _may_have_played(context: Week, outlook: PlayerOutlook) -> bool:
+    """Whether a player may have played this week for a team that has let him go since: no game of
+    his has kicked off, and he has no NFL team, or another one than in his last game."""
+    logs = context.projector.dataset.logs.get(outlook.player_id, ())
+    moved = outlook.team is None or (bool(logs) and logs[-1].team != outlook.team)
+    return moved and outlook.moved_if_played(context.now)
 
 
 def _points_if_needed(
     context: Week, league: League, player_ids: Collection[str], outlooks: Iterable[PlayerOutlook]
 ) -> dict[str, float]:
-    """Sleeper's points so far this week by player id, where one of `player_ids` without a game
-    now may have played in it, before his NFL team let him go, as `with_played` reads them.
-    Empty where nobody may have, for which nothing is read, as before the week's first kickoff.
-    Empty too when Sleeper does not give them: the calls are made without, as he may not have
-    played."""
-    idle = any(found.without_game and found.player_id in player_ids for found in outlooks)
-    if not idle or not context.game_week().begun():
+    """Sleeper's points so far this week by player id, where one of `player_ids` may have played
+    in it before his NFL team let him go, as `with_played` reads them. Empty where nobody may
+    have, for which nothing is read, as before the week's first kickoff. Empty too when Sleeper
+    does not give them: the calls are made without, as he may not have played."""
+    wanted = any(
+        found.player_id in player_ids and _may_have_played(context, found) for found in outlooks
+    )
+    if not wanted or not context.game_week().begun():
         return {}
     try:
         sides = context.client.matchups(league.league_id, context.week)
@@ -1797,10 +1810,11 @@ def _for_moves(
     outlooks: Mapping[str, PlayerOutlook],
 ) -> dict[str, PlayerOutlook]:
     """This week's outlooks as the waiver targets and a trade read them, by player id: a player
-    of `player_ids`, the starters and whoever changes hands, who has played in it and has no
-    game now is locked where he is (`with_played`)."""
+    who has played in it for a team that has let him go since is locked where he is
+    (`with_played`). `player_ids` are those it matters for: the players who may be in a lineup,
+    and whoever changes hands."""
     scored = _points_if_needed(context, league, player_ids, outlooks.values())
-    return with_played(outlooks, scored)
+    return with_played(outlooks, scored, context.now)
 
 
 def start_sit(context: Week, lineups: Sequence[LeagueLineup], places: Places) -> Report:
@@ -2024,8 +2038,8 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
         league, [*places(entry), *their_ids], context.players, context.season, context.week
     )
     scored = {**theirs.players_points, **mine.players_points}
-    outlooks = projector.for_lineups(found, context.season, context.week, scored)
     now = context.now
+    outlooks = with_played(projector.for_lineups(found, context.season, context.week), scored, now)
     ours = side(
         lineup.team_name,
         [
@@ -2294,12 +2308,16 @@ def _best_ball_matchup(
     projected = context.projector.outlooks(
         league, ids, context.players, context.season, context.week
     )
-    outlooks = context.projector.for_lineups(projected, context.season, context.week)
     scored = {
         player_id: points
         for side_of in (*everyone, theirs, mine)
         for player_id, points in side_of.players_points.items()
     }
+    outlooks = with_played(
+        context.projector.for_lineups(projected, context.season, context.week),
+        scored,
+        context.now,
+    )
     ours = pool(lineup, outlooks, context.now, scored)
     rival = pool(their_lineup, outlooks, context.now, scored)
     if not rival.entries:
@@ -2528,8 +2546,10 @@ class _LeagueWeeks:
                     self.league, missing, self.context.players, self.context.season, week
                 )
                 outlooks |= {outlook.player_id: outlook for outlook in found}
-            self._outlooks[week] = self.context.projector.for_lineups(
-                outlooks.values(), self.context.season, week, scored
+            self._outlooks[week] = with_played(
+                self.context.projector.for_lineups(outlooks.values(), self.context.season, week),
+                scored,
+                self.context.now,
             )
         return self._outlooks[week]
 

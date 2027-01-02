@@ -164,13 +164,16 @@ def test_a_starter_whose_game_is_over_counts_at_the_points_he_scored() -> None:
         {"team": None, "injury_status": "IR"},
         # Another NFL team has signed him since, and it has no game this week.
         {"team": "SEA", "bye": True},
+        # Or it has one still to come, which adds nothing.
+        {"team": "MIA", "kickoff": AFTER + timedelta(days=1)},
+        {"team": "MIA", "kickoff": AFTER + timedelta(minutes=1), "injury_status": "Out"},
     ],
 )
 def test_a_starter_let_go_after_his_game_counts_at_the_points_he_scored(
     fields: dict[str, Any], points: float
 ) -> None:
     """His game cannot be found by his team, but only a player who has played has points."""
-    cut = player("Cut", "WR", 9.0, kickoff=None, **fields)
+    cut = player("Cut", "WR", 9.0, **{"kickoff": None, **fields})
 
     found = count("WR", cut, AFTER, {"Cut": points})
 
@@ -190,6 +193,32 @@ def test_points_of_zero_do_not_say_that_a_starter_with_no_nfl_team_has_played() 
     cut = player("Cut", "WR", None, team=None, kickoff=None)
 
     assert count("WR", cut, AFTER, {"Cut": 0.0}) == Entry("WR", cut, Basis.NO_TEAM, 0.0)
+
+
+def test_a_starter_whose_game_is_still_to_come_is_projected_while_he_has_no_points() -> None:
+    signed = player("Signed", "WR", 9.0, kickoff=AFTER + timedelta(days=1))
+
+    for scored in ({}, {"Signed": 0.0}):
+        assert count("WR", signed, AFTER, scored) == Entry("WR", signed, Basis.PROJECTED, 9.0, 5.0)
+
+
+def test_points_from_an_earlier_game_cannot_be_told_from_those_of_a_game_that_is_on() -> None:
+    """Once his new team's game has kicked off they may be from it, so he counts as in it."""
+    signed = player("Signed", "WR", 9.0)
+
+    found = count("WR", signed, KICKOFF, {"Signed": 18.4})
+
+    assert found == Entry("WR", signed, Basis.LIVE, 18.4 + 9.0, 5.0, so_far=18.4)
+
+
+def test_a_team_defence_with_points_before_its_game_counts_at_its_projection() -> None:
+    """It has not changed teams: they are for having allowed nothing so far."""
+    defence = player("Defence", "DEF", 6.0, spread=4.0)
+    resting = player("Resting", "DEF", None, bye=True, kickoff=None)
+    scored = {"Defence": 10.0, "Resting": 10.0}
+
+    assert count("DEF", defence, BEFORE, scored) == Entry("DEF", defence, Basis.PROJECTED, 6.0, 4.0)
+    assert count("DEF", resting, BEFORE, scored) == Entry("DEF", resting, Basis.BYE, 0.0)
 
 
 def test_a_starter_whose_game_is_over_by_its_kickoff_is_as_before_with_points_of_zero() -> None:

@@ -210,16 +210,18 @@ def standard_sleeper() -> FakeSleeper:
         # Read in a dynasty league: no pick has changed hands, and no draft is listed.
         f"/league/{LEAGUE_ID}/traded_picks": [],
         f"/league/{LEAGUE_ID}/drafts": [],
+        # No game of the week has kicked off, so nobody has points: a player who has some before
+        # his own game has played for another team.
         f"/league/{LEAGUE_ID}/matchups/15": [
             {
                 "roster_id": 1,
                 "matchup_id": 1,
-                "points": 101.5,
+                "points": 0.0,
                 "custom_points": None,
                 "starters": ["101", "102", "103", "0", "105"],
                 "players": ["101", "102", "103", "105", "106"],
-                "starters_points": [20.5, 15.0, 30.0, 0.0, 36.0],
-                "players_points": {"101": 20.5, "102": 15.0, "103": 30.0, "105": 36.0, "106": 4.0},
+                "starters_points": [0.0, 0.0, 0.0, 0.0, 0.0],
+                "players_points": dict.fromkeys(["101", "102", "103", "105", "106"], 0.0),
             },
             {"roster_id": 2, "matchup_id": 1, "points": None, "starters": None, "players": None},
         ],

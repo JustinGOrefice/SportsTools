@@ -590,6 +590,15 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   the week (#541, the same day), was let go after it, so he stays locked where he is. `waivers` and
   `trade` go by those points too since 2027-01-02 (#558). The review of a past week does not know
   which team a player had then, so it takes nobody to have had none.
+- A starter who has played this week, was let go and then signed by a team whose game is still to
+  come counts for the points he has, with nothing added for the second game, and is locked in his
+  slot (the owner's decision of 2027-01-02, #561). Points other than 0 in Sleeper before his own
+  game kicks off say that he has played. So do statistics for the week with another team, from
+  when nflverse has them, except in the alerts, which read none. Once the second game has kicked
+  off the points may be from either, so until the statistics are in he counts as any starter in
+  it. Before the playoffs `start-sit`, `waivers` and `trade` read the points, one request a
+  league, only when somebody who may be in the lineup has no NFL team, or another one than in his
+  last game.
 - Once every game of the week has kicked off no change is listed, as nobody can come in any more
   (#542, 2027-01-01). Until then a starter with no game is taken out even when nobody on the bench
   fits, since a free agent may still be picked up.
@@ -8587,7 +8596,8 @@ on his father; #555 (#563), ø, ł and đ that never matched o, l and d; #557 (#
 a bye to be checked before kickoff; #556 (#565), an opponent who may still change his lineup after
 the last kickoff; #560 (#566), a book that lists one player under two spellings; #554 (#567), a bet
 on a son tied to his father on the exposure page; #558 (#568), a starter let go after his game whose
-slot `waivers` and `trade` took as open.
+slot `waivers` and `trade` took as open; #561 (#569), a starter who has played and is signed by a
+team that plays later in the week.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

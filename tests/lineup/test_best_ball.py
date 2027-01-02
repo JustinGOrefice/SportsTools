@@ -1,6 +1,7 @@
 import math
 import random
 from collections.abc import Sequence
+from datetime import timedelta
 
 import pytest
 
@@ -115,6 +116,15 @@ def test_the_pool_counts_a_game_under_way_at_the_points_so_far() -> None:
 
     assert found.entries[0].basis is Basis.LIVE
     assert found.entries[0].so_far == 3.0
+
+
+def test_the_pool_counts_a_player_signed_after_his_game_at_the_points_he_scored() -> None:
+    """Starter or bench, his new team's game still to come adds nothing (#561)."""
+    signed = player("Signed", "WR", 9.0, kickoff=AFTER + timedelta(days=1))
+
+    for lineup in (team_lineup([("WR", signed)]), team_lineup([("WR", None)], [signed])):
+        [found] = pool(lineup, {"Signed": signed}, AFTER, {"Signed": 18.4}).entries
+        assert (found.basis, found.points, found.spread) == (Basis.SCORED, 18.4, 0.0)
 
 
 def alike(name: str) -> Side:

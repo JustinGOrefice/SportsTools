@@ -1,7 +1,7 @@
 import math
 from collections.abc import Collection, Mapping
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -14,6 +14,7 @@ from sportstools.projections.outlook import (
     PlayerOutlook,
     Projector,
     no_statistics_note,
+    with_played,
 )
 from sportstools.projections.spread import (
     BASELINE_SPREAD_SCALE,
@@ -117,6 +118,40 @@ def test_a_player_let_go_after_his_game_keeps_its_kickoff_for_the_week() -> None
     # Without them nothing says that he has played, and they say nothing of a later week, nor of
     # the same one in another season.
     assert (unplayed.kickoff, later.kickoff, last_year.kickoff) == (None, None, None)
+
+
+def test_a_player_signed_after_his_game_keeps_that_game_for_the_week() -> None:
+    """Statistics for the week with another team than his say that he played before that team let
+    him go, and his new team's game adds nothing (#561)."""
+    found = standard_dataset()
+    thursday = datetime(2026, 12, 18, 1, 15, tzinfo=UTC)
+    games = [
+        replace(game, kickoff=thursday) if (game.week, game.home) == (WEEK, "KC") else game
+        for game in found.schedule.games
+    ]
+    moved = replace(found, schedule=Schedule(games))
+    logs = [*found.logs["103"], log(WEEK, "KC", "DAL", rec=4.0)]
+    played = replace(moved, logs={**found.logs, "103": logs})
+    league = League.model_validate(league_json())
+
+    def signed_by(team: str, dataset: Dataset, week: int = WEEK) -> PlayerOutlook:
+        players = {"103": Player.model_validate(players_json()["103"] | {"team": team})}
+        (outlook,) = Projector(dataset).outlooks(league, ["103"], players, 2026, week)
+        return outlook
+
+    for team in ("DET", "SEA"):  # Seattle has no game this week.
+        signed = signed_by(team, played)
+        assert (signed.team, signed.opponent, signed.home) == (team, "DAL", True)
+        assert (signed.kickoff, signed.bye) == (thursday, False)
+        # He is still projected, as anybody who has played is, for the values.
+        assert signed.projection == signed_by(team, moved).projection
+    # Without them his new team's game is his.
+    assert signed_by("DET", moved).kickoff == datetime(2026, 12, 20, 18, tzinfo=UTC)
+    assert signed_by("DET", moved).projection is not None
+    # He was with Miami the week before, whichever team he has now.
+    assert signed_by("DET", played, WEEK - 1).opponent == "BUF"
+    # Nor do they change anything for one still on the team he played for.
+    assert signed_by("KC", played).projection is not None
 
 
 def test_the_team_sleeper_gives_decides_the_game() -> None:
@@ -366,6 +401,9 @@ def test_a_lineup_for_a_later_week_counts_a_player_listed_out_or_doubtful(
     assert (found.injury_status, found.points) == (status, 9.0)
 
 
+SUNDAY = datetime(2026, 12, 20, 18, tzinfo=UTC)
+
+
 @pytest.mark.parametrize(
     ("fields", "points", "played"),
     [
@@ -374,23 +412,49 @@ def test_a_lineup_for_a_later_week_counts_a_player_listed_out_or_doubtful(
         # A player let go before the week has 0 too, so it does not say that he played.
         ({}, 0.0, False),
         ({"team": "SEA", "bye": True}, 18.4, True),
-        # With a game to find, its kickoff says whether he has played.
-        ({"kickoff": datetime(2026, 12, 20, 18, tzinfo=UTC)}, 18.4, False),
+        # Before his team's game they are from a game for another team.
+        ({"team": "MIA", "kickoff": SUNDAY + timedelta(minutes=1)}, 18.4, True),
+        ({"team": "MIA", "kickoff": SUNDAY + timedelta(minutes=1)}, 0.0, False),
+        # Once it has kicked off they may be from it, and it says itself that he is locked. He
+        # may have a kickoff without a team, from his statistics for the week.
+        ({"team": "MIA", "kickoff": SUNDAY}, 18.4, False),
+        ({"kickoff": SUNDAY}, 18.4, False),
+        # A game without a time may have begun.
         ({"team": "MIA"}, 18.4, False),
+        # A team defence does not change teams.
+        ({"position": "DEF", "team": "MIA", "kickoff": SUNDAY + timedelta(days=1)}, 10.0, False),
+        ({"position": "DEF", "team": "SEA", "bye": True}, 10.0, False),
     ],
 )
-def test_sleeper_s_points_say_that_a_player_without_a_game_has_played(
+def test_sleeper_s_points_say_that_a_player_has_played_for_a_team_that_let_him_go(
     fields: dict[str, Any], points: float, played: bool
 ) -> None:
-    projector = Projector(standard_dataset())
-    receiver = PlayerOutlook("103", "Wade Receiver", position="WR", **fields)
-    scored = {"103": points, "999": 5.0}
+    receiver = PlayerOutlook("103", "Wade Receiver", **{"position": "WR", **fields})
 
-    found = projector.for_lineups([receiver], 2026, WEEK, scored)
-    without = projector.for_lineups([receiver], 2026, WEEK)
+    found = with_played({"103": receiver}, {"103": points, "999": 5.0}, SUNDAY)
 
     assert found == {"103": replace(receiver, played=played)}
-    assert without == {"103": receiver}
+    assert with_played({"103": receiver}, {}, SUNDAY) == {"103": receiver}
+
+
+def test_a_player_who_has_played_keeps_nothing_of_his_new_team_s_game() -> None:
+    signed = PlayerOutlook(
+        "103",
+        "Wade Receiver",
+        position="WR",
+        team="MIA",
+        points=9.0,
+        spread=5.0,
+        opponent="BUF",
+        home=True,
+        kickoff=SUNDAY + timedelta(hours=3),
+    )
+
+    found = with_played({"103": signed}, {"103": 18.4}, SUNDAY)["103"]
+
+    assert found.played
+    assert (found.points, found.spread, found.opponent, found.home) == (None, None, None, None)
+    assert found.team == "MIA"
 
 
 def test_today_s_statuses_are_not_applied_to_a_week_already_played() -> None:

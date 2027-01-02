@@ -12,13 +12,14 @@ team defences and kickers included:
   because those two cover only that one.
 
 A starter whose game has kicked off is locked, so nothing about him is reported. Nor is
-anything about one whose NFL team let him go after his game: Sleeper's points for the week
-say that he played, where they are other than 0. A player let go before the week has 0 too,
-so a starter with no team and no points is still reported, and once a game of the week has
-kicked off, in words that leave room for his having played and scored nothing. For each
-problem the bench players who could take the slot are named: those whose position
-fits it, whose game is still to come and who are not ruled out. Which of them to start is
-the start/sit report's call, because that needs the projections.
+anything about one whose NFL team let him go after his game, though another may have signed
+him for a game still to come: Sleeper's points for the week say that he played, where they
+are other than 0. A player let go before the week has 0 too, so a starter with no team and no
+points is still reported, and once a game of the week has kicked off, in words that leave room
+for his having played and scored nothing. For each problem the bench players who could take
+the slot are named: those whose position fits it, whose game is still to come, who have not
+played yet and who are not ruled out. Which of them to start is the start/sit report's call,
+because that needs the projections.
 
 The injury statuses come from Sleeper's player list, which is fetched at most once a day,
 so the report says how old they are.
@@ -33,7 +34,7 @@ from sportstools.lineup.guillotine import CUT, cuts, earliest_cut, is_cut, open_
 from sportstools.lineup.matchup import GAME_LENGTH
 from sportstools.lineup.playoffs import FINAL_WEEK, last_playoff_week, last_week
 from sportstools.places import COMMANDS, Places, capital
-from sportstools.projections.models import Schedule
+from sportstools.projections.models import TEAM_DEFENCE, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import RULED_OUT, SHORT_TERM
 from sportstools.promos.report import when
@@ -304,7 +305,7 @@ def find_alerts(
     lineup: TeamLineup, context: GameWeek, scored: Mapping[str, float] | None = None
 ) -> tuple[Alert, ...]:
     """The problems with a lineup, slot by slot. `scored` holds Sleeper's points so far in the
-    week by player id, which say of a starter without a game that he has played."""
+    week by player id, which say who has played."""
     alerts = []
     for item in lineup.starters:
         found = _problem(item.player, context, scored or {})
@@ -313,9 +314,20 @@ def find_alerts(
         problem, message = found
         eligible = RosterSlots.eligible_positions(item.slot)
         fitting = [player for player in lineup.bench if player.position in eligible]
-        options = tuple(player for player in fitting if context.can_start(player))
+        options = tuple(
+            player
+            for player in fitting
+            if context.can_start(player) and not _has_played(player, scored or {})
+        )
         alerts.append(Alert(item.slot, item.player, problem, message, options, len(fitting)))
     return tuple(alerts)
+
+
+def _has_played(player: LineupPlayer, scored: Mapping[str, float]) -> bool:
+    """Whether Sleeper's points for the week say that a player has played, for an NFL team that
+    may have let him go since. A team defence may have some before its game, for having allowed
+    nothing so far."""
+    return bool(scored.get(player.player_id)) and player.position != TEAM_DEFENCE
 
 
 def _problem(
@@ -324,8 +336,8 @@ def _problem(
     """What is wrong with a slot's starter, and the sentence that says so."""
     if player is None:
         return Problem.EMPTY, "Nobody starts here."
-    if scored.get(player.player_id) and not context.has_game(player):
-        # His NFL team let him go after his game, so his slot is locked and his points count.
+    if _has_played(player, scored):
+        # His slot is locked and his points count, whichever NFL team he has now.
         return None
     if player.team is None:
         return _without_team(player, context)
