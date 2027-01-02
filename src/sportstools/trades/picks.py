@@ -6,11 +6,11 @@ A pick is named by its draft and its round, and by the team it began with where 
     2027 1st from TEAM  the one that began with a team, named whole or in part
     2027 1.03           the 3rd pick of round 1
 
-Case does not matter, and "pick" may follow the round. Without a team, a name is the team's own
-pick of the round where it still has it, as `RookiePick.name` shows that pick. A pick to get
-with no player beside it is looked for among every other team's picks, where a name without a
-team fits each of the round's. The web app sends a pick's id instead (`RookiePick.pick_id`),
-which works here too.
+Case does not matter, and nor does an accent in a team's name. "pick" may follow the round.
+Without a team, a name is the team's own pick of the round where it still has it, as
+`RookiePick.name` shows that pick. A pick to get with no player beside it is looked for among
+every other team's picks, where a name without a team fits each of the round's. The web app
+sends a pick's id instead (`RookiePick.pick_id`), which works here too.
 
 No player can be meant by any of these. No player's name begins with four digits and a space,
 and Sleeper's player ids have no space in them, so whatever begins with a season and a space is
@@ -26,6 +26,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from sportstools.odds.names import name_holds
 from sportstools.trades.analysis import TradeError
 from sportstools.values.picks import LeaguePicks, RookiePick
 
@@ -98,7 +99,8 @@ def _read(wanted: str) -> _Typed:
 
 def _matches(typed: _Typed, picks: Sequence[RookiePick]) -> list[RookiePick]:
     """The picks among `picks` that were meant, by the draft, the round and what else was
-    typed. A team's whole name goes before a part of one."""
+    typed. A team's whole name goes before a part of one, and a name written just so before one
+    that is so but for accents."""
     found = [
         pick
         for pick in picks
@@ -109,7 +111,12 @@ def _matches(typed: _Typed, picks: Sequence[RookiePick]) -> list[RookiePick]:
     if typed.team is None:
         return found
     whole = [pick for pick in found if pick.team.casefold() == typed.team]
-    return whole or [pick for pick in found if typed.team in pick.team.casefold()]
+    written = whole or [pick for pick in found if typed.team in pick.team.casefold()]
+    if written:
+        return written
+    near = [pick for pick in found if name_holds(pick.team, typed.team)]
+    # Two names that hold each other are the same.
+    return [pick for pick in near if name_holds(typed.team, pick.team)] or near
 
 
 def _meant(typed: _Typed, giver: Giver) -> list[RookiePick]:
