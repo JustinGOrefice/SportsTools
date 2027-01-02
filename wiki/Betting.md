@@ -1132,7 +1132,9 @@ a bet with `--payout` counts what the book really paid.
 
 `sportstools backup` puts the bet log and its history, the promotions and the bankroll rules
 in one archive, `sportstools-YYYYMMDD-HHMM.tar.gz`, named for the time in UTC it was made,
-and deletes the archives older than 7 days (`--keep DAYS`), except the newest. A file you
+and deletes the archives older than 7 days (`--keep DAYS`), except the newest. One that cannot
+be deleted, as when another program has it open on Windows, is named in a warning, and the
+backup is made all the same. A file you
 haven't made yet, such as the history before a bet is first matched to its game, given its
 player, corrected, given another result or removed, is left out. The archives go in
 `backups` in the data folder, or where `--to DIR` says, and on Linux and macOS only you can
