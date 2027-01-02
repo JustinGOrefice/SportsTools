@@ -390,6 +390,9 @@ class Judged:
     from_over: bool = False
     # The same bet at another of the owner's books that pays more, the best of them.
     longer: Leg | None = None
+    # Whether its own book has its side at two prices in the market it is to be logged in, where
+    # neither is kept as a close.
+    two_prices: bool = False
 
     @property
     def enough_books(self) -> bool:
@@ -468,7 +471,7 @@ def judge(
     if chance is None:
         return Judged(typed, unjudged=_unjudged(others, typed))
     outcome = Outcome(typed.name, typed.price, typed.point, typed.player)
-    market = _logged_in(event, typed)
+    market, two_prices = _logged_in(event, typed)
     updated = min(
         at for book in others.books if (at := _updated(others, book, typed, side)) is not None
     )
@@ -479,7 +482,11 @@ def judge(
         chances = fair_chances([event]) | family_chances([event], [typed.market])
         bet = replace(bet, push=GamePushes(pushes, chances).chance(event, market, outcome))
     return Judged(
-        typed, bet, from_over=side != typed.name, longer=_longer(event, typed, chance, offered)
+        typed,
+        bet,
+        from_over=side != typed.name,
+        longer=_longer(event, typed, chance, offered),
+        two_prices=two_prices,
     )
 
 
@@ -615,24 +622,31 @@ def _unjudged(others: Event, typed: TypedBet) -> Unjudged:
     return Unjudged(Why.NO_LINE, points=nearest)
 
 
-def _logged_in(event: Event, typed: TypedBet) -> str:
-    """The market the bet is to be logged in, which its closing price is read from.
+def _logged_in(event: Event, typed: TypedBet) -> tuple[str, bool]:
+    """The market the bet is to be logged in, which its closing price is read from, and whether
+    its own book has its side at two prices there.
 
-    It is the one its own book shows the number in. When that is not known, it is the market of
-    alternate lines if the book's main line was read at another number: logged as the main one,
-    the bet would close against that other number. Otherwise it is the main market.
+    It is the one its own book shows the number in, and the main one of two, unless only the
+    other has its side at one price: no close is taken from two. When that is not known, it is
+    the market of alternate lines if the book's main line was read at another number: logged as
+    the main one, the bet would close against that other number. Otherwise it is the main market.
     """
-    book, more = event.book(typed.book), typed.more_lines
-    if book is None or more is None:
-        return typed.market
-    shown = {market.key for market in _family(book, typed) if _shown(market, typed)}
-    if shown:
-        return typed.market if typed.market in shown else more
-    main = book.market(typed.market)
+    book = event.book(typed.book)
+    if book is None:
+        return typed.market, False
+    twice = {
+        market.key: at_two_prices(market, side)
+        for market in _family(book, typed)
+        if (side := _shown(market, typed)) is not None
+    }
+    if twice:
+        market = min(twice, key=lambda key: (twice[key], key != typed.market))
+        return market, twice[market]
+    main, more = book.market(typed.market), typed.more_lines
     elsewhere = main is not None and any(
         (each.name, each.description) == (typed.name, typed.player) for each in main.outcomes
     )
-    return more if elsewhere else typed.market
+    return more if more is not None and elsewhere else typed.market, False
 
 
 def _longer(event: Event, typed: TypedBet, chance: FairChance, offered: PaMarkets) -> Leg | None:

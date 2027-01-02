@@ -483,6 +483,39 @@ def test_a_prop_in_the_log_is_known_however_its_player_is_written(
     assert logged(*others) is None
 
 
+def test_a_bet_logged_in_the_main_market_is_known_once_its_side_is_there_at_two_prices(
+    api: FakeOddsApi, client: TheOddsApiClient
+) -> None:
+    twice = sides("player_pass_yds", ("Over", -110, 250.5), ("Over", +150, 250.5), who=PASSER)
+    add(api, "fanduel", twice, more_yards(250.5, +115))
+    # Too few other books have his number as their main one, so the lines at others are read.
+    books_of(api)[0]["markets"] = [yards(252.5), more_yards(250.5, -110)]
+    prop = {"book": "fanduel", "market": "player_pass_yds", "selection": "Over"}
+    there = on_the_game(id=9, player=PASSER, point=250.5, **prop)
+    log = LoggedBets([there], [there])
+    bet = replace(passer(client, odds="+115"), book="fanduel")
+
+    found, _ = check(client, bet, log=[there], in_log=lambda each: smart_bet_in(log, each, NOW))
+
+    assert judged(found).leg.market == "player_pass_yds_alternate"
+    assert verdict(found) is Verdict.LOGGED
+    assert judged(found).logged == 9
+
+
+def test_lines_at_other_numbers_are_not_read_to_see_where_a_bet_is_logged(
+    api: FakeOddsApi, client: TheOddsApiClient
+) -> None:
+    """Enough other books have his number, so the second credit is not spent."""
+    twice = sides("player_pass_yds", ("Over", -110, 250.5), ("Over", +150, 250.5), who=PASSER)
+    add(api, "fanduel", twice, more_yards(250.5, +115))
+
+    found, spent = check(client, replace(passer(client, odds="+115"), book="fanduel"))
+
+    assert spent == 1
+    assert judged(found).leg.market == "player_pass_yds"
+    assert found.judged.two_prices
+
+
 def test_a_part_of_a_name_that_fits_two_players_is_neither_of_them(
     api: FakeOddsApi, client: TheOddsApiClient
 ) -> None:
