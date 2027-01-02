@@ -27,6 +27,7 @@ from typing import TypeVar
 from pydantic import ValidationError
 
 from sportstools.bets.models import Bet, BetsError, entered, parse_moment
+from sportstools.odds.names import plain_name
 from sportstools.promos.models import PENNSYLVANIA
 
 # The columns of the log, in the order they are written.
@@ -279,11 +280,11 @@ def version(bet: Bet) -> str:
 
 
 def known_by(bet: Bet, salt: str) -> str:
-    """A short hash of what an import knows a bet by (`_identity`), to tell later whether a
+    """A short hash of what tells a bet from another (`_as_written`), to know later whether a
     bet with its number is still the same one. Whatever the tool changes in a bet, the log or
     its history keeps a row that gives this. To anyone without `salt` it tells nothing of the
     bet."""
-    told = json.dumps([salt, *_identity(bet)], default=str)
+    told = json.dumps([salt, *_as_written(bet)], default=str)
     return hashlib.sha256(told.encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
 
 
@@ -298,12 +299,14 @@ def merge(
     before it was changed or removed.
 
     Two bets are the same when they were placed at the same moment at the same book, on
-    the same side at the same odds for the same stake. Each bet in the log accounts for
-    one such row, so importing a file twice adds nothing the second time, and two rows
-    alike in one file are both kept: they can be two bets placed on the same day. Each bet
-    in `removed`, those taken out of the log as its history keeps them, accounts for one
-    too, so a bet removed as logged by mistake is not brought back by importing a file that
-    has it; one put back in the log by hand counts once.
+    the same side at the same odds for the same stake. A prop's player counts as `plain_name`
+    has him: an accent, a stop or a dash makes no difference, and a suffix does, as it can be
+    all that tells a father from a son. Each bet in the log accounts for one such row, so
+    importing a file twice adds nothing the second time, and two rows alike in one file are
+    both kept: they can be two bets placed on the same day. Each bet in `removed`, those taken
+    out of the log as its history keeps them, accounts for one too, so a bet removed as logged
+    by mistake is not brought back by importing a file that has it; one put back in the log by
+    hand counts once.
 
     A bet accounts for its row as it is now, or as any of `earlier`, the rows the history
     keeps of it from before a change. So importing the file a bet came from, after its stake
@@ -419,10 +422,21 @@ def replace(bets: Sequence[Bet], changed: Bet) -> list[Bet]:
 
 
 def _identity(bet: Bet) -> _Identity:
-    """What an import knows a bet by, as the log keeps it: a time to the second, a figure to
+    """What an import knows a bet by: the bet `_as_written`, but for its player's name, which is
+    as `plain_name` has it. A name with no letter that keeps is known by itself."""
+    player = plain_name(bet.player or "") or bet.player
+    return _as_written(bet.model_copy(update={"player": player}))
+
+
+def _as_written(bet: Bet) -> _Identity:
+    """What tells a bet from another, as the log keeps it: a time to the second, a figure to
     the digits it is written with and a line's end of one kind, so a file with more of any is
     known again. The time is in UTC, since one in the hour the clocks go back over is otherwise
-    equal to none in another zone."""
+    equal to none in another zone.
+
+    The store keeps a hash of it (`known_by`). Were this to change, a form logged before the
+    update and sent again after it would log its bet twice.
+    """
     return (
         bet.placed.astimezone(UTC).replace(microsecond=0),
         bet.book,

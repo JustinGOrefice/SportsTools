@@ -563,6 +563,63 @@ def test_a_parlay_on_a_father_and_his_son_is_found_whichever_leg_is_first() -> N
     assert logged_already([logged], wanted, {(EVENT_ID, YARDS): (FATHER, SON)}) == logged
 
 
+def one_line(*players: str) -> Bet:
+    """A parlay with a leg on each player, all on one side of one line in one game."""
+    whole = same_game()
+    legs = tuple(whole.legs[1].model_copy(update={"player": each}) for each in players)
+    return whole.model_copy(update={"legs": legs, "leg_count": len(legs)})
+
+
+SENIOR, THIRD, FOURTH = "Pat Shooter Sr.", "Pat Shooter III", "Pat Shooter IV"
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ((FATHER, SON), (SON, SENIOR)),
+        ((FATHER, SENIOR), (SON, SENIOR)),
+        ((FATHER, SON, THIRD), (SON, SENIOR, THIRD)),
+    ],
+)
+def test_a_parlay_on_two_of_one_name_is_found_with_a_suffix_left_out(
+    first: tuple[str, ...], second: tuple[str, ...]
+) -> None:
+    listed = {(EVENT_ID, YARDS): (SON, SENIOR, THIRD)}
+
+    for one, other in ((first, second), (second, first)):
+        logged, wanted = one_line(*one), one_line(*other)
+        turned = one_line(*other[::-1])
+        assert logged_already([logged], fields(wanted), listed) == logged
+        assert logged_already([logged], fields(turned), listed) == logged
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        ((FATHER, THIRD), (SON, SENIOR)),
+        # Both on the father is not one on him and one on his son.
+        ((SENIOR, "PAT SHOOTER SR"), (SON, SENIOR)),
+        # Each leg could be one of the other parlay's, but not each a different one.
+        ((FATHER, SON, SENIOR), (FATHER, THIRD, FOURTH)),
+    ],
+)
+def test_a_parlay_on_others_of_one_name_is_another_parlay(
+    first: tuple[str, ...], second: tuple[str, ...]
+) -> None:
+    listed = {(EVENT_ID, YARDS): (SON, SENIOR, THIRD, FOURTH)}
+
+    for one, other in ((first, second), (second, first)):
+        assert logged_already([one_line(*one)], fields(one_line(*other)), listed) is None
+
+
+def test_of_two_parlays_on_one_name_the_one_with_the_same_suffixes_is_found() -> None:
+    """Once no book lists both, the legs of either could be the other's."""
+    bare, whole = one_line(FATHER, SON), one_line(SENIOR, SON)
+
+    for log in ([bare, whole], [whole, bare]):
+        assert logged_already(log, fields(one_line(SON, SENIOR))) == whole
+
+
 @pytest.mark.parametrize(
     "other",
     [

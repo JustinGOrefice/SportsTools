@@ -14,6 +14,7 @@ from sportstools.bets.log import (
     COLUMNS,
     BetLogError,
     find,
+    known_by,
     merge,
     next_id,
     parse_bets,
@@ -888,14 +889,56 @@ def test_a_bet_is_the_same_whatever_case_it_was_typed_in() -> None:
     assert (result.added, result.duplicates) == ([], 1)
 
 
-def test_props_on_two_players_are_two_bets() -> None:
-    def prop(player: str) -> Bet:
-        return bet(market="player_pass_yds", selection="Over", point=250.5, player=player)
+def prop(player: str, **overrides: Any) -> Bet:
+    return bet(market="player_pass_yds", selection="Over", point=250.5, player=player, **overrides)
 
+
+def test_props_on_two_players_are_two_bets() -> None:
     result = merge([prop("Quinn Backer")], [prop("QUINN BACKER"), prop("Other Passer")])
 
     assert [added.player for added in result.added] == ["Other Passer"]
     assert result.duplicates == 1
+
+
+@pytest.mark.parametrize(
+    "spelled", ["Pat Passer Jr", "pat passer, jr.", "Pat Pässer Jr.", "Pat-Passer Jr."]
+)
+def test_an_import_knows_a_player_spelled_another_way(spelled: str) -> None:
+    logged = prop("Pat Passer Jr.")
+
+    known = merge([logged], [prop(spelled)])
+    removed = merge([], [prop(spelled)], retired=[1], removed=[logged])
+    corrected = merge([prop("Pat Passer Jr.", stake=30)], [prop(spelled)], earlier=[logged])
+    # Two rows alike are two bets, in one spelling or in two.
+    twice = merge([logged], [prop(spelled), logged])
+
+    assert (known.bets, known.duplicates) == ([logged], 1)
+    assert (removed.added, removed.removed) == ([], 1)
+    assert (corrected.added, corrected.duplicates) == ([], 1)
+    assert (len(twice.added), twice.duplicates) == (1, 1)
+
+
+@pytest.mark.parametrize(
+    ("logged", "imported"),
+    [
+        ("Pat Passer", "Pat Passer Jr."),
+        ("Pat Passer Jr.", "Pat Passer"),
+        ("Pat Passer Jr.", "Pat Passer Sr."),
+        # Names with no letter to go by.
+        ("?", "-"),
+    ],
+)
+def test_an_import_takes_no_bet_for_one_on_another_player(logged: str, imported: str) -> None:
+    result = merge([prop(logged)], [prop(imported)])
+    again = merge(result.bets, [prop(imported), prop(logged)])
+
+    assert [each.player for each in result.bets] == [logged, imported]
+    assert (again.added, again.duplicates) == ([], 2)
+
+
+def test_what_a_form_s_bet_is_known_by_stays_the_same_when_the_service_is_updated() -> None:
+    """A form kept by the version before would otherwise log its bet again when it comes back."""
+    assert known_by(prop("Pat Pässer Jr."), "a made-up form") == "a1065a8206e9a72c"
 
 
 def test_a_log_from_before_the_player_column_still_reads() -> None:

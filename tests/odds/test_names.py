@@ -32,6 +32,10 @@ from tests.promos.builders import book, event, moneyline, points
         ("\U0001d412am Sample", "Sam Sample"),
         ("Sam Ka\u02bbsample", "Sam Ka'sample"),
         ("Sam Łample", "SAM LAMPLE"),
+        # The Catalan l with its dot, which is one letter.
+        ("Sam Gaŀla", "Sam Galla"),
+        ("SAM GAĿLA", "Sam Gal·la"),
+        ("Sam Gaŀla", "Sam Gal.la"),
     ],
 )
 def test_names_written_two_ways_are_the_same_key(first: str, second: str) -> None:

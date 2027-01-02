@@ -12,6 +12,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from enum import Enum, auto
+from itertools import groupby, permutations
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -1218,20 +1219,34 @@ def _on_another_player(bet: Bet, wanted: Bet, namesakes: Namesakes) -> bool:
     """Whether a bet in the log is known to be on another player than `wanted`, the two being on
     one side by `_side_taken`, or a leg of the one on another than the same leg of the other.
 
+    Legs on one side of one line, as on a father and on his son, are the other parlay's when
+    some way of pairing them with its legs, one to one, has no pair on two players.
+    """
+    pairs = zip(_by_side(bet), _by_side(wanted), strict=True)
+    for _, alike in groupby(pairs, key=lambda pair: _on(pair[1])):
+        legs, others = zip(*alike, strict=True)
+        if all(
+            any(_two_players(*pair, namesakes) for pair in zip(legs, order, strict=True))
+            for order in permutations(others)
+        ):
+            return True
+    return False
+
+
+def _two_players(logged: Bet | Leg, other: Bet | Leg, namesakes: Namesakes) -> bool:
+    """Whether two bets or legs on one side by `_on` are known to be on two players.
+
     It is known when the game's prices list both, as a father and a son, and then each name is
     the player's it fits best (`same_player`). So "Pat Shooter" is the father, though it may have
     been typed in for the son: his bet can then be logged, where taking the one for the other
     would leave it out of the log with no way to add it from the page. A name that fits both
     alike, as "Pat Shooter" does a Jr. and a Sr., is not known to be another's.
     """
-    for logged, other in zip(_by_side(bet), _by_side(wanted), strict=True):
-        listed = namesakes.get((other.event_id or "", family(other.market)), ())
-        # Two books can each write one player's name their own way, and he is one all the same.
-        names = {plain_name(name) for name in listed}
-        his = same_player(logged.player or "", names)
-        if his and set(his).isdisjoint(same_player(other.player or "", names)):
-            return True
-    return False
+    listed = namesakes.get((other.event_id or "", family(other.market)), ())
+    # Two books can each write one player's name their own way, and he is one all the same.
+    names = {plain_name(name) for name in listed}
+    his = same_player(logged.player or "", names)
+    return bool(his) and set(his).isdisjoint(same_player(other.player or "", names))
 
 
 def _on(pick: Bet | Leg) -> tuple[object, ...]:

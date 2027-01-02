@@ -60,7 +60,8 @@ def plain_name(name: str) -> str:
     such as "ø" counts as the plain one it is usually written with.
     """
     # The punctuation goes first, as an accent typed for an apostrophe would leave a space.
-    bare = re.sub(r"[^\w\s]", "", name.casefold().replace("-", " "))
+    # The Catalan "ŀ" is an l and a dot to Unicode, so its dot would come back after that.
+    bare = re.sub(r"[^\w\s]", "", name.casefold().replace("-", " ").replace("ŀ", "l"))
     return " ".join(_letters(bare).split())
 
 
