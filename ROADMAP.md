@@ -3873,7 +3873,8 @@ setting, secret or volume and no change to the store's schema. What holds for a 
 for one at Fanatics: once it is logged, a version from before #525 refuses the whole log.
 
 The six fixes of that evening (#534 to #539) went up at about 10:14 PM, the same way. They brought
-no new setting, secret, volume or dependency and no change to the store's schema.
+no new setting, secret, volume or dependency and no change to the store's schema. The seven after
+them (#547 to #553) went up on 2027-01-02 at about 12:08 AM, the same way, and brought none either.
 
 Since 2026-12-28 the league side shows Eastern time, as the betting pages, the notifications and
 the watches did already ([#364](https://github.com/JustinGOrefice/SportsTools/issues/364)):
@@ -6053,6 +6054,8 @@ Since 2026-12-28 every leg of a parlay typed in can be matched, as an SGP+ or SG
 - A leg the parlay has already is refused, as when the form is sent again after its answer was
   lost: the parlay would have filled up with one leg twice, and a leg can't be taken out. It is
   known by its game, market, side, player and line, in the main market or the alternate one.
+  Since 2027-01-02 a suffix in the player's name counts too, so a parlay can have the same leg on
+  a father and on his son (#559).
 
 `bets link` and `bets leg` refused a game they could not match in `bets add`'s words, which
 told the owner to log the bet with `--event` or to give `--placed`, neither of which they
@@ -8578,8 +8581,10 @@ where a draw is priced; #540 (#547), a bet logged as its form left the page with
 his game; #544 (#549), an accent in a player's name on the exposure page; #545 (#553), a player two
 books spell differently left out of `check-estimate`; #546 (#552), a bet on a son taken for one on
 his father; #542 (#550), a starter to be taken out once every game has kicked off.
-Filed and closed on 2027-01-02: #556 (#565), an opponent who may still change his lineup after the
-last kickoff.
+Filed and closed on 2027-01-02: #559 (#562), a parlay that refused a son's leg beside the same leg
+on his father; #555 (#563), ø, ł and đ that never matched o, l and d; #557 (#564), a bench player on
+a bye to be checked before kickoff; #556 (#565), an opponent who may still change his lineup after
+the last kickoff.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

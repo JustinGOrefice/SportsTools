@@ -21,10 +21,36 @@ from tests.promos.builders import book, event, moneyline, points
         ("Sam Großsample", "Sam Grosssample"),
         ("\U0001d412am Sample", "Sam Sample"),
         ("Sam Ka\u02bbsample", "Sam Ka'sample"),
+        ("Sam Łample", "SAM LAMPLE"),
     ],
 )
 def test_names_written_two_ways_are_the_same_key(first: str, second: str) -> None:
     assert name_key(first) == name_key(second)
+
+
+@pytest.mark.parametrize(
+    ("letter", "usual"),
+    [
+        ("ø", "o"),
+        ("Ø", "o"),
+        # An o with a stroke and an accent, and an ae with an accent.
+        ("ǿ", "o"),
+        ("ǽ", "ae"),
+        ("æ", "ae"),
+        ("Œ", "oe"),
+        ("Ł", "l"),
+        ("đ", "d"),
+        ("Ð", "d"),
+        ("ħ", "h"),
+        ("Ŧ", "t"),
+        ("\u0131", "i"),
+        ("Þ", "th"),
+    ],
+)
+def test_a_letter_with_no_accent_to_take_off_counts_as_it_is_usually_written(
+    letter: str, usual: str
+) -> None:
+    assert name_key(f"Sam S{letter}mple") == f"sam s{usual}mple"
 
 
 def test_a_name_that_is_only_a_suffix_is_kept() -> None:

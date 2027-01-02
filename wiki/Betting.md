@@ -387,6 +387,7 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   breaks even beside the chances the ordinary prices imply.
 - **A name written two ways.** Books write a player's name differently, such as "Jr." at one
   and "Jr" at another. Names are matched without their accents, punctuation, dashes and suffixes,
+  and with letters such as "ø", "ł" and "æ" read as "o", "l" and "ae",
   so that is one player: every book's price counts toward the fair chance, and a hedge is found
   at the other book. The report gives the name as the promotion's own book writes it, and a
   boosted price finds its player whichever way you wrote the name. When one book lists two
@@ -1099,7 +1100,8 @@ repository.
   prices for another bet. Match every leg of those all the same: `exposure` and the stake
   limits of `smart-bets` count a parlay on the games of its matched legs, and the list says
   how many are left. A leg the parlay has already is refused, since a leg can't be taken out
-  again.
+  again. A name with another suffix is another player there, such as a father and a son, so the
+  same leg on "Pat Shooter" and on "Pat Shooter Jr." is two legs.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Bonus bets.** Once a bonus bet has been won, lost or cashed out, the report says what
