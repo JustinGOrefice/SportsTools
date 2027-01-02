@@ -3,7 +3,7 @@
 import pytest
 
 from sportstools.odds.models import Event
-from sportstools.odds.names import fitting, name_key, one_spelling, plain_name, same_player
+from sportstools.odds.names import fitting, name_key, one_spelling, same_player
 from tests.promos.builders import book, event, moneyline, points
 
 
@@ -50,7 +50,7 @@ def test_names_written_two_ways_are_the_same_key(first: str, second: str) -> Non
 def test_a_letter_with_no_accent_to_take_off_counts_as_it_is_usually_written(
     letter: str, usual: str
 ) -> None:
-    assert plain_name(f"Sam S{letter}mple Jr.") == f"sam s{usual}mple jr"
+    assert name_key(f"Sam S{letter}mple") == f"sam s{usual}mple"
 
 
 def test_a_name_that_is_only_a_suffix_is_kept() -> None:
