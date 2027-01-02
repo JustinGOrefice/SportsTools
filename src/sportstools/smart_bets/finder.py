@@ -49,6 +49,7 @@ from sportstools.odds.models import OWNER_BOOKS, SPREADS, Event
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NHL
 from sportstools.promos.legs import Leg
+from sportstools.promos.players import one_spelling
 from sportstools.smart_bets.pushes import GamePushes, PushChance, PushLookup, whole
 
 # The smallest edge worth listing. Below it an edge is lost in the error of the estimate.
@@ -218,7 +219,9 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
 
     `props` are the player prop markets read, by The Odds API's keys, alternates
     included. Their fair chance is `family_chances`: each book once, by its line in full,
-    or else by the estimate from the nearest line it prices in full.
+    or else by the estimate from the nearest line it prices in full. A player two books spell
+    differently is one player, by the name the first of the owner's books to price them gives,
+    in the order of `OWNER_BOOKS`.
 
     With `pushes`, a bet on a whole-number line has its edge counted with the chance of a
     push, before `min_edge` is applied. A spread's chance goes by its game's own spread, as
@@ -231,7 +234,7 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
     """
     if not math.isfinite(min_edge) or min_edge < 0.0:
         raise ValueError(f"the smallest edge to list is zero or more, not {min_edge!r}")
-    games = [event for event in events if not event.started(now)]
+    games = [one_spelling(event, *OWNER_BOOKS) for event in events if not event.started(now)]
     chances = fair_chances(games, method)
     if props:
         chances |= family_chances(games, props, method)

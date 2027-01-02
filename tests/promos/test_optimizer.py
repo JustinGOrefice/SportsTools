@@ -1195,6 +1195,117 @@ def test_part_of_a_name_that_fits_two_players_is_not_valued() -> None:
     assert one_of_them.hedged is None
 
 
+def two_spellings() -> Event:
+    """Four books on one made-up player's points. Two write a stop after the "Jr"."""
+    return event(
+        book("fanduel", points("Pat Shooter Jr.", 24.5, -115, -105)),
+        book("draftkings", points("Pat Shooter Jr", 24.5, -110, -110)),
+        book("betmgm", points("Pat Shooter Jr.", 24.5, -120, 100)),
+        book("pinnacle", points("Pat Shooter Jr", 24.5, -108, -108)),
+    )
+
+
+SPELLINGS_CHANCE = fair([(-115, -105), (-110, -110), (-120, 100), (-108, -108)], 0)
+
+
+@pytest.mark.parametrize("typed", ["Pat Shooter", "Pat Shooter Jr.", "Pat Shooter Jr", "shooter"])
+@pytest.mark.parametrize(
+    ("its_book", "written", "other"),
+    [("draftkings", "Pat Shooter Jr", "fanduel"), ("fanduel", "Pat Shooter Jr.", "draftkings")],
+)
+def test_a_boosted_price_counts_every_book_however_each_spells_the_player(
+    its_book: str, written: str, other: str, typed: str
+) -> None:
+    found = one(boosted(book=its_book, player=typed, point=24.5), [two_spellings()])
+
+    leg = only_leg(found)
+    assert (leg.probability, leg.chance.books) == (pytest.approx(SPELLINGS_CHANCE), 4)
+    # The promotion's own book has the say of how the name is written, the hedge's as well.
+    assert leg.outcome.description == written
+    assert found.hedged is not None
+    assert found.hedged.hedge_leg is not None
+    hedge_leg = found.hedged.hedge_leg
+    assert (hedge_leg.book, hedge_leg.outcome.name) == (other, "Under")
+    assert hedge_leg.outcome.description == written
+
+
+def test_a_profit_boost_counts_and_hedges_a_player_however_each_book_spells_them() -> None:
+    boost = promotion("profit_boost", boost=30, max_stake=25, markets=["player_points"])
+
+    found = one(boost, [two_spellings()])
+
+    leg = only_leg(found)
+    assert leg.outcome.description == "Pat Shooter Jr."
+    assert leg.chance.books == 4
+    assert found.hedged is not None
+    assert found.hedged.hedge_leg is not None
+    assert found.hedged.hedge_leg.book == "draftkings"
+    assert found.hedged.hedge_leg.outcome.name != found.hedged.legs[0].outcome.name
+
+
+@pytest.mark.parametrize(
+    ("typed", "books"),
+    [
+        ("Pat Shooter", ["Pat Shooter"]),
+        ("Pat Shooter Jr.", ["Pat Shooter Jr."]),
+        # No book has it just so, and the son alone has a "Jr".
+        ("Pat Shooter Jr", ["Pat Shooter Jr."]),
+        ("Shooter Jr", ["Pat Shooter Jr."]),
+        ("Shooter", ["Pat Shooter", "Pat Shooter Jr."]),
+        ("Pat Shooter Sr", ["Pat Shooter", "Pat Shooter Jr."]),
+    ],
+)
+def test_a_boosted_price_tells_a_father_from_his_son(typed: str, books: list[str]) -> None:
+    both = [points("Pat Shooter", 24.5, -115, -105), points("Pat Shooter Jr.", 24.5, 150, -190)]
+    game = event(book("fanduel", *both), book("draftkings", *both))
+
+    found = one(boosted(player=typed, point=24.5), [game])
+
+    if len(books) == 1:
+        leg = only_leg(found)
+        assert [leg.outcome.description] == books
+        assert leg.chance.books == 2
+    else:
+        assert found.unhedged is None
+        assert found.remarks == (
+            "More than one bet fits what was entered: Pat Shooter Jr.: Over, Pat Shooter: Over. "
+            "Give enough of the name to tell them apart.",
+        )
+
+
+def test_a_boosted_price_on_a_name_without_plain_letters_is_on_nobody_else() -> None:
+    """Without its accents and stops, such a name is empty, which is a part of every name."""
+    game = event(book("draftkings", points("Pat Shooter", 24.5, -115, -105)))
+    own = event(book("draftkings", points("李明", 24.5, -115, -105)))
+
+    assert one(boosted(player="李明", point=24.5), [game]).remarks == (optimizer.NOT_FOUND,)
+    assert only_leg(one(boosted(player="李明", point=24.5), [own])).chance.books == 1
+
+
+def test_each_game_is_respelled_once_for_each_book(monkeypatch: pytest.MonkeyPatch) -> None:
+    """However many promotions a book has, so a long report does not repeat the work."""
+    asked: list[tuple[str, str]] = []
+    as_written = optimizer.one_spelling
+
+    def counted(game: Event, *first: str) -> Event:
+        asked.append((game.event_id, *first))
+        return as_written(game, *first)
+
+    monkeypatch.setattr(optimizer, "one_spelling", counted)
+    boost = {"boost": 30, "max_stake": 25}
+    entries = [
+        promotion("profit_boost", name=f"{its_book} {number}", book=its_book, **boost)
+        for its_book in ("fanduel", "draftkings")
+        for number in range(3)
+    ]
+
+    found = recommend(entries, {NFL: slate()}, NOW)
+
+    assert len(found) == 6
+    games = [each.event_id for each in slate()]
+    assert sorted(asked) == sorted(product(games, ("fanduel", "draftkings")))
+
+
 def test_part_of_a_name_that_fits_both_teams_is_not_valued() -> None:
     game = event(book("fanduel", moneyline(-150, 125)), book("draftkings", moneyline(-145, 120)))
 
