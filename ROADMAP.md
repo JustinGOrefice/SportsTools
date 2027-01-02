@@ -6025,7 +6025,13 @@ bets' own. The owner settled four things that day:
 
 The bet is logged in the market its own book shows the number in, or as an alternate line when that
 book's main line was read at another number: as the main line it would close against that other
-number. Futures, parlays, a draw, boosts and bonus bets are not checked. Its tests use
+number. Since 2027-01-02 ([#606](https://github.com/JustinGOrefice/SportsTools/issues/606)) it is
+an alternate line too when the main market has its side at two prices and the alternate lines have
+it at one, and so is a boosted price that names both markets: a main line closes from the main
+market alone. The answer's first line names that market. The second credit is not spent to look for
+that one price, as the owner settled above when it is. So when the market has the side at two
+prices, the answer says that a bet logged there gets no closing price while it does.
+Futures, parlays, a draw, boosts and bonus bets are not checked. Its tests use
 made-up prices. The owner checked real ones on 2027-01-01, and each player prop among them had at
 least four other books on the free plan.
 
@@ -8694,7 +8700,8 @@ player who is ruled out, whose missed weeks still cost him a replacement player'
 the lineup alerts, start/sit, exposure and the digest, which one league's missing matchups ended for
 every league; #601 (#620), a player's name typed in, which was found inside another player's name;
 #600 (#618), a player on injured reserve, whose chance to be back did not count for the replacement
-player he is set against.
+player he is set against; #606 (#621), a bet at a clear price among the alternate lines, logged in
+the main market, where it got no closing price.
 Two closed on 2026-12-26 with no pull request: #7, since what was left of it went to #83, #188,
 #190 and #223, and #77, as not planned. The rows below name them where they moved an open issue on.
 The fixes to the reviews (#298, #311, #313, #315) come under no open issue, since the performance

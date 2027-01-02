@@ -635,6 +635,68 @@ def test_a_line_is_logged_in_the_market_its_own_book_has_it_in(
     assert smart_play(found).logged_as()["market"] == market
 
 
+def also_at(market: Market, *odds: float) -> Market:
+    """The market with its first side at these prices too, in American odds."""
+    first = market.outcomes[0]
+    more = (replace(first, price=price(each)) for each in odds)
+    return replace(market, outcomes=(*market.outcomes, *more))
+
+
+SCORER_ALTERNATE = points("Star Scorer", 24.5, +115, key="player_points_alternate")
+
+
+@pytest.mark.parametrize(
+    ("bet", "main", "alternate"),
+    [
+        (bet_on(), spread(-110, -110), alternate_spreads((-3.5, +115, -140))),
+        (
+            bet_on("totals", name="Over", point=44.5),
+            total(-110, -110),
+            alternate_totals((44.5, +115, -140)),
+        ),
+        (passer(), points("Star Scorer", 24.5, -110, -110), SCORER_ALTERNATE),
+    ],
+    ids=["spread", "total", "player"],
+)
+def test_a_line_at_two_prices_in_the_main_market_is_logged_where_it_has_one(
+    bet: TypedBet, main: Market, alternate: Market
+) -> None:
+    def logged_in(*own: Market) -> tuple[str, bool]:
+        game = event(*each_of(OTHER_BOOKS, main), book("fanduel", *own))
+        found = judged(game, replace(bet, book="fanduel"))
+        market = the_bet(found).leg.market
+        assert smart_play(the_bet(found)).logged_as()["market"] == market
+        return market, market in found.no_close
+
+    unclear, unclear_alternate = also_at(main, +150), also_at(alternate, +150)
+
+    assert logged_in(unclear, alternate) == (alternate.key, False)
+    assert logged_in(alternate, unclear) == (alternate.key, False)
+    # Anywhere else it stays in the main market.
+    assert logged_in(main, alternate) == (main.key, False)
+    assert logged_in(alternate, main) == (main.key, False)
+    assert logged_in(main, unclear_alternate) == (main.key, False)
+    assert logged_in(also_at(main, -110), alternate) == (main.key, False)
+    # No market of its book has it at one price, or none that was read.
+    assert logged_in(unclear, unclear_alternate) == (main.key, True)
+    assert logged_in(unclear) == (main.key, True)
+    assert logged_in(unclear_alternate) == (alternate.key, True)
+
+
+def test_a_line_whose_other_side_alone_is_at_two_prices_is_logged_as_the_main_one() -> None:
+    main = spread(-110, -110)
+    away = replace(main.outcomes[1], price=price(+150))
+    own = replace(main, outcomes=(*main.outcomes, away))
+    game = event(
+        *each_of(OTHER_BOOKS, main),
+        book("fanduel", own, alternate_spreads((-3.5, +115, -140))),
+    )
+
+    found = judged(game, replace(bet_on(), book="fanduel"))
+
+    assert (the_bet(found).leg.market, found.no_close) == ("spreads", frozenset())
+
+
 def test_another_of_the_owners_books_that_pays_more_is_named() -> None:
     game = event(
         *each_of(OTHER_BOOKS, spread(-110, -110)),
