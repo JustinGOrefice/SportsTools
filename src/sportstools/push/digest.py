@@ -11,6 +11,11 @@ lineup alerts' reason in place of its changes. It rests on the news as it stands
 built. What changes after that reaches the phone through the lineup alerts before each round
 of kickoffs.
 
+Where Sleeper does not give what a league's chances rest on, such as the week's matchups, its
+line says so and has the rest, and the other leagues' lines are whole (#590). In a league's
+playoffs, and after them, start/sit needs the matchups too, to know whether your team has a
+game, so there the error still ends the digest.
+
 The notification is short, since a phone shows only part of a long one: on 2026-12-31 the
 owner could not read the whole of one, and chose one short line a league, none for a league
 with nothing left to decide, and a tap that opens the whole digest in the app (#388).
@@ -34,24 +39,28 @@ disagree. What each short line says, and which leagues are left out, are Claude'
   no statistics of the season, come first, in a few words each.
 """
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 from sportstools.lineup import freshness, matchup_report, playoffs_report
 from sportstools.lineup.advice import Advice
-from sportstools.lineup.alerts import BEST_BALL, NO_GAME, AlertReport
-from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
-from sportstools.lineup.playoffs_report import PlayoffsReport, TeamPlayoffs
-from sportstools.lineup.report import NO_PLAYERS, Report, has_players
+from sportstools.lineup.alerts import BEST_BALL, NO_GAME, TeamAlerts, team_alerts
+from sportstools.lineup.matchup_report import TeamMatchup
+from sportstools.lineup.playoffs_report import TeamPlayoffs
+from sportstools.lineup.report import NO_PLAYERS, Report, TeamAdvice, has_players
 from sportstools.places import COMMANDS
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import NO_STATISTICS_BRIEF
 from sportstools.promos.report import when
 from sportstools.push.notify import Notification
+from sportstools.sleeper import SleeperError
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
-from sportstools.weekly import Week, lineup_alerts, matchup_chances, start_sit, title_chances
+from sportstools.weekly import Week, lineup_alerts, start_sit, team_matchup, team_playoffs
+
+logger = logging.getLogger(__name__)
 
 # The app's page with the whole digest, which a tap on the notification opens.
 DIGEST_PAGE = "/#/digest"
@@ -66,6 +75,14 @@ IDLE = frozenset({NO_GAME, BEST_BALL})
 STALE = f"WARNING: {freshness.TEAM_WARNING}"
 # The same in the notification.
 STALE_BRIEF = "Injury statuses may be out of date."
+
+# Why the digest has no chance for a league where the reports would: Sleeper did not give what it
+# rests on, such as the week's matchups.
+UNREAD = "Sleeper did not give what this chance rests on."
+# What a league's line says then, whole and in the notification: of both its chances, and of the
+# chance at the title alone.
+CHANCES_UNREAD = ("Your chances could not be read from Sleeper.", "chances not read")
+TITLE_UNREAD = ("Your chance at the title could not be read from Sleeper.", "title not read")
 
 # The most characters of a league's name the notification gives. The name is whatever its
 # commissioner typed, so a longer one is cut, with an ellipsis in place of the rest.
@@ -102,6 +119,14 @@ def changes_line(advice: Advice) -> str:
     return f"{_plural(len(advice.changes), 'change')} to make ({advice.gain:+.1f} points)."
 
 
+def _unread(matchup: TeamMatchup | None, title: TeamPlayoffs | None) -> tuple[str, str] | None:
+    """What a league's line says of the chances that are `UNREAD`, whole and in the notification.
+    None where there are none. The title's is, wherever the matchup's is (`_league_reports`)."""
+    if title is None or title.skipped != UNREAD:
+        return None
+    return CHANCES_UNREAD if matchup is not None and matchup.skipped == UNREAD else TITLE_UNREAD
+
+
 def league_text(
     first: str, matchup: TeamMatchup | None, title: TeamPlayoffs | None, alerts: int
 ) -> str:
@@ -109,7 +134,7 @@ def league_text(
 
     `first` is start/sit's changes, from `changes_line`, or why the lineup decides nothing
     this week in their place. A chance the reports leave out, with their reason, is left out
-    here: the app has it.
+    here: the app has it. One that could not be read is said to be missing.
     """
     parts = [first]
     if matchup is not None and matchup.survival is not None:
@@ -120,6 +145,8 @@ def league_text(
         parts.append(playoffs_report.headline(title.outlook)[0])
     elif title is not None and title.last_team is not None:
         parts += playoffs_report.last_team_line(title.last_team)
+    if (unread := _unread(matchup, title)) is not None:
+        parts.append(unread[0])
     if alerts:
         parts.append(f"{_plural(alerts, 'lineup alert')}.")
     return " ".join(parts)
@@ -162,8 +189,13 @@ def _first_brief(advice: Advice | None, why: str | None, title: TeamPlayoffs | N
         return None if advice is None else _changes_brief(advice)
     if why == BEST_BALL:
         return "best ball"
-    # Without a game a team still in the running is on a bye, and the league's season is on.
-    if why == NO_GAME and title is not None and playoffs_report.may_win(title):
+    # Without a game a team still in the running is on a bye, and the league's season is on. One
+    # whose chance at the title could not be read may be.
+    if (
+        why == NO_GAME
+        and title is not None
+        and (playoffs_report.may_win(title) or title.skipped == UNREAD)
+    ):
         return "no game this week"
     return None
 
@@ -174,10 +206,12 @@ def league_brief(
     """One league's line in the notification: `league_text` in a few words, from the same
     figures. `first` is what it begins with, from `_first_brief`, and `name` the league's, from
     `short_names`."""
+    unread = _unread(matchup, title)
     parts = [
         first,
         matchup_report.brief(matchup) if matchup is not None else None,
         playoffs_report.brief(title) if title is not None else None,
+        unread[1] if unread is not None else None,
         _plural(alerts, "alert") if alerts else None,
     ]
     return f"{name}: {', '.join(part for part in parts if part is not None)}"
@@ -242,17 +276,18 @@ class Digest:
 
 
 def digest(
-    report: Report, matchups: MatchupReport, titles: PlayoffsReport, alerts: AlertReport
+    report: Report,
+    matchups: Sequence[TeamMatchup],
+    titles: Sequence[TeamPlayoffs],
+    alerts: Sequence[TeamAlerts],
 ) -> Digest | None:
     """The week's digest: a line for each league with a team of yours, the leagues in the
     order of the start/sit report. None when no lineup of yours decides anything this week,
     as when you have no team, or every league's playoffs are over."""
-    by_matchup = {team.entry.league.league_id: team for team in matchups.teams}
-    by_title = {team.entry.league.league_id: team for team in titles.teams}
-    counts = {team.entry.league.league_id: len(team.alerts) for team in alerts.teams}
-    idle = {
-        team.entry.league.league_id: team.skipped for team in alerts.teams if team.skipped in IDLE
-    }
+    by_matchup = {team.entry.league.league_id: team for team in matchups}
+    by_title = {team.entry.league.league_id: team for team in titles}
+    counts = {team.entry.league.league_id: len(team.alerts) for team in alerts}
+    idle = {team.entry.league.league_id: team.skipped for team in alerts if team.skipped in IDLE}
     leagues = []
     changes = flagged = 0
     deciding = False
@@ -296,14 +331,59 @@ def digest(
     )
 
 
-def week_digest(context: Week, lineups: Sequence[LeagueLineup]) -> Digest | None:
+def _league_reports(
+    context: Week, team: TeamAdvice, *, every_chance: bool
+) -> tuple[TeamMatchup, TeamPlayoffs, TeamAlerts]:
+    """A league's chances to win the matchup and the title, and its lineup alerts, beside its
+    start/sit calls, `team`.
+
+    Where Sleeper does not give what a chance rests on, it is `UNREAD`, and so is the title's
+    where the matchup's is, or with `every_chance` the error is raised. The alerts read the
+    week's matchups first. Where Sleeper does not give them they are found without: before a
+    league's playoffs the matchups only say who has played already for an NFL team that let him
+    go since. In its playoffs start/sit has read them by then, or ended the digest.
+
+    A team without players, or whose season is over, has no chance to miss, so what Sleeper does
+    not give of its league is neither said nor raised.
+    """
+    entry, client, week = team.entry, context.client, context.game_week()
+    # A lineup that decides nothing by start/sit's rule has no matchup nor alerts by it either.
+    idle = team.skipped
+    empty = team.advice is not None and not has_players(team.advice)
+    # Without a game this week a team may be on a bye, and still win the title.
+    unread = UNREAD if idle in {None, NO_GAME} and not empty else idle or NO_PLAYERS
+    matchup = TeamMatchup(entry, skipped=idle or unread)
+    title = TeamPlayoffs(entry, skipped=unread)
+    alerts = None if idle is None else TeamAlerts(entry, skipped=idle)
+    try:
+        if alerts is None:
+            alerts = lineup_alerts(client, context.user, week, [entry]).teams[0]
+            matchup = team_matchup(context, entry)
+        title = team_playoffs(context, entry)
+    except SleeperError as error:
+        if every_chance and unread == UNREAD:
+            raise
+        logger.warning("Could not read a league's chances from Sleeper: %s", error)
+    if alerts is None:
+        rosters = client.rosters(entry.league.league_id)
+        alerts = team_alerts(entry, None, week, paired=False, rosters=rosters)
+    return matchup, title, alerts
+
+
+def week_digest(
+    context: Week, lineups: Sequence[LeagueLineup], *, every_chance: bool = False
+) -> Digest | None:
     """The digest of the week the context looks at, from the start/sit calls, the chances
-    to win the matchup and the title, and the lineup alerts."""
+    to win the matchup and the title, and the lineup alerts. Where Sleeper does not give what a
+    league's chances rest on, it goes on without them and says so, or with `every_chance` ends
+    with the error, as it does where any other read fails."""
+    report = start_sit(context, lineups, COMMANDS)
+    found = [_league_reports(context, team, every_chance=every_chance) for team in report.teams]
     return digest(
-        start_sit(context, lineups, COMMANDS),
-        matchup_chances(context, lineups),
-        title_chances(context, lineups),
-        lineup_alerts(context.client, context.user, context.game_week(), lineups),
+        report,
+        [matchup for matchup, _, _ in found],
+        [title for _, title, _ in found],
+        [alerts for _, _, alerts in found],
     )
 
 

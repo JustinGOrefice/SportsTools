@@ -14,8 +14,6 @@ from sportstools.lineup.alerts import (
     LOCKED,
     NO_GAME,
     Alert,
-    AlertReport,
-    GameWeek,
     Problem,
     TeamAlerts,
     season_over,
@@ -24,7 +22,7 @@ from sportstools.lineup.best_ball import BestBallSurvival
 from sportstools.lineup.freshness import TEAM_WARNING, DataAge
 from sportstools.lineup.guillotine import CUT
 from sportstools.lineup.matchup import BestBall, Counted, MatchupOutlook, OtherWeek, Side
-from sportstools.lineup.matchup_report import NO_OPPONENT, MatchupReport, TeamMatchup
+from sportstools.lineup.matchup_report import NO_OPPONENT, TeamMatchup
 from sportstools.lineup.playoffs_report import BEST_BALL as NO_TITLE_IN_BEST_BALL
 from sportstools.lineup.playoffs_report import (
     NO_BRACKET,
@@ -34,7 +32,6 @@ from sportstools.lineup.playoffs_report import (
     YOU_LAST,
     LastTeam,
     PlayoffOutlook,
-    PlayoffsReport,
     TeamPlayoffs,
 )
 from sportstools.lineup.race import Score, SeededTitle
@@ -44,6 +41,7 @@ from sportstools.projections.models import Game, Schedule
 from sportstools.projections.outlook import no_statistics_note
 from sportstools.push.digest import (
     NAME_LENGTH,
+    UNREAD,
     Digest,
     changes_line,
     digest,
@@ -112,9 +110,9 @@ def reports(  # noqa: PLR0913 - each part of the digest is named
     calls = [team if isinstance(team, TeamAdvice) else TeamAdvice(*team) for team in teams]
     return digest(
         Report(2026, 15, NOW, calls, data_age=data_age, season_notes=season_notes),
-        MatchupReport(2026, 15, NOW, matchups),
-        PlayoffsReport(2026, 15, NOW, titles),
-        AlertReport(GameWeek(SCHEDULE, 2026, 15, NOW), alerts, None),
+        matchups,
+        titles,
+        alerts,
     )
 
 
@@ -370,19 +368,19 @@ def before_the_playoffs(title: float) -> PlayoffOutlook:
 
 def both(
     calls: Advice | str | None,
-    matchup: MatchupOutlook | SurvivalOutlook | None = None,
+    matchup: MatchupOutlook | SurvivalOutlook | str | None = None,
     title: PlayoffOutlook | LastTeam | str | None = None,
     alerts: int | str = 0,
 ) -> tuple[str, str | None]:
     """What the whole digest and the notification say of one league, each without its name,
     None when the notification leaves it out. `calls` is start/sit's or why it has none,
-    `title` the chance at the title or why there is none, and `alerts` how many the lineup has
+    `matchup` and `title` the chances or why there is none, and `alerts` how many the lineup has
     or why it was not checked. Another league stands beside it, so there is a digest."""
     advice, skipped = (None, calls) if isinstance(calls, str) else (calls, None)
-    chance = TeamMatchup(LEAGUE, skipped=NO_OPPONENT)
+    chance = TeamMatchup(LEAGUE, skipped=matchup if isinstance(matchup, str) else NO_OPPONENT)
     if isinstance(matchup, SurvivalOutlook):
         chance = TeamMatchup(LEAGUE, survival=matchup)
-    elif matchup is not None:
+    elif isinstance(matchup, MatchupOutlook):
         chance = TeamMatchup(LEAGUE, matchup)
     playoffs = TeamPlayoffs(LEAGUE, skipped=title if isinstance(title, str) else NO_BRACKET)
     if isinstance(title, LastTeam):
@@ -551,6 +549,24 @@ PERCENT = re.compile(r"[<>]?\d+%")
             partial(both, NO_GAME, title=NO_TITLE_IN_BEST_BALL, alerts=BEST_BALL),
             None,
             id="a best-ball team with no game",
+        ),
+        pytest.param(
+            partial(both, CHANGED, UNREAD, UNREAD, 1),
+            "1 change (+6.0), chances not read, 1 alert",
+            id="chances Sleeper did not give what they rest on for",
+        ),
+        pytest.param(
+            partial(both, CHANGED, CHANCES, UNREAD, 1),
+            "1 change (+6.0), win 64% → 80%, title not read, 1 alert",
+            id="the title's alone",
+        ),
+        pytest.param(
+            partial(both, NO_GAME, title=UNREAD, alerts=NO_GAME),
+            "no game this week, title not read",
+            id="with no game, which may be a bye",
+        ),
+        pytest.param(
+            partial(both, season_over(14), title=UNREAD), None, id="a season over, title not read"
         ),
     ],
 )

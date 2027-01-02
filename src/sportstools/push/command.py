@@ -235,9 +235,10 @@ class Leagues:
             week = GameWeek(games.schedule, games.season, games.week, now)
             return lineup_alerts(client, user, week, lineups)
 
-    def digest(self, games: WeekGames, now: datetime) -> Notification | None:
+    def digest(self, games: WeekGames, now: datetime, every_chance: bool) -> Notification | None:
         """The week's digest as it is sent, from every lineup read afresh and the projections,
-        as `sportstools digest` builds it. None when there is nothing to send."""
+        as `sportstools digest` builds it, but with `every_chance` not without a league's
+        chances (`week_digest`). None when there is nothing to send."""
         with self._sleeper(refresh=True) as client:
             user, _season, leagues = fetch_leagues(client, self.username, str(games.season))
             lineups = fetch_lineups(client, user, select_leagues(leagues, self.league))
@@ -257,7 +258,7 @@ class Leagues:
                 now,
                 status_max_age=self.settings.status_max_age,
             )
-            built = week_digest(context, lineups)
+            built = week_digest(context, lineups, every_chance=every_chance)
             return None if built is None else built.notification()
 
 

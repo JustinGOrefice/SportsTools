@@ -23,9 +23,11 @@ from tests.api.builders import (
     make_settings,
 )
 from tests.fakes import LEAGUE_ID, FakeSleeper, standard_sleeper
-from tests.test_cli_digest import LINE, TITLE
+from tests.test_cli_digest import LINE, TITLE, UNREAD, beside_a_cutting_league
+from tests.test_cli_last_team import last_team_dataset
 from tests.test_cli_matchups import FRIDAY, RIVAL_STARTERS, with_rival
 from tests.test_cli_playoffs import BRACKET, FINAL, later_weeks
+from tests.test_cli_survival import WEEK_15
 
 DIGEST = "/api/digest"
 LEAGUE = f"/api/leagues/{LEAGUE_ID}"
@@ -108,6 +110,24 @@ def test_the_page_says_what_the_command_prints(
     whole = "\n".join([page["title"], *page["warnings"], *parts, "", *page["notes"]])
     out = capsys.readouterr().out
     assert out == f"{whole}\n"
+
+
+def test_the_page_goes_on_without_a_league_s_matchups_until_sleeper_gives_them(
+    sleeper: FakeSleeper, tmp_path: Path
+) -> None:
+    recorder = FreshRecorder(beside_a_cutting_league(sleeper), last_team_dataset())
+    recorder.now = FRIDAY
+    client = make_client(make_engine(recorder, make_settings(tmp_path)))
+    sides = sleeper.routes.pop(WEEK_15)
+
+    without = client.get(DIGEST).json()
+    sleeper.routes[WEEK_15] = sides
+    after = client.get(DIGEST).json()
+
+    title, *lines = UNREAD.splitlines()
+    assert without["title"] == title
+    assert [f"{league['name']}: {league['text']}" for league in without["leagues"]] == lines
+    assert "Chance to survive this week's cut: 7%" in after["leagues"][0]["text"]
 
 
 def test_a_name_the_notification_cuts_is_whole_on_the_page(

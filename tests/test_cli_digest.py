@@ -2,8 +2,11 @@
 data and a stand-in push service. Nothing here is real league data."""
 
 import json
+from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import httpx
@@ -12,7 +15,7 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
-from sportstools.lineup.alerts import LISTED_COMPLETE, NO_PLAYERS
+from sportstools.lineup.alerts import CUT, LISTED_COMPLETE, NO_GAME, NO_PLAYERS
 from sportstools.projections.models import Dataset
 from sportstools.projections.sources import BASELINE
 from sportstools.promos.models import PENNSYLVANIA
@@ -22,6 +25,7 @@ from sportstools.push.digest import NOTHING
 from sportstools.push.watch import WAITS, WeekGames, wait_tag
 from sportstools.push.webpush import PushKey, device_name
 from sportstools.services import ALERTS, DIGEST, FOLDER, Recorder
+from sportstools.sleeper.cache import MemoryCache
 from sportstools.store import FILE_NAME, Store
 from tests.fakes import (
     LEAGUE_ID,
@@ -36,8 +40,10 @@ from tests.fakes import (
 )
 from tests.push.test_webpush import decrypt
 from tests.test_cli_alerts_watch import KICKOFF, PHONE, TABLET, Clock, PushService
+from tests.test_cli_last_team import last_team_dataset
 from tests.test_cli_matchups import ATTRIBUTION, FRIDAY, RIVAL_STARTERS, with_rival
-from tests.test_cli_playoffs import BRACKET, FINAL, later_weeks
+from tests.test_cli_playoffs import BRACKET, FINAL, before_the_playoffs, later_weeks
+from tests.test_cli_survival import WEEK_15, cutting_league
 
 # The made-up league in its final: start the tight end at the empty flex, and the chance to
 # win goes from 7% to over 99%, as `matchups` and `playoffs` say.
@@ -60,6 +66,24 @@ WATCHING = (
 HEADING = (
     "The week 15 digest at Sun Dec 20, 10:00 AM EST, before the first kickoff at Sun Dec 20, "
     "1:00 PM EST"
+)
+
+PLAIN_ID = "800000000000000077"
+# The league above beside one that cuts a team each week, as `beside_a_cutting_league` has them,
+# while Sleeper does not give the matchups of the other: whole, and as a phone is sent it. The
+# past games of the other's two more teams move the projections, so the chance to win is 2% here.
+PLAIN = LINE.replace("Synthetic", "Plain").replace("7%", "2%")
+PLAIN_SHORT = SHORT.replace("Synthetic", "Plain").replace("7%", "2%")
+UNREAD = (
+    "Week 15: 2 changes to make, 2 lineup alerts\n"
+    "Synthetic League: 1 change to make (+9.9 points). Your chances could not be read from "
+    "Sleeper. 1 lineup alert.\n"
+    f"{PLAIN}\n"
+)
+UNREAD_SHORT = (
+    "Week 15: 2 changes to make, 2 lineup alerts\n"
+    "Synthetic League: 1 change (+9.9), chances not read, 1 alert\n"
+    f"{PLAIN_SHORT}\n"
 )
 
 
@@ -105,10 +129,27 @@ def store(settings: Settings) -> Store:
     return Store(settings.data_dir / FILE_NAME)
 
 
-def run(sleeper: FakeSleeper, settings: Settings, *argv: str) -> int:
+def run(
+    sleeper: FakeSleeper, settings: Settings, *argv: str, dataset: Dataset | None = None
+) -> int:
     return main(
-        ["digest", *argv], settings=settings, client=sleeper.client(), dataset=later_weeks()
+        ["digest", *argv],
+        settings=settings,
+        client=sleeper.client(),
+        dataset=dataset or later_weeks(),
     )
+
+
+def beside_a_cutting_league(sleeper: FakeSleeper) -> FakeSleeper:
+    """Give the user the made-up league twice: as it is, by another name, and as one that cuts
+    a team each week. That one began with twelve teams, and some weeks had no cut, so only its
+    rosters say that its season is not over."""
+    plain = league_json(league_id=PLAIN_ID, name="Plain League")
+    for part in ("rosters", "users", "matchups/15", "winners_bracket"):
+        found = deepcopy(sleeper.routes[f"/league/{LEAGUE_ID}/{part}"])
+        sleeper.routes[f"/league/{PLAIN_ID}/{part}"] = found
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"].append(plain)
+    return cutting_league(sleeper, teams=12)
 
 
 def test_the_digest_gives_each_league_s_week_in_a_line(
@@ -408,6 +449,210 @@ def test_with_an_empty_team_in_a_finished_league_alone_there_is_no_digest(
     assert push_service.requests == []
 
 
+def test_a_league_whose_matchups_sleeper_does_not_give_stops_no_other(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    beside_a_cutting_league(sleeper)
+    del sleeper.routes[WEEK_15]
+    store(settings).save_device(PHONE, FRIDAY)
+
+    code = run(sleeper, settings, "--send", dataset=last_team_dataset())
+
+    assert code == 0
+    assert capsys.readouterr().out == (
+        f"{UNREAD}\n{ATTRIBUTION}\n\n{AS_SENT}\n{UNREAD_SHORT}\nSent to 1 device.\n"
+    )
+    assert "Could not read a league's chances from Sleeper: Sleeper has nothing at" in caplog.text
+    # Sleeper is asked for them once, though three reports rest on them.
+    assert sleeper.requests.count(WEEK_15) == 1
+
+
+def test_a_league_that_is_over_needs_no_matchups(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    beside_a_cutting_league(sleeper)
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0]["status"] = "complete"
+    del sleeper.routes[WEEK_15]
+
+    code = run(sleeper, settings, dataset=last_team_dataset())
+
+    assert code == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1].startswith("Synthetic League: This league's season is over: ")
+    assert "could not be read" not in lines[1]
+
+
+def plain(sleeper: FakeSleeper, status: str) -> None:
+    """Make the league one of the ordinary kind, whose bracket Sleeper does not give."""
+    league = league_json(status=status)
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0] = league
+    sleeper.routes[f"/league/{LEAGUE_ID}"] = league
+    del sleeper.routes[BRACKET]
+
+
+def cut(sleeper: FakeSleeper) -> str:
+    sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0].update(starters=[], players=[], reserve=[])
+    del sleeper.routes[WEEK_15]
+    return CUT
+
+
+def complete(sleeper: FakeSleeper) -> str:
+    plain(sleeper, "complete")
+    return LISTED_COMPLETE
+
+
+def undrafted(sleeper: FakeSleeper) -> str:
+    plain(sleeper, "pre_draft")
+    cut(sleeper)
+    return NO_PLAYERS
+
+
+# Your team has no chance left to win anything, or none yet, and Sleeper does not give what one
+# would rest on. Each gives the league's line, which says nothing of a chance.
+NO_CHANCE = pytest.mark.parametrize("state", [cut, complete, undrafted])
+
+
+@NO_CHANCE
+def test_a_team_without_a_chance_is_not_told_that_one_is_missing(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    state: Callable[[FakeSleeper], str],
+) -> None:
+    beside_a_cutting_league(sleeper)
+    why = state(sleeper)
+
+    code = run(sleeper, settings, dataset=last_team_dataset())
+
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[1] == f"Synthetic League: {why}"
+
+
+@NO_CHANCE
+def test_the_watch_waits_for_no_chance_of_a_team_without_one(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    state: Callable[[FakeSleeper], str],
+) -> None:
+    beside_a_cutting_league(sleeper)
+    state(sleeper)
+
+    code = watch_while(sleeper, settings, monkeypatch, lambda: None, DUE)
+
+    assert code == 0
+    (request,) = push_service.requests
+    body = json.loads(decrypt(request.content))["body"]
+    assert PLAIN_SHORT in body
+    assert "not read" not in body
+    assert store(settings).sent_at("digest-2026-15") == DUE
+
+
+def test_before_its_playoffs_any_league_goes_on_without_its_matchups(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before_the_playoffs(sleeper)
+    del sleeper.routes[WEEK_15]
+
+    code = run(sleeper, settings)
+
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[1] == UNREAD.splitlines()[1]
+
+
+def test_a_league_whose_bracket_sleeper_does_not_give_keeps_its_chance_to_win(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    del sleeper.routes[BRACKET]
+
+    code = run(sleeper, settings)
+
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[1] == (
+        "Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your lineup as "
+        "set, >99% with the start/sit changes. Your chance at the title could not be read from "
+        "Sleeper. 1 lineup alert."
+    )
+
+
+def test_without_the_bracket_the_alerts_still_go_by_who_has_played(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    del sleeper.routes[BRACKET]
+    # His NFL team let him go after his game, and his points say that he played in it.
+    sleeper.routes["/players/nfl"]["103"]["team"] = None
+    sleeper.routes[WEEK_15][0]["players_points"]["103"] = 12.4
+
+    code = run(sleeper, settings)
+
+    assert code == 0
+    # The empty flex alone.
+    assert capsys.readouterr().out.startswith("Week 15: 1 change to make, 1 lineup alert\n")
+
+
+def test_a_team_with_no_game_this_week_may_have_a_bye_in_a_bracket_sleeper_does_not_give(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    beside_a_cutting_league(sleeper)
+    sleeper.routes[f"/league/{PLAIN_ID}/matchups/15"][0]["matchup_id"] = None
+    del sleeper.routes[f"/league/{PLAIN_ID}/winners_bracket"]
+    store(settings).save_device(PHONE, FRIDAY)
+
+    code = run(sleeper, settings, "--send", dataset=last_team_dataset())
+
+    assert code == 0
+    whole, short = capsys.readouterr().out.split(AS_SENT)
+    assert whole.splitlines()[2] == (
+        f"Plain League: {NO_GAME} Your chance at the title could not be read from Sleeper."
+    )
+    assert short.splitlines()[3] == "Plain League: no game this week, title not read"
+
+
+def test_in_its_playoffs_a_league_s_missing_matchups_still_end_the_digest(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Start/sit needs them there, to know whether your team has a game."""
+    del sleeper.routes[WEEK_15]
+
+    code = run(sleeper, settings)
+
+    assert code == 1
+    assert capsys.readouterr() == ("", f"error: Sleeper has nothing at {WEEK_15}\n")
+
+
+class FullDisk(MemoryCache):
+    """A cache that cannot keep the week's matchups, while Sleeper gives them only once."""
+
+    def __init__(self, sleeper: FakeSleeper) -> None:
+        super().__init__()
+        self._sleeper = sleeper
+
+    def set(self, key: str, value: object) -> None:
+        if key == WEEK_15:
+            del self._sleeper.routes[WEEK_15]
+        else:
+            super().set(key, value)
+
+
+def test_matchups_start_sit_had_alone_are_not_read_as_a_week_without_a_game(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = sleeper.client(cache=FullDisk(sleeper))
+
+    code = main(["digest"], settings=settings, client=client, dataset=later_weeks())
+
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[1] == UNREAD.splitlines()[1]
+
+
 def test_the_digest_looks_at_the_week_it_is(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -478,6 +723,95 @@ def test_the_watch_sends_it_before_the_first_kickoff_and_never_twice(
 
     assert f"{HEADING}:" not in capsys.readouterr().out
     assert len(push_service.requests) == 1
+
+
+def watch_while(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    happens: Callable[[], object],
+    at: datetime,
+) -> int:
+    """Watch until the kickoff as the service does, reading Sleeper afresh for each try, while
+    something happens to Sleeper at a time."""
+    store(settings).save_device(PHONE, FRIDAY)
+    clock = Clock(DUE - timedelta(hours=1), KICKOFF)
+
+    def pause(seconds: float) -> None:
+        before = clock.now
+        clock.sleep(seconds)
+        if before < at <= clock.now:
+            happens()
+
+    monkeypatch.setattr(cli, "current_time", clock)
+    monkeypatch.setattr(cli, "pause", pause)
+    monkeypatch.setattr(command, "SleeperClient", sleeper.client)
+    return main(["digest", "--watch"], settings=settings, dataset=last_team_dataset())
+
+
+def test_the_watch_waits_for_a_league_s_matchups_before_it_sends_the_digest(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    beside_a_cutting_league(sleeper)
+    sides = sleeper.routes.pop(WEEK_15)
+    # Sleeper gives them from 10:12, between two tries.
+    back = partial(sleeper.routes.__setitem__, WEEK_15, sides)
+
+    code = watch_while(sleeper, settings, monkeypatch, back, DUE + timedelta(minutes=12))
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        f"{HEADING}: the leagues cannot be read now (Sleeper has nothing at {WEEK_15}). Tried "
+        "again in 5 minutes.\n"
+    ) in out
+    (request,) = push_service.requests
+    assert json.loads(decrypt(request.content))["body"] == (
+        "Synthetic League: 1 change (+9.9), survive 7% → >99%, last left <1%, 1 alert\n"
+        f"{PLAIN_SHORT}"
+    )
+    assert store(settings).sent_at("digest-2026-15") == DUE + timedelta(minutes=15)
+
+
+def test_the_watch_sends_the_digest_without_matchups_sleeper_does_not_give(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    beside_a_cutting_league(sleeper)
+    gone = partial(sleeper.routes.pop, WEEK_15)
+
+    code = watch_while(sleeper, settings, monkeypatch, gone, DUE)
+
+    assert code == 0
+    (request,) = push_service.requests
+    sent = json.loads(decrypt(request.content))
+    assert f"{sent['title']}\n{sent['body']}\n" == UNREAD_SHORT
+    # Half an hour after it was due, two and a half hours before the first kickoff.
+    assert store(settings).sent_at("digest-2026-15") == DUE + timedelta(minutes=30)
+
+
+def test_the_watch_sends_nothing_while_sleeper_cannot_be_reached_at_all(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    beside_a_cutting_league(sleeper)
+
+    code = watch_while(sleeper, settings, monkeypatch, sleeper.routes.clear, DUE)
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert out.count("the leagues cannot be read now (Sleeper has nothing at /user/") == 36
+    assert "Not tried again this week.\n" in out
+    assert push_service.requests == []
 
 
 def test_the_watch_sends_a_device_whose_push_service_failed_it_again_alone(
@@ -639,7 +973,7 @@ def test_without_a_dataset_the_watch_reads_nflverse_s_last_two_seasons(
     leagues = Leagues(settings, "test_manager", None, sleeper.client())
     games = WeekGames(2026, 15, later_weeks().schedule)
 
-    found = leagues.digest(games, datetime(2026, 12, 18, 12, tzinfo=UTC))
+    found = leagues.digest(games, datetime(2026, 12, 18, 12, tzinfo=UTC), every_chance=True)
 
     assert found is not None
     assert (found.title, found.body) == (TITLE, SHORT)
@@ -652,7 +986,7 @@ def test_an_earlier_game_with_no_score_changes_no_digest_the_watch_sends(
     def sent(dataset: Dataset) -> notify.Notification | None:
         leagues = Leagues(settings, "test_manager", None, sleeper.client(), dataset=dataset)
         games = WeekGames(2026, 15, dataset.schedule)
-        return leagues.digest(games, datetime(2026, 12, 18, 12, tzinfo=UTC))
+        return leagues.digest(games, datetime(2026, 12, 18, 12, tzinfo=UTC), every_chance=True)
 
     found = sent(unscored(later_weeks(), 14))
 

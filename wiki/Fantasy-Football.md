@@ -107,7 +107,8 @@ chances, from each team's best lineup of the week.
   lowest score each week, but Sleeper did not give week 15's lineups and points, so the chance
   that a team is still in after it is not known, and each week after it counts in full." The
   draft and trade [reviews](#review) say so too, where they say how the worth today is measured.
-  `playoffs`, which is nothing but those chances, ends with the error.
+  `playoffs`, which is nothing but those chances, ends with the error. The
+  [digest](#weekly-digest) goes on and says that they could not be read.
   On an 18-team league in week 1, `waivers` takes about 4.3 seconds against 3.2 without the
   chances. All of this is Claude's choice.
 - **Matchups and playoffs.** Sleeper may still pair the teams each week, but what counts is
@@ -866,6 +867,15 @@ Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your li
 
 - A league without a team of yours is left out, and so is a chance a command leaves out,
   such as for a team with no game this week. Those commands say why.
+- When Sleeper does not give what a league's chances rest on, such as the week's lineups and
+  points, the league's line says so in their place and keeps its changes and alerts: "Your
+  chances could not be read from Sleeper." Where only the chance at the title is missing, as
+  without the playoff bracket, it says "Your chance at the title could not be read from
+  Sleeper." A team without players, such as one its league has cut, and one whose season is over
+  have no such chance, so their lines say nothing of it. The other leagues' lines are whole. `matchups` and `playoffs`, which are nothing
+  but those chances, end with the error. So does the digest when the lineups and points are
+  missing of a league in or past its playoffs, since `start-sit` needs them there to know
+  whether your team has a game.
 - A lineup that decides nothing this week gets the reason `alerts` gives in place of its
   changes, and the title leaves its changes out: a team Sleeper lists no game for in the
   league's playoffs, such as one on a bye, a team whose league's season is over, and a team
@@ -899,7 +909,8 @@ Synthetic League: 1 change (+9.9), win 7% → >99%, title 7%, 1 alert
   arrow, with the changes, the chance to win the title, and the lineup alerts. `round` stands
   in place of `win` in a playoff round over two weeks, or `win this week` in a best-ball
   league, whose chance is for this week alone. A guillotine league has `survive`, for the
-  week's cut, and `last left`, for the chance to be the last team left.
+  week's cut, and `last left`, for the chance to be the last team left. Chances that could not
+  be read are "chances not read", or "title not read" for the chance at the title alone.
 - **Left out of it** are the chance to reach the final, that you are in it, and why a lineup
   decides nothing. So is every league with nothing left to decide: one whose season is over,
   one that has cut your team, and one your team has no game in this week, unless it may still
@@ -963,6 +974,11 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   and on the last try "Not tried again this week." That is the time the digest is for, so
   it is tried until then, as a round of lineup alerts is until its kickoff, not three times
   over ten minutes, as before 2026-12-22.
+- When Sleeper does not give what a league's chances rest on, it tries again in the same way,
+  but only for the first half hour, and then sends the digest without them, as above. The
+  digest goes once a week, and the chances may be back within minutes, but the changes it
+  lists are of use only while there is time to make them. The page a tap opens has the chances
+  once Sleeper gives them. How long it waits is Claude's choice.
 - Once it went to the devices, each is dealt with as the lineup alerts deal with one, as the
   owner chose on 2026-12-22. A device whose push service could not take it is sent it again,
   to it alone, or with the others owed it, at the next try and each after until it has it or

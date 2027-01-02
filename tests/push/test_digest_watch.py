@@ -77,6 +77,8 @@ class Harness:
         self.anything = True
         self.week_failures: list[Exception] = []
         self.build_failures: list[Exception] = []
+        # Whether Sleeper does not give what a league's chances rest on.
+        self.chances_missing = False
         self.answers: list[Sent | Exception] = []
         # Where a test says, what is sent goes through the real notifier and web push to
         # these stand-ins for the push services, once `answers` has none left.
@@ -114,9 +116,11 @@ class Harness:
             raise self.week_failures.pop(0)
         return self.week_at(self.now)
 
-    def build(self, games: WeekGames, now: datetime) -> Notification | None:
+    def build(self, games: WeekGames, now: datetime, every_chance: bool) -> Notification | None:
         if self.build_failures:
             raise self.build_failures.pop(0)
+        if self.chances_missing and every_chance:
+            raise SleeperError("no matchups")
         self.built.append(now)
         if not self.anything:
             return None
@@ -387,6 +391,35 @@ def test_a_digest_that_cannot_be_built_is_tried_until_the_first_kickoff(store: S
     late = Harness(THURSDAY - timedelta(minutes=4), THURSDAY, store)
     late.build_failures = [SleeperError("down")]
     assert late.run()[1].endswith("Not tried again this week.")
+
+
+@pytest.mark.parametrize(
+    ("start", "lead", "sent"),
+    [
+        pytest.param(DUE, DEFAULT_LEAD, DUE + timedelta(minutes=30), id="for half an hour"),
+        pytest.param(
+            DUE + timedelta(minutes=50), DEFAULT_LEAD, DUE + timedelta(minutes=50), id="not later"
+        ),
+        pytest.param(
+            THURSDAY - timedelta(minutes=10),
+            timedelta(minutes=10),
+            THURSDAY - timedelta(minutes=5),
+            id="not past the last try",
+        ),
+    ],
+)
+def test_it_waits_a_while_for_a_league_s_chances_then_goes_without(
+    store: Store, start: datetime, lead: timedelta, sent: datetime
+) -> None:
+    harness = Harness(start, THURSDAY, store)
+    harness.chances_missing = True
+
+    lines = harness.run(lead)
+
+    waited = [line for line in lines if "the leagues cannot be read now (no matchups)" in line]
+    assert len(waited) == (sent - start) // timedelta(minutes=5)
+    assert harness.built == [sent]
+    assert store.sent_at("digest-2026-15") == sent
 
 
 def test_a_digest_no_device_got_is_sent_again(store: Store) -> None:
@@ -1430,6 +1463,22 @@ def test_while_the_leagues_cannot_be_read_a_watch_started_again_waits_to_send_a_
     )
     assert lines[4].endswith(f"could not take it:\n{DIGEST}\nSent to 1 device.")
     assert again.times(LAPTOP) == [DUE + timedelta(minutes=10)]
+
+
+def test_a_copy_built_anew_waits_as_long_for_a_league_s_chances(store: Store) -> None:
+    first, services = pushed(DUE, DUE + timedelta(minutes=2), store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+    first.run()
+    harness, again = pushed(DUE + timedelta(minutes=3), THURSDAY, store)
+    harness.chances_missing = True
+
+    lines = harness.run()
+
+    assert lines[2] == (
+        f"{AGAIN} the leagues cannot be read now (no matchups). Tried again for 1 device in 5 "
+        "minutes."
+    )
+    assert again.times(LAPTOP) == [DUE + timedelta(minutes=30)]
 
 
 def test_a_watch_started_again_with_nothing_to_send_owes_nothing(store: Store) -> None:
